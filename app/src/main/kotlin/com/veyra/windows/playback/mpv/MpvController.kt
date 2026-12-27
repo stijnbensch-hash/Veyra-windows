@@ -43,6 +43,14 @@ class MpvController private constructor(
     @Volatile
     var frameListener: ((Bitmap) -> Unit)? = null
 
+    /**
+     * Wordt naast [frameListener] aangeroepen met de ruwe BGRA-bytes van elk nieuw beeld (B,G,R,X; rijlengte
+     * in bytes). De Philips Hue-verlichting leest hier alleen een klein raster uit (48×27 punten); de gewone
+     * weergave merkt er niets van als er geen luisteraar is.
+     */
+    @Volatile
+    var rawFrameListener: ((ByteArray, Int, Int, Int) -> Unit)? = null
+
     /** Geeft aan dat het bestand klaar is met laden (en dat de hervatpositie is toegepast). */
     @Volatile
     var loadedListener: ((duration: Double) -> Unit)? = null
@@ -520,17 +528,22 @@ class MpvController private constructor(
         }
         mpv.mpv_render_context_report_swap(renderContext)
 
-        val listener = frameListener ?: return
+        val listener = frameListener
+        val rawListener = rawFrameListener
+        if (listener == null && rawListener == null) return
         // Het beeldsysteem is "bgr0" (B,G,R,X); Skia's BGRA_8888 met OPAQUE gebruikt dezelfde bytevolgorde
         // en negeert de vierde byte.
         runCatching {
             val byteCount = stride * height
             val bytes = ByteArray(byteCount)
             pixels.read(0, bytes, 0, byteCount)
-            val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-            val bitmap = Bitmap()
-            bitmap.installPixels(info, bytes, stride)
-            listener(bitmap)
+            rawListener?.let { raw -> runCatching { raw(bytes, width, height, stride) } }
+            if (listener != null) {
+                val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
+                val bitmap = Bitmap()
+                bitmap.installPixels(info, bytes, stride)
+                listener(bitmap)
+            }
         }
     }
 
@@ -551,6 +564,7 @@ class MpvController private constructor(
         runCatching { eventThread.join(1500) }
         runCatching { renderThread.join(1500) }
         frameListener = null
+        rawFrameListener = null
         loadedListener = null
         endedListener = null
         errorListener = null

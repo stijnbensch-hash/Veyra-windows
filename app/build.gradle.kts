@@ -28,6 +28,10 @@ dependencies {
     // libmpv via JNA, zoals Strand voor Windows: de speler roept rechtstreeks de C-API van libmpv-2.dll aan.
     implementation("net.java.dev.jna:jna:5.14.0")
     implementation("net.java.dev.jna:jna-platform:5.14.0")
+    // DTLS 1.2 met vooraf gedeelde sleutel voor de Philips Hue-entertainmentstream (poort 2100): de gewone
+    // JVM-TLS kent geen DTLS, net als Android; BouncyCastle levert dezelfde bouwstenen als in de Google TV-app.
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    implementation("org.bouncycastle:bctls-jdk18on:1.87")
     testImplementation(kotlin("test"))
 }
 
@@ -42,7 +46,7 @@ compose.desktop {
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             packageName = "Veyra"
             // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
-            packageVersion = "0.13.0"
+            packageVersion = "0.14.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

@@ -242,4 +242,5 @@ object SecretKeys {
     const val MDBLIST_API_KEY = "mdblist.apiKey"
     const val PODCAST_INDEX_KEY = "podcastindex.key"
     const val PODCAST_INDEX_SECRET = "podcastindex.secret"
+    const val HUE_CREDENTIALS = "hue.credentials"
 }

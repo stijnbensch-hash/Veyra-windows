@@ -15,6 +15,7 @@ enum class SettingsPage(val title: String) {
     Simkl("Simkl"),
     MdbList("MDBList"),
     Podcasts("Podcasts"),
+    Lighting("Verlichting"),
     Data("Data"),
     Shortcuts("Sneltoetsen"),
     About("Over"),
@@ -103,6 +104,15 @@ object SettingsSearch {
             listOf(
                 "Podcasts", "Podcast Index", "Podcast Index API-sleutel", "Podcast Index geheim",
                 "Abonneren", "feedadres", "Verder luisteren", "slaaptimer", "wachtrij", "Videopodcasts",
+            ),
+        )
+        page(
+            SettingsPage.Lighting,
+            listOf(
+                "Verlichting", "Philips Hue", "Hue", "Bridges zoeken", "Koppelen", "Ontkoppelen",
+                "Beeldkleuren volgen", "Intensiteit", "Maximale helderheid", "Bij pauzeren",
+                "Na het kijken", "Lichtsynchronisatie testen", "Lampen één voor één controleren",
+                "Automatisch starten bij afspelen", "Lampen aan bij openen, uit bij sluiten",
             ),
         )
         page(

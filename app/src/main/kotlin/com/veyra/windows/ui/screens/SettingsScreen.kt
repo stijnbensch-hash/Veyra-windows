@@ -406,6 +406,12 @@ fun SettingsScreen(
                         }
                     }
 
+                    SettingsPage.Lighting -> {
+                        Card("Verlichting") {
+                            LightingSettingsSection()
+                        }
+                    }
+
                     SettingsPage.Data -> {
                         Card("Persoonlijk en back-up") {
                             Text(
@@ -564,7 +570,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me) brengt reeks 11 de Simkl-koppeling en MDBList: koppelen met een code op simkl.com/pin, je Simkl-kijklijsten en statussen op het Simkl-scherm, kijkvoortgang naar Simkl alleen na een expliciete keuze, en met je eigen MDBList-sleutel cijfers op titelpagina's en gekozen lijsten als planken op Home.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me, Simkl en MDBList, podcasts, muziekvideo's) brengt reeks 14 Philips Hue: de bridge zoeken op je netwerk en koppelen met de knop op de bridge, een amusementsgebied kiezen en het beeld van de speler naar je lampen streamen, met kamerbediening, sfeerprofielen, een tijdschema en een donkertest.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

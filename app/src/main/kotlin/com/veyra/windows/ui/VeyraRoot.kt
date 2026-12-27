@@ -48,6 +48,9 @@ import com.veyra.windows.data.simkl.SimklStore
 import com.veyra.windows.data.notify.DesktopNotifier
 import com.veyra.windows.data.notify.NotificationLogStore
 import com.veyra.windows.data.notify.NotificationRunner
+import com.veyra.windows.data.lighting.HueLightSession
+import com.veyra.windows.data.lighting.HueLightStore
+import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -224,6 +227,14 @@ fun VeyraRoot(
     val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
     val mdbListController = remember { MdbListController(mdbListStore) }
     val podcastStore = remember { PodcastStore() }
+    // Philips Hue-verlichting: instellingen en sleutel laden, en de lichtsessie als luisteraar van de speler zetten.
+    remember {
+        runCatching {
+            HueLightStore.init(dataDir)
+            VeyraLights.coordinator = HueLightSession
+        }
+        true
+    }
     val podcastPlayer = remember { PodcastPlayer(podcastStore) }
     val podcastSearch = remember {
         PodcastSearchClient(
@@ -346,6 +357,8 @@ fun VeyraRoot(
     LaunchedEffect(Unit) {
         if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
     }
+    // Lampen aan bij openen, als de gebruiker dat koos (Apple: `lightUpAtLaunch`).
+    LaunchedEffect(Unit) { HueLightStore.lightUpAtLaunchAsync() }
     LaunchedEffect(Unit) {
         if (traktController.linked) runCatching { traktController.syncOnStart(historyStore) }
     }

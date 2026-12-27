@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +93,8 @@ import com.veyra.windows.data.playback.SubtitleMode
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
+import com.veyra.windows.data.lighting.HueMpvFrameSource
+import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.data.playback.formatPlaybackTime
 import com.veyra.windows.data.simkl.SimklController
@@ -161,6 +164,13 @@ fun PlayerScreen(
     var lastSavedAt by remember { mutableStateOf(0L) }
     var historyEventId by remember(request.contentId) { mutableStateOf<String?>(null) }
     val muted = remember { mutableStateOf(false) }
+
+    // Philips Hue-verlichting: de speler geeft elk ruw beeld door aan de beeldbron; de lichtsessie leest daar
+    // hooguit 48×27 punten uit (zie Instellingen > Verlichting). Zonder koppeling of met de functie uit gebeurt er niets.
+    val contentIdState = rememberUpdatedState(request.contentId)
+    val lightSource = remember { HueMpvFrameSource { contentIdState.value } }
+    val seekTo: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekAbsolute(it) }
+    val seekBy: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekRelative(it) }
 
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
 
@@ -248,7 +258,12 @@ fun PlayerScreen(
         created?.frameListener = { image ->
             scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() }
         }
+        created?.rawFrameListener = { bytes, width, height, stride ->
+            lightSource.onFrame(bytes, width, height, stride, contentIdState.value)
+        }
         onDispose {
+            VeyraLights.endPlayback()
+            lightSource.detach()
             // Ook als de speler niet via de sluitknop weggaat (volgende aflevering), telt het
             // kijkmoment mee en gaat er een `stop` naar Trakt.
             val snapshot = created?.state?.value
@@ -263,6 +278,7 @@ fun PlayerScreen(
                 duration = snapshot?.durationSeconds ?: 0.0,
             )
             created?.frameListener = null
+            created?.rawFrameListener = null
             created?.loadedListener = null
             created?.endedListener = null
             created?.errorListener = null
@@ -299,6 +315,14 @@ fun PlayerScreen(
     // Laden zodra de speler bestaat, en de gebeurtenissen aan de UI koppelen.
     LaunchedEffect(controller, request.contentId, request.source.url) {
         val active = controller ?: return@LaunchedEffect
+        // Een nieuwe titel of zender: de lampen houden hun laatste kleur tot er nieuw beeld is (overdracht), daarna
+        // wordt de sessie op het nieuwe beeld gezet. De eerste keer is de overdracht een lege no-op.
+        VeyraLights.beginChannelHandoff()
+        lightSource.pictureDidJump()
+        VeyraLights.beginPlayback({ lightSource }, {
+            val now = active.state.value
+            now.loaded && !now.paused && !now.buffering && !now.eofReached
+        })
         prepared = false
         segments = emptyList()
         loadedSubtitle = null
@@ -417,7 +441,7 @@ fun PlayerScreen(
         if (SkipSegmentLogic.shouldAutoSkip(segment, settings)) {
             val end = segment.endSeconds
             if (end != null && end.isFinite() && end > state.positionSeconds + 0.5) {
-                controller?.seekAbsolute(end + 0.2)
+                seekTo(end + 0.2)
             }
         }
     }
@@ -435,11 +459,11 @@ fun PlayerScreen(
                     true
                 }
                 Key.DirectionLeft -> {
-                    controller?.seekRelative(-10.0)
+                    seekBy(-10.0)
                     true
                 }
                 Key.DirectionRight -> {
-                    controller?.seekRelative(10.0)
+                    seekBy(10.0)
                     true
                 }
                 Key.DirectionUp -> {
@@ -571,10 +595,10 @@ fun PlayerScreen(
                     .clickable(interactionSource = interaction, indication = null) {
                         val end = activeSkip.endSeconds
                         if (end != null && end.isFinite()) {
-                            controller?.seekAbsolute(end + 0.2)
+                            seekTo(end + 0.2)
                         } else if (activeSkip.type == SkipSegmentType.Credits) {
                             val duration = controller?.state?.value?.durationSeconds ?: 0.0
-                            if (duration > 0) controller?.seekAbsolute(duration - 0.5)
+                            if (duration > 0) seekTo(duration - 0.5)
                         }
                     }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -631,7 +655,7 @@ fun PlayerScreen(
                     durationSeconds = state.durationSeconds,
                     markers = SkipSegmentLogic.markers(segments, state.durationSeconds, settings),
                     onScrub = { fraction -> draggedFraction = fraction },
-                    onSeek = { fraction -> controller?.seekAbsolute(fraction * state.durationSeconds) },
+                    onSeek = { fraction -> seekTo(fraction * state.durationSeconds) },
                     onScrubEnd = { draggedFraction = null },
                 )
                 val displayPosition = draggedFraction?.let { it * state.durationSeconds } ?: state.positionSeconds
@@ -643,7 +667,7 @@ fun PlayerScreen(
                     )
                     Spacer(Modifier.weight(1f))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { controller?.seekRelative(-10.0) }
+                        PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
                         Box(
                             modifier = Modifier
                                 .size(46.dp)
@@ -666,7 +690,7 @@ fun PlayerScreen(
                                 modifier = Modifier.size(26.dp),
                             )
                         }
-                        PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { controller?.seekRelative(10.0) }
+                        PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
                         if (onNextEpisode != null && nextEpisodeLabel != null && ended) {
                             PlayerIconButton("Volgende aflevering", Icons.Default.SkipNext) { onNextEpisode() }
                         }

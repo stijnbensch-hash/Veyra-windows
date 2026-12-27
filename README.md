@@ -4,18 +4,17 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 12** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 14** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
 verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
 met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9), Vraag Veyra en
-Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11) en **podcasts** (reeks 12) brengt
-reeks 13 **muziekvideo's**: de Apple-catalogus en je eigen clips, lijsten in `musicvideos.json`,
-slimme shuffle met smaak en wachttijd, decennium- en letterfilters, de MTV-kaart en de speler op
-libmpv met wachtrij en een voorbeeld van dertig seconden. Kronix-sociaal, muziek en Philips Hue
-volgen apart.
+Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11), **podcasts** (reeks 12) en
+**muziekvideo's** (reeks 13) brengt reeks 14 **Philips Hue**: de bridge zoeken en koppelen, een
+amusementsgebied kiezen, het beeld van de speler naar de lampen streamen over DTLS, kamerbediening,
+sfeerprofielen, een tijdschema en een donkertest. Kronix-sociaal en muziek volgen apart.
 De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -191,6 +190,47 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 14 doet
+
+- **Verlichting** (`data/lighting/`, `ui/screens/LightingSettingsSection.kt`): Instellingen krijgt
+  de pagina **Verlichting**. Daar zoek je de Hue-bridge op je netwerk (mDNS, `_hue._tcp.local`),
+  koppel je hem met de knop op de bridge (pushlink, maximaal dertig seconden), kies je een
+  amusementsgebied met zijn kanalen en lampen, en bedien je de kamer: lampen aan/uit, een scène
+  kiezen, lampen los schakelen en een proefpatroon (kleurenwiel en lamp voor lamp) van zes
+  seconden draaien. Ook stel je het sfeerprofiel in (Origineel, Bioscoop, Sport, Muziek, Nacht,
+  Meeslepend), de sterkte en het hoogste helderheidsniveau, de "wanneer"-stand (altijd, alleen
+  donker, schema met van/tot), het donkere drempelniveau voor de lichtsensor-terugval, het gedrag
+  bij pauzeren (vasthouden, dimmen, herstellen) en na het afspelen (herstellen of uit).
+- **Koppelen en streamen** (`HueBridgeDiscovery`, `HueBridgeClient`, `HueEntertainmentStream`):
+  de bridge-koppeling loopt over de HTTPS-API van de bridge; het adres, de applicatiesleutel, de
+  clientsleutel, de bridge-id en de vingerafdruk staan in de Windows Credential Manager, nooit in
+  `hue.json`. Het amusementsgebied streamt met het HueStream v2-pakket over DTLS 1.2 (PSK) naar
+  poort 2100 van de bridge; BouncyCastle doet de DTLS-handshake.
+- **Kleurpijplijn** (`HueColorPipeline`): het beeld wordt supergesampled naar een raster van
+  16×9 en per gebied omgezet naar CIE 1931 xy. sRGB gaat eerst naar lineair licht met tooncurve
+  (gain, knee, black lift), daarna volgen helderheidscompensatie, gamutklemming voor Gamut A, B en
+  C (verzachten langs de rand), een smoother per kanaal, een bewegingstracker voor tempo en
+  aftiteling (donker, schaars beeld), een flitsbegrenzer (hooguit drie flitsen per seconde),
+  een zoneverdeling (links/midden/rechts, boven/onder) en een fade-in.
+- **Speler en afspelen** (`HueLightSession`, `HueMpvFrameSource`): de speler geeft de ruwe
+  BGRA-beelden van libmpv door aan de kleurpijplijn, op elke sprong in de tijdbalk na een schok
+  (fade-in). Bij afspelen begint de verlichting als het beeld zichtbaar is; bij pauzeren volgt
+  het gekozen gedrag, bij stoppen of sluiten wordt de oude toestand hersteld. Bij het starten van
+  de app gaat de verlichting aan als het schema dat vraagt, bij afsluiten uit.
+- **"Wanneer" en donkertest** (`HueLaunch`, `HueFrameSource`): een schema met begin- en eindtijd
+  (stappen van een uur en kwartier) en een donkere drempel; de lichtsensor-terugval is dezelfde
+  regel als op Apple. Wijzigen van gebied, profiel of schema stopt de lopende stream netjes en
+  start hem opnieuw als dat nodig is.
+- **Tests:** `HueLightingTest` dekt de kleurwiskunde, gamutklemming, smoother, flitsbegrenzer,
+  zone-indeling, bewegingstracker en aftiteling, het frame-raster uit BGRA, de pakketopbouw van
+  HueStream v2, de mDNS-vraag/antwoord-lezer, de "wanneer"-regels en de opslag/kluis; de volledige
+  Windows-suite van 320 tests is op de Mac groen.
+- **Grenzen en afwijkingen:** de bridge-API is vers 2 (CLIP v2) en de amusementsstream het
+  HueStream v2-pakket; de streaming draait in een eigen coroutine, niet op een aparte thread per
+  lamp. Het koppelen vraagt dat je binnen dertig seconden op de knop van de bridge drukt. De
+  koppeling is niet op Windows gebouwd, niet in CrossOver geprobeerd en niet met een echte bridge
+  en lampen getest.
 
 ## Wat reeks 13 doet
 

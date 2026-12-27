@@ -15,7 +15,10 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.veyra.windows.data.AppInfo
+import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.updater.SquirrelLifecycle
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import com.veyra.windows.theme.VeyraAppIcon
 import com.veyra.windows.ui.LaunchAnimation
 import com.veyra.windows.ui.VeyraRoot
@@ -30,8 +33,16 @@ fun main(args: Array<String>) {
         val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
         var homeReady by remember { mutableStateOf(false) }
         var splashDone by remember { mutableStateOf(false) }
+        // Philips Hue: bij sluiten de lampen van de gekozen ruimte uit zetten als de gebruiker "Lampen aan bij openen,
+        // uit bij sluiten" aanzette. Kort begrensd: het venster mag niet lang blijven hangen op een trage bridge.
+        val quit: () -> Unit = {
+            runBlocking {
+                withTimeoutOrNull(2_500) { runCatching { HueLightStore.lightsOffAtClose() } }
+            }
+            exitApplication()
+        }
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = quit,
             title = AppInfo.NAME,
             icon = painterResource("icons/veyra-icon-256.png"),
             state = windowState,
@@ -53,7 +64,7 @@ fun main(args: Array<String>) {
                             WindowPlacement.Fullscreen
                         }
                     },
-                    onQuitApplication = ::exitApplication,
+                    onQuitApplication = quit,
                     onHomeReady = { homeReady = true },
                 )
                 if (!splashDone) {
