@@ -21,8 +21,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +52,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
@@ -74,8 +82,10 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
+import com.veyra.windows.ui.VeyraIconButton
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.launch
@@ -125,6 +135,7 @@ fun DetailScreen(
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
     var mdbScores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
     var logoUrl by remember(item.key) { mutableStateOf<String?>(null) }
+    var similarTitles by remember(item.key) { mutableStateOf<List<CatalogItem>>(emptyList()) }
     val watched = remember(item.key, personalVersion, history) {
         TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
     }
@@ -142,6 +153,15 @@ fun DetailScreen(
         filmCollection = runCatching {
             withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
         }.getOrNull()
+    }
+
+    // "Soortgelijke titels" onderaan de titelpagina, zoals Apple's `SimilarTitlesRow`.
+    LaunchedEffect(item.key, client, privacy?.isLocked, privacy?.store?.state) {
+        if (item.id <= 0 || !client.hasToken) {
+            similarTitles = emptyList()
+            return@LaunchedEffect
+        }
+        similarTitles = runCatching { client.similar(item.kind, item.id) }.getOrDefault(emptyList())
     }
 
     // Cijfers van MDBList (Apple: `MDBListScores` in de titelkop), alleen met een eigen sleutel.
@@ -222,16 +242,27 @@ fun DetailScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     VeyraPill(
                         text = if (item.kind == MediaKind.Movie) "FILM" else "SERIE",
                         color = VeyraColors.cyan,
                     )
+                    item.year?.let { year ->
+                        // Apple's `veyraYearStyle` op de Mac: jaar in cyaan, 18 punten medium.
+                        Text(
+                            text = year,
+                            color = VeyraColors.cyan.copy(alpha = 0.85f),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    if (watched) {
+                        VeyraPill(text = "GEZIEN", color = VeyraColors.green)
+                    }
                     item.rating?.let { rating ->
                         VeyraPill(text = "★ ${formatRating(rating)}", color = VeyraColors.amber)
                     }
-                    item.year?.let { VeyraPill(text = it, color = Color.White.copy(alpha = 0.82f)) }
                 }
                 Spacer(Modifier.height(10.dp))
                 val logo = logoUrl
@@ -257,41 +288,30 @@ fun DetailScreen(
                 .fillMaxWidth()
                 .padding(horizontal = ScreenPadding),
         ) {
-        Spacer(Modifier.height(18.dp))
-        if (privacy != null && privacy.hasPIN) {
-            val marked = privacy.isTitleMarked(item.title)
-            VeyraChip(
-                text = if (marked) "Privé" else "Maak privé",
-                selected = marked,
-                onClick = {
-                    privacy.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
-                },
+        Spacer(Modifier.height(16.dp))
+        // De genres in cyaan, zoals Apple's `VeyraGenreLine`: hooguit drie, gescheiden door " · ".
+        val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
+        if (genreLine.isNotBlank()) {
+            Text(
+                text = genreLine,
+                color = VeyraColors.cyan,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
         }
         val scores = mdbScores
         if (scores != null && (scores.chips.isNotEmpty() || (scores.tmdb == null && item.rating != null))) {
             MdbScoresRow(scores = scores, fallbackTmdbRating = item.rating)
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        PersonalActionsCard(
-            item = item,
-            favorites = favorites,
-            watchlist = watchlist,
-            ratings = ratings,
-            collections = collections,
-            watched = watched,
-            personalVersion = personalVersion,
-            onPersonalChange = onPersonalChange,
-            trakt = trakt,
-            kronix = kronix,
-        )
-        Spacer(Modifier.height(20.dp))
         if (item.overview.isNotBlank()) {
             Text(
                 text = item.overview,
                 style = MaterialTheme.typography.body1,
-                color = Color.White.copy(alpha = 0.86f),
+                color = VeyraColors.secondary,
                 lineHeight = 22.sp,
             )
         } else {
@@ -301,6 +321,42 @@ fun DetailScreen(
                 color = VeyraColors.secondary,
             )
         }
+        Spacer(Modifier.height(16.dp))
+        // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina):
+        // Afspelen/Selecteer bron, dan favoriet, kijklijst en delen als ronde glasknoppen.
+        DetailActionBar(
+            item = item,
+            enabledAccountCount = enabled.size,
+            favorites = favorites,
+            watchlist = watchlist,
+            personalVersion = personalVersion,
+            onPersonalChange = onPersonalChange,
+            onSelectSources = { onSelectSources(item) },
+            onOpenSettings = onOpenSettings,
+            trakt = trakt,
+            kronix = kronix,
+        )
+        if (privacy != null && privacy.hasPIN) {
+            Spacer(Modifier.height(14.dp))
+            val marked = privacy.isTitleMarked(item.title)
+            VeyraChip(
+                text = if (marked) "Privé" else "Maak privé",
+                selected = marked,
+                onClick = {
+                    privacy.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+                },
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+        PersonalActionsCard(
+            item = item,
+            ratings = ratings,
+            collections = collections,
+            personalVersion = personalVersion,
+            onPersonalChange = onPersonalChange,
+            trakt = trakt,
+            kronix = kronix,
+        )
         Spacer(Modifier.height(22.dp))
         filmCollection?.let { collection ->
             OfficialCollectionCard(
@@ -341,19 +397,16 @@ fun DetailScreen(
                 VeyraButton("Mediaservers beheren", onOpenSettings)
             } else if (item.kind == MediaKind.Movie) {
                 Text(
-                    text = "Veyra vraagt al je ingeschakelde mediaservers tegelijk naar een direct afspeelbare bron en laat in \"Waarom geen bron van mijn server?\" zien wat elke server deed.",
+                    text = "Veyra vraagt al je ingeschakelde mediaservers tegelijk naar een direct afspeelbare bron wanneer je op \"Afspelen\" tikt, en laat in \"Waarom geen bron van mijn server?\" zien wat elke server deed.",
                     style = MaterialTheme.typography.body1,
                     color = VeyraColors.secondary,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    VeyraButton("Selecteer bron", { onSelectSources(item) })
-                    Text(
-                        text = if (enabled.size == 1) "1 mediaserver ingeschakeld" else "${enabled.size} mediaservers ingeschakeld",
-                        color = VeyraColors.faint,
-                        fontSize = 12.sp,
-                    )
-                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (enabled.size == 1) "1 mediaserver ingeschakeld" else "${enabled.size} mediaservers ingeschakeld",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
             } else {
                 when (val current = episodesState) {
                     SeriesState.Loading -> VeyraLoading("Afleveringen laden…", Modifier.fillMaxWidth().height(110.dp))
@@ -372,7 +425,26 @@ fun DetailScreen(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        val visibleSimilar = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key }
+        if (visibleSimilar.isNotEmpty()) {
+            Spacer(Modifier.height(28.dp))
+            VeyraSectionTitle("Soortgelijke titels")
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                visibleSimilar.take(12).forEach { similar ->
+                    PosterCard(
+                        item = similar,
+                        onClick = { onOpenItem(similar) },
+                        modifier = Modifier.width(PosterCardWidth),
+                        genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text(
             text = "TMDB-id: ${item.id}",
             color = VeyraColors.faint,
@@ -380,6 +452,78 @@ fun DetailScreen(
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(ScreenPadding))
+        }
+    }
+}
+
+/**
+ * De actierij van de titelpagina zoals Apple's titelacties: de brede "Afspelen"-knop (bij een film;
+ * bij een serie kies je hieronder een aflevering) en daaronder de ronde glasknoppen voor favoriet,
+ * kijklijst en delen.
+ */
+@Composable
+private fun DetailActionBar(
+    item: CatalogItem,
+    enabledAccountCount: Int,
+    favorites: SavedTitlesStore,
+    watchlist: SavedTitlesStore,
+    personalVersion: Int,
+    onPersonalChange: () -> Unit,
+    onSelectSources: () -> Unit,
+    onOpenSettings: () -> Unit,
+    trakt: TraktController? = null,
+    kronix: KronixController? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
+    val isListed = remember(item.key, personalVersion) { watchlist.contains(item) }
+    val social = kronix?.social
+    val shareContentID = KronixSocialRule.contentIDFor(item)
+    var showShare by remember(item.key) { mutableStateOf(false) }
+    if (showShare && social != null) {
+        KronixShareDialog(item = item, controller = social, onDismiss = { showShare = false })
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (item.kind == MediaKind.Movie) {
+            VeyraButton(
+                text = if (enabledAccountCount == 0) "Mediaservers beheren" else "Afspelen",
+                onClick = { if (enabledAccountCount == 0) onOpenSettings() else onSelectSources() },
+                modifier = Modifier.widthIn(min = 240.dp).width(360.dp),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            VeyraIconButton(
+                icon = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = if (isFavorite) "Uit favorieten" else "In favorieten",
+                prominent = isFavorite,
+                onClick = {
+                    val nowFavorite = favorites.toggle(item)
+                    kronix?.onFavorite(item, nowFavorite)
+                    scope.launch { trakt?.mirrorFavorite(item, nowFavorite) }
+                    onPersonalChange()
+                },
+            )
+            VeyraIconButton(
+                icon = if (isListed) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                contentDescription = if (isListed) "Van kijklijst" else "Op kijklijst",
+                prominent = isListed,
+                onClick = {
+                    val nowListed = watchlist.toggle(item)
+                    kronix?.onWatchlist(item, nowListed)
+                    scope.launch { trakt?.mirrorWatchlist(item, nowListed) }
+                    onPersonalChange()
+                },
+            )
+            if (social != null && kronix?.linked == true && shareContentID != null) {
+                VeyraIconButton(
+                    icon = Icons.Filled.Share,
+                    contentDescription = "Delen",
+                    onClick = { showShare = true },
+                )
+            }
         }
     }
 }
@@ -546,38 +690,27 @@ private fun EpisodePickRow(
 }
 
 /**
- * Je persoonlijke knoppen bij deze titel (Apple: het titelmenu met hart, kijklijst, cijfer en
- * "Toevoegen aan collectie"): favoriet, kijklijst, je cijfer 1–10 en in welke collecties hij zit.
- * Alles staat meteen op dit apparaat, ook zonder Trakt.
+ * Je persoonlijke keuzes bij deze titel die Apple in het titelmenu onderbrengt: je cijfer 1–10 en
+ * in welke collecties hij zit. De favoriet-, kijklijst- en deelknop staan als ronde knoppen in de
+ * actierij erboven (zie [DetailActionBar]).
  */
 @Composable
 private fun PersonalActionsCard(
     item: CatalogItem,
-    favorites: SavedTitlesStore,
-    watchlist: SavedTitlesStore,
     ratings: TitleRatingsStore,
     collections: CollectionsStore,
-    watched: Boolean,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
     trakt: TraktController? = null,
     kronix: KronixController? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
-    val isListed = remember(item.key, personalVersion) { watchlist.contains(item) }
     val rating = remember(item.key, personalVersion) { ratings.rating(item) }
     val membership = remember(item.key, personalVersion) {
         collections.collectionsContaining(item).map { it.id }.toSet()
     }
     val all = remember(personalVersion) { collections.all() }
     var newCollection by remember(item.key) { mutableStateOf("") }
-    val social = kronix?.social
-    val shareContentID = KronixSocialRule.contentIDFor(item)
-    var showShare by remember(item.key) { mutableStateOf(false) }
-    if (showShare && social != null) {
-        KronixShareDialog(item = item, controller = social, onDismiss = { showShare = false })
-    }
 
     Column(
         modifier = Modifier
@@ -586,33 +719,6 @@ private fun PersonalActionsCard(
             .veyraCard(radius = 18.dp)
             .padding(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VeyraChip(
-                text = if (isFavorite) "♥ In favorieten" else "♡ Favoriet",
-                selected = isFavorite,
-                onClick = {
-                    val nowFavorite = favorites.toggle(item)
-                    kronix?.onFavorite(item, nowFavorite)
-                    scope.launch { trakt?.mirrorFavorite(item, nowFavorite) }
-                    onPersonalChange()
-                },
-            )
-            VeyraChip(
-                text = if (isListed) "✓ Op kijklijst" else "＋ Kijklijst",
-                selected = isListed,
-                onClick = {
-                    val nowListed = watchlist.toggle(item)
-                    kronix?.onWatchlist(item, nowListed)
-                    scope.launch { trakt?.mirrorWatchlist(item, nowListed) }
-                    onPersonalChange()
-                },
-            )
-            if (watched) VeyraPill(text = "GEZIEN", color = VeyraColors.green)
-            if (social != null && kronix?.linked == true && shareContentID != null) {
-                VeyraChip(text = "Delen", onClick = { showShare = true })
-            }
-        }
-        Spacer(Modifier.height(14.dp))
         Text(
             text = if (rating != null) "Jouw cijfer · $rating/10 (nog eens klikken haalt het weg)" else "Jouw cijfer (1–10)",
             color = VeyraColors.secondary,

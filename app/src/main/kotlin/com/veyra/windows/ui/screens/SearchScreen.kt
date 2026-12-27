@@ -1,5 +1,10 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,11 +14,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,20 +32,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
+import com.veyra.windows.data.search.SearchHistoryStore
+import com.veyra.windows.data.search.SearchKind
+import com.veyra.windows.data.search.SearchLogic
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraScreenHeader
-import com.veyra.windows.ui.VeyraTextField
+import com.veyra.windows.ui.VeyraSearchField
+import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -47,8 +65,9 @@ private sealed interface SearchLoad {
 }
 
 /**
- * Zoeken in TMDB (`search/multi`), de eerste zoekfunctie van de Windows-app. Zoeken in je eigen
- * bibliotheek, in je gevolgde programma's en in live kanalen volgt zodra die bronnen er zijn (reeks 2/5).
+ * Zoeken zoals Apple's SearchView: een zoekbalk bovenaan, je recente zoekopdrachten zolang het
+ * veld leeg is, en resultaten uit TMDB's `search/multi` met de knoppen "Films (n)"/"Series (n)"
+ * waaruit je één raster tegelijk kiest.
  */
 @Composable
 fun SearchScreen(
@@ -56,20 +75,24 @@ fun SearchScreen(
     onOpenSettings: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     privacy: PrivacyGate? = null,
+    history: SearchHistoryStore? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var state by remember(client) { mutableStateOf<SearchLoad>(SearchLoad.Idle) }
+    var kind by remember { mutableStateOf(SearchKind.Films) }
+    var recent by remember { mutableStateOf(history?.load().orEmpty()) }
+
+    val trimmed = query.trim()
 
     LaunchedEffect(query, client) {
-        val text = query.trim()
-        if (!client.hasToken || text.length < 2) {
+        if (!client.hasToken || trimmed.length < SearchLogic.MIN_QUERY_LENGTH) {
             state = SearchLoad.Idle
             return@LaunchedEffect
         }
         delay(350)
         state = SearchLoad.Loading
         state = try {
-            SearchLoad.Ready(client.search(text))
+            SearchLoad.Ready(client.search(trimmed))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -77,10 +100,22 @@ fun SearchScreen(
         }
     }
 
+    // Zoals Apple's VeyraSearchHistory: pas onthouden als de zoekopdracht even stilstaat en resultaten gaf.
+    LaunchedEffect(state, trimmed) {
+        val current = state as? SearchLoad.Ready ?: return@LaunchedEffect
+        if (current.items.isNotEmpty() && trimmed.length >= SearchLogic.HISTORY_MIN_LENGTH && history != null) {
+            delay(1500)
+            recent = history.record(trimmed)
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader("Zoeken", "Zoek films en series in TMDB.")
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
+        VeyraSectionTitle(
+            text = "Zoeken",
+            subtitle = if (history != null) "TMDB · recent onthouden" else "TMDB",
+        )
+        Spacer(Modifier.height(14.dp))
         if (!client.hasToken) {
             VeyraEmptyState(
                 title = "Verbind TMDB",
@@ -91,25 +126,44 @@ fun SearchScreen(
             }
             return
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            VeyraTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "Titel van een film of serie",
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-            )
-            if (state is SearchLoad.Loading) {
-                Text("Zoeken…", color = VeyraColors.secondary, fontSize = 13.sp)
-            }
-        }
+        VeyraSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Zoek films en series",
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+        )
         Spacer(Modifier.height(18.dp))
-        when (val current = state) {
-            SearchLoad.Idle -> Text(
+
+        if (trimmed.isEmpty()) {
+            if (recent.isNotEmpty()) {
+                RecentSearches(
+                    items = recent,
+                    onPick = { query = it },
+                    onClear = {
+                        history?.clear()
+                        recent = emptyList()
+                    },
+                )
+            } else {
+                Text(
+                    text = "Typ minstens twee letters om te zoeken.",
+                    color = VeyraColors.secondary,
+                    fontSize = 14.sp,
+                )
+            }
+            return
+        }
+        if (trimmed.length < SearchLogic.MIN_QUERY_LENGTH) {
+            Text(
                 text = "Typ minstens twee letters.",
                 color = VeyraColors.secondary,
                 fontSize = 14.sp,
             )
-            SearchLoad.Loading -> VeyraLoading("Zoeken…")
+            return
+        }
+
+        when (val current = state) {
+            SearchLoad.Idle, SearchLoad.Loading -> VeyraLoading("Zoeken…")
             is SearchLoad.Failed -> VeyraEmptyState(
                 title = "Zoeken lukte niet",
                 message = current.message,
@@ -119,23 +173,112 @@ fun SearchScreen(
                 val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
                 if (visible.isEmpty()) {
                     Text(
-                        text = "Geen titels gevonden voor “${query.trim()}”.",
+                        text = "Geen resultaten voor “$trimmed”.",
                         color = VeyraColors.secondary,
                         fontSize = 14.sp,
                     )
                 } else {
+                    val movieCount = SearchLogic.movieCount(visible)
+                    val seriesCount = SearchLogic.seriesCount(visible)
+                    val selectedKind = SearchKind.resolved(kind, movieCount, seriesCount)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SearchKind.entries.forEach { entry ->
+                            val count = if (entry == SearchKind.Films) movieCount else seriesCount
+                            VeyraChip(
+                                text = entry.title(count),
+                                selected = selectedKind == entry,
+                                enabled = count > 0,
+                                onClick = { kind = entry },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    val shown = SearchLogic.forKind(visible, selectedKind)
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 148.dp),
+                        columns = GridCells.Adaptive(minSize = 150.dp),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = ScreenPadding),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        items(items = visible, key = { it.key }) { item ->
-                            PosterCard(item = item, onClick = { onOpenItem(item) })
+                        items(items = shown, key = { it.key }) { item ->
+                            PosterCard(
+                                item = item,
+                                onClick = { onOpenItem(item) },
+                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                            )
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** "RECENT" met de laatste zoekopdrachten, zoals Apple's `VeyraSearchRecentSection`. */
+@Composable
+private fun RecentSearches(
+    items: List<String>,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "RECENT",
+                color = VeyraColors.cyan,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+                modifier = Modifier.weight(1f),
+            )
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            Text(
+                text = "Wis",
+                color = if (hovered) VeyraColors.ice else VeyraColors.secondary,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .hoverable(interaction)
+                    .clickable(interactionSource = interaction, indication = null, onClick = onClear)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+        items.take(SearchLogic.HISTORY_VISIBLE).forEach { entry ->
+            val interaction = remember(entry) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val shape = RoundedCornerShape(14.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .clip(shape)
+                    .background(Color.White.copy(alpha = if (hovered) 0.11f else 0.07f), shape)
+                    .hoverable(interaction)
+                    .clickable(interactionSource = interaction, indication = null) { onPick(entry) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.History,
+                    contentDescription = null,
+                    tint = VeyraColors.cyan,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = entry,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                )
             }
         }
     }

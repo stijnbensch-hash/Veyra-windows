@@ -100,6 +100,18 @@ object HomeLogic {
         genreNames(kind, genreIds).take(2).joinToString(", ")
 
     /**
+     * De genrefilter-opties zoals op Apple's Films/Series (`MediaFiltersRowIOS`): alle genres van
+     * dat soort, op naam gesorteerd. Hetzelfde register als de metaregels hierboven.
+     */
+    fun genreOptions(kind: MediaKind): List<Pair<Int, String>> {
+        val table = if (kind == MediaKind.Movie) movieGenres else seriesGenres
+        return table.entries.map { it.key to it.value }.sortedBy { it.second.lowercase(Locale.ROOT) }
+    }
+
+    fun genreName(kind: MediaKind, genreId: Int): String? =
+        (if (kind == MediaKind.Movie) movieGenres else seriesGenres)[genreId]
+
+    /**
      * De titels voor de hero-wissel: alleen wat een achtergrondbeeld heeft (Apple:
      * `HeroSpotlightLoader` laat titels zonder backdrop weg), zonder dubbele titels en begrensd.
      */

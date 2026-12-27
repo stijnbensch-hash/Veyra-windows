@@ -79,6 +79,7 @@ import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ServerStore
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
+import com.veyra.windows.data.search.SearchHistoryStore
 import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsBadgeStore
 import com.veyra.windows.data.sports.SportsHighlight
@@ -223,6 +224,7 @@ fun VeyraRoot(
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
+    val searchHistoryStore = remember { SearchHistoryStore(dataDir.resolve("search-history.json")) }
     val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
     val traktController = remember { TraktController(traktStore) }
     val simklStore = remember { SimklStore(dataDir.resolve("simkl.json")) }
@@ -720,6 +722,7 @@ fun VeyraRoot(
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
+                                    onNavigate = { destination = it },
                                     privacy = privacyGate,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
@@ -727,6 +730,7 @@ fun VeyraRoot(
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
+                                    onNavigate = { destination = it },
                                     privacy = privacyGate,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
@@ -774,6 +778,7 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
                                     privacy = privacyGate,
+                                    history = searchHistoryStore,
                                 )
                                 VeyraDestination.Live -> LiveTvScreen(
                                     store = iptvStore,

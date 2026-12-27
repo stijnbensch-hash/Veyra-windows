@@ -7,6 +7,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,6 +44,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -56,33 +60,200 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 
+/**
+ * De brede balkknop zoals Apple's `VeyraBarButtonStyle` (Shared/Components/VeyraIconButtonStyle.swift):
+ * op de Mac een afronding van 18, de gelaagde vulling (`VeyraFrame.fill`), een rustend ijs→rood
+ * kader van 1,25 dat bij hover/focus of bij een `prominent` knop het felle ijs→cyaan→rood kader
+ * van 2 wordt, en een lichte drukschaal. De knoppen op de Mac hebben `.headline` (17 punten
+ * semivetzwart) en 16×11 binnenmarge.
+ */
 @Composable
 fun VeyraButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    prominent: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val active = (prominent || hovered || focused) && enabled
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
+            .scale(if (pressed && enabled) 0.98f else 1f)
             .hoverable(interaction, enabled = enabled)
-            .clip(RoundedCornerShape(12.dp))
-            .veyraCard(active = (hovered || focused) && enabled, radius = 12.dp, primary = true)
+            .clip(shape)
+            .background(VeyraFrame.fill, shape)
+            .border(
+                width = if (active) 2.dp else 1.25.dp,
+                brush = if (active) VeyraFrame.active else VeyraFrame.resting,
+                shape = shape,
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, style = MaterialTheme.typography.button, color = Color.White)
+        Text(
+            text = text,
+            color = Color.White.copy(alpha = if (pressed && enabled) 0.72f else 1f),
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
+}
+
+/**
+ * De ronde actieknop zoals Apple's `VeyraIconButtonStyle`: 38 punten, cirkel met `VeyraFrame.fill`,
+ * een rustend kader van 1,5 (focus, hover of `prominent`: 2,5 en het felle ijs→cyaan→rood kader),
+ * en schaalt onder de muis naar 1,04 (ingedrukt 0,94). Gebruikt voor de secundaire knoppen naast
+ * "Afspelen" op de titelpagina en in de spelerbalk.
+ */
+@Composable
+fun VeyraIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    prominent: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val active = (prominent || hovered || focused || pressed) && enabled
+    val scale = when {
+        !enabled -> 1f
+        focused -> 1.06f
+        pressed -> 0.94f
+        hovered -> 1.04f
+        else -> 1f
+    }
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .alpha(if (enabled) (if (pressed) 0.72f else 1f) else 0.45f)
+            .scale(scale)
+            .hoverable(interaction, enabled = enabled)
+            .clip(CircleShape)
+            .background(VeyraFrame.fill, CircleShape)
+            .border(
+                width = if (active) 2.5.dp else 1.5.dp,
+                brush = if (active) VeyraFrame.active else VeyraFrame.resting,
+                shape = CircleShape,
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+/**
+ * Het zoekveld zoals het systeem-zoekveld op de Mac: een ronde glasbalk met het vergrootglas links
+ * en, zodra je typt, een wis-knop rechts. Gebruikt door Zoeken en de lijstschermen.
+ */
+@Composable
+fun VeyraSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onSubmit: (() -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(14.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
+        textStyle = TextStyle(
+            color = Color.White,
+            fontSize = 15.sp,
+            fontFamily = FontFamily.SansSerif,
+        ),
+        cursorBrush = SolidColor(VeyraColors.cyan),
+        modifier = modifier,
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(VeyraFrame.fill, shape)
+                    .border(
+                        width = if (focused) 2.dp else 1.dp,
+                        brush = if (focused) VeyraFrame.active else VeyraFrame.resting,
+                        shape = shape,
+                    )
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = if (focused) VeyraColors.cyan else Color.White.copy(alpha = 0.66f),
+                    modifier = Modifier.size(18.dp),
+                )
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = VeyraColors.faint,
+                            fontSize = 15.sp,
+                            fontFamily = FontFamily.SansSerif,
+                            maxLines = 1,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (value.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onValueChange("") },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Wissen",
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** Een invoerveld in Veyra-glas, met een rustig kader en cyaan cursor (Material 2 TextField heeft een witte onderlijn). */

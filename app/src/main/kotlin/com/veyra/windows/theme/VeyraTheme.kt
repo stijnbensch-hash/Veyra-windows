@@ -117,7 +117,7 @@ val VeyraTypography = Typography(
     button = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
+        fontSize = 17.sp,
     ),
 )
 

@@ -13,7 +13,20 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 @Serializable
-private data class TmdbPage<T>(val results: List<T> = emptyList())
+private data class TmdbPage<T>(
+    val results: List<T> = emptyList(),
+    val page: Int = 1,
+    val total_pages: Int = 1,
+)
+
+/** Eén pagina uit de catalogus, met het paginanummer dat TMDB teruggaf (voor "meer laden"). */
+data class CatalogPageResult(
+    val items: List<CatalogItem>,
+    val page: Int,
+    val totalPages: Int,
+) {
+    val hasMore: Boolean get() = page < totalPages
+}
 
 @Serializable
 private data class TmdbMovieCollectionRef(val id: Int = 0, val name: String = "")
@@ -169,7 +182,8 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
 class TmdbClient(
     private val token: String,
     private val language: String = "nl-NL",
-    private val region: String = "NL",
+    /** De kijkregio van de catalogus (Apple's `catalog.watchRegion`), ook voor de filtersamenvatting. */
+    val region: String = "NL",
     private val http: OkHttpClient = sharedHttp(),
 ) {
     private val json = Json {
@@ -295,6 +309,26 @@ class TmdbClient(
     suspend fun discover(kind: MediaKind, params: Map<String, String>, page: Int = 1): List<CatalogItem> {
         val path = if (kind == MediaKind.Movie) "discover/movie" else "discover/tv"
         return requestPage(path, params + ("page" to page.toString())).mapNotNull { it.toItem(kind) }
+    }
+
+    /**
+     * Eén pagina uit de catalogus met het bijbehorende paginanummer en totaal, zoals Apple's
+     * `VeyraCatalogFeed`: `discover` met filters of het `trending`-eindpunt. De query komt uit
+     * `CatalogFeed.query`.
+     */
+    suspend fun catalogPage(
+        kind: MediaKind,
+        path: String,
+        params: Map<String, String>,
+        page: Int,
+    ): CatalogPageResult {
+        val body = get(path, params + ("page" to page.toString()))
+        val dto = json.decodeFromString<TmdbPage<TmdbItemDto>>(body)
+        return CatalogPageResult(
+            items = dto.results.mapNotNull { it.toItem(kind) },
+            page = dto.page.takeIf { it > 0 } ?: page,
+            totalPages = dto.total_pages.takeIf { it > 0 } ?: page,
+        )
     }
 
     /** De titels die lijken op deze titel ("zoals Dark"): TMDB's `similar`-lijst. */
