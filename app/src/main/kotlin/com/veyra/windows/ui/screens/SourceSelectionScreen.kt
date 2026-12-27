@@ -40,6 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.iptv.IptvProvider
+import com.veyra.windows.data.iptv.IptvSourceType
+import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.servers.DiagnosticState
 import com.veyra.windows.data.servers.FormatFilterRules
 import com.veyra.windows.data.servers.FormatFilters
@@ -90,24 +93,30 @@ fun SourceSelectionScreen(
     formatFilters: FormatFilters,
     sourceOrderStore: SourceOrderStore,
     resolver: SourceResolver,
+    iptvProviders: List<IptvProvider> = emptyList(),
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onPlay: (PlayableSource) -> Unit,
 ) {
     val enabled = accounts.filter { it.enabled }
-    val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
+    val iptvXtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+    val hasSearch = enabled.isNotEmpty() || iptvXtream.isNotEmpty()
+    val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" } +
+        "|" + iptvXtream.joinToString("|") { "${it.id}:${it.serverUrl}:${it.username}" }
     var attempt by remember(target) { mutableIntStateOf(0) }
     var retryForce by remember(target) { mutableStateOf(false) }
     var loading by remember(target) { mutableStateOf(true) }
     var result by remember(target) { mutableStateOf<SourceLookupResult?>(null) }
     var directSources by remember(target) { mutableStateOf<List<PlayableSource>>(emptyList()) }
+    var iptvSources by remember(target) { mutableStateOf<List<PlayableSource>>(emptyList()) }
     var error by remember(target) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(target, accountsKey, attempt) {
-        if (enabled.isEmpty()) {
+        if (!hasSearch) {
             loading = false
             result = SourceLookupResult(emptyList(), emptyList())
             directSources = emptyList()
+            iptvSources = emptyList()
             error = null
             return@LaunchedEffect
         }
@@ -131,6 +140,13 @@ fun SourceSelectionScreen(
                 }
             }.orEmpty()
             directSources = direct
+            iptvSources = if (iptvXtream.isEmpty()) emptyList() else try {
+                IptvVodSourceProvider.lookup(iptvXtream, target.query, force = force)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
             result = resolver.lookup(accounts, target.query, force = force)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -141,7 +157,7 @@ fun SourceSelectionScreen(
         }
     }
 
-    val allSources = (directSources + result?.sources.orEmpty()).distinctBy { it.id }
+    val allSources = (directSources + result?.sources.orEmpty() + iptvSources).distinctBy { it.id }
     val visibleSources = allSources.filterNot { FormatFilterRules.hiddenBy(it, formatFilters) }
     val hiddenCount = allSources.size - visibleSources.size
     val originNames = visibleSources.map { it.originLabel }.distinct()
@@ -174,25 +190,32 @@ fun SourceSelectionScreen(
             SourceHero(target)
 
             Spacer(Modifier.height(18.dp))
-            if (enabled.isEmpty()) {
+            if (!hasSearch) {
                 VeyraEmptyState(
                     title = "Nog geen mediaservers",
-                    message = "Koppel je eigen mediaserver, zoals Jellyfin, Emby, Plex of een WebDAV-map. Daarna zoekt Veyra bij elke titel naar direct afspeelbare bronnen en laat het zien waarom een server niets gaf.",
+                    message = "Koppel je eigen mediaserver, zoals Jellyfin, Emby, Plex of een WebDAV-map. Daarna zoekt Veyra bij elke titel naar direct afspeelbare bronnen en laat het zien waarom een server niets gaf. Een IPTV-film of -serie vindt Veyra ook via je Xtream-portal in Live tv.",
                 ) {
                     VeyraButton("Mediaservers beheren", onOpenSettings)
                 }
             }
 
-            if (enabled.isNotEmpty() && loading && result == null) {
-                VeyraLoading("Bronnen zoeken bij ${enabled.size} ${if (enabled.size == 1) "server" else "servers"}…", Modifier.fillMaxWidth().height(180.dp))
-            } else if (enabled.isNotEmpty() && error != null && result == null) {
+            if (hasSearch && loading && result == null) {
+                val searchLabel = when {
+                    enabled.isNotEmpty() && iptvXtream.isNotEmpty() ->
+                        "Bronnen zoeken bij ${enabled.size} ${if (enabled.size == 1) "server" else "servers"} en IPTV…"
+                    enabled.isNotEmpty() ->
+                        "Bronnen zoeken bij ${enabled.size} ${if (enabled.size == 1) "server" else "servers"}…"
+                    else -> "Bronnen zoeken bij je IPTV-portals…"
+                }
+                VeyraLoading(searchLabel, Modifier.fillMaxWidth().height(180.dp))
+            } else if (hasSearch && error != null && result == null) {
                 VeyraEmptyState(
                     title = "Zoeken mislukte",
                     message = error ?: "Onbekende fout.",
                 ) {
                     VeyraButton("Opnieuw zoeken", { attempt += 1 })
                 }
-            } else if (enabled.isNotEmpty()) {
+            } else if (hasSearch) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +303,7 @@ fun SourceSelectionScreen(
                 } else if (shownSources.isEmpty()) {
                     VeyraEmptyState(
                         title = if (loading) "Bronnen zoeken…" else "Geen bron gevonden",
-                        message = "Geen van je mediaservers heeft een direct afspeelbare bron voor deze titel. Bekijk hieronder per server wat er gebeurde.",
+                        message = "Geen van je mediaservers of IPTV-portals heeft een direct afspeelbare bron voor deze titel. Bekijk hieronder per server wat er gebeurde.",
                     ) {
                         VeyraButton("Opnieuw zoeken", {
                             retryForce = true

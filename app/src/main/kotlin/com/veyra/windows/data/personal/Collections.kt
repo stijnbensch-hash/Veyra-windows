@@ -132,14 +132,16 @@ data class VeyraCollection(
                 }
             CollectionSortMode.DateAdded -> items.sortedWith(compareBy<CollectionItem> { it.addedAt }.thenBy { it.manualSortIndex })
             CollectionSortMode.ReleaseDate -> items.sortedWith(
-                compareBy<CollectionItem> { it.year == null }.thenByDescending { it.year ?: 0 }.then(byTitle),
+                compareBy<CollectionItem> { it.year == null }
+                    .thenBy { it.year ?: 0 }
+                    .thenBy { it.manualSortIndex },
             )
             CollectionSortMode.Title -> items.sortedWith(byTitle)
         }
 
-    private companion object {
-        val collator: Collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
-        val byTitle: Comparator<CollectionItem> = Comparator { lhs, rhs -> collator.compare(lhs.title.trim(), rhs.title.trim()) }
+    companion object {
+        private val collator: Collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+        private val byTitle: Comparator<CollectionItem> = Comparator { lhs, rhs -> collator.compare(lhs.title.trim(), rhs.title.trim()) }
     }
 }
 

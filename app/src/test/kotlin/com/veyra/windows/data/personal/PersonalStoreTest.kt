@@ -178,7 +178,7 @@ class PersonalStoreTest {
         val file = dir.resolve("collections.json")
         var clock = 100L
         val store = CollectionsStore(file, now = { clock })
-        val collection = store.create("Matrix", description = "De reeks")
+        val collection = store.create("Matrix", description = "De reeks", sortMode = CollectionSortMode.Manual)
         clock = 101L
         assertTrue(store.addItem(movie(603, "The Matrix", year = "1999"), collection.id))
         assertFalse(store.addItem(movie(603, "The Matrix"), collection.id))
@@ -200,7 +200,7 @@ class PersonalStoreTest {
         assertEquals(listOf("Matrix: The Animatrix", "The Matrix", "The Matrix Reloaded", "The Matrix Revolutions"),
             store.collection(collection.id)!!.orderedItems.map { it.title })
         store.setSortMode(collection.id, CollectionSortMode.ReleaseDate)
-        assertEquals(listOf("The Matrix", "Matrix: The Animatrix", "The Matrix Reloaded", "The Matrix Revolutions"),
+        assertEquals(listOf("The Matrix", "The Matrix Reloaded", "The Matrix Revolutions", "Matrix: The Animatrix"),
             store.collection(collection.id)!!.orderedItems.map { it.title })
 
         // Chronologie wordt nooit gegokt en start bij de huidige handmatige volgorde.

@@ -48,7 +48,7 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
 val VeyraDestination.placeholderMessage: String
     get() = when (this) {
         VeyraDestination.Live ->
-            "De tv-gids, M3U/Xtream/XMLTV en live afspelen volgen in reeks 5."
+            "Live tv staat op het scherm Live zelf."
         VeyraDestination.Sports ->
             "Competities, teams, wedstrijden en het sportmenu volgen in reeks 6."
         VeyraDestination.Music ->

@@ -71,7 +71,11 @@ class MpvController private constructor(
     private var sizeDirty = true
 
     private val renderSignal = Semaphore(0)
-    private val updateCallback = LibMpv.UpdateCallback { renderSignal.release() }
+    private val updateCallback = object : LibMpv.UpdateCallback {
+        override fun invoke(callbackData: Pointer) {
+            renderSignal.release()
+        }
+    }
     private val eventThread: Thread
     private val renderThread: Thread
 
@@ -199,7 +203,7 @@ class MpvController private constructor(
     private fun setFlag(name: String, value: Boolean) = setProperty(name, if (value) "yes" else "no")
 
     private fun command(vararg args: String): Int {
-        val result = mpv.mpv_command(handle, StringArray(*args))
+        val result = mpv.mpv_command(handle, StringArray(arrayOf(*args)))
         if (result < 0) lastLogError = errorText(result)
         return result
     }

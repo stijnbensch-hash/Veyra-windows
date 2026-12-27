@@ -24,6 +24,12 @@ data class PlaybackRequest(
     val backdropUrl: String? = null,
     val imageHeaders: Map<String, String> = emptyMap(),
     val contentId: String,
+    /**
+     * Een live-zender of archiefuizending: de speler bewaart er geen voortgang of kijkgeschiedenis
+     * voor (Apple: `PlayableSource.kind == .liveTV`). De gezien-markering van een uitzending loopt via
+     * `LiveEpisodeWatch`, niet via `progress.json`.
+     */
+    val isLive: Boolean = false,
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 

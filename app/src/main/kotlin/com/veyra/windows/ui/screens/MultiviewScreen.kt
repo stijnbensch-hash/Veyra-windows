@@ -1,0 +1,412 @@
+package com.veyra.windows.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asComposeImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.iptv.ChannelMatching
+import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.Multiview
+import com.veyra.windows.playback.mpv.MpvController
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraTextField
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * Multiview: twee tot vier live-zenders naast elkaar, elk in een eigen libmpv-speler (Apple:
+ * `MultiviewController`, Google TV: `Multiview.kt`). Alleen het actieve vak heeft geluid; de
+ * pijltjestoetsen wisselen van vak, Escape stopt alle stromen en gaat terug naar Live tv.
+ */
+@Composable
+fun MultiviewScreen(
+    allChannels: List<IptvChannel>,
+    initial: List<IptvChannel>,
+    volume: Int,
+    onClose: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    val count = initial.size.coerceIn(Multiview.MIN, Multiview.MAX)
+    var state by remember { mutableStateOf(Multiview.start(count, initial, allChannels)) }
+    var pickForTile by remember { mutableStateOf<Int?>(null) }
+    var pickerQuery by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF04080D))
+            .focusRequester(focusRequester)
+            .focusable()
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft -> {
+                        state = state.copy(active = Multiview.move(state, -1, 0))
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        state = state.copy(active = Multiview.move(state, 1, 0))
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        state = state.copy(active = Multiview.move(state, 0, -1))
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        state = state.copy(active = Multiview.move(state, 0, 1))
+                        true
+                    }
+                    Key.Escape -> {
+                        onClose()
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
+        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text("Multiview", style = MaterialTheme.typography.h1, color = Color.White)
+                    Text(
+                        text = "Pijltjes wisselen het actieve vak · alleen het actieve vak heeft geluid · Escape gaat terug",
+                        color = VeyraColors.secondary,
+                        fontSize = 13.sp,
+                    )
+                }
+                VeyraButton("← Terug naar Live", onClose)
+            }
+            Spacer(Modifier.height(14.dp))
+
+            val current = state
+            val tileCount = current.channels.size
+            val cols = Multiview.columns(tileCount)
+            val rows = Multiview.rows(tileCount)
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                for (row in 0 until rows) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (col in 0 until cols) {
+                            val index = row * cols + col
+                            if (index < tileCount) {
+                                MultiviewTile(
+                                    channel = current.channels.getOrNull(index),
+                                    active = current.active == index,
+                                    volume = volume,
+                                    onActivate = {
+                                        state = Multiview.activate(state, index)
+                                        runCatching { focusRequester.requestFocus() }
+                                    },
+                                    onPick = {
+                                        pickerQuery = ""
+                                        pickForTile = index
+                                    },
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f).fillMaxHeight())
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Actief vak ${current.active + 1} van $tileCount · ${current.channels.getOrNull(current.active)?.let { ChannelMatching.displayName(ChannelMatching.baseName(it.name)) } ?: "leeg"}",
+                color = VeyraColors.faint,
+                fontSize = 12.sp,
+            )
+        }
+
+        pickForTile?.let { index ->
+            val query = pickerQuery.trim().lowercase(Locale.ROOT)
+            val matches = allChannels.filter { channel ->
+                query.isEmpty() ||
+                    channel.name.lowercase(Locale.ROOT).contains(query) ||
+                    (channel.group?.lowercase(Locale.ROOT)?.contains(query) == true)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF04080D).copy(alpha = 0.88f))
+                    .clickable { pickForTile = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 620.dp)
+                        .fillMaxWidth()
+                        .padding(ScreenPadding)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF0B121B))
+                        .border(1.dp, VeyraFrame.resting, RoundedCornerShape(18.dp))
+                        .padding(18.dp),
+                ) {
+                    Text("Kies een zender voor vak ${index + 1}", style = MaterialTheme.typography.h4, color = Color.White)
+                    Spacer(Modifier.height(10.dp))
+                    VeyraTextField(
+                        value = pickerQuery,
+                        onValueChange = { pickerQuery = it },
+                        placeholder = "Zoek een zender",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        matches.take(120).forEach { channel ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.04f))
+                                    .clickable {
+                                        state = Multiview.set(state, index, channel)
+                                        pickForTile = null
+                                        runCatching { focusRequester.requestFocus() }
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RemoteImage(
+                                    url = channel.logoUrl,
+                                    contentDescription = channel.name,
+                                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = ChannelMatching.displayName(ChannelMatching.baseName(channel.name)),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = channel.group ?: channel.providerName,
+                                        color = VeyraColors.faint,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (matches.isEmpty()) {
+                            Text("Geen zender gevonden.", color = VeyraColors.secondary, fontSize = 13.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    VeyraButton("Annuleren", onClick = { pickForTile = null })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiviewTile(
+    channel: IptvChannel?,
+    active: Boolean,
+    volume: Int,
+    onActivate: () -> Unit,
+    onPick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    var controller by remember { mutableStateOf<MpvController?>(null) }
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        val created = MpvController.create { message ->
+            scope.launch(Dispatchers.Main) { error = message }
+        }
+        controller = created
+        created?.frameListener = { image ->
+            scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() }
+        }
+        created?.errorListener = { mpvError ->
+            scope.launch(Dispatchers.Main) { error = mpvError.message }
+        }
+        created?.endedListener = { _, _ ->
+            scope.launch(Dispatchers.Main) { loading = false }
+        }
+        onDispose {
+            created?.frameListener = null
+            created?.errorListener = null
+            created?.endedListener = null
+            created?.close()
+            controller = null
+        }
+    }
+
+    LaunchedEffect(channel?.streamUrl) {
+        val activeController = controller ?: return@LaunchedEffect
+        error = null
+        frame = null
+        if (channel == null) {
+            loading = false
+            activeController.stop()
+        } else {
+            loading = true
+            activeController.load(channel.streamUrl, mapOf("User-Agent" to "Veyra/1.0 (Windows)"), 0.0)
+        }
+    }
+
+    LaunchedEffect(active, channel?.streamUrl, volume) {
+        val activeController = controller ?: return@LaunchedEffect
+        activeController.setMuted(!active)
+        activeController.setVolume(volume.coerceIn(0, 130))
+    }
+
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(Color.Black)
+            .border(if (active) 1.5.dp else 0.5.dp, if (active) VeyraColors.cyan else VeyraFrame.quiet, shape)
+            .clickable(onClick = onActivate),
+    ) {
+        val bitmap = frame
+        if (channel == null) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Leeg vak", color = VeyraColors.faint, fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                VeyraButton("Kies zender", onClick = onPick)
+            }
+        } else {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = channel.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = error ?: if (loading) "Laden…" else "",
+                        color = if (error != null) VeyraColors.red else VeyraColors.secondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().align(Alignment.TopStart).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (active) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(VeyraColors.cyan.copy(alpha = 0.24f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text("GELUID", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF04080D).copy(alpha = 0.72f))
+                        .clickable(onClick = onPick)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("Wissel", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomStart)
+                    .background(Color(0xFF04080D).copy(alpha = 0.66f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = listOfNotNull(
+                        ChannelMatching.displayName(ChannelMatching.baseName(channel.name)),
+                        channel.group,
+                    ).joinToString(" · "),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}

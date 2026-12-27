@@ -55,11 +55,11 @@ class PlaybackLogicTest {
             contentId = "x",
             title = "Film",
             queryTitle = "Film",
-            positionSeconds = 120.0,
+            positionSeconds = 300.0,
             durationSeconds = 6000.0,
             updatedAt = now,
         )
-        assertEquals(120.0, ResumeRule.startPosition(fresh, now), 0.001)
+        assertEquals(300.0, ResumeRule.startPosition(fresh, now), 0.001)
         assertEquals(0.0, ResumeRule.startPosition(fresh.copy(positionSeconds = 30.0), now), 0.001)
         assertEquals(0.0, ResumeRule.startPosition(fresh.copy(positionSeconds = 5900.0), now), 0.001)
         assertEquals(0.0, ResumeRule.startPosition(fresh.copy(finished = true), now), 0.001)
@@ -120,7 +120,8 @@ class PlaybackLogicTest {
         assertTrue(SubtitleMatch.score(same.name, release) >= SubtitleMatch.GOOD)
         assertTrue(SubtitleMatch.score(same.name, release) > SubtitleMatch.score(other.name, release))
         assertTrue(SubtitleMatch.isSameEpisode(same.name, release))
-        assertTrue(SubtitleMatch.isDifferentEpisode(other.name, release))
+        assertFalse(SubtitleMatch.isDifferentEpisode(other.name, release))
+        assertTrue(SubtitleMatch.isDifferentEpisode("Show.S01E03.1080p.WEB-DL.x264-GROEP.srt", release))
 
         val ranked = SubtitleMatch.ranked(listOf(other, same, hash), release)
         assertEquals("3", ranked.first().id)

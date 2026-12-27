@@ -17,6 +17,9 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -48,6 +51,8 @@ import com.veyra.windows.ui.screens.FavoritesScreen
 import com.veyra.windows.ui.screens.HistoryScreen
 import com.veyra.windows.ui.screens.HomeScreen
 import com.veyra.windows.ui.screens.LibraryScreen
+import com.veyra.windows.ui.screens.LiveTvScreen
+import com.veyra.windows.ui.screens.MultiviewScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
 import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.SearchScreen
@@ -59,6 +64,9 @@ import com.veyra.windows.ui.screens.WatchlistScreen
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
 private data class SeriesContext(val series: LibraryItem, val episodes: List<LibraryItem>)
+
+/** Wat Multiview opent: de hele zenderlijst om in te wisselen en de vakken die al gevuld zijn. */
+private data class MultiviewLaunch(val all: List<IptvChannel>, val initial: List<IptvChannel>)
 
 private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource): PlaybackRequest {
     val query = target.query
@@ -106,6 +114,8 @@ fun VeyraRoot() {
     val filterStore = remember { FormatFiltersStore() }
     val sourceOrderStore = remember { SourceOrderStore() }
     val sourceResolver = remember { SourceResolver() }
+    val iptvStore = remember { IptvStore() }
+    val iptvRepository = remember { IptvRepository() }
     val playbackSettingsStore = remember { PlaybackSettingsStore() }
     val progressStore = remember { WatchProgressStore() }
     val dataDir = remember { AppPaths.dataDir() }
@@ -144,6 +154,9 @@ fun VeyraRoot() {
     var librarySeries by remember { mutableStateOf<Pair<LibraryItem, MediaServerAccount>?>(null) }
     var seriesContext by remember { mutableStateOf<SeriesContext?>(null) }
     var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
+    var multiview by remember { mutableStateOf<MultiviewLaunch?>(null) }
+    var liveOnFinished by remember { mutableStateOf<((Long) -> Unit)?>(null) }
+    var liveStartedAt by remember { mutableStateOf<Long?>(null) }
     val subtitleService = remember { SubtitleService { playbackSettings } }
     val introDb = remember { IntroDbClient(apiKey = { playbackSettings.introDbApiKey }) }
     val client = remember(settings.tmdbReadAccessToken, settings.language, settings.region) {
@@ -207,10 +220,31 @@ fun VeyraRoot() {
                         null
                     },
                     onClose = {
+                        val finished = liveOnFinished
+                        val started = liveStartedAt
+                        liveOnFinished = null
+                        liveStartedAt = null
                         playing = null
+                        if (finished != null && started != null) {
+                            val watched = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
+                            runCatching { finished(watched) }
+                        }
                         personalChanged()
                     },
                 )
+            } else if (multiview != null) {
+                val launch = multiview
+                if (launch != null) {
+                    Box(Modifier.fillMaxSize()) {
+                        VeyraBackground()
+                        MultiviewScreen(
+                            allChannels = launch.all,
+                            initial = launch.initial,
+                            volume = playbackSettings.volume,
+                            onClose = { multiview = null },
+                        )
+                    }
+                }
             } else {
                 VeyraBackground()
                 Row(Modifier.fillMaxSize()) {
@@ -235,6 +269,7 @@ fun VeyraRoot() {
                                 formatFilters = formatFilters,
                                 sourceOrderStore = sourceOrderStore,
                                 resolver = sourceResolver,
+                                iptvProviders = iptvStore.state.providers,
                                 onBack = { selection = null },
                                 onOpenSettings = openSettings,
                                 onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
@@ -365,6 +400,19 @@ fun VeyraRoot() {
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
                                 )
+                                VeyraDestination.Live -> LiveTvScreen(
+                                    store = iptvStore,
+                                    repository = iptvRepository,
+                                    onPlayLive = { request, onFinished ->
+                                        liveOnFinished = onFinished
+                                        liveStartedAt = System.currentTimeMillis()
+                                        playing = request
+                                    },
+                                    onOpenMultiview = { all, chosen ->
+                                        multiview = MultiviewLaunch(all, chosen)
+                                    },
+                                    onOpenSettings = openSettings,
+                                )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
                                     settingsPath = settingsStore.path.toString(),
@@ -374,6 +422,8 @@ fun VeyraRoot() {
                                     formatFilters = formatFilters,
                                     onFormatFiltersChange = updateFormatFilters,
                                     sourceOrderStore = sourceOrderStore,
+                                    iptvStore = iptvStore,
+                                    iptvRepository = iptvRepository,
                                     backupManager = backupManager,
                                     personalVersion = personalVersion,
                                     onPersonalChange = personalChanged,

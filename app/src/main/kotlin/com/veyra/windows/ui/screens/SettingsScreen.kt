@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
@@ -54,6 +56,8 @@ fun SettingsScreen(
     formatFilters: FormatFilters,
     onFormatFiltersChange: (FormatFilters) -> Unit,
     sourceOrderStore: SourceOrderStore,
+    iptvStore: IptvStore,
+    iptvRepository: IptvRepository,
     backupManager: PersonalBackupManager,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
@@ -191,6 +195,9 @@ fun SettingsScreen(
                 onFormatFiltersChange = onFormatFiltersChange,
                 sourceOrderStore = sourceOrderStore,
             )
+
+            Spacer(Modifier.height(22.dp))
+            IptvSettingsSection(store = iptvStore, repository = iptvRepository)
 
             Spacer(Modifier.height(22.dp))
             Column(
@@ -336,7 +343,7 @@ fun SettingsScreen(
                 Text("Over deze reeks", style = MaterialTheme.typography.h4, color = Color.White)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Veyra voor Windows 0.4.2 (reeks 4c). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties en Veyra Now (reeks 4a en 4b), en nu back-up en herstel van je persoonlijke gegevens in Instellingen. Trakt/Simkl/MDBList, synchronisatie tussen apparaten en de latere reeksen (Live tv, sport, Kronix, muziek, podcasts, Vraag Veyra, Verras me, private modus, verpakking) volgen nog.",
+                    text = "Veyra voor Windows 0.5.0 (reeks 5). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties, Veyra Now en back-up (reeks 4), en nu Live tv: M3U- en Xtream-providers, tv-gids met XMLTV, categorieën en eigen mappen, favorieten en recente zenders, volgen, kijk vanaf begin en terugkijken, multiview en IPTV-films en -series als bron. Sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private modus en verpakking volgen nog.",
                     style = MaterialTheme.typography.body2,
                     color = VeyraColors.secondary,
                 )

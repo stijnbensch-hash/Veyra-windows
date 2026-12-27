@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -79,8 +80,8 @@ class SubtitleService(private val settings: () -> PlaybackSettings) {
         val hash = if (openKey.isNotBlank()) movieHash(source.url, source.headers) else null
         val open = openSubtitlesSearch(request, language, openKey, hash)
         val outcomes = listOfNotNull(open) + listOfNotNull(
-            runCatchingProvider { searchSubDl(request, language, config.subDLKey, serverError = false) },
-            runCatchingProvider { searchSubSource(request, language, config.subSourceKey, serverError = false) },
+            runCatchingProvider { searchSubDl(request, language, config.subDLKey) },
+            runCatchingProvider { searchSubSource(request, language, config.subSourceKey) },
         )
         // fout van de eerste bron doorspelen als er niets gevonden is
         val found = outcomes.flatMap { it.results }

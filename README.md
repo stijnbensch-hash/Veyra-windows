@@ -4,12 +4,13 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 4** van een grote reeks: 4a brengt je persoonlijke lijsten — eigen favorieten,
-kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële TMDB-filmreeksen — 4b
-brengt **Veyra Now** met aanbevelingen ("Omdat je ... keek"), een smaakprofiel, een tijdlijn van
-wat eraan komt en herinneringen, en 4c brengt **back-up en herstel** van al je persoonlijke
-gegevens. Trakt/Simkl/MDBList en synchronisatie tussen apparaten volgen apart. De volledige
-volgorde staat in [REEKSEN.md](REEKSEN.md).
+Dit is **reeks 5** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3) en je persoonlijke lijsten,
+Veyra Now en back-up (reeks 4) brengt reeks 5 **Live tv**: M3U- en Xtream-providers, de tv-gids op
+XMLTV, categorieën en eigen mappen, favorieten en recente zenders, volgen, kijk vanaf begin en
+terugkijken, multiview en IPTV-films en -series als bron in "Selecteer bron". Trakt/Simkl/MDBList,
+synchronisatie tussen apparaten en de latere reeksen volgen apart. De volledige volgorde staat in
+[REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -142,10 +143,45 @@ staan; die DLL zit niet in de repo.
   de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
 
 Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, synchronisatie tussen apparaten
-en de latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me,
-private modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine
+en de latere reeksen (sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private
+modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine
 afwijkingen van Apple's iPad/Mac-zijbalk, waar Veyra Now als rail op Home en Collecties via Films
 staan.
+
+## Wat reeks 5 doet
+
+- **Live tv in de zijbalk** (`ui/screens/LiveTvScreen.kt`): een gids van drie uur (een half uur
+  terug, 2,5 uur vooruit) die met "← 3 uur terug", "Nu" en "3 uur verder →" schuift, met per zender
+  de kanaalkolom (favoriet, logo, groep) naast de tijdbalk, nu/straks, voortgangsbalk en een
+  panelen voor een uitzending (omschrijving, afleveringscode, "Straks", "Kijk live",
+  "Terugkijken"/"Kijk vanaf begin", volgen en in een eigen map zetten).
+- **IPTV-providers** (`data/iptv/`, Instellingen → Live tv): M3U-playlists (ook reserve-playlist) en
+  Xtream-portals (portaladres, gebruiker, wachtwoord, reserve-server), met een optionele eigen
+  XMLTV-gids. Verbinding controleren, aan/uit en verwijderen; inloggegevens staan alleen in
+  `%APPDATA%\Veyra\iptv.json` en komen nooit in een foutzin.
+- **Tv-gids** (`XmltvParser`, `IptvRepository`): streamend XMLTV (ook gzip), met de `<channel>`-blokken
+  voor de koppeling op gids-id of genormaliseerde zendernaam, een begrensd tijdvenster en
+  prioriteit voor favorieten en recente zenders. De gids wordt één uur bewaard en is ook op Xtream
+  (`xmltv.php`) of via `url-tvg` in een M3U-lijst op te halen.
+- **Categorieën, mappen, favorieten en recent:** categorieën verbergen, eigen mappen aanmaken en de
+  zenders erin ordenen, favoriete zenders met een ster en de laatst bekeken zenders bovenaan de
+  filters, plus zoeken op zendernaam, groep of tvg-id.
+- **Terugkijken en gezien:** Xtream-archief (`timeshift`-pad met alternatieven en het oudere
+  `timeshift.php`) en de `catchup`-attributen van een M3U-lijst (`{utc}`, `{lutc}`, `{start}`,
+  `{duration}`). Een uitzending telt als gezien na 90% van de duur (`LiveEpisodeWatch`), een
+  live-uitzending vanaf het moment dat je inschakelde.
+- **Multiview** (`ui/screens/MultiviewScreen.kt`): twee tot vier zenders naast elkaar, elk in een
+  eigen libmpv-speler; alleen het actieve vak heeft geluid, de pijltjestoetsen wisselen van vak,
+  Escape gaat terug en per vak wissel je van zender.
+- **IPTV-films en -series als bron:** een Xtream-portal met eigen videotheek en seriebibliotheek
+  levert bronnen in "Selecteer bron", op genormaliseerde titel en jaartal (±1)
+  (`IptvVodSourceProvider`).
+- **Foutdetectie bij live:** `LiveLoopDetector` en `LiveLoopRecovery` herkennen een stilstaand
+  fragment aan de speelpositie (zacht herladen, dan opnieuw verbinden, begrensd) en
+  `StallPauseRecovery` vangt een pauze direct na een netwerkhapering.
+- **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
+  afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
+  loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
 ## Bouwen en draaien
 
@@ -157,7 +193,7 @@ Op Windows (PowerShell of cmd), vanuit deze map:
 ```powershell
 .\gradlew.bat :app:run          # de app starten
 .\gradlew.bat :app:test         # de unit-tests
-.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.1.0.exe
+.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.5.0.exe
 .\gradlew.bat :app:packageMsi   # MSI: app\build\compose\binaries\main\msi\
 ```
 
@@ -196,6 +232,7 @@ app/src/main/kotlin/com/veyra/windows/
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
     personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (4a), Veyra Now (4b), back-up (4c)
+    iptv/                 M3U/Xtream/XMLTV, Live tv-opslag, gidsregels, mappen, multiview, foutenherstel (5)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia

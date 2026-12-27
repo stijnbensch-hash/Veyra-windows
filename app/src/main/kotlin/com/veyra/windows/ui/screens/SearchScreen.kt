@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState

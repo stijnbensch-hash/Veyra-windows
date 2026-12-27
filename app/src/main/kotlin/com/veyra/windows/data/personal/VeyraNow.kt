@@ -298,7 +298,7 @@ object NowLogic {
             .groupingBy { (it / 10) * 10 }
             .eachCount()
             .entries
-            .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenByDescending { it.key })
             ?.key
         val loved = values.count { it >= 8 }
         val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty()

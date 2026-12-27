@@ -21,7 +21,7 @@ object MovieHash {
 
     fun compute(url: String, headers: Map<String, String> = emptyMap()): String? {
         return runCatching {
-            val first = range(url, headers, 0, CHUNK - 1) ?: return null
+            val first = range(url, headers, 0L, CHUNK - 1L) ?: return null
             val total = first.second ?: return null
             if (total < 2L * CHUNK) return null
             val head = first.first

@@ -1,0 +1,404 @@
+package com.veyra.windows.data.iptv
+
+import com.veyra.windows.data.AppPaths
+import com.veyra.windows.data.servers.ServerHttp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/** Het resultaat van één gidsronde: uitzendingen per zender-id en wat er misging (zonder adressen). */
+data class GuideLoad(
+    val programmes: Map<String, List<IptvProgramme>>,
+    val messages: List<String>,
+    val loadedAt: Long,
+)
+
+/** Het resultaat van één zenderlijst-ronde over alle ingeschakelde providers. */
+data class ChannelsLoad(
+    val channels: List<IptvChannel>,
+    val messages: List<String>,
+)
+
+/**
+ * Laadt de zenderlijsten en de XMLTV-gids van de providers (Apple: `IPTVService` + `VeyraEPGService`,
+ * Google TV: `LiveRepository`). Lijsten en de gids blijven in het geheugen met een houdbaarheidstijd;
+ * adressen en inloggegevens komen nooit in een foutzin terecht.
+ */
+class IptvRepository(
+    private val client: OkHttpClient = companionClient(),
+) {
+    private data class CachedChannels(val at: Long, val channels: List<IptvChannel>)
+
+    internal data class ProviderGuide(
+        val byChannel: Map<String, List<IptvProgramme>>,
+        val byKey: Map<String, List<IptvProgramme>>,
+    )
+
+    private val channelCache = ConcurrentHashMap<String, CachedChannels>()
+    private val playlistGuideUrl = ConcurrentHashMap<String, String>()
+    private val guideCache = HashMap<String, Pair<Long, ProviderGuide>>()
+    private val guideLock = Any()
+
+    /** De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is. */
+    suspend fun channels(provider: IptvProvider, force: Boolean = false, now: Long = System.currentTimeMillis()): List<IptvChannel> {
+        if (!force) channelCache[provider.id]?.takeIf { now - it.at < CHANNEL_TTL_MS }?.let { return it.channels }
+        val loaded = withContext(Dispatchers.IO) {
+            when (provider.kind) {
+                IptvSourceType.M3u -> loadM3u(provider)
+                IptvSourceType.Xtream -> loadXtream(provider)
+            }
+        }
+        if (loaded.isEmpty()) throw IptvFailure("De provider heeft geen live zenders teruggegeven.")
+        channelCache[provider.id] = CachedChannels(now, loaded)
+        return loaded
+    }
+
+    /** Alle zenders van alle ingeschakelde providers; één kapotte provider houdt de rest niet tegen. */
+    suspend fun allChannels(providers: List<IptvProvider>, force: Boolean = false, now: Long = System.currentTimeMillis()): ChannelsLoad {
+        val enabled = providers.filter { it.enabled }
+        if (enabled.isEmpty()) return ChannelsLoad(emptyList(), emptyList())
+        val messages = java.util.Collections.synchronizedList(ArrayList<String>())
+        val lists = coroutineScope {
+            enabled.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        channels(provider, force, now)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        messages += "${provider.displayName}: ${failure.message ?: "De zenderlijst kon niet worden opgehaald."}"
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        return ChannelsLoad(lists.flatten(), messages.toList())
+    }
+
+    private suspend fun loadM3u(provider: IptvProvider): List<IptvChannel> {
+        val primary = provider.playlistUrl.trim()
+        if (!M3uParser.isHttp(primary)) throw IptvFailure("Het playlist-adres is geen geldig HTTP(S)-adres.")
+        fun parse(url: String): List<IptvChannel> {
+            val text = XtreamApi.fetchText(url, timeoutMs = 90_000)
+            M3uParser.epgSource(text)?.let { guideUrl -> playlistGuideUrl[provider.id] = guideUrl }
+            return M3uParser.parse(text, provider.id, provider.displayName)
+        }
+        return try {
+            parse(primary)
+        } catch (failure: IptvFailure) {
+            val backup = provider.backupPlaylistUrl
+            if (backup.isNullOrBlank()) throw failure else parse(backup)
+        }
+    }
+
+    private suspend fun loadXtream(provider: IptvProvider): List<IptvChannel> {
+        fun attempt(server: String): List<IptvChannel> {
+            val categories = fetchBlocking(
+                XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_categories"),
+            )
+            val categoryNames = XtreamApi.parseCategories(categories).associate { it.id to it.name }
+            val streams = fetchBlocking(
+                XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_streams"),
+            )
+            val adapted = if (server == provider.portalUrl) provider else provider.copy(serverUrl = server)
+            return XtreamClient.parseLiveChannels(streams, adapted, server = server, categoryNames = categoryNames)
+        }
+        fun playlist(server: String): List<IptvChannel> {
+            val url = XtreamApi.getPhpUrl(server, provider.username, provider.password)
+                ?: throw IptvFailure("Vul een geldig portaladres in.")
+            val text = fetchBlocking(url, timeoutMs = 90_000)
+            return M3uParser.parse(text, provider.id, provider.displayName).map { channel ->
+                channel.copy(
+                    sourceType = IptvSourceType.Xtream,
+                    id = channel.id.replaceFirst("m3u-${provider.id}-", "xt-${provider.id}-"),
+                )
+            }
+        }
+        fun withFallback(load: () -> List<IptvChannel>, server: String): List<IptvChannel> = try {
+            load()
+        } catch (failure: IptvFailure) {
+            // Alleen een weigering van de JSON-interface zelf: een netwerkfout of een fout wachtwoord wordt niet door de playlist opgelost.
+            if (failure.status == null || failure.status in setOf(401, 403)) throw failure
+            playlist(server)
+        }
+        val primary = provider.portalUrl
+        return try {
+            withFallback({ attempt(primary) }, primary)
+        } catch (failure: IptvFailure) {
+            val backup = provider.backupServerUrl?.trim()?.takeIf { it.isNotEmpty() } ?: throw failure
+            if (failure.message?.contains("weiger") == true) throw failure
+            withFallback({ attempt(backup) }, backup)
+        }
+    }
+
+    private fun fetchBlocking(url: String?, timeoutMs: Long = 0): String {
+        if (url == null) throw IptvFailure("Vul een geldig portaladres in.")
+        val active = if (timeoutMs > 0) {
+            client.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
+        } else client
+        val request = Request.Builder().url(url).header("User-Agent", XtreamApi.USER_AGENT).build()
+        try {
+            active.newCall(request).execute().use { response ->
+                if (response.code == 401 || response.code == 403) throw IptvFailure("De portal weigert de inloggegevens.", response.code)
+                if (!response.isSuccessful) throw IptvFailure("De portal antwoordde met status ${response.code}.", response.code)
+                return response.body?.string() ?: throw IptvFailure("De portal gaf een leeg antwoord.")
+            }
+        } catch (failure: IptvFailure) {
+            throw failure
+        } catch (_: Exception) {
+            throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
+        }
+    }
+
+    suspend fun guide(
+        providers: List<IptvProvider>,
+        channels: List<IptvChannel>,
+        force: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+        priority: Set<String> = emptySet(),
+    ): GuideLoad {
+        if (channels.isEmpty()) return GuideLoad(emptyMap(), emptyList(), now)
+        val byProvider = channels.groupBy { it.providerId }
+        val enabled = providers.filter { it.enabled && it.id in byProvider }
+        if (enabled.isEmpty()) return GuideLoad(emptyMap(), listOf("Geen ingeschakelde IPTV-provider met zenders."), now)
+        val messages = java.util.Collections.synchronizedList(ArrayList<String>())
+        val perProvider = coroutineScope {
+            enabled.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        provider to providerGuide(provider, byProvider[provider.id].orEmpty(), force, now, priority)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        messages += "${provider.displayName}: ${failure.message ?: GUIDE_UNREACHABLE}"
+                        provider to null
+                    }
+                }
+            }.awaitAll()
+        }
+        val rawByKey = LinkedHashMap<String, List<IptvProgramme>>()
+        perProvider.forEach { (_, guide) ->
+            guide?.byKey?.forEach { (key, list) -> rawByKey.putIfAbsent(key, list) }
+        }
+        val combined = HashMap<String, List<IptvProgramme>>()
+        for (channel in channels) {
+            val own = perProvider.firstOrNull { it.first.id == channel.providerId }?.second?.byChannel?.get(channel.id)
+            val list = if (!own.isNullOrEmpty()) own else {
+                channelGuideKeys(channel).asSequence()
+                    .mapNotNull { rawByKey[it] }
+                    .firstOrNull { it.isNotEmpty() }
+            }
+            if (!list.isNullOrEmpty()) combined[channel.id] = list
+        }
+        return GuideLoad(combined, messages.toList(), now)
+    }
+
+    private suspend fun providerGuide(
+        provider: IptvProvider,
+        channels: List<IptvChannel>,
+        force: Boolean,
+        now: Long,
+        priority: Set<String>,
+    ): ProviderGuide {
+        if (!force) synchronized(guideLock) {
+            guideCache[provider.id]?.takeIf { now - it.first < GUIDE_TTL_MS }?.let { return it.second }
+        }
+        val result = buildProviderGuide(provider, channels, now, priority)
+        synchronized(guideLock) { guideCache[provider.id] = now to result }
+        return result
+    }
+
+    private fun buildProviderGuide(
+        provider: IptvProvider,
+        channels: List<IptvChannel>,
+        now: Long,
+        priority: Set<String>,
+    ): ProviderGuide {
+        val own = provider.ownGuideUrl
+        val providerUrl: String? = when (provider.kind) {
+            IptvSourceType.Xtream -> XtreamApi.xmltvUrl(provider)
+            IptvSourceType.M3u -> playlistGuideUrl[provider.id]
+        }
+        val backupUrl = if (provider.kind == IptvSourceType.Xtream) {
+            provider.backupServerUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { server ->
+                XtreamApi.xmltvUrl(XtreamAddress.parse(server)?.toString() ?: server, provider.username, provider.password)
+            }
+        } else null
+
+        fun download(url: String): ProviderGuide = downloadGuide(provider, channels, url, now, priority)
+
+        fun fromProvider(): ProviderGuide {
+            val primaryUrl = providerUrl ?: throw IptvFailure("Deze playlist verwijst niet naar een programmagids.")
+            if (backupUrl == null) return download(primaryUrl)
+            return try {
+                download(primaryUrl)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                download(backupUrl)
+            }
+        }
+        if (own == null) return fromProvider()
+        return try {
+            download(own)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            fromProvider()
+        }
+    }
+
+    private fun downloadGuide(
+        provider: IptvProvider,
+        channels: List<IptvChannel>,
+        url: String,
+        now: Long,
+        priority: Set<String>,
+    ): ProviderGuide {
+        if (!M3uParser.isHttp(url)) throw IptvFailure("De EPG-bron bevat geen geldig HTTP(S)-adres.")
+        val temp = Files.createTempFile(AppPaths.cacheDir(), "guide", ".xml")
+        try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", XtreamApi.USER_AGENT)
+                .header("Accept", "application/xml, text/xml, */*")
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.code == 401 || response.code == 403) throw IptvFailure("De EPG-server weigert de inloggegevens.", response.code)
+                    if (!response.isSuccessful) throw IptvFailure("De EPG-server antwoordde met status ${response.code}.", response.code)
+                    val body = response.body ?: throw IptvFailure("De EPG-server gaf een leeg antwoord.")
+                    var total = 0L
+                    body.byteStream().use { input ->
+                        Files.newOutputStream(temp).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                if (total > MAX_GUIDE_BYTES) throw IptvFailure("De programmagids overschrijdt de veiligheidslimiet. Gebruik een kleinere XMLTV-feed.")
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    }
+                }
+            } catch (failure: IptvFailure) {
+                throw failure
+            } catch (_: Exception) {
+                throw IptvFailure(GUIDE_UNREACHABLE)
+            }
+            return parseGuideFile(temp, channels, now, priority)
+        } finally {
+            runCatching { Files.deleteIfExists(temp) }
+        }
+    }
+
+    internal fun parseGuideFile(path: Path, channels: List<IptvChannel>, now: Long, priority: Set<String>): ProviderGuide {
+        // De zenders die de gids noemt in zijn eigen <channel>-blokken, ook als de playlist een andere schrijfwijze gebruikt.
+        val nameKeysByChannel = HashMap<String, Set<String>>()
+        val tvgByChannel = HashMap<String, String>()
+        for (channel in channels) {
+            tvgByChannel[channel.id] = channel.tvgId?.trim()?.lowercase().orEmpty()
+            nameKeysByChannel[channel.id] = channelGuideKeys(channel).toSet()
+        }
+        val ourNameKeys = nameKeysByChannel.values.flatten().filter { it.isNotEmpty() }.toSet()
+        val feedNames: Map<String, String> = try {
+            Files.newInputStream(path).buffered().use { XmltvParser.channelNames(it) }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+        // Gids-id's per genormaliseerde naam uit de <channel>-blokken.
+        val feedIdsByKey: Map<String, List<String>> = feedNames.entries
+            .mapNotNull { (epgId, display) ->
+                val key = ChannelMatching.guideName(display)
+                if (key.isNotEmpty() && key in ourNameKeys) key to epgId.trim().lowercase() else null
+            }
+            .groupBy({ it.first }, { it.second })
+        val wanted = HashSet<String>()
+        channels.forEach { channel ->
+            tvgByChannel[channel.id]?.takeIf { it.isNotEmpty() }?.let(wanted::add)
+            wanted += nameKeysByChannel[channel.id].orEmpty()
+        }
+        feedIdsByKey.values.forEach(wanted::addAll)
+        wanted.remove("")
+        val parsed: Map<String, List<IptvProgramme>> = try {
+            Files.newInputStream(path).buffered().use { input ->
+                // Prioriteit voor de zenders die de kijker nu ziet, zodat een grote gids binnen het budget blijft.
+                XmltvParser.parse(input, wanted, now - GUIDE_PAST_MS, now + GUIDE_FUTURE_MS, priority)
+            }
+        } catch (_: Exception) {
+            throw IptvFailure("De EPG-bron is geen bruikbaar XMLTV-bestand.")
+        }
+        val byKey = HashMap<String, List<IptvProgramme>>()
+        parsed.forEach { (key, list) -> if (list.isNotEmpty()) byKey[key] = list }
+        // Koppel de etiketten uit <channel> ook aan dezelfde sleutel als onze naam, zodat de terugval op naam werkt.
+        feedNames.forEach { (epgId, display) ->
+            val key = ChannelMatching.guideName(display)
+            val id = epgId.trim().lowercase()
+            if (key.isNotEmpty()) parsed[id]?.takeIf { it.isNotEmpty() }?.let { byKey.putIfAbsent(key, it) }
+        }
+
+        val byChannel = HashMap<String, List<IptvProgramme>>()
+        for (channel in channels) {
+            val candidates = ArrayList<List<IptvProgramme>>()
+            val keys = nameKeysByChannel[channel.id].orEmpty()
+            tvgByChannel[channel.id]?.takeIf { it.isNotEmpty() }?.let { id -> parsed[id]?.let(candidates::add) }
+            for (key in keys) {
+                parsed[key]?.let(candidates::add)
+                feedIdsByKey[key].orEmpty().forEach { id -> parsed[id]?.let(candidates::add) }
+            }
+            if (candidates.isEmpty()) continue
+            val merged = candidates.flatten()
+                .distinctBy { it.start to it.title }
+                .sortedBy { it.start }
+                .let(XmltvParser::finish)
+            if (merged.isNotEmpty()) byChannel[channel.id] = merged
+        }
+        return ProviderGuide(byChannel, byKey)
+    }
+
+    fun invalidate(providerId: String) {
+        channelCache.remove(providerId)
+        playlistGuideUrl.remove(providerId)
+        synchronized(guideLock) { guideCache.remove(providerId) }
+    }
+
+    fun clear() {
+        channelCache.clear()
+        playlistGuideUrl.clear()
+        synchronized(guideLock) { guideCache.clear() }
+    }
+
+    companion object {
+        const val CHANNEL_TTL_MS = 30 * 60_000L
+        const val GUIDE_TTL_MS = 60 * 60_000L
+        const val GUIDE_PAST_MS = 3 * 3_600_000L
+        const val GUIDE_FUTURE_MS = 36 * 3_600_000L
+        const val MAX_GUIDE_BYTES = 96L * 1024 * 1024
+        const val GUIDE_UNREACHABLE = "De programmagids kon niet worden opgehaald. Controleer je provider en probeer Vernieuwen. Kijk live blijft beschikbaar."
+
+        fun companionClient(): OkHttpClient = ServerHttp.client.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(150, TimeUnit.SECONDS)
+            .build()
+
+        /** Alle sleutels waaronder een gids deze zender kan noemen: tvg-id en de genormaliseerde naam. */
+        fun channelGuideKeys(channel: IptvChannel): List<String> = buildList {
+            channel.tvgId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let(::add)
+            val name = ChannelMatching.guideName(ChannelMatching.baseName(channel.name))
+            if (name.length >= 3) add(name)
+            val stripped = ChannelMatching.guideName(ChannelMatching.displayName(ChannelMatching.baseName(channel.name)))
+            if (stripped.length >= 3 && stripped != name) add(stripped)
+        }
+    }
+}

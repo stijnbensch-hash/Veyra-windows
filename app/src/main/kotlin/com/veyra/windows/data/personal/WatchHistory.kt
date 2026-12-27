@@ -238,6 +238,7 @@ object HistoryTimeline {
     /** Het percentage dat je van de titel zag (0–100), of `null` als de lengte niet bekend is. */
     fun percentOf(event: WatchEvent): Double? {
         if (event.durationSeconds <= 0) return null
+        if (event.completed) return 100.0
         return (event.positionSeconds / event.durationSeconds * 100.0).coerceIn(0.0, 100.0)
     }
 

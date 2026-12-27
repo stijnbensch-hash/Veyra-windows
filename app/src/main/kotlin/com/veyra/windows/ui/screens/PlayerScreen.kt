@@ -97,6 +97,7 @@ import com.veyra.windows.data.playback.formatPlaybackTime
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvState
 import com.veyra.windows.playback.mpv.MpvTrack
+import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -157,6 +158,7 @@ fun PlayerScreen(
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
 
     fun saveProgress() {
+        if (request.isLive) return
         val current = controller?.state?.value ?: return
         if (current.loaded && current.durationSeconds > 0) {
             progressStore.record(request, current.positionSeconds, current.durationSeconds)
@@ -191,7 +193,7 @@ fun PlayerScreen(
         val active = controller ?: return@LaunchedEffect
         active.state.collect { snapshot ->
             state = snapshot
-            if (snapshot.loaded && snapshot.durationSeconds > 0) {
+            if (!request.isLive && snapshot.loaded && snapshot.durationSeconds > 0) {
                 val now = System.currentTimeMillis()
                 if (now - lastSavedAt >= 5_000L || (snapshot.paused && now - lastSavedAt >= 1_500L)) {
                     lastSavedAt = now
@@ -245,10 +247,12 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 when (reason) {
                     MpvEndReason.Eof -> {
-                        progressStore.markFinished(request)
-                        historyEventId?.let { id ->
-                            val duration = progressStore.entry(request.contentId)?.durationSeconds ?: state.durationSeconds
-                            historyStore.update(id, duration, duration, completed = true)
+                        if (!request.isLive) {
+                            progressStore.markFinished(request)
+                            historyEventId?.let { id ->
+                                val duration = progressStore.entry(request.contentId)?.durationSeconds ?: state.durationSeconds
+                                historyStore.update(id, duration, duration, completed = true)
+                            }
                         }
                         ended = true
                         if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext) {
@@ -270,8 +274,8 @@ fun PlayerScreen(
                 }
             }
         }
-        historyEventId = historyStore.begin(request)
-        active.load(request.source.url, request.source.headers, resumeAt)
+        historyEventId = if (request.isLive) null else historyStore.begin(request)
+        active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
         active.setVolume(settings.volume)
         panel = null
     }
@@ -791,7 +795,7 @@ private fun TimelineBar(
     onScrubEnd: () -> Unit,
 ) {
     var widthPx by remember { mutableStateOf(1f) }
-    val fraction = if (durationSeconds > 0) (positionSeconds / durationSeconds).coerceIn(0f, 1f).toFloat() else 0f
+    val fraction = if (durationSeconds > 0) (positionSeconds / durationSeconds).coerceIn(0.0, 1.0).toFloat() else 0f
     Box(
         modifier = Modifier
             .fillMaxWidth()

@@ -22,6 +22,7 @@ class NowLogicTest {
         posterPath = null,
         backdropPath = null,
         year = "1994",
+        rating = null,
     )
 
     private fun series(id: Int, title: String) = CatalogItem(
@@ -32,6 +33,7 @@ class NowLogicTest {
         posterPath = null,
         backdropPath = null,
         year = "2024",
+        rating = null,
     )
 
     private fun saved(item: CatalogItem, at: Long) = SavedTitle.of(item, at)

@@ -1,0 +1,163 @@
+package com.veyra.windows.data.iptv
+
+import com.veyra.windows.data.personal.TitleKey
+import com.veyra.windows.data.servers.PlayableSource
+import com.veyra.windows.data.servers.TitleQuery
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * IPTV-films en -series als bron in "Selecteer bron" (Apple: `IPTVVODSourceProvider`, Google TV:
+ * `IptvCatalogSources`). Alleen Xtream-portals hebben een eigen videotheek en seriebibliotheek; een
+ * M3U-playlist levert live zenders. Zoeken gaat op genormaliseerde titel en jaartal (±1), net als bij
+ * een mediaserver. Een fout bij één portal laat de andere portals en servers ongemoeid.
+ */
+object IptvVodSourceProvider {
+    private const val CATALOG_TTL_MS = 30 * 60_000L
+    private const val MAX_MATCHES = 3
+    private const val MAX_SERIES_EPISODES = 80
+
+    private data class Cached<T>(val at: Long, val value: T)
+
+    private val filmCache = ConcurrentHashMap<String, Cached<List<IptvFilm>>>()
+    private val seriesCache = ConcurrentHashMap<String, Cached<List<IptvSeries>>>()
+    private val episodeCache = ConcurrentHashMap<String, Cached<List<IptvEpisode>>>()
+
+    suspend fun lookup(
+        providers: List<IptvProvider>,
+        query: TitleQuery,
+        force: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ): List<PlayableSource> {
+        val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) return emptyList()
+        val key = TitleKey.normalized(query.title)
+        if (key.isEmpty()) return emptyList()
+        val lists = coroutineScope {
+            xtream.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        lookupProvider(provider, key, query, force, now)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        return lists.flatten().distinctBy { it.id }
+    }
+
+    private suspend fun lookupProvider(
+        provider: IptvProvider,
+        titleKey: String,
+        query: TitleQuery,
+        force: Boolean,
+        now: Long,
+    ): List<PlayableSource> {
+        return when {
+            query.isEpisode -> {
+                val season = query.season ?: return emptyList()
+                val number = query.episode ?: return emptyList()
+                val shows = seriesList(provider, force, now)
+                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
+                    .take(MAX_MATCHES)
+                shows.flatMap { show ->
+                    val id = show.id.substringAfter(':')
+                    episodes(provider, id, force, now)
+                        .filter { it.season == season && it.number == number }
+                        .mapIndexed { index, episode -> episodeSource(provider, show, episode, index) }
+                }
+            }
+            query.isSeries -> {
+                val shows = seriesList(provider, force, now)
+                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
+                    .take(MAX_MATCHES)
+                shows.flatMap { show ->
+                    val id = show.id.substringAfter(':')
+                    episodes(provider, id, force, now)
+                        .take(MAX_SERIES_EPISODES)
+                        .mapIndexed { index, episode -> episodeSource(provider, show, episode, index) }
+                }
+            }
+            else -> {
+                val films = filmsList(provider, force, now)
+                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
+                    .take(MAX_MATCHES)
+                films.mapIndexed { index, film -> filmSource(provider, film, index) }
+            }
+        }
+    }
+
+    fun invalidate(providerId: String) {
+        filmCache.keys.removeIf { it.startsWith("$providerId|") }
+        seriesCache.keys.removeIf { it.startsWith("$providerId|") }
+        episodeCache.keys.removeIf { it.startsWith("$providerId|") }
+    }
+
+    fun clear() {
+        filmCache.clear()
+        seriesCache.clear()
+        episodeCache.clear()
+    }
+
+    private suspend fun filmsList(provider: IptvProvider, force: Boolean, now: Long): List<IptvFilm> {
+        val cached = filmCache[provider.id]
+        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+        val value = XtreamClient.vodFilms(provider)
+        filmCache[provider.id] = Cached(now, value)
+        return value
+    }
+
+    private suspend fun seriesList(provider: IptvProvider, force: Boolean, now: Long): List<IptvSeries> {
+        val cached = seriesCache[provider.id]
+        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+        val value = XtreamClient.seriesList(provider)
+        seriesCache[provider.id] = Cached(now, value)
+        return value
+    }
+
+    private suspend fun episodes(provider: IptvProvider, seriesId: String, force: Boolean, now: Long): List<IptvEpisode> {
+        val key = "${provider.id}|$seriesId"
+        val cached = episodeCache[key]
+        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+        val value = XtreamClient.seriesEpisodes(provider, seriesId)
+        episodeCache[key] = Cached(now, value)
+        return value
+    }
+
+    private fun filmSource(provider: IptvProvider, film: IptvFilm, index: Int): PlayableSource = PlayableSource(
+        id = "iptv-film-${film.id}-$index",
+        serverId = "iptv-${provider.id}",
+        serverName = provider.displayName,
+        name = film.title,
+        description = listOfNotNull("IPTV-film", film.year?.toString(), film.rating?.let { "%.1f".format(java.util.Locale.US, it) }).joinToString(" · "),
+        url = film.streamUrl,
+        releaseName = film.title,
+        group = "IPTV",
+        filterGroup = null,
+    )
+
+    private fun episodeSource(provider: IptvProvider, show: IptvSeries, episode: IptvEpisode, index: Int): PlayableSource = PlayableSource(
+        id = "iptv-episode-${show.id}-${episode.id}-$index",
+        serverId = "iptv-${provider.id}",
+        serverName = provider.displayName,
+        name = "S%02dE%02d · %s".format(episode.season, episode.number, episode.title),
+        description = listOfNotNull("IPTV-serie", show.title, show.year?.toString()).joinToString(" · "),
+        url = episode.streamUrl,
+        releaseName = show.title,
+        group = "IPTV",
+        filterGroup = null,
+    )
+
+    private fun yearMatches(candidate: Int?, query: Int?): Boolean {
+        if (candidate == null || query == null) return true
+        return kotlin.math.abs(candidate - query) <= 1
+    }
+}

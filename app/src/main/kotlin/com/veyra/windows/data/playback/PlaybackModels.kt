@@ -153,12 +153,9 @@ object PlaybackLanguages {
         settings: PlaybackSettings,
         rememberedLanguage: String? = null,
     ): Int? {
-        val remembered = rememberedLanguage?.trim()?.lowercase(Locale.ROOT)?.replace('_', '-')?.substringBefore('-')
+        val remembered = normalizeCode(rememberedLanguage)
         if (!remembered.isNullOrEmpty()) {
-            val index = tracks.indexOfFirst { track ->
-                val code = track.language?.trim()?.lowercase(Locale.ROOT)?.replace('_', '-')?.substringBefore('-')
-                code == remembered
-            }
+            val index = tracks.indexOfFirst { track -> sameLanguage(track.language, remembered) }
             if (index >= 0) return index
         }
         if (settings.audioLanguage == PlaybackLanguage.Original) return null
@@ -166,6 +163,17 @@ object PlaybackLanguages {
             .takeIf { it >= 0 }
             ?.let { return it }
         return tracks.indexOfFirst { settings.audioFallback.matches(it.language, it.title) }.takeIf { it >= 0 }
+    }
+
+    private fun normalizeCode(raw: String?): String? =
+        raw?.trim()?.lowercase(Locale.ROOT)?.replace('_', '-')?.substringBefore('-')?.takeIf { it.isNotEmpty() }
+
+    /** "en" en "eng" zijn dezelfde taal; een onbekende code matcht alleen exact. */
+    private fun sameLanguage(trackLanguage: String?, remembered: String): Boolean {
+        val code = normalizeCode(trackLanguage) ?: return false
+        if (code == remembered) return true
+        val languages = PlaybackLanguage.entries.filter { it != PlaybackLanguage.Original && it.matches(remembered, null) }
+        return languages.isNotEmpty() && languages.any { it.matches(code, null) }
     }
 
     /** Welke ingebakken ondertitel automatisch aan moet, of "geen". */
