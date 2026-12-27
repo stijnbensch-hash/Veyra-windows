@@ -86,6 +86,21 @@ class TitleRatingsStore(
         save()
     }
 
+    /**
+     * Vervangt alle cijfers met een TMDB-sleutel door wat Kronix heeft (Apple: `VeyraTitleRatings.applyServer`).
+     * Cijfers bij titels zonder TMDB-id (alleen op dit toestel) blijven staan.
+     */
+    @Synchronized
+    fun replaceTmdbRatings(values: Map<String, TitleRating>) {
+        val next = ratings.filterKeys { !it.startsWith("tmdb-") }.toMutableMap()
+        for ((key, rating) in values) {
+            if ((key.startsWith("tmdb-m-") || key.startsWith("tmdb-t-")) && RANGE.contains(rating.value)) next[key] = rating
+        }
+        ratings.clear()
+        ratings.putAll(next.entries.sortedByDescending { it.value.ratedAt }.take(MAX).associate { it.key to it.value })
+        save()
+    }
+
     /** Vervangt alle cijfers in een keer, bijvoorbeeld bij het herstellen van een back-up. */
     @Synchronized
     fun replaceAll(values: Map<String, TitleRating>) {

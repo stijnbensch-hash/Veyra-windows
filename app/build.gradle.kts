@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
 
 plugins {
     kotlin("jvm")
@@ -11,6 +12,43 @@ plugins {
 // (desktop), Java 21. Op Windows maakt Compose Desktop met jpackage een MSI/EXE van deze applicatie.
 kotlin {
     jvmToolchain(21)
+}
+
+// Kronix-app-id en serveradres komen uit de bouwinstellingen, niet uit de repository: -PveyraKronixClientId,
+// local.properties (veyraKronixClientId=...) of de omgevingsvariabele VEYRA_KRONIX_CLIENT_ID. De client-id is
+// openbaar (device-flow zonder geheim), net als op Apple en Google TV. Zonder waarde toont de app een uitleg.
+val localSecrets = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun buildSetting(name: String, env: String): String =
+    (project.findProperty(name) as String?)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: localSecrets.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(env)?.trim().orEmpty()
+val kronixClientId = buildSetting("veyraKronixClientId", "VEYRA_KRONIX_CLIENT_ID")
+val kronixBaseUrl = buildSetting("veyraKronixBaseUrl", "VEYRA_KRONIX_BASE_URL")
+val kronixConfigDir = layout.buildDirectory.dir("generated/kronix")
+val generateKronixConfig = tasks.register("generateKronixConfig") {
+    inputs.property("clientId", kronixClientId)
+    inputs.property("baseUrl", kronixBaseUrl)
+    outputs.dir(kronixConfigDir)
+    doLast {
+        val file = kronixConfigDir.get().file("com/veyra/windows/data/kronix/KronixBuildConfig.kt").asFile
+        file.parentFile.mkdirs()
+        fun esc(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        file.writeText(
+            "package com.veyra.windows.data.kronix\n\n" +
+                "/** Gegenereerd uit de bouwinstellingen; niet met de hand aanpassen. */\n" +
+                "internal object KronixBuildConfig {\n" +
+                "    const val CLIENT_ID = \"${esc(kronixClientId)}\"\n" +
+                "    const val BASE_URL = \"${esc(kronixBaseUrl)}\"\n" +
+                "}\n",
+        )
+    }
+}
+kotlin.sourceSets.named("main") { kotlin.srcDir(kronixConfigDir) }
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+    dependsOn(generateKronixConfig)
 }
 
 dependencies {
@@ -46,7 +84,7 @@ compose.desktop {
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             packageName = "Veyra"
             // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
-            packageVersion = "0.14.0"
+            packageVersion = "0.15.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

@@ -36,6 +36,11 @@ data class WatchProgressEntry(
     val updatedAt: Long = 0L,
     val finished: Boolean = false,
     val finishedAt: Long? = null,
+    /**
+     * Voortgangspercentage (0-100) van een ander toestel via Kronix, zolang de duur hier nog niet bekend is.
+     * Zodra deze pc de titel zelf afspeelt, vervalt het en telt de eigen positie en duur (Apple: `KronixProgressRow`).
+     */
+    val remotePercent: Double? = null,
 ) {
     val isEpisode: Boolean get() = kind == "episode" || (season != null && episode != null)
 
@@ -43,7 +48,11 @@ data class WatchProgressEntry(
         get() = if (season != null && episode != null) "S%02dE%02d".format(season, episode) else null
 
     val fraction: Float
-        get() = if (durationSeconds > 0) (positionSeconds / durationSeconds).coerceIn(0.0, 1.0).toFloat() else 0f
+        get() = when {
+            durationSeconds > 0 -> (positionSeconds / durationSeconds).coerceIn(0.0, 1.0).toFloat()
+            remotePercent != null -> (remotePercent / 100.0).coerceIn(0.0, 1.0).toFloat()
+            else -> 0f
+        }
 
     /** De groeperingssleutel voor "Verder kijken": één kaart per serie, met de laatst bekeken aflevering. */
     val seriesKey: String
@@ -186,16 +195,111 @@ class WatchProgressStore(
     fun isWatched(contentId: String): Boolean = entries.firstOrNull { it.contentId == contentId }?.finished == true
 
     /**
+     * Neemt de voortgang van een ander toestel over (Kronix, Apple: `KronixHistorySync.pullProgress`). Was hier een
+     * nieuwere eigen stand, dan blijft die staan. Een afgekeken titel krijgt de vink "gezien"; een verwijderde of
+     * lege voortgang haalt alleen de stand van elders weg en laat wat deze pc zelf zag ongemoeid.
+     */
+    @Synchronized
+    fun applyRemote(
+        contentId: String,
+        title: String,
+        percent: Double?,
+        completed: Boolean,
+        updatedAt: Long,
+        deleted: Boolean = false,
+    ) {
+        val index = entries.indexOfFirst { it.contentId == contentId }
+        val existing = entries.getOrNull(index)
+        if (deleted || (percent != null && percent <= 0.0)) {
+            if (existing == null) return
+            if (existing.remotePercent != null) {
+                entries.removeAt(index)
+                save()
+            }
+            return
+        }
+        if (existing != null && existing.updatedAt >= updatedAt && existing.remotePercent == null) return
+        if (completed) {
+            if (existing != null && !existing.finished) {
+                entries[index] = existing.copy(
+                    finished = true,
+                    finishedAt = existing.finishedAt ?: updatedAt,
+                    remotePercent = null,
+                    updatedAt = maxOf(existing.updatedAt, updatedAt),
+                )
+                save()
+            }
+            return
+        }
+        val p = (percent ?: return).coerceIn(0.0, 100.0)
+        if (existing != null) {
+            if (existing.finished && existing.updatedAt >= updatedAt) return
+            entries[index] = if (existing.durationSeconds > 0.0) {
+                existing.copy(
+                    positionSeconds = existing.durationSeconds * p / 100.0,
+                    finished = false,
+                    finishedAt = null,
+                    remotePercent = null,
+                    updatedAt = updatedAt,
+                )
+            } else {
+                existing.copy(
+                    finished = false,
+                    finishedAt = null,
+                    remotePercent = p,
+                    updatedAt = updatedAt,
+                )
+            }
+            save()
+            return
+        }
+        val parts = contentId.split(':')
+        val isMovie = parts.size >= 3 && parts[0] == "tmdb" && parts[1] == "movie"
+        val isTv = parts.size >= 3 && parts[0] == "tmdb" && parts[1] == "tv"
+        if (!isMovie && !isTv) return
+        val tmdbId = parts[2].toLongOrNull() ?: return
+        val season = if (parts.size >= 5) parts[3].toIntOrNull() else null
+        val episode = if (parts.size >= 5) parts[4].toIntOrNull() else null
+        val cleanTitle = title.trim().take(300).ifEmpty { contentId }
+        entries.add(
+            WatchProgressEntry(
+                contentId = contentId,
+                kind = if (isTv) "episode" else "movie",
+                title = cleanTitle,
+                seriesTitle = if (isTv) cleanTitle else null,
+                queryTitle = cleanTitle,
+                season = season,
+                episode = episode,
+                tmdbId = tmdbId,
+                positionSeconds = 0.0,
+                durationSeconds = 0.0,
+                updatedAt = updatedAt,
+                finished = false,
+                remotePercent = p,
+            ),
+        )
+        while (entries.size > MAX_ENTRIES) {
+            val oldest = entries.minByOrNull { it.updatedAt } ?: break
+            entries.remove(oldest)
+        }
+        save()
+    }
+
+    /**
      * "Verder kijken": niet afgekeken titels waar iets van is bekeken, de nieuwste bovenaan, één kaart per
      * serie (de laatst bekeken aflevering). Afgekeken titels vallen eruit, net als titels die pas net begonnen.
      */
     @Synchronized
     fun continueWatching(limit: Int = 20): List<WatchProgressEntry> {
         val eligible = entries.filter { entry ->
-            if (entry.finished || entry.positionSeconds <= 0.0) return@filter false
+            if (entry.finished) return@filter false
             if (entry.durationSeconds > 0.0) {
-                val ratio = entry.positionSeconds / entry.durationSeconds
-                ratio > ResumeRule.MIN_RESUME_RATIO && ratio < ResumeRule.COMPLETED_RATIO
+                entry.positionSeconds > 0.0 &&
+                    entry.positionSeconds / entry.durationSeconds > ResumeRule.MIN_RESUME_RATIO &&
+                    entry.positionSeconds / entry.durationSeconds < ResumeRule.COMPLETED_RATIO
+            } else if (entry.remotePercent != null) {
+                entry.remotePercent > ResumeRule.MIN_RESUME_RATIO * 100 &&
+                    entry.remotePercent < ResumeRule.COMPLETED_RATIO * 100
             } else {
                 entry.positionSeconds > 30.0
             }

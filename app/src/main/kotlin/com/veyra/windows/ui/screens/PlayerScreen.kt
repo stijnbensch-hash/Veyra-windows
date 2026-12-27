@@ -97,6 +97,7 @@ import com.veyra.windows.data.lighting.HueMpvFrameSource
 import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.data.playback.formatPlaybackTime
+import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.simkl.SimklRef
 import com.veyra.windows.data.trakt.TraktController
@@ -138,6 +139,7 @@ fun PlayerScreen(
     onNextEpisode: (() -> Unit)?,
     trakt: TraktController? = null,
     simkl: SimklController? = null,
+    kronix: KronixController? = null,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -226,6 +228,15 @@ fun PlayerScreen(
         }
     }
 
+    // Kronix: de plek waar je pauzeert of stopt als tussenstand voor "Verder kijken" op een ander
+    // toestel. Alleen films en afleveringen met een TMDB-identiteit; live tv telt niet mee.
+    val publishKronixPosition: (Double, Double) -> Unit = { position, duration ->
+        val id = request.contentId
+        if (!request.isLive && duration > 0.0 && id.startsWith("tmdb:")) {
+            kronix?.publishPosition(id, request.displayTitle, position * 100.0 / duration)
+        }
+    }
+
     fun saveProgress() {
         if (request.isLive) return
         val current = controller?.state?.value ?: return
@@ -247,7 +258,9 @@ fun PlayerScreen(
             time = snapshot?.positionSeconds ?: 0.0,
             duration = snapshot?.durationSeconds ?: 0.0,
         )
+        snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
         saveProgress()
+        kronix?.onWatchStopped()
         onClose()
     }
 
@@ -277,6 +290,8 @@ fun PlayerScreen(
                 time = snapshot?.positionSeconds ?: 0.0,
                 duration = snapshot?.durationSeconds ?: 0.0,
             )
+            snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
+            kronix?.onWatchStopped()
             created?.frameListener = null
             created?.rawFrameListener = null
             created?.loadedListener = null
@@ -303,6 +318,7 @@ fun PlayerScreen(
                     if (snapshot.paused) {
                         scrobbler?.paused(snapshot.positionSeconds, snapshot.durationSeconds)
                         simklScrobbler?.paused(snapshot.positionSeconds, snapshot.durationSeconds)
+                        publishKronixPosition(snapshot.positionSeconds, snapshot.durationSeconds)
                     } else if (!snapshot.buffering) {
                         scrobbler?.playing(snapshot.positionSeconds, snapshot.durationSeconds)
                         simklScrobbler?.playing(snapshot.positionSeconds, snapshot.durationSeconds)
@@ -372,6 +388,7 @@ fun PlayerScreen(
                                 val duration = progressStore.entry(request.contentId)?.durationSeconds ?: state.durationSeconds
                                 historyStore.update(id, duration, duration, completed = true)
                             }
+                            kronix?.onWatchStopped()
                         }
                         ended = true
                         if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext) {

@@ -51,6 +51,7 @@ import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
+import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -112,6 +113,7 @@ fun DetailScreen(
     onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
     privacy: PrivacyGate? = null,
     trakt: TraktController? = null,
+    kronix: KronixController? = null,
     mdbList: MdbListController? = null,
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -240,6 +242,7 @@ fun DetailScreen(
             personalVersion = personalVersion,
             onPersonalChange = onPersonalChange,
             trakt = trakt,
+            kronix = kronix,
         )
         Spacer(Modifier.height(20.dp))
         if (item.overview.isNotBlank()) {
@@ -515,6 +518,7 @@ private fun PersonalActionsCard(
     personalVersion: Int,
     onPersonalChange: () -> Unit,
     trakt: TraktController? = null,
+    kronix: KronixController? = null,
 ) {
     val scope = rememberCoroutineScope()
     val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
@@ -539,6 +543,7 @@ private fun PersonalActionsCard(
                 selected = isFavorite,
                 onClick = {
                     val nowFavorite = favorites.toggle(item)
+                    kronix?.onFavorite(item, nowFavorite)
                     scope.launch { trakt?.mirrorFavorite(item, nowFavorite) }
                     onPersonalChange()
                 },
@@ -548,6 +553,7 @@ private fun PersonalActionsCard(
                 selected = isListed,
                 onClick = {
                     val nowListed = watchlist.toggle(item)
+                    kronix?.onWatchlist(item, nowListed)
                     scope.launch { trakt?.mirrorWatchlist(item, nowListed) }
                     onPersonalChange()
                 },
@@ -565,6 +571,7 @@ private fun PersonalActionsCard(
             current = rating,
             onPick = { value ->
                 ratings.setRating(item, value)
+                kronix?.onRating(item, value)
                 scope.launch { trakt?.mirrorRating(item, value) }
                 onPersonalChange()
             },

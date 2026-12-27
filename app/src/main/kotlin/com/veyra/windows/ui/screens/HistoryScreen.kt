@@ -62,6 +62,7 @@ fun HistoryScreen(
     version: Int,
     onOpenItem: (CatalogItem) -> Unit,
     onPersonalChange: () -> Unit,
+    onCleared: () -> Unit = {},
     privacy: PrivacyGate? = null,
 ) {
     val days = remember(version, history, privacy?.isLocked, privacy?.store?.state) {
@@ -121,7 +122,7 @@ fun HistoryScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Geschiedenis wissen? Dit wist de kijkbeurten, de hervatpunten en de \"bekeken\"-markering op dit apparaat. Trakt en je mediaservers blijven ongewijzigd.",
+                                text = "Geschiedenis wissen? Dit wist de kijkbeurten, de hervatpunten en de \"bekeken\"-markering op dit apparaat en bij een gekoppelde Kronix-geschiedenis. Trakt en je mediaservers blijven ongewijzigd.",
                                 color = VeyraColors.secondary,
                                 fontSize = 12.sp,
                             )
@@ -129,6 +130,7 @@ fun HistoryScreen(
                                 VeyraButton("Wis geschiedenis", {
                                     history.clear()
                                     progressStore.clear()
+                                    onCleared()
                                     confirmClear = false
                                     onPersonalChange()
                                 })

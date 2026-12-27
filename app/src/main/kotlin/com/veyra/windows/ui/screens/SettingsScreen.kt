@@ -33,6 +33,7 @@ import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.podcast.PodcastStore
@@ -94,6 +95,7 @@ fun SettingsScreen(
     updater: UpdateController,
     trakt: TraktController,
     simkl: SimklController,
+    kronix: KronixController,
     mdbList: MdbListController,
     podcastStore: PodcastStore,
     historyStore: WatchHistoryStore,
@@ -138,7 +140,7 @@ fun SettingsScreen(
             .padding(horizontal = ScreenPadding),
     ) {
         Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé, trakt, data en updates")
+        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé, trakt, simkl, kronix, data en updates")
         Spacer(Modifier.height(14.dp))
 
         Row(
@@ -391,6 +393,12 @@ fun SettingsScreen(
                     SettingsPage.Simkl -> {
                         Card("Simkl-koppeling") {
                             SimklSettingsSection(controller = simkl)
+                        }
+                    }
+
+                    SettingsPage.Kronix -> {
+                        Card("Kronix-koppeling") {
+                            KronixSettingsSection(controller = kronix)
                         }
                     }
 

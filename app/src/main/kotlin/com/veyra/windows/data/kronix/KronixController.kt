@@ -1,0 +1,810 @@
+package com.veyra.windows.data.kronix
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.SavedTitle
+import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleKey
+import com.veyra.windows.data.personal.TitleRating
+import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchEvent
+import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.playback.WatchProgressStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+/** Een TMDB-identiteit: `tmdb:movie:N` of `tmdb:tv:N`. */
+data class KronixRef(val id: Long, val isMovie: Boolean) {
+    val contentId: String get() = "tmdb:${if (isMovie) "movie" else "tv"}:$id"
+}
+
+internal fun kronixParseContentId(contentID: String): KronixRef? {
+    val parts = contentID.split(':')
+    if (parts.size < 3 || parts[0] != "tmdb") return null
+    val id = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return null
+    return when (parts[1]) {
+        "movie" -> KronixRef(id, true)
+        "tv", "show" -> KronixRef(id, false)
+        else -> null
+    }
+}
+
+internal fun kronixContentIdOf(item: CatalogItem): String? {
+    if (item.id <= 0) return null
+    return "tmdb:${if (item.kind == MediaKind.Movie) "movie" else "tv"}:${item.id}"
+}
+
+internal fun kronixRefOfKey(key: String): KronixRef? {
+    val parts = key.split('-')
+    if (parts.size != 3 || parts[0] != "tmdb") return null
+    val id = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return null
+    return when (parts[1]) {
+        "m" -> KronixRef(id, true)
+        "t" -> KronixRef(id, false)
+        else -> null
+    }
+}
+
+internal fun kronixEventFromHistory(item: KronixHistoryItem): WatchEvent? {
+    if (item.contentID.isEmpty() || item.id.isEmpty()) return null
+    val seasonEpisode = KronixEventRules.seasonEpisode(item.contentID)
+    val episode = item.kind == "episode" || seasonEpisode != null
+    val title = item.title?.trim()?.take(300)?.ifEmpty { item.contentID } ?: item.contentID
+    return WatchEvent(
+        id = item.id,
+        contentId = item.contentID,
+        title = title,
+        kind = if (episode) "episode" else "movie",
+        seriesTitle = if (episode) title else null,
+        season = seasonEpisode?.first,
+        episode = seasonEpisode?.second,
+        startedAt = item.startedAt,
+        positionSeconds = 0.0,
+        durationSeconds = 0.0,
+        completed = item.completed ?: true,
+        source = WatchEvent.SOURCE_KRONIX,
+        syncedToTrakt = true,
+        syncedToKronix = true,
+    )
+}
+
+internal fun kronixEventFromFeed(event: KronixFeedEvent): WatchEvent? {
+    if (event.id.isEmpty() || event.contentID.isEmpty()) return null
+    val seasonEpisode = KronixEventRules.seasonEpisode(event.contentID)
+    val episode = event.kind == "episode" || seasonEpisode != null
+    val title = event.title.trim().take(300).ifEmpty { event.contentID }
+    return WatchEvent(
+        id = event.id,
+        contentId = event.contentID,
+        title = title,
+        kind = if (episode) "episode" else "movie",
+        seriesTitle = if (episode) title else null,
+        season = seasonEpisode?.first,
+        episode = seasonEpisode?.second,
+        startedAt = event.startedAt,
+        positionSeconds = event.positionSeconds,
+        durationSeconds = event.durationSeconds,
+        completed = event.completed,
+        source = WatchEvent.SOURCE_KRONIX,
+        syncedToTrakt = true,
+        syncedToKronix = true,
+    )
+}
+
+/**
+ * Houdt de Kronix-koppeling bij voor de hele app (Apple: `KronixHistorySync` + `KronixLibrarySync`,
+ * Google TV: `KronixViewModel` + `KronixHistorySync` + `KronixLibrarySync`):
+ *
+ * - **Koppelen** met de koppelcode op telefoon of computer; de tokens gaan in de kluis.
+ * - **Geschiedenis** in twee richtingen: eigen kijkbeurten gaan via de wachtrij naar Kronix, wat
+ *   Kronix van de website of een ander toestel weet komt hier in de geschiedenis en in "Verder kijken".
+ * - **Favorieten, kijklijst en cijfers**: wat Kronix heeft komt terug; wijzigingen van dit toestel
+ *   gaan als wachtrij-item naar Kronix. Alleen titels met een TMDB-id passen in Kronix.
+ * - **Live**: één cursor volgt `changes`; een wijziging op een ander toestel staat er binnen
+ *   seconden. "Nu synchroniseren" is ook de herstelknop: hele ronde en een nieuwe cursor.
+ *
+ * Op Windows is Kronix geen vervanging van de bestanden maar een synchronisatie ernaast: de
+ * geschiedenis (`history.json`, `progress.json`) en de lijsten op deze pc blijven staan, zodat
+ * ontkoppelen niets weggooit. Netwerkaanroepen lopen op de IO-draad.
+ */
+class KronixController(
+    val store: KronixStore = KronixStore(),
+    private val device: KronixDevice = KronixDevice(store.path.resolveSibling("kronix-device.json")),
+    private val historyStore: WatchHistoryStore,
+    private val progressStore: WatchProgressStore,
+    private val favorites: SavedTitlesStore,
+    private val watchlist: SavedTitlesStore,
+    private val ratings: TitleRatingsStore,
+    val outbox: KronixOutbox = KronixOutbox(store.path.resolveSibling("kronix-outbox.json")),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val api: KronixApi = KronixClient(store.tokenStorage, device),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+) {
+    val configured: Boolean get() = api.isConfigured
+    var linked by mutableStateOf(store.isLinked)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var code by mutableStateOf<KronixDeviceCode?>(null)
+        private set
+    var message by mutableStateOf<String?>(null)
+        private set
+    var syncing by mutableStateOf(false)
+        private set
+    var lastSync by mutableStateOf(store.lastSync().takeIf { it > 0L })
+        private set
+    var pendingOutbox by mutableStateOf(outbox.pendingCount())
+        private set
+
+    /** Roept de app aan als er van buitenaf iets in de geschiedenis of lijsten veranderde (voor hertekenen). */
+    var onDataChanged: () -> Unit = {}
+
+    val profileName: String? get() = store.displayName(store.readTokens()?.profileName)
+
+    private var linkCancelled = false
+    private val syncLock = Mutex()
+    private var scheduledFlush: Job? = null
+    private val lastPositionSent = HashMap<String, Long>()
+
+    private fun failureText(error: Throwable): String = when (error) {
+        is KronixException -> error.message ?: "Kronix gaf geen antwoord."
+        is UnknownHostException, is ConnectException -> "Geen verbinding met Kronix. Controleer je netwerk en probeer het opnieuw."
+        is SocketTimeoutException -> "Kronix reageert niet op tijd. Probeer het later opnieuw."
+        else -> error.message?.takeIf { it.isNotBlank() } ?: "De Kronix-koppeling lukte niet."
+    }
+
+    fun changeMessage(text: String?) {
+        message = text
+    }
+
+    fun cancelLink() {
+        linkCancelled = true
+        if (!linked) code = null
+        message = null
+    }
+
+    private fun refreshLinkState() {
+        linked = store.isLinked
+    }
+
+    /**
+     * Start de koppelcode-flow: vraagt een code op, toont hem en wacht tot de kijker hem goedkeurt.
+     * Daarna staan de tokens in de kluis en volgt meteen een volledige ronde. Suspenderend; vanaf een UI-scope.
+     */
+    suspend fun link() {
+        if (linked || busy) return
+        if (!configured) {
+            message = "Kronix is niet ingesteld in deze bouw van Veyra."
+            return
+        }
+        busy = true
+        linkCancelled = false
+        message = null
+        code = null
+        var success = false
+        try {
+            val requested = withContext(Dispatchers.IO) { api.deviceCode() }
+            if (!linkCancelled) {
+                code = requested
+                var interval = requested.interval.coerceAtLeast(2)
+                val deadline = clock() + requested.expiresIn.coerceAtLeast(60) * 1000L
+                while (!linkCancelled && clock() < deadline) {
+                    delay(interval * 1000L)
+                    if (linkCancelled) break
+                    val tokens = try {
+                        withContext(Dispatchers.IO) { api.pollDeviceToken(requested) }
+                    } catch (e: KronixException) {
+                        if (e.status == 429) {
+                            interval += 5
+                            continue
+                        }
+                        throw e
+                    }
+                    if (tokens != null) {
+                        store.saveTokens(tokens)
+                        store.saveCursor(null)
+                        store.saveLastSync(0L)
+                        store.setLibrarySeeded(false)
+                        refreshLinkState()
+                        lastSync = null
+                        message = "Gekoppeld met Kronix."
+                        success = true
+                        break
+                    }
+                }
+                if (!success && !linkCancelled) message = "De koppelcode is verlopen. Vraag een nieuwe aan."
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            message = failureText(error)
+        } finally {
+            code = null
+            busy = false
+        }
+        if (success) sync(full = true, silent = true)
+    }
+
+    /** Verbreekt de koppeling. De lokale geschiedenis en lijsten van deze pc blijven staan. */
+    suspend fun disconnect() {
+        cancelLink()
+        withContext(Dispatchers.IO) { runCatching { api.signOut() } }
+        store.clearTokens()
+        store.saveCursor(null)
+        store.saveLastSync(0L)
+        store.setLibrarySeeded(false)
+        outbox.clear()
+        pendingOutbox = 0
+        lastSync = null
+        lastPositionSent.clear()
+        refreshLinkState()
+        message = "Kronix is ontkoppeld."
+    }
+
+    /** Kronix weigert het token (ingetrokken of verlopen): de koppeling is voorbij en moet opnieuw. */
+    private fun handleDenied() {
+        runCatching { api.signOut() }
+        store.clearTokens()
+        store.saveCursor(null)
+        store.saveLastSync(0L)
+        lastPositionSent.clear()
+        refreshLinkState()
+        lastSync = null
+        message = "De Kronix-koppeling is verlopen. Koppel opnieuw."
+    }
+
+    /** "Nu synchroniseren": hele ronde en een nieuwe cursor. */
+    fun syncNow() {
+        scope.launch { sync(full = true) }
+    }
+
+    /**
+     * Eén ronde: gebeurtenissen, voortgang, favorieten, kijklijst en cijfers lezen en versturen.
+     * Met [full] wordt ook de kop van de live feed opnieuw gevraagd en de hele geschiedenis gelopen.
+     */
+    suspend fun sync(full: Boolean = true, silent: Boolean = false) {
+        if (!linked) return
+        syncLock.withLock {
+            syncing = true
+            try {
+                withContext(Dispatchers.IO) { runCycle(full) }
+                val now = clock()
+                store.saveLastSync(now)
+                lastSync = now
+                pendingOutbox = outbox.pendingCount()
+                if (!silent) message = "Gesynchroniseerd met Kronix."
+                onDataChanged()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: KronixException) {
+                if (error.denied) handleDenied() else if (!silent) message = failureText(error)
+                pendingOutbox = outbox.pendingCount()
+            } catch (error: Exception) {
+                if (!silent) message = failureText(error)
+                pendingOutbox = outbox.pendingCount()
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
+    private suspend fun runCycle(full: Boolean) {
+        var head: Long? = null
+        if (full) {
+            val latest = try {
+                api.changes(after = null)
+            } catch (e: KronixException) {
+                if (e.denied) throw e
+                null
+            }
+            head = latest?.nextCursor
+        }
+        pullHistory()
+        pullProgress()
+        pullLibrary()
+        queueLocalHistory()
+        flushEvents()
+        flushRemovals()
+        flushLibrary()
+        if (full && head != null) store.saveCursor(head)
+    }
+
+    // MARK: - Lezen
+
+    private suspend fun pullHistory(): Int {
+        var before: String? = null
+        var added = 0
+        val known = historyStore.all().mapTo(HashSet()) { it.id }
+        for (page in 0 until MAX_HISTORY_PAGES) {
+            val (items, next) = api.history(before, 500)
+            val events = items.mapNotNull { kronixEventFromHistory(it) }
+            val fresh = events.filter { it.id !in known }
+            if (fresh.isNotEmpty()) {
+                historyStore.merge(fresh)
+                known += fresh.map { it.id }
+                added += fresh.size
+            }
+            before = next ?: break
+            if (page > 0 && fresh.isEmpty()) break
+            if (events.isEmpty()) break
+        }
+        return added
+    }
+
+    private suspend fun pullProgress() {
+        val rows = api.progress(200)
+        for (row in rows) {
+            progressStore.applyRemote(
+                contentId = row.contentID,
+                title = row.title,
+                percent = row.percent,
+                completed = row.completed,
+                updatedAt = row.updatedAt,
+            )
+        }
+    }
+
+    /**
+     * Favorieten, kijklijst en cijfers: de eerste keer na het koppelen gaat wat al op deze pc stond
+     * eenmalig mee; daarna komt wat Kronix heeft terug met de nog niet bevestigde wijzigingen erbovenop.
+     */
+    private suspend fun pullLibrary() {
+        seedLibraryOnce()
+        val pending = outbox.pendingLibrary()
+        applyFavorites(api.libraryRows("favorite"), pending)
+        applyWatchlist(api.libraryRows("watchlist"), pending)
+        applyRatings(api.libraryRows("rating"), pending)
+    }
+
+    /** Alleen de lijsten opnieuw lezen (na een wijziging in de live feed), zonder de geschiedenis. */
+    private suspend fun refreshLibraryOnly() {
+        seedLibraryOnce()
+        val pending = outbox.pendingLibrary()
+        applyFavorites(api.libraryRows("favorite"), pending)
+        applyWatchlist(api.libraryRows("watchlist"), pending)
+        applyRatings(api.libraryRows("rating"), pending)
+        flushLibrary()
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    private fun seedLibraryOnce() {
+        if (store.librarySeeded()) return
+        val changes = ArrayList<KronixLibraryChange>()
+        for (entry in favorites.all()) {
+            val ref = entryRef(entry) ?: continue
+            changes += favoriteChange("favorite", ref, entry.title, entry.posterUrl, entry.year, entry.addedAt, present = true)
+        }
+        for (entry in watchlist.all()) {
+            val ref = entryRef(entry) ?: continue
+            changes += favoriteChange("watchlist", ref, entry.title, entry.posterUrl, entry.year, entry.addedAt, present = true)
+        }
+        for ((key, rating) in ratings.all()) {
+            val ref = kronixRefOfKey(key) ?: continue
+            changes += KronixLibraryChange("rating", ref.contentId, "", rating.value, rating.ratedAt, deleted = false)
+        }
+        if (changes.isNotEmpty()) outbox.addLibrary(changes)
+        store.setLibrarySeeded(true)
+    }
+
+    private fun entryRef(entry: SavedTitle): KronixRef? {
+        val id = entry.tmdbId?.takeIf { it > 0 } ?: return null
+        return KronixRef(id, entry.isMovie)
+    }
+
+    private fun favoriteChange(
+        kind: String,
+        ref: KronixRef,
+        title: String,
+        poster: String?,
+        year: Int?,
+        at: Long,
+        present: Boolean,
+    ): KronixLibraryChange {
+        val value = JSONObject()
+            .put("title", title.take(200))
+            .put("type", if (ref.isMovie) "movie" else "show")
+        poster?.takeIf { it.startsWith("https://") }?.let { value.put("poster", it) }
+        year?.let { value.put("year", it) }
+        return KronixLibraryChange(
+            kind = kind,
+            contentID = ref.contentId,
+            title = title.take(200),
+            score = null,
+            updatedAt = at,
+            deleted = !present,
+            valueJSON = value.toString(),
+        )
+    }
+
+    private fun savedFromRow(row: KronixLibraryRow, ref: KronixRef): SavedTitle? {
+        val value = runCatching { JSONObject(row.valueJSON) }.getOrDefault(JSONObject())
+        val title = row.title.ifEmpty { value.optString("title", "") }.trim().take(300)
+        if (title.isEmpty()) return null
+        val poster = row.poster?.takeIf { it.startsWith("https://") }
+            ?: value.optString("poster", "").takeIf { it.startsWith("https://") }
+        return SavedTitle(
+            id = TitleKey.make(ref.id, ref.isMovie, title),
+            title = title,
+            isMovie = ref.isMovie,
+            tmdbId = ref.id,
+            posterUrl = poster,
+            year = value.optString("year", "").take(4).toIntOrNull(),
+            addedAt = row.updatedAt,
+        )
+    }
+
+    private fun applyFavorites(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val entries = HashMap<String, SavedTitle>()
+        for (row in rows) {
+            val ref = kronixParseContentId(row.contentID) ?: continue
+            val saved = savedFromRow(row, ref) ?: continue
+            entries[saved.id] = saved
+        }
+        for (change in pending.filter { it.kind == "favorite" }) {
+            val ref = kronixParseContentId(change.contentID) ?: continue
+            val key = TitleKey.make(ref.id, ref.isMovie, "")
+            if (change.deleted) {
+                entries.remove(key)
+            } else {
+                val existing = entries[key]
+                val title = change.title.ifEmpty { existing?.title.orEmpty() }.ifEmpty { ref.id.toString() }
+                val value = runCatching { JSONObject(change.valueJSON ?: "{}") }.getOrDefault(JSONObject())
+                val poster = value.optString("poster", "").takeIf { it.startsWith("https://") }
+                entries[key] = existing?.copy(title = title) ?: SavedTitle(
+                    id = key,
+                    title = title.take(300),
+                    isMovie = ref.isMovie,
+                    tmdbId = ref.id,
+                    posterUrl = poster,
+                    year = value.optString("year", "").take(4).toIntOrNull(),
+                    addedAt = change.updatedAt,
+                )
+            }
+        }
+        favorites.replaceTmdbEntries(entries.values.toList())
+    }
+
+    private fun applyWatchlist(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val entries = HashMap<String, SavedTitle>()
+        for (row in rows) {
+            val ref = kronixParseContentId(row.contentID) ?: continue
+            val saved = savedFromRow(row, ref) ?: continue
+            entries[saved.id] = saved
+        }
+        for (change in pending.filter { it.kind == "watchlist" }) {
+            val ref = kronixParseContentId(change.contentID) ?: continue
+            val key = TitleKey.make(ref.id, ref.isMovie, "")
+            if (change.deleted) {
+                entries.remove(key)
+            } else {
+                val existing = entries[key]
+                val title = change.title.ifEmpty { existing?.title.orEmpty() }.ifEmpty { ref.id.toString() }
+                val value = runCatching { JSONObject(change.valueJSON ?: "{}") }.getOrDefault(JSONObject())
+                val poster = value.optString("poster", "").takeIf { it.startsWith("https://") }
+                entries[key] = existing?.copy(title = title) ?: SavedTitle(
+                    id = key,
+                    title = title.take(300),
+                    isMovie = ref.isMovie,
+                    tmdbId = ref.id,
+                    posterUrl = poster,
+                    year = value.optString("year", "").take(4).toIntOrNull(),
+                    addedAt = change.updatedAt,
+                )
+            }
+        }
+        watchlist.replaceTmdbEntries(entries.values.toList())
+    }
+
+    private fun applyRatings(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val values = HashMap<String, TitleRating>()
+        for (row in rows) {
+            val ref = kronixParseContentId(row.contentID) ?: continue
+            val score = row.score ?: continue
+            if (score !in TitleRatingsStore.RANGE) continue
+            values[TitleKey.make(ref.id, ref.isMovie, "")] = TitleRating(score, row.updatedAt)
+        }
+        for (change in pending.filter { it.kind == "rating" }) {
+            val ref = kronixParseContentId(change.contentID) ?: continue
+            val key = TitleKey.make(ref.id, ref.isMovie, "")
+            if (change.deleted) {
+                values.remove(key)
+            } else {
+                change.score?.takeIf { it in TitleRatingsStore.RANGE }?.let { values[key] = TitleRating(it, change.updatedAt) }
+            }
+        }
+        ratings.replaceTmdbRatings(values)
+    }
+
+    // MARK: - Schrijven vanaf dit toestel
+
+    /** Een lokale kijkbeurt die nog niet weg is gaat in de wachtrij; wat niet voor Kronix bestemd is telt als afgehandeld. */
+    private fun queueLocalHistory() {
+        val unsynced = historyStore.unsyncedForKronix()
+        if (unsynced.isEmpty()) return
+        val sendable = unsynced.filter { KronixEventRules.shouldSend(it) }
+        val skipped = unsynced.filterNot { KronixEventRules.shouldSend(it) }.map { it.id }.toSet()
+        if (skipped.isNotEmpty()) historyStore.markSyncedToKronix(skipped)
+        if (sendable.isNotEmpty()) outbox.addEvents(sendable)
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    /**
+     * Stuurt in porties van 500. Een ongeldige regel weigert de portie: die regels laten we weg
+     * (ze kunnen nooit slagen) en de rest gaat alsnog. Een netwerkfout stopt de ronde; wat dan nog
+     * in de wachtrij staat gaat de volgende keer opnieuw mee, en een bekende `id` telt als dubbel.
+     */
+    private suspend fun deliverEvents(events: List<WatchEvent>): Set<String> {
+        val delivered = HashSet<String>()
+        var index = 0
+        while (index < events.size) {
+            val chunk = events.subList(index, minOf(index + 500, events.size))
+            index += chunk.size
+            var batch = chunk.toList()
+            repeat(3) {
+                if (batch.isEmpty()) return@repeat
+                try {
+                    api.pushEvents(batch)
+                    delivered += batch.map { it.id }
+                    batch = emptyList()
+                } catch (e: KronixException) {
+                    if (e.invalidIndexes.isEmpty()) throw e
+                    val drop = e.invalidIndexes.toSet()
+                    delivered += batch.filterIndexed { i, _ -> i in drop }.map { it.id }
+                    batch = batch.filterIndexed { i, _ -> i !in drop }
+                    if (batch.isEmpty()) return@repeat
+                }
+            }
+        }
+        return delivered
+    }
+
+    private suspend fun flushEvents() {
+        val waiting = outbox.pendingEvents().sortedBy { it.startedAt }
+        if (waiting.isEmpty()) return
+        val delivered = deliverEvents(waiting)
+        outbox.removeEvents(delivered)
+        historyStore.markSyncedToKronix(delivered)
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    private suspend fun flushRemovals() {
+        val waiting = outbox.pendingRemovals().sortedBy { it.at }
+        for (removal in waiting) {
+            try {
+                api.removeFromHistory(removal.contentID, removal.at)
+            } catch (e: KronixException) {
+                // Deze wissing neemt Kronix nooit aan; ze mag de volgende niet tegenhouden.
+                if (e.status != 400) throw e
+            }
+            outbox.removeRemovals(listOf(removal))
+        }
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    private suspend fun flushLibrary() {
+        val waiting = outbox.pendingLibrary()
+        if (waiting.isEmpty()) return
+        for (chunk in waiting.chunked(500)) {
+            try {
+                api.pushLibrary(chunk)
+                outbox.removeLibrary(chunk)
+            } catch (e: KronixException) {
+                if (e.invalidIndexes.isEmpty()) throw e
+                // Een regel die Kronix nooit aanneemt gaat eruit, anders houdt ze de hele rij tegen.
+                outbox.removeLibrary(e.invalidIndexes.mapNotNull { chunk.getOrNull(it) })
+            }
+        }
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    /** Wat er na een kijkbeurt of een wijziging in een lijst meteen weg moet, zonder de hele geschiedenis te lezen. */
+    suspend fun flushPending() {
+        if (!linked) return
+        syncLock.withLock {
+            try {
+                withContext(Dispatchers.IO) {
+                    queueLocalHistory()
+                    flushEvents()
+                    flushRemovals()
+                    flushLibrary()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: KronixException) {
+                if (error.denied) handleDenied()
+            } catch (_: Exception) {
+                // Geen verbinding: de wachtrij blijft staan voor de volgende keer.
+            } finally {
+                pendingOutbox = outbox.pendingCount()
+            }
+        }
+    }
+
+    private fun scheduleFlush(delayMs: Long = 1_500L) {
+        if (!linked) return
+        scheduledFlush?.cancel()
+        scheduledFlush = scope.launch {
+            delay(delayMs)
+            runCatching { flushPending() }
+        }
+    }
+
+    /** De speler stopte met afspelen of keek een titel uit: de kijkbeurt en de voortgang gaan de deur uit. */
+    fun onWatchStopped() {
+        scheduleFlush()
+    }
+
+    /** De gebruiker wiste de geschiedenis op deze pc: bij Kronix gaat de hele geschiedenis ook weg. */
+    fun onHistoryCleared() {
+        if (!linked) return
+        outbox.addRemoval("*", clock())
+        pendingOutbox = outbox.pendingCount()
+        scheduleFlush(1_000L)
+    }
+
+    /** "Verder kijken" op een ander toestel: de plek waar je bent gestopt, als tussenstand. */
+    fun publishPosition(contentId: String, title: String, percent: Double) {
+        if (!linked) return
+        if (!contentId.startsWith("tmdb:")) return
+        if (!percent.isFinite() || percent < 3.0 || percent >= 90.0) return
+        val now = clock()
+        lastPositionSent[contentId]?.let { if (now - it < 30_000L) return }
+        lastPositionSent[contentId] = now
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.scrobblePause(contentId, title, percent.coerceIn(0.0, 100.0)) }
+            } catch (e: KronixException) {
+                if (e.denied) handleDenied()
+            } catch (_: Exception) {
+                // Geen verbinding: de volgende ronde stuurt de voortgang opnieuw.
+            }
+        }
+    }
+
+    /** Een hartje dat aan of uit ging. */
+    fun onFavorite(item: CatalogItem, present: Boolean) {
+        val ref = kronixRefOf(item) ?: return
+        val entry = SavedTitle.of(item, clock())
+        queueLibrary(favoriteChange("favorite", ref, entry.title, entry.posterUrl, entry.year, clock(), present))
+    }
+
+    /** De kijklijst: toevoegen of eraf halen. */
+    fun onWatchlist(item: CatalogItem, present: Boolean) {
+        val ref = kronixRefOf(item) ?: return
+        val entry = SavedTitle.of(item, clock())
+        queueLibrary(favoriteChange("watchlist", ref, entry.title, entry.posterUrl, entry.year, clock(), present))
+    }
+
+    /** Een cijfer dat gezet of weggehaald werd (`null`). */
+    fun onRating(item: CatalogItem, value: Int?) {
+        val ref = kronixRefOf(item) ?: return
+        val now = clock()
+        queueLibrary(KronixLibraryChange("rating", ref.contentId, item.title.take(200), value, now, deleted = value == null))
+    }
+
+    private fun kronixRefOf(item: CatalogItem): KronixRef? {
+        if (item.id <= 0) return null
+        return KronixRef(item.id.toLong(), item.kind == MediaKind.Movie)
+    }
+
+    private fun queueLibrary(change: KronixLibraryChange) {
+        if (!linked) return
+        outbox.addLibrary(listOf(change))
+        pendingOutbox = outbox.pendingCount()
+        scheduleFlush(1_200L)
+    }
+
+    // MARK: - Live feed
+
+    /**
+     * Volgt de wijzigingen van de website en andere toestellen. Suspenderend; de aanroeper start dit
+     * vanuit een `LaunchedEffect(kronix.linked)` en stopt het door de koppeling te verbreken of de
+     * compositie te verlaten. Een fout laat de cursor staan en wacht met toenemende pauze.
+     */
+    suspend fun runFeed() {
+        if (!linked) return
+        var backoff = 2_000L
+        var hasMore = false
+        while (linked) {
+            val cursor = store.cursor()
+            if (cursor == null) {
+                delay(1_000L)
+                continue
+            }
+            try {
+                val page = withContext(Dispatchers.IO) {
+                    api.changes(cursor, 200, if (hasMore) 0 else 25)
+                }
+                applyChanges(page.changes)
+                store.saveCursor(page.nextCursor)
+                hasMore = page.hasMore
+                backoff = 2_000L
+                if (page.changes.isNotEmpty()) onDataChanged()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: KronixException) {
+                if (e.denied) {
+                    handleDenied()
+                    break
+                }
+                delay(backoff)
+                backoff = minOf(backoff * 2, 60_000L)
+            } catch (_: Exception) {
+                delay(backoff)
+                backoff = minOf(backoff * 2, 60_000L)
+            }
+        }
+    }
+
+    /** Past een reeks wijzigingen uit de live feed toe, in de volgorde van Kronix. */
+    internal suspend fun applyChanges(changes: List<KronixChange>) {
+        if (changes.isEmpty()) return
+        val progressChanges = ArrayList<KronixLibraryChangedRow>()
+        val libraryKinds = HashSet<String>()
+        for (change in changes) {
+            val event = change.event
+            if (event != null) {
+                if (change.hidden) {
+                    historyStore.remove(event.id)
+                } else {
+                    val mapped = kronixEventFromFeed(event)
+                    if (mapped != null) historyStore.merge(listOf(mapped))
+                }
+            }
+            val removal = change.removalContentID
+            if (removal != null) {
+                if (removal == "*") {
+                    historyStore.removeKronix()
+                } else {
+                    historyStore.removeContent(removal)
+                    progressStore.applyRemote(removal, "", null, false, change.removalAt, deleted = true)
+                }
+            }
+            val library = change.library
+            if (library != null) {
+                if (library.kind == "progress") progressChanges += library
+                else if (library.kind in LIBRARY_KINDS) libraryKinds += library.kind
+            }
+        }
+        for (row in progressChanges) applyProgressChange(row)
+        if (libraryKinds.isNotEmpty()) {
+            runCatching { withContext(Dispatchers.IO) { refreshLibraryOnly() } }
+        }
+    }
+
+    private fun applyProgressChange(row: KronixLibraryChangedRow) {
+        val contentId = row.contentID.ifEmpty { row.key }
+        if (contentId.isEmpty()) return
+        if (row.deleted || row.percent == null || row.percent <= 0.0) {
+            progressStore.applyRemote(contentId, row.title, null, false, row.updatedAt, deleted = true)
+        } else {
+            progressStore.applyRemote(contentId, row.title, row.percent, row.completed, row.updatedAt)
+        }
+    }
+
+    /** Stopt de achtergrondtaken van deze controller (bij het sluiten van de app of in tests). */
+    fun close() {
+        scope.cancel()
+    }
+
+    companion object {
+        private const val MAX_HISTORY_PAGES = 5
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating")
+    }
+}

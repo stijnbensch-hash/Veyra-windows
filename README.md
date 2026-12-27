@@ -4,17 +4,18 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 14** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 15** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
 verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
 met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9), Vraag Veyra en
-Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11), **podcasts** (reeks 12) en
-**muziekvideo's** (reeks 13) brengt reeks 14 **Philips Hue**: de bridge zoeken en koppelen, een
-amusementsgebied kiezen, het beeld van de speler naar de lampen streamen over DTLS, kamerbediening,
-sfeerprofielen, een tijdschema en een donkertest. Kronix-sociaal en muziek volgen apart.
+Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11), **podcasts** (reeks 12),
+**muziekvideo's** (reeks 13) en **Philips Hue** (reeks 14) brengt reeks 15 **Kronix-koppeling en
+synchronisatie tussen apparaten**: koppelen met een code, kijkgeschiedenis en hervatpunten in twee
+richtingen, favorieten, kijklijst en cijfers, een live feed voor wijzigingen van andere toestellen
+en een duurzame wachtrij tijdens geen verbinding. Kronix-sociaal en muziek volgen apart.
 De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -151,8 +152,7 @@ DLL daar niet, dan toont de speler een nette melding met het herstelpad.
 - **Tests**: `PersonalBackupTest` dekt het maken, herstellen (vervangen in plaats van samenvoegen),
   de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
 
-Wat nog **niet** in deze Windows-versie zit: synchronisatie tussen apparaten en de latere reeksen
-(Kronix-sociaal, muziek en muziekvideo's, Philips Hue). De zijbalk toont "Veyra Now",
+Wat nog **niet** in deze Windows-versie zit: Kronix-sociaal en muziek. De zijbalk toont "Veyra Now",
 "Collecties", "Trakt" en "Simkl" erbij; dat zijn kleine afwijkingen van Apple's iPad/Mac-zijbalk,
 waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instellingen gaan.
 
@@ -190,6 +190,51 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 15 doet
+
+- **Kronix-koppeling** (`data/kronix/`, `ui/screens/KronixSettingsSection.kt`): Instellingen krijgt
+  de pagina **Kronix**. Koppelen gaat met de koppelcode-flow van Kronix: de app vraagt een code aan,
+  toont die met het adres, controleert elke paar seconden of hij is goedgekeurd en bewaart daarna
+  het toegangs- en vernieuwingstoken in de Windows Credential Manager (`kronix.tokens`), nooit in
+  `kronix.json`. De openbare client-id en het serveradres komen uit de bouwinstellingen
+  (`veyraKronixClientId`, `veyraKronixBaseUrl`, `VEYRA_KRONIX_CLIENT_ID` of `local.properties`);
+  zonder client-id toont de pagina uitleg en blijft de koppeling uit. Het toestel heeft een vaste
+  id (`kronix-device.json`) en meldt zich met naam, platform en appversie aan bij Kronix.
+- **Kijkgeschiedenis en hervatpunten** (`KronixController`, `KronixClient`, `KronixOutbox`):
+  eigen kijkbeurten van films en afleveringen met een TMDB-id gaan in porties van 500 naar
+  `/v1/dev/profiles/{p}/events`; wat van Trakt of Kronix kwam gaat nooit terug. Pauzeren en
+  stoppen geven een tussenstand door (`scrobble`) met dezelfde 3%- en 90%-drempels en maximaal
+  eens per 30 seconden per titel. Wat Kronix van de website of een ander toestel weet komt in
+  `history.json` en in `progress.json` (met een aparte `remotePercent` voor titels die hier nog
+  geen duur hebben) en daarmee in "Verder kijken". "Geschiedenis wissen" stuurt een wissing van
+  de hele geschiedenis (`*`); een wissing van één titel haalt hem lokaal en op Kronix weg.
+- **Favorieten, kijklijst en cijfers**: bij het koppelen gaat wat al op deze pc stond eenmalig
+  naar Kronix; daarna komen de rijen uit `/library` terug en gelden nog niet bevestigde lokale
+  wijzigingen daar bovenop. Alleen titels met een TMDB-id doen mee; titels zonder id blijven
+  lokaal. Het hart, de kijklijst en het cijfer op de titelpagina gaan rechtstreeks de wachtrij in.
+- **Live feed en wachtrij**: één cursor volgt `/changes` (long-poll van 25 seconden) en past
+  kijkbeurten, verborgen beurten, wissingen, voortgang en bibliotheekwijzigingen van andere
+  toestellen binnen enkele seconden toe. Bij geen verbinding of een server die even weg is blijven
+  gebeurtenissen, wissingen en lijstwijzigingen in `kronix-outbox.json` staan (de laatste wijziging
+  per titel wint) en gaan ze bij de volgende ronde of flush alsnog mee. De app doet bij het starten
+  een volledige ronde, daarna elke vijf minuten een ronde en een flush, en "Nu synchroniseren"
+  vraagt ook de kop van de live feed opnieuw en loopt de hele geschiedenis langs.
+- **Speler, titelpagina en geschiedenis**: de speler geeft de pauzeplek en de plek bij sluiten
+  door en laat een kijkbeurt direct wegschrijven als je stopt of een titel uitkijkt; de titelpagina
+  geeft favoriet, kijklijst en cijfer door; de geschiedenispagina geeft een wissing door.
+  Ontkoppelen wist de tokens en de wachtrij, maar laat de geschiedenis en lijsten op deze pc
+  staan. Nooit gaat een streamadres, wachtwoord of mediaservertoken naar Kronix.
+- **Tests:** `KronixTest` met 20 tests dekt de regels en het omzetten van content-id's, datum- en
+  apparaat-id, de opslag en de kluis, de wachtrij (ontdubbelen, laatste wint, wildcard-wissing,
+  opnieuw openen), de client met een lokale HTTP-server (koppelen, tokenvernieuwing, 401 opnieuw,
+  gebrekkige portie, bibliotheekpaginering, kijkbeurtvelden, scrobble, wissing en live feed) en de
+  controller (koppelen, ronde in twee richtingen, eenmalige zaadronde, wijzigingen van dit
+  toestel, geschiedenis wissen, pauzeplek, live feed toepassen en ontkoppelen); de volledige
+  Windows-suite van 340 tests is op de Mac groen.
+- **Grenzen en afwijkingen:** de client-id is niet meegeleverd in de repo; zonder
+  `veyraKronixClientId` in de bouw blijft de koppeling uit. Het is niet op Windows gebouwd, niet in
+  CrossOver geprobeerd en niet met een echt Kronix-account getest.
 
 ## Wat reeks 14 doet
 

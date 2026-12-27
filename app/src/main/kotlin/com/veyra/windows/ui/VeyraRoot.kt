@@ -39,6 +39,8 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.kronix.KronixController
+import com.veyra.windows.data.kronix.KronixStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoPlayer
 import com.veyra.windows.data.musicvideo.MusicVideoStore
@@ -226,6 +228,17 @@ fun VeyraRoot(
     val simklController = remember { SimklController(simklStore) }
     val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
     val mdbListController = remember { MdbListController(mdbListStore) }
+    val kronixController = remember {
+        KronixController(
+            store = KronixStore(dataDir.resolve("kronix.json")),
+            historyStore = historyStore,
+            progressStore = progressStore,
+            favorites = favoritesStore,
+            watchlist = watchlistStore,
+            ratings = ratingsStore,
+        )
+    }
+    DisposableEffect(kronixController) { onDispose { kronixController.close() } }
     val podcastStore = remember { PodcastStore() }
     // Philips Hue-verlichting: instellingen en sleutel laden, en de lichtsessie als luisteraar van de speler zetten.
     remember {
@@ -279,6 +292,7 @@ fun VeyraRoot(
     var settingsAboutRequest by remember { mutableIntStateOf(0) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
+    kronixController.onDataChanged = personalChanged
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
     var openCollectionId by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
@@ -370,6 +384,26 @@ fun VeyraRoot(
             runCatching { traktController.flushOutbox() }
             delay(5 * 60_000L)
         }
+    }
+    // Kronix: bij het opstarten één volledige ronde (ook om de cursor van de live feed te zetten),
+    // daarna elke vijf minuten een ronde en de wachtrij leegmaken. De live feed hieronder volgt
+    // wijzigingen van andere toestellen tussen de rondes door.
+    LaunchedEffect(Unit) {
+        if (kronixController.linked) runCatching { kronixController.sync(full = true, silent = true) }
+    }
+    LaunchedEffect(kronixController.linked) {
+        if (!kronixController.linked) return@LaunchedEffect
+        while (true) {
+            runCatching { kronixController.flushPending() }
+            delay(5 * 60_000L)
+            runCatching {
+                kronixController.sync(full = kronixController.store.cursor() == null, silent = true)
+            }
+        }
+    }
+    LaunchedEffect(kronixController.linked) {
+        if (!kronixController.linked) return@LaunchedEffect
+        kronixController.runFeed()
     }
     LaunchedEffect(settings.notificationsEnabled, settings.notifyReminders) {
         val notificationsAllowed = settings.notificationsEnabled && settings.notifyReminders
@@ -491,6 +525,7 @@ fun VeyraRoot(
                     nextEpisodeLabel = nextLabel,
                     trakt = traktController,
                     simkl = simklController,
+                    kronix = kronixController,
                     onNextEpisode = if (nextEpisode != null && seriesContext != null) {
                         {
                             val context = seriesContext
@@ -609,6 +644,7 @@ fun VeyraRoot(
                                     selection = PlaybackTarget.catalogEpisode(catalog, episode)
                                 },
                                 trakt = traktController,
+                                kronix = kronixController,
                                 mdbList = mdbListController,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
@@ -704,6 +740,7 @@ fun VeyraRoot(
                                     version = personalVersion,
                                     onOpenItem = openItem,
                                     onPersonalChange = personalChanged,
+                                    onCleared = { kronixController.onHistoryCleared() },
                                     privacy = privacyGate,
                                 )
                                 VeyraDestination.Collections -> CollectionsScreen(
@@ -813,6 +850,7 @@ fun VeyraRoot(
                                     updater = updateController,
                                     trakt = traktController,
                                     simkl = simklController,
+                                    kronix = kronixController,
                                     mdbList = mdbListController,
                                     podcastStore = podcastStore,
                                     historyStore = historyStore,

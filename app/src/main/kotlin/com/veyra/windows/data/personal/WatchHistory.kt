@@ -39,10 +39,13 @@ data class WatchEvent(
     val source: String? = null,
     /** Of deze kijkbeurt al naar Trakt geupload is (Apple: `syncedToTrakt`). */
     val syncedToTrakt: Boolean = false,
+    /** Of deze kijkbeurt al naar Kronix ging (of daar niet thuishoort); een kijkbeurt uit Kronix draagt "kronix". */
+    val syncedToKronix: Boolean = false,
 ) {
     companion object {
         const val SOURCE_LOCAL = "local"
         const val SOURCE_TRAKT = "trakt"
+        const val SOURCE_KRONIX = "kronix"
     }
 }
 
@@ -142,6 +145,39 @@ class WatchHistoryStore(
     /** Voltooide kijkbeurten die nog niet naar Trakt geupload zijn. */
     @Synchronized
     fun unsyncedCompleted(): List<WatchEvent> = events.filter { it.completed && !it.syncedToTrakt }
+
+    /** Lokale kijkbeurten die nog niet naar Kronix gingen; wat uit Kronix of Trakt kwam gaat nooit terug. */
+    @Synchronized
+    fun unsyncedForKronix(): List<WatchEvent> = events.filter {
+        !it.syncedToKronix && (it.source == null || it.source == WatchEvent.SOURCE_LOCAL)
+    }
+
+    /** Markeert kijkbeurten als naar Kronix geupload (of overgeslagen: geen Kronix-identiteit om te versturen). */
+    @Synchronized
+    fun markSyncedToKronix(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        var changed = false
+        for (index in events.indices) {
+            val event = events[index]
+            if (event.id in ids && !event.syncedToKronix) {
+                events[index] = event.copy(syncedToKronix = true)
+                changed = true
+            }
+        }
+        if (changed) save()
+    }
+
+    /** Haalt een titel uit de geschiedenis, bijvoorbeeld omdat hij op een ander toestel als niet gezien werd gemarkeerd. */
+    @Synchronized
+    fun removeContent(contentId: String) {
+        if (events.removeAll { it.contentId == contentId }) save()
+    }
+
+    /** Haalt alle kijkbeurten die uit Kronix kwamen weg (na een wissing van de hele geschiedenis daar). */
+    @Synchronized
+    fun removeKronix() {
+        if (events.removeAll { it.source == WatchEvent.SOURCE_KRONIX }) save()
+    }
 
     /** Markeert kijkbeurten als naar Trakt geupload (of overgeslagen: geen TMDB-id om te versturen). */
     @Synchronized

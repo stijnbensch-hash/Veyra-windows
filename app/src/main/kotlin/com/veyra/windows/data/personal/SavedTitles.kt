@@ -163,6 +163,21 @@ class SavedTitlesStore(
         save()
     }
 
+    /**
+     * Vervangt alle titels met een TMDB-id door wat Kronix heeft (Apple: `VeyraTitleFavorites.applyServer`,
+     * Google TV: `KronixLibrarySync.applyFavorites`). Titels zonder TMDB-id bestaan alleen op dit toestel en blijven.
+     */
+    @Synchronized
+    fun replaceTmdbEntries(items: List<SavedTitle>) {
+        val remote = items
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() && (it.tmdbId ?: 0L) > 0 }
+            .distinctBy { it.id }
+        val localOnly = entries.filter { (it.tmdbId ?: 0L) <= 0 }
+        entries.clear()
+        entries.addAll((remote + localOnly).sortedByDescending { it.addedAt }.take(limit))
+        save()
+    }
+
     /** Vervangt de hele lijst in een keer, bijvoorbeeld bij het herstellen van een back-up. */
     @Synchronized
     fun replaceAll(items: List<SavedTitle>) {

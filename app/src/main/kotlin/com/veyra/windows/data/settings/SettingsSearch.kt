@@ -13,6 +13,7 @@ enum class SettingsPage(val title: String) {
     Privacy("Privé"),
     Trakt("Trakt"),
     Simkl("Simkl"),
+    Kronix("Kronix"),
     MdbList("MDBList"),
     Podcasts("Podcasts"),
     Lighting("Verlichting"),
@@ -90,6 +91,15 @@ object SettingsSearch {
             listOf(
                 "Simkl", "Simkl-koppeling", "Koppelen", "Client-id", "Simkl-app", "simkl.com/pin",
                 "Kijkvoortgang automatisch delen", "Aan het kijken", "Wil ik kijken", "Synchroniseren",
+            ),
+        )
+        page(
+            SettingsPage.Kronix,
+            listOf(
+                "Kronix", "Kronix-koppeling", "Koppelen", "Koppel met Kronix", "Apparaten",
+                "Synchroniseren", "Nu synchroniseren", "Verbinding verbreken",
+                "Kijkgeschiedenis synchroniseren", "Hervatpunten", "Favorieten", "Kijklijst",
+                "Cijfers", "Live feed", "Profiel",
             ),
         )
         page(

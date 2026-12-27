@@ -243,4 +243,5 @@ object SecretKeys {
     const val PODCAST_INDEX_KEY = "podcastindex.key"
     const val PODCAST_INDEX_SECRET = "podcastindex.secret"
     const val HUE_CREDENTIALS = "hue.credentials"
+    const val KRONIX_TOKENS = "kronix.tokens"
 }
