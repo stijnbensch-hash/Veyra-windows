@@ -4,17 +4,19 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 10** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 11** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
-verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8) en de Trakt-koppeling
-met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9) brengt reeks 10
-**Vraag Veyra en Verras me**: een vraag in gewoon Nederlands die op het toestel wordt begrepen
-(films, series en live tv, elk met de reden) en een verrassingslijstje met passende, gevarieerde
-titels uit je smaak. Simkl, MDBList, Kronix-sociaal, muziek, podcasts, Philips Hue en de latere
-reeksen volgen apart. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
+met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9) en Vraag Veyra en
+Verras me (reeks 10) brengt reeks 11 **de Simkl-koppeling en MDBList**: je Simkl-account koppelen
+met een code op simkl.com/pin, je kijklijsten en statussen op het scherm Simkl, kijkvoortgang naar
+Simkl tijdens het afspelen alleen na een expliciete keuze, en met je eigen MDBList-sleutel cijfers
+van IMDb, Rotten Tomatoes, Metacritic, Letterboxd en Trakt op titelpagina's en gekozen lijsten als
+planken op Home. Kronix-sociaal, muziek, podcasts, Philips Hue en de latere reeksen volgen apart.
+De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -150,11 +152,10 @@ DLL daar niet, dan toont de speler een nette melding met het herstelpad.
 - **Tests**: `PersonalBackupTest` dekt het maken, herstellen (vervangen in plaats van samenvoegen),
   de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
 
-Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, synchronisatie tussen apparaten
-en de latere reeksen (sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private
-modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine
-afwijkingen van Apple's iPad/Mac-zijbalk, waar Veyra Now als rail op Home en Collecties via Films
-staan.
+Wat nog **niet** in deze Windows-versie zit: synchronisatie tussen apparaten en de latere reeksen
+(Kronix-sociaal, muziek en muziekvideo's, podcasts, Philips Hue). De zijbalk toont "Veyra Now",
+"Collecties", "Trakt" en "Simkl" erbij; dat zijn kleine afwijkingen van Apple's iPad/Mac-zijbalk,
+waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instellingen gaan.
 
 ## Wat reeks 5 doet
 
@@ -190,6 +191,39 @@ staan.
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 11 doet
+
+- **Simkl-koppeling** (`data/simkl/`, Instellingen > Simkl, scherm Simkl in de zijbalk): Simkl is
+  een vrijwillige koppeling en levert geen films of series; bronnen komen altijd uit je eigen
+  mediaserver. Je maakt op simkl.com/oauth/applications een gratis app aan van het type
+  "TV, devices & command line" en vult alleen de openbare client-id in; die staat, net als het
+  token, in de Windows Credential Manager en niet in `simkl.json`. Koppelen gaat met een code op
+  simkl.com/pin (`/oauth2/device`, scope `media:read media:write`); als Simkl alleen leesrechten
+  geeft, staat delen van kijkvoortgang uit en zegt de app dat. Het token wordt binnen een uur voor
+  afloop ververst; een geweigerde verversing of verlopen koppeling ruimt het token op. Op het scherm
+  **Simkl** staan "Aan het kijken" en "Wil ik kijken" als gewone titels die de detailpagina openen,
+  met zoeken in de lijst; de bibliotheek wordt alleen gelezen als je het scherm opent of op
+  "Nu synchroniseren" drukt, nooit op een timer.
+- **Kijkvoortgang naar Simkl** (`SimklController.scrobble`, `PlayerScreen`): alleen na een
+  expliciete schakelaar en alleen als het token `media:write` heeft. Dezelfde toestandsmachine als
+  Trakt meldt `start`, `pause` en `stop` met het percentage, voor films en afleveringen met een
+  IMDb- of TMDB-id en niet voor live tv. Geen uitgaande wachtrij: Simkl houdt geen geschiedenis bij
+  die een late melding kan herstellen en een oud percentage zou een hervatpunt overschrijven.
+- **MDBList** (`data/mdblist/`, Instellingen > MDBList): met je eigen MDBList API-sleutel (weer in
+  de kluis) controleert Veyra de sleutel met een proefaanroep en bewaart hem; zonder sleutel doet
+  dit niets. Op de titelpagina verschijnen cijfers als chips (IMDb, Rotten Tomatoes, Popcornmeter,
+  Metacritic, Letterboxd, Trakt, TMDB en MAL), zes uur bewaard en met terugval op het TMDB-cijfer;
+  bij 401/402/403/429 pauzeert de client een half uur. In Instellingen > MDBList kies je tot acht
+  lijsten (Mijn lijsten, Populaire lijsten, zoeken op naam, of een mdblist.com-link/nummer) die als
+  planken op Home verschijnen; de titels krijgen poster, omschrijving en cijfer uit TMDB.
+- **Tests:** `SimklTest` (modellen, bibliotheek, scrobble-body, client met lokale HTTP-server,
+  opslag/kluis, sessie, controller) en `MdbListTest` (score-omzetting, lijsten, items, client met
+  cache/pauze, opslag, controller); de volledige Windows-suite van 215 tests is op de Mac groen.
+- **Grenzen en afwijkingen:** op Windows toont de koppelcode de link als tekst in plaats van een
+  QR-code (muis en toetsenbord; Apple TV toont een QR-code). De volwassenfilter op Simkl-titels is
+  niet overgenomen. Niet op Windows gebouwd, niet in CrossOver geprobeerd en niet met een echt
+  Simkl- of MDBList-account getest.
 
 ## Wat reeks 10 doet
 
@@ -248,7 +282,7 @@ staan.
 - **Scrobbelen** (`TraktPlaybackScrobbler.kt`, `TraktOutbox.kt`): tijdens het afspelen gaat
   start/pauze/stop naar Trakt; mislukte meldingen wachten in `trakt-outbox.json` (tot 500, zeven
   dagen, met oplopende wachttijd) en gaan vanzelf mee als het netwerk het weer toestaat.
-- **Grenzen:** Simkl en MDBList-scores volgen apart. De koppeling is op de Mac getest met een lokale
+- **Grenzen:** Simkl en MDBList-scores volgen in reeks 11. De koppeling is op de Mac getest met een lokale
   HTTP-server (apparaatcode, kijklijst, synchronisatie, foutpaden) en niet tegen het echte
   Trakt-account.
 

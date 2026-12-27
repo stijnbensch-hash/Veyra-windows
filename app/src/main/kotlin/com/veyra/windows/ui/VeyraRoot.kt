@@ -36,6 +36,10 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.mdblist.MdbListStore
+import com.veyra.windows.data.simkl.SimklController
+import com.veyra.windows.data.simkl.SimklStore
 import com.veyra.windows.data.notify.DesktopNotifier
 import com.veyra.windows.data.notify.NotificationLogStore
 import com.veyra.windows.data.notify.NotificationRunner
@@ -91,6 +95,7 @@ import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
+import com.veyra.windows.ui.screens.SimklScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
 import com.veyra.windows.ui.screens.SportsScreen
 import com.veyra.windows.ui.screens.SurpriseScreen
@@ -202,6 +207,10 @@ fun VeyraRoot(
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
     val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
     val traktController = remember { TraktController(traktStore) }
+    val simklStore = remember { SimklStore(dataDir.resolve("simkl.json")) }
+    val simklController = remember { SimklController(simklStore) }
+    val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
+    val mdbListController = remember { MdbListController(mdbListStore) }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val backupManager = remember {
@@ -428,6 +437,7 @@ fun VeyraRoot(
                     introDb = introDb,
                     nextEpisodeLabel = nextLabel,
                     trakt = traktController,
+                    simkl = simklController,
                     onNextEpisode = if (nextEpisode != null && seriesContext != null) {
                         {
                             val context = seriesContext
@@ -546,6 +556,7 @@ fun VeyraRoot(
                                     selection = PlaybackTarget.catalogEpisode(catalog, episode)
                                 },
                                 trakt = traktController,
+                                mdbList = mdbListController,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
                                         id = "tmdb:${catalog.id}",
@@ -579,6 +590,7 @@ fun VeyraRoot(
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
                                     privacy = privacyGate,
+                                    mdbList = mdbListController,
                                     onReady = onHomeReady,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(
@@ -684,6 +696,12 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     onPersonalChange = personalChanged,
                                 )
+                                VeyraDestination.Simkl -> SimklScreen(
+                                    controller = simklController,
+                                    onOpenItem = openItem,
+                                    onOpenSettings = openSettings,
+                                    privacy = privacyGate,
+                                )
                                 VeyraDestination.Ask -> AskScreen(
                                     client = client,
                                     favorites = favoritesStore,
@@ -733,6 +751,8 @@ fun VeyraRoot(
                                     openAboutRequest = settingsAboutRequest,
                                     updater = updateController,
                                     trakt = traktController,
+                                    simkl = simklController,
+                                    mdbList = mdbListController,
                                     historyStore = historyStore,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->

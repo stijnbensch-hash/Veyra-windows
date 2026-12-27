@@ -42,7 +42,7 @@ compose.desktop {
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             packageName = "Veyra"
             // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
-            packageVersion = "0.10.0"
+            packageVersion = "0.11.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

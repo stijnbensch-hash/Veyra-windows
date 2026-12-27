@@ -237,4 +237,7 @@ object SecretKeys {
     const val TRAKT_CLIENT_ID = "trakt.clientId"
     const val TRAKT_CLIENT_SECRET = "trakt.clientSecret"
     const val TRAKT_TOKEN = "trakt.token"
+    const val SIMKL_CLIENT_ID = "simkl.clientId"
+    const val SIMKL_TOKEN = "simkl.token"
+    const val MDBLIST_API_KEY = "mdblist.apiKey"
 }

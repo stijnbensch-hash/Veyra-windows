@@ -176,6 +176,19 @@ class TmdbClient(
     suspend fun popularSeries(page: Int = 1): List<CatalogItem> =
         requestPage("tv/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Series) }
 
+    /**
+     * Eén titel bij zijn TMDB-id, met poster, achtergrond, omschrijving en cijfer. Gebruikt voor
+     * titels uit een eigen lijst (MDBList-planken op Home) die zelf alleen een TMDB-id en naam
+     * meeleveren; `null` als TMDB de titel niet (meer) kent.
+     */
+    suspend fun details(kind: MediaKind, id: Int): CatalogItem? {
+        if (id <= 0) return null
+        val path = if (kind == MediaKind.Movie) "movie/$id" else "tv/$id"
+        return runCatching {
+            json.decodeFromString<TmdbItemDto>(get(path, emptyMap())).toItem(kind)?.copy(id = id)
+        }.getOrNull()
+    }
+
     suspend fun search(query: String): List<CatalogItem> {
         val text = query.trim()
         if (text.length < 2) return emptyList()

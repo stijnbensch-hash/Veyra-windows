@@ -12,6 +12,8 @@ enum class SettingsPage(val title: String) {
     Sports("Sport"),
     Privacy("Privé"),
     Trakt("Trakt"),
+    Simkl("Simkl"),
+    MdbList("MDBList"),
     Data("Data"),
     Shortcuts("Sneltoetsen"),
     About("Over"),
@@ -79,6 +81,20 @@ object SettingsSearch {
             listOf(
                 "Trakt", "Trakt-koppeling", "Koppelen", "Client-id", "Client-geheim", "Trakt-app",
                 "Kijkgeschiedenis synchroniseren", "Synchroniseren", "Import", "Export", "auth.trakt.tv",
+            ),
+        )
+        page(
+            SettingsPage.Simkl,
+            listOf(
+                "Simkl", "Simkl-koppeling", "Koppelen", "Client-id", "Simkl-app", "simkl.com/pin",
+                "Kijkvoortgang automatisch delen", "Aan het kijken", "Wil ik kijken", "Synchroniseren",
+            ),
+        )
+        page(
+            SettingsPage.MdbList,
+            listOf(
+                "MDBList", "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
+                "Populaire lijsten", "Lijst zoeken", "mdblist.com",
             ),
         )
         page(

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
@@ -62,7 +63,11 @@ import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+
+/** Een gekozen MDBList-lijst als plank op Home, met de titels al aangevuld via TMDB. */
+private data class HomeShelf(val id: Int, val name: String, val items: List<CatalogItem>)
 
 private sealed interface HomeLoad {
     object Loading : HomeLoad
@@ -82,6 +87,7 @@ fun HomeScreen(
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
     privacy: PrivacyGate? = null,
+    mdbList: MdbListController? = null,
     onReady: () -> Unit = {},
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
@@ -103,6 +109,36 @@ fun HomeScreen(
 
     var attempt by remember(client) { mutableIntStateOf(0) }
     var state by remember(client) { mutableStateOf<HomeLoad>(HomeLoad.Loading) }
+    // Gekozen MDBList-lijsten als planken (Apple: `MDBListShelfSection`). Alleen met een sleutel;
+    // de titels krijgen poster en omschrijving uit TMDB, want MDBList levert zelf geen posters.
+    val mdbReady = mdbList?.takeIf { it.hasKey }
+    val mdbLists = mdbList?.lists.orEmpty()
+    var shelves by remember(client, mdbList) { mutableStateOf<List<HomeShelf>>(emptyList()) }
+    LaunchedEffect(client, mdbReady, mdbLists) {
+        val controller = mdbReady
+        if (controller == null) {
+            shelves = emptyList()
+            return@LaunchedEffect
+        }
+        shelves = try {
+            coroutineScope {
+                controller.lists.map { list ->
+                    async {
+                        val entries = runCatching { controller.items(list.id) }.getOrDefault(emptyList())
+                        val items = entries.take(12).mapNotNull { entry ->
+                            val base = entry.toCatalogItem() ?: return@mapNotNull null
+                            client.details(base.kind, base.id) ?: base
+                        }
+                        HomeShelf(list.id, list.name, items)
+                    }
+                }.awaitAll().filter { it.items.isNotEmpty() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
     LaunchedEffect(client, attempt) {
         state = HomeLoad.Loading
         state = try {
@@ -132,7 +168,14 @@ fun HomeScreen(
                 }
             }
         }
-        is HomeLoad.Ready -> HomeContent(current, onOpenItem, PrivacyFilter.visibleProgress(continueWatching, privacy), onContinueWatching, privacy)
+        is HomeLoad.Ready -> HomeContent(
+            current,
+            onOpenItem,
+            PrivacyFilter.visibleProgress(continueWatching, privacy),
+            onContinueWatching,
+            privacy,
+            shelves,
+        )
     }
 }
 
@@ -143,6 +186,7 @@ private fun HomeContent(
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
     privacy: PrivacyGate?,
+    shelves: List<HomeShelf>,
 ) {
     val trending = PrivacyFilter.visibleCatalog(state.trending, privacy)
     val movies = PrivacyFilter.visibleCatalog(state.movies, privacy)
@@ -176,6 +220,12 @@ private fun HomeContent(
         }
         items(items = rows, key = { it.first }) { (title, list) ->
             PosterRow(title = title, entries = list, onOpenItem = onOpenItem)
+        }
+        items(items = shelves, key = { "mdb:${it.id}" }) { shelf ->
+            val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
+            if (visible.isNotEmpty()) {
+                PosterRow(title = shelf.name, entries = visible, onOpenItem = onOpenItem)
+            }
         }
     }
 }

@@ -49,6 +49,8 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -110,6 +112,7 @@ fun DetailScreen(
     onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
     privacy: PrivacyGate? = null,
     trakt: TraktController? = null,
+    mdbList: MdbListController? = null,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val enabled = accounts.filter { it.enabled }
@@ -117,6 +120,7 @@ fun DetailScreen(
     var episodesAttempt by remember(item.key) { mutableIntStateOf(0) }
     var episodesState by remember(item.key) { mutableStateOf<SeriesState>(SeriesState.Loading) }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
+    var mdbScores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
     val watched = remember(item.key, personalVersion, history) {
         TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
     }
@@ -126,6 +130,16 @@ fun DetailScreen(
         filmCollection = runCatching {
             withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
         }.getOrNull()
+    }
+
+    // Cijfers van MDBList (Apple: `MDBListScores` in de titelkop), alleen met een eigen sleutel.
+    LaunchedEffect(item.key, mdbList?.hasKey) {
+        val controller = mdbList
+        if (controller == null || !controller.hasKey || item.id <= 0) {
+            mdbScores = null
+            return@LaunchedEffect
+        }
+        mdbScores = runCatching { controller.scores(item.id.toLong(), item.kind == MediaKind.Movie) }.getOrNull()
     }
 
     LaunchedEffect(item.key, accountsKey, episodesAttempt) {
@@ -211,6 +225,11 @@ fun DetailScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+        val scores = mdbScores
+        if (scores != null && (scores.chips.isNotEmpty() || (scores.tmdb == null && item.rating != null))) {
+            MdbScoresRow(scores = scores, fallbackTmdbRating = item.rating)
+            Spacer(Modifier.height(18.dp))
+        }
         PersonalActionsCard(
             item = item,
             favorites = favorites,

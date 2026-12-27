@@ -34,6 +34,8 @@ import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.playback.PlaybackSettings
@@ -90,6 +92,8 @@ fun SettingsScreen(
     openAboutRequest: Int = 0,
     updater: UpdateController,
     trakt: TraktController,
+    simkl: SimklController,
+    mdbList: MdbListController,
     historyStore: WatchHistoryStore,
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
@@ -382,6 +386,18 @@ fun SettingsScreen(
                         }
                     }
 
+                    SettingsPage.Simkl -> {
+                        Card("Simkl-koppeling") {
+                            SimklSettingsSection(controller = simkl)
+                        }
+                    }
+
+                    SettingsPage.MdbList -> {
+                        Card("MDBList") {
+                            MdbListSettingsSection(controller = mdbList)
+                        }
+                    }
+
                     SettingsPage.Data -> {
                         Card("Persoonlijk en back-up") {
                             Text(
@@ -540,7 +556,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé en verpakking en uitgifte) brengt reeks 9 de Trakt-koppeling: je eigen Trakt-app in de kluis, koppelen met een code op auth.trakt.tv, kijklijst, verder kijken, geschiedenis, beoordelingen en eigen lijsten op het Trakt-scherm, en het in twee richtingen synchroniseren van de kijkgeschiedenis.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me) brengt reeks 11 de Simkl-koppeling en MDBList: koppelen met een code op simkl.com/pin, je Simkl-kijklijsten en statussen op het Simkl-scherm, kijkvoortgang naar Simkl alleen na een expliciete keuze, en met je eigen MDBList-sleutel cijfers op titelpagina's en gekozen lijsten als planken op Home.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

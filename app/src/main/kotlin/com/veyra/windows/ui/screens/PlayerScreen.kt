@@ -94,6 +94,8 @@ import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.data.playback.formatPlaybackTime
+import com.veyra.windows.data.simkl.SimklController
+import com.veyra.windows.data.simkl.SimklRef
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.trakt.TraktPlaybackScrobbler
 import com.veyra.windows.data.trakt.TraktRef
@@ -132,6 +134,7 @@ fun PlayerScreen(
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
     trakt: TraktController? = null,
+    simkl: SimklController? = null,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -181,6 +184,37 @@ fun PlayerScreen(
             }
         }
     }
+    // Kijkvoortgang aan Simkl (Apple: `SimklPlaybackTracker`): dezelfde toestandsmachine (start,
+    // pause, stop) als Trakt. [SimklController.scrobble] bewaakt de koppeling, de schakelaar en
+    // `media:write`; zonder die drie gaat er niets de deur uit. Simkl kent een titel aan IMDb of TMDB.
+    val simklRef = remember(request.contentId, request.tmdbId, request.imdbId, request.isEpisode, request.season, request.episode) {
+        if (request.isLive) {
+            null
+        } else {
+            val tmdb = request.tmdbId?.takeIf { it > 0 }
+            val imdb = request.imdbId?.trim()?.takeIf { it.isNotEmpty() }
+            if (tmdb == null && imdb == null) {
+                null
+            } else {
+                SimklRef(
+                    isMovie = !request.isEpisode,
+                    tmdbId = tmdb,
+                    imdbId = imdb,
+                    season = if (request.isEpisode) request.season else null,
+                    number = if (request.isEpisode) request.episode else null,
+                )
+            }
+        }
+    }
+    val simklScrobbler = remember(request.contentId) {
+        val ref = simklRef ?: return@remember null
+        val controller = simkl
+        TraktPlaybackScrobbler { action, progress ->
+            if (controller != null && controller.connected && controller.scrobbling && controller.canWrite) {
+                scope.launch { runCatching { controller.scrobble(action, ref, progress) } }
+            }
+        }
+    }
 
     fun saveProgress() {
         if (request.isLive) return
@@ -194,6 +228,11 @@ fun PlayerScreen(
     val closePlayer: () -> Unit = {
         val snapshot = controller?.state?.value
         scrobbler?.finish(
+            samplePosition = snapshot != null,
+            time = snapshot?.positionSeconds ?: 0.0,
+            duration = snapshot?.durationSeconds ?: 0.0,
+        )
+        simklScrobbler?.finish(
             samplePosition = snapshot != null,
             time = snapshot?.positionSeconds ?: 0.0,
             duration = snapshot?.durationSeconds ?: 0.0,
@@ -214,6 +253,11 @@ fun PlayerScreen(
             // kijkmoment mee en gaat er een `stop` naar Trakt.
             val snapshot = created?.state?.value
             scrobbler?.finish(
+                samplePosition = snapshot != null,
+                time = snapshot?.positionSeconds ?: 0.0,
+                duration = snapshot?.durationSeconds ?: 0.0,
+            )
+            simklScrobbler?.finish(
                 samplePosition = snapshot != null,
                 time = snapshot?.positionSeconds ?: 0.0,
                 duration = snapshot?.durationSeconds ?: 0.0,
@@ -242,8 +286,10 @@ fun PlayerScreen(
                 if (!snapshot.eofReached) {
                     if (snapshot.paused) {
                         scrobbler?.paused(snapshot.positionSeconds, snapshot.durationSeconds)
+                        simklScrobbler?.paused(snapshot.positionSeconds, snapshot.durationSeconds)
                     } else if (!snapshot.buffering) {
                         scrobbler?.playing(snapshot.positionSeconds, snapshot.durationSeconds)
+                        simklScrobbler?.playing(snapshot.positionSeconds, snapshot.durationSeconds)
                     }
                 }
             }
@@ -296,6 +342,7 @@ fun PlayerScreen(
                         if (!request.isLive) {
                             val snapshot = active.state.value
                             scrobbler?.ended(snapshot.positionSeconds, snapshot.durationSeconds)
+                            simklScrobbler?.ended(snapshot.positionSeconds, snapshot.durationSeconds)
                             progressStore.markFinished(request)
                             historyEventId?.let { id ->
                                 val duration = progressStore.entry(request.contentId)?.durationSeconds ?: state.durationSeconds
@@ -310,6 +357,7 @@ fun PlayerScreen(
                     MpvEndReason.Error -> {
                         val snapshot = active.state.value
                         scrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
+                        simklScrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
                         errorText = error?.message ?: "De speler gaf een fout."
                         ended = true
                     }
