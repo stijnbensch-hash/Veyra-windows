@@ -172,6 +172,12 @@ De Windows-installateur zelf moet op Windows gebouwd worden: jpackage maakt alle
 installateur voor het systeem waarop het draait. Er is hier geen Windows-machine, dus de
 Windows-build en de eerste proef op Windows zijn voor Stijn.
 
+Op GitHub doet de workflow `.github/workflows/package-windows.yml` dat automatisch: op
+`windows-latest` draaien de tests en `:app:packageExe`/`:app:packageMsi`, en de `.exe` en `.msi`
+komen als artifact `Veyra-windows-installateur` bij de workflow-run klaar (handmatig via
+**Actions → Windows-installateur → Run workflow**, of bij een push naar `main` of een tag `v*`).
+De workflow draait pas als deze repo op GitHub staat en gepusht is.
+
 ## Instellingen en sleutels
 
 Het TMDB-token is geen developer-geheim in de repo; het staat in Instellingen en in de lokale

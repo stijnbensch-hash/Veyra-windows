@@ -1,0 +1,43 @@
+# Bouwt de Windows-installateur (.exe en .msi) op een echte Windows-machine.
+# jpackage maakt alleen een installateur voor het systeem waarop het draait, dus de Mac kan dit niet.
+name: Windows-installateur
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Bronnen ophalen
+        uses: actions/checkout@v4
+
+      - name: JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Unit-tests
+        shell: pwsh
+        run: .\gradlew.bat --no-daemon :app:test
+
+      - name: EXE- en MSI-installateur bouwen
+        shell: pwsh
+        run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi
+
+      - name: Installateurs als artifact opslaan
+        uses: actions/upload-artifact@v4
+        with:
+          name: Veyra-windows-installateur
+          path: |
+            app/build/compose/binaries/main/exe/*.exe
+            app/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
