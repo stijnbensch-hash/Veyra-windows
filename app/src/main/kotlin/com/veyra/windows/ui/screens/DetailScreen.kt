@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -127,6 +129,7 @@ fun DetailScreen(
     trakt: TraktController? = null,
     kronix: KronixController? = null,
     mdbList: MdbListController? = null,
+    journal: JournalStore? = null,
 ) {
     val enabled = accounts.filter { it.enabled }
     val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
@@ -335,6 +338,7 @@ fun DetailScreen(
             onOpenSettings = onOpenSettings,
             trakt = trakt,
             kronix = kronix,
+            journal = journal,
         )
         if (privacy != null && privacy.hasPIN) {
             Spacer(Modifier.height(14.dp))
@@ -473,6 +477,7 @@ private fun DetailActionBar(
     onOpenSettings: () -> Unit,
     trakt: TraktController? = null,
     kronix: KronixController? = null,
+    journal: JournalStore? = null,
 ) {
     val scope = rememberCoroutineScope()
     val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
@@ -480,8 +485,23 @@ private fun DetailActionBar(
     val social = kronix?.social
     val shareContentID = KronixSocialRule.contentIDFor(item)
     var showShare by remember(item.key) { mutableStateOf(false) }
+    val journalKey = remember(item.key) { TitleKey.contentId(TitleKey.of(item)) }
+    var showJournal by remember(item.key) { mutableStateOf(false) }
+    var journalVersion by remember(item.key) { mutableIntStateOf(0) }
+    val noted = remember(journalKey, journal, journalVersion) {
+        journalKey != null && journal?.note(journalKey) != null
+    }
     if (showShare && social != null) {
         KronixShareDialog(item = item, controller = social, onDismiss = { showShare = false })
+    }
+    if (showJournal && journal != null && journalKey != null) {
+        JournalEditorDialog(
+            journal = journal,
+            key = journalKey,
+            title = item.title,
+            onSaved = { journalVersion++ },
+            onDismiss = { showJournal = false },
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.kind == MediaKind.Movie) {
@@ -522,6 +542,14 @@ private fun DetailActionBar(
                     icon = Icons.Filled.Share,
                     contentDescription = "Delen",
                     onClick = { showShare = true },
+                )
+            }
+            if (journal != null && journalKey != null) {
+                VeyraIconButton(
+                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                    contentDescription = "Kijkdagboek",
+                    prominent = noted,
+                    onClick = { showJournal = true },
                 )
             }
         }

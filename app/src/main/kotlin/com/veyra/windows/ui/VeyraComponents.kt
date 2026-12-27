@@ -74,6 +74,8 @@ fun VeyraButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     prominent: Boolean = true,
+    icon: ImageVector? = null,
+    destructive: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -81,6 +83,7 @@ fun VeyraButton(
     val pressed by interaction.collectIsPressedAsState()
     val active = (prominent || hovered || focused) && enabled
     val shape = RoundedCornerShape(18.dp)
+    val tint = if (destructive) VeyraColors.red else Color.White
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
@@ -102,13 +105,34 @@ fun VeyraButton(
             .padding(horizontal = 16.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            color = Color.White.copy(alpha = if (pressed && enabled) 0.72f else 1f),
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
+        if (icon != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint.copy(alpha = if (pressed && enabled) 0.72f else 1f),
+                    modifier = Modifier.size(17.dp),
+                )
+                Text(
+                    text = text,
+                    color = tint.copy(alpha = if (pressed && enabled) 0.72f else 1f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        } else {
+            Text(
+                text = text,
+                color = tint.copy(alpha = if (pressed && enabled) 0.72f else 1f),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -265,6 +289,10 @@ fun VeyraTextField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isSecret: Boolean = false,
+    /** Op één regel (zoals de Mac-zoekvelden); `false` voor een meerregelig veld zoals een notitie. */
+    singleLine: Boolean = true,
+    /** Aantal zichtbare regels als `singleLine` uit staat. */
+    minLines: Int = 3,
     /** Enter in het veld (bijv. een vraag versturen); zonder opgave doet Enter niets bijzonders. */
     onSubmit: (() -> Unit)? = null,
 ) {
@@ -272,7 +300,9 @@ fun VeyraTextField(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
-        singleLine = true,
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else minLines,
+        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
         keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Default),
         keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
         visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,

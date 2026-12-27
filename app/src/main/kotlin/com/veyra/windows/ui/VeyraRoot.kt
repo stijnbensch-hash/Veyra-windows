@@ -60,6 +60,7 @@ import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
@@ -223,6 +224,7 @@ fun VeyraRoot(
     val ratingsStore = remember { TitleRatingsStore(dataDir.resolve("ratings.json")) }
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
+    val journalStore = remember { JournalStore(dataDir.resolve("journal.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
     val searchHistoryStore = remember { SearchHistoryStore(dataDir.resolve("search-history.json")) }
     val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
@@ -655,6 +657,7 @@ fun VeyraRoot(
                                 trakt = traktController,
                                 kronix = kronixController,
                                 mdbList = mdbListController,
+                                journal = journalStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
                                         id = "tmdb:${catalog.id}",
@@ -764,6 +767,7 @@ fun VeyraRoot(
                                     onPersonalChange = personalChanged,
                                     onCleared = { kronixController.onHistoryCleared() },
                                     privacy = privacyGate,
+                                    journal = journalStore,
                                 )
                                 VeyraDestination.Collections -> CollectionsScreen(
                                     client = client,

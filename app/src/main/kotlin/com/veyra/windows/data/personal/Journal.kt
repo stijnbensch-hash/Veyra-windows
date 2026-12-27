@@ -1,0 +1,144 @@
+package com.veyra.windows.data.personal
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Eén notitie bij een film of serie in het kijkdagboek (Apple: `VeyraJournalNote`). De sleutel is
+ * dezelfde titelsleutel als in de aanbevelingen: "tmdb:movie:123" of "tmdb:tv:456".
+ */
+@Serializable
+data class JournalNote(
+    val text: String,
+    val updatedAt: Long = 0L,
+    val title: String? = null,
+)
+
+/**
+ * "Kijkdagboek" (Apple: `VeyraJournal` in Shared/Core/History/VeyraJournal.swift): je eigen notitie
+ * bij een film of serie, in `journal.json` naast `history.json`. Nooit meer dan [MAX_LENGTH]
+ * tekens per notitie en [MAX_NOTES] notities; de oudste notities vallen er dan af.
+ *
+ * Afwijking van Apple: nog geen synchronisatie via Kronix (`KronixJournalSync`); de notities blijven
+ * op dit toestel. Een kijkprofiel zoals Apple's `VeyraWatchProfiles` kent de Windows-app nog niet.
+ */
+class JournalStore(
+    val file: Path,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+    private var notes: MutableMap<String, JournalNote> = load()
+
+    private fun load(): MutableMap<String, JournalNote> = runCatching {
+        if (!Files.exists(file)) return@runCatching LinkedHashMap()
+        val text = Files.readString(file)
+        val stored = runCatching { json.decodeFromString<Map<String, JournalNote>>(text) }
+            .getOrElse {
+                runCatching { Files.writeString(file.resolveSibling("${file.fileName}.unreadable"), text) }
+                emptyMap()
+            }
+        LinkedHashMap(stored.filterKeys { it.isNotBlank() })
+    }.getOrDefault(LinkedHashMap())
+
+    @Synchronized
+    fun notes(): Map<String, JournalNote> = notes.toMap()
+
+    @Synchronized
+    fun note(key: String): JournalNote? = notes[key]
+
+    /**
+     * Bewaart of wist (leeg) de notitie en geeft terug of ze op schijf staat. `false` als schrijven
+     * mislukte; dan blijft de oude stand in het geheugen.
+     */
+    @Synchronized
+    fun set(key: String, text: String, title: String? = null): Boolean {
+        if (key.isBlank()) return false
+        val trimmed = text.trim().take(MAX_LENGTH)
+        val updated = LinkedHashMap(notes)
+        if (trimmed.isEmpty()) {
+            updated.remove(key)
+        } else {
+            updated[key] = JournalNote(
+                text = trimmed,
+                updatedAt = now(),
+                title = title?.takeIf { it.isNotBlank() } ?: notes[key]?.title,
+            )
+        }
+        if (updated.size > MAX_NOTES) {
+            val keep = updated.entries.sortedByDescending { it.value.updatedAt }.take(MAX_NOTES)
+            val trimmedMap = LinkedHashMap<String, JournalNote>()
+            keep.forEach { trimmedMap[it.key] = it.value }
+            updated.clear()
+            updated.putAll(trimmedMap)
+        }
+        return if (save(updated)) {
+            notes = updated
+            true
+        } else {
+            false
+        }
+    }
+
+    /** Vervangt alle notities in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(stored: Map<String, JournalNote>): Boolean {
+        val clean = LinkedHashMap<String, JournalNote>()
+        stored.filterKeys { it.isNotBlank() }.forEach { (key, note) ->
+            val text = note.text.trim().take(MAX_LENGTH)
+            if (text.isNotEmpty()) clean[key] = note.copy(text = text)
+        }
+        return if (save(clean)) {
+            notes = clean
+            true
+        } else {
+            false
+        }
+    }
+
+    private fun save(stored: Map<String, JournalNote>): Boolean = runCatching {
+        Files.createDirectories(file.parent)
+        Files.writeString(file, json.encodeToString(stored))
+        true
+    }.getOrDefault(false)
+
+    companion object {
+        const val MAX_LENGTH = 2_000
+        const val MAX_NOTES = 500
+    }
+}
+
+/** Eén titel in het kijkdagboek: de sleutel ("tmdb:movie:123") en de titel die je kent. */
+data class JournalEntry(val id: String, val title: String)
+
+/**
+ * De regels van het kijkdagboek zoals Apple's `VeyraJournalView.entries`: hoogstens honderd titels,
+ * de laatst gekeken eerst, en titels met een notitie blijven er altijd bij.
+ */
+object JournalLogic {
+    const val LIMIT = 100
+
+    fun entries(events: List<WatchEvent>, notes: Map<String, JournalNote>): List<JournalEntry> {
+        val seen = HashSet<String>()
+        val result = ArrayList<JournalEntry>()
+        for (event in events.sortedByDescending { it.startedAt }) {
+            if (event.kind != "movie" && event.kind != "episode") continue
+            val key = Replay.titleKey(event.contentId)
+            if (!seen.add(key)) continue
+            if (result.size >= LIMIT && notes[key] == null) continue
+            result.add(JournalEntry(key, titleOf(event)))
+        }
+        return result
+    }
+
+    /** De titel die in het dagboek staat: bij een aflevering de serie, anders de titel zelf. */
+    fun titleOf(event: WatchEvent): String =
+        if (event.kind == "episode") event.seriesTitle?.takeIf { it.isNotBlank() } ?: event.title else event.title
+}
