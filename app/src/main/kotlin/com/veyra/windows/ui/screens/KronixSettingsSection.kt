@@ -130,6 +130,24 @@ fun KronixSettingsSection(controller: KronixController) {
                     color = VeyraColors.faint,
                     fontSize = 12.sp,
                 )
+                controller.social?.let { social ->
+                    if (social.needsRelink) {
+                        Text(
+                            text = "Om aanbevelingen en gedeelde lijsten te zien moet je Kronix eenmalig opnieuw " +
+                                "koppelen: verbreek de verbinding en koppel opnieuw, zodat Veyra het recht " +
+                                "'delen' krijgt.",
+                            color = VeyraColors.amber,
+                            fontSize = 12.sp,
+                        )
+                    } else {
+                        Text(
+                            text = "Delen met vrienden (aanbevelingen, activiteit, gedeelde lijsten en Taste Match) " +
+                                "staat onder Sociaal in de zijbalk.",
+                            color = VeyraColors.secondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
             }
         }
         controller.message?.takeIf { it.isNotBlank() }?.let { text ->

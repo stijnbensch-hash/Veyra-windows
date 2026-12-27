@@ -38,6 +38,7 @@ private val MainDestinations = listOf(
     VeyraDestination.Collections,
     VeyraDestination.Trakt,
     VeyraDestination.Simkl,
+    VeyraDestination.Social,
     VeyraDestination.Favorites,
     VeyraDestination.History,
     VeyraDestination.Watchlist,

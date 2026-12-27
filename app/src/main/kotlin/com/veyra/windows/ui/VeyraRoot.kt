@@ -106,6 +106,7 @@ import com.veyra.windows.ui.screens.MultiviewScreen
 import com.veyra.windows.ui.screens.MusicVideoPlayerOverlay
 import com.veyra.windows.ui.screens.MusicVideosScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
+import com.veyra.windows.ui.screens.SociaalScreen
 import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.PodcastMiniBar
 import com.veyra.windows.ui.screens.PodcastsScreen
@@ -282,6 +283,12 @@ fun VeyraRoot(
     }
     DisposableEffect(desktopNotifier) {
         onDispose { desktopNotifier.dispose() }
+    }
+    // Een nieuwe aanbeveling van een vriend gaat als systeemmelding de deur uit; een privé gemarkeerde
+    // titel blijft daarin ongenoemd (Apple: `KronixSocialAlerts` met `VeyraPrivacyGate`).
+    kronixController.social?.let { social ->
+        social.onNotify = { item -> desktopNotifier.notify(item) }
+        social.hidden = { title -> privacyGate.isTitleHidden(title) }
     }
     DisposableEffect(podcastPlayer) {
         onDispose { podcastPlayer.close() }
@@ -691,6 +698,8 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
+                                    social = kronixController.social,
+                                    kronixActive = kronixController.linked,
                                     onReady = onHomeReady,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(
@@ -809,6 +818,20 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     privacy = privacyGate,
                                 )
+                                VeyraDestination.Social -> {
+                                    val social = kronixController.social
+                                    if (social != null) {
+                                        SociaalScreen(
+                                            controller = social,
+                                            kronixLinked = kronixController.linked,
+                                            onOpenItem = openItem,
+                                            onOpenSettings = openSettings,
+                                            privacy = privacyGate,
+                                        )
+                                    } else {
+                                        PlaceholderScreen(destination)
+                                    }
+                                }
                                 VeyraDestination.Ask -> AskScreen(
                                     client = client,
                                     favorites = favoritesStore,

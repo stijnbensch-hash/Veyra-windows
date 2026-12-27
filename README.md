@@ -4,7 +4,7 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 15** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 16** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
@@ -12,10 +12,11 @@ vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en snel
 verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
 met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9), Vraag Veyra en
 Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11), **podcasts** (reeks 12),
-**muziekvideo's** (reeks 13) en **Philips Hue** (reeks 14) brengt reeks 15 **Kronix-koppeling en
-synchronisatie tussen apparaten**: koppelen met een code, kijkgeschiedenis en hervatpunten in twee
-richtingen, favorieten, kijklijst en cijfers, een live feed voor wijzigingen van andere toestellen
-en een duurzame wachtrij tijdens geen verbinding. Kronix-sociaal en muziek volgen apart.
+**muziekvideo's** (reeks 13), **Philips Hue** (reeks 14) en **Kronix-koppeling en synchronisatie
+tussen apparaten** (reeks 15) brengt reeks 16 **Kronix-sociaal**: een scherm Sociaal met
+aanbevelingen, vriendenactiviteit, gedeelde lijsten en Taste Match, de planken "Gedeeld met jou"
+en "Wat vrienden kijken" op Home, delen vanaf de titelpagina en meldingen voor nieuwe
+aanbevelingen. Muziek volgt apart.
 De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -152,7 +153,7 @@ DLL daar niet, dan toont de speler een nette melding met het herstelpad.
 - **Tests**: `PersonalBackupTest` dekt het maken, herstellen (vervangen in plaats van samenvoegen),
   de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
 
-Wat nog **niet** in deze Windows-versie zit: Kronix-sociaal en muziek. De zijbalk toont "Veyra Now",
+Wat nog **niet** in deze Windows-versie zit: muziek. De zijbalk toont "Veyra Now",
 "Collecties", "Trakt" en "Simkl" erbij; dat zijn kleine afwijkingen van Apple's iPad/Mac-zijbalk,
 waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instellingen gaan.
 
@@ -190,6 +191,42 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 16 doet
+
+- **Sociaal** (`data/kronix/KronixSocial.kt`, `KronixSocialController.kt`,
+  `ui/screens/SociaalScreen.kt`): de zijbalk krijgt de bestemming **Sociaal** met vier tabbladen:
+  **Aanbevelingen** (je inbox van vrienden, nieuw/gelezen, markeren, verwijderen, melden),
+  **Activiteit van vrienden** (wat vrienden keken, beoordeelden en deelden, gegroepeerd per vriend;
+  afleveringen van één serie vormen één regel met het aantal afleveringen), **Gedeelde lijsten**
+  (lijsten en collecties die met je gedeeld zijn en die je deelt, met detailpagina: een
+  meewerkende lijst hernoemen, eigen titels verwijderen en titels openen op de gewone titelpagina)
+  en **Taste Match** (per vriend toestemming aan/uit, met het percentage en de gedeelde titels
+  zodra beide kanten toestemming gaven).
+- **Delen vanaf de titelpagina** (`KronixShareDialog.kt`, `DetailScreen.kt`): een film of serie
+  met TMDB-id krijgt een knop **Delen** zolang Kronix gekoppeld is. Na het akkoord met de
+  richtlijn deel je de titel als aanbeveling aan een vriend (met een persoonlijk woordje) of voeg
+  je hem toe aan een gedeelde lijst waarin je kunt meewerken.
+- **Home** (`HomeScreen.kt`): de plank **Gedeeld met jou** combineert nieuwe aanbevelingen en
+  titels uit je gedeelde lijsten, met een stip voor nieuw, een badge voor ongelezen aanbevelingen
+  en een verwijderknop (een aanbeveling verdwijnt ook bij Kronix, een titel uit een lijst wordt
+  alleen hier verborgen). De plank **Wat vrienden kijken** toont per vriend diens recente titels
+  en afleveringen, hoogstens vijf per vriend en dertig kaarten totaal.
+- **Meldingen** (`KronixSocialAlerts` in `KronixSocialController.kt`, gekoppeld aan `SystemTray`):
+  bij nieuwe aanbevelingen verschijnt een desktopmelding; verborgen titels heten daar "Veyra" en
+  meer dan drie nieuwe aanbevelingen worden één samenvatting.
+- **Privacy en opslag** (`KronixSocialPrefs`): `kronix-social.json` bewaart de verborgen titels,
+  het akkoord met de richtlijn en het tijdstip van de laatste melding. Ontkoppelen of uitloggen
+  wist de sociale stand uit het geheugen. Melden en blokkeren gaan naar Kronix' moderatieroutes.
+- **Tests:** `KronixSocialTest` met 25 tests dekt de regels (groeperen per vriend en serie,
+  posters en inhoud, titels openen, regels op knoppen, richtlijn, verwijderregel), de lezers van
+  alle sociale antwoorden, de meldingsplanner, de voorkeuren en de opslag, de controller (inbox,
+  gedeelde lijsten, meewerken, verbergen, verwijderen, smaak) en de client met een lokale
+  HTTP-server; de volledige Windows-suite van 375 tests is op de Mac groen.
+- **Grenzen en afwijkingen:** niet op Windows gebouwd, niet in CrossOver geprobeerd en niet met
+  een echt Kronix-account en vrienden getest. Een aanbeveling melden vraagt de gelijnde
+  sociale rechten (`social`); ontbreken die, dan vraagt Instellingen > Kronix om opnieuw te
+  koppelen.
 
 ## Wat reeks 15 doet
 

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,8 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeUpcoming
+import com.veyra.windows.data.kronix.KronixSocialController
+import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.CollectionsStore
@@ -80,6 +83,7 @@ import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -154,6 +158,8 @@ fun HomeScreen(
     mdbList: MdbListController? = null,
     musicVideos: MusicVideoStore? = null,
     onOpenMusic: () -> Unit = {},
+    social: KronixSocialController? = null,
+    kronixActive: Boolean = false,
     onReady: () -> Unit = {},
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
@@ -342,6 +348,8 @@ fun HomeScreen(
             shelves = shelves,
             musicVideos = musicVideos,
             onOpenMusic = onOpenMusic,
+            social = social,
+            kronixActive = kronixActive,
         )
     }
 }
@@ -359,11 +367,36 @@ private fun HomeContent(
     shelves: List<HomeShelf>,
     musicVideos: MusicVideoStore? = null,
     onOpenMusic: () -> Unit = {},
+    social: KronixSocialController? = null,
+    kronixActive: Boolean = false,
 ) {
     val now = rememberCurrentTime()
+    val scope = rememberCoroutineScope()
     val trending = PrivacyFilter.visibleCatalog(state.trending, privacy)
     val movies = PrivacyFilter.visibleCatalog(state.movies, privacy)
     val series = PrivacyFilter.visibleCatalog(state.series, privacy)
+
+    // De planken "Gedeeld met jou" en "Wat vrienden kijken" (Apple: `VeyraSharedItemsSection` en
+    // `VeyraFriendsActivitySection`): alleen met Kronix als bron en zodra er iets is.
+    LaunchedEffect(social, kronixActive) {
+        if (social != null && kronixActive) {
+            social.refresh()
+            social.refreshActivity()
+        }
+    }
+    val sharedItems = social?.sharedItems.orEmpty()
+        .filterNot { it -> privacy != null && privacy.isTitleMarked(it.title) }
+    val friendsCards = if (social == null || !kronixActive) {
+        emptyList()
+    } else {
+        val seen = social.activity.filter { it.type != "share" && (privacy == null || !privacy.isTitleMarked(it.title)) }
+        KronixSocialRule.groupByFriend(seen).flatMap { group ->
+            group.rows.mapNotNull { row ->
+                KronixSocialRule.mediaItem(row.activity.contentID, row.activity.title, row.activity.poster)
+                    ?.let { item -> Triple(group.friend, row, item) }
+            }.take(KronixSocialRule.FRIENDS_CARDS_PER_FRIEND)
+        }.take(KronixSocialRule.FRIENDS_CARDS_LIMIT)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -445,6 +478,61 @@ private fun HomeContent(
                             onClick = { onOpenItem(item) },
                             modifier = Modifier.width(PosterCardWidth),
                         )
+                    }
+                }
+            }
+        }
+        if (kronixActive && sharedItems.isNotEmpty()) {
+            item(key = "shared") {
+                val unread = social?.unreadCount ?: 0
+                HomeSection(
+                    title = "Gedeeld met jou",
+                    subtitle = if (unread > 0) "$unread nieuw van vrienden" else null,
+                ) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(items = sharedItems, key = { "shared:${it.contentID}" }) { shared ->
+                            val item = KronixSocialRule.mediaItem(shared.contentID, shared.title, shared.poster)
+                            if (item != null) {
+                                SocialPosterCard(
+                                    item = item,
+                                    label = shared.from,
+                                    isNew = shared.isNew,
+                                    onClick = {
+                                        val controller = social
+                                        if (controller != null) {
+                                            val rec = controller.inbox.firstOrNull { it.contentID == shared.contentID }
+                                            if (rec != null) scope.launch { controller.markRead(rec) }
+                                        }
+                                        onOpenItem(item)
+                                    },
+                                    onRemove = { scope.launch { social?.hideSharedItem(shared) } },
+                                    modifier = Modifier.width(PosterCardWidth),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (kronixActive && friendsCards.isNotEmpty()) {
+            item(key = "friends") {
+                HomeSection(title = "Wat vrienden kijken") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(
+                            items = friendsCards,
+                            key = { "friend:${it.first.handle}:${it.third.key}:${it.second.activity.type}:${it.second.activity.at}" },
+                        ) { entry ->
+                            val (friend, row, item) = entry
+                            val episodes = row.episodes.size
+                            SocialPosterCard(
+                                item = item,
+                                label = if (episodes > 1) "${friend.displayName} · $episodes afleveringen" else friend.displayName,
+                                isNew = false,
+                                onClick = { onOpenItem(item) },
+                                onRemove = null,
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
                     }
                 }
             }
@@ -776,6 +864,7 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
 private fun HomeSection(
     title: String,
     count: Int? = null,
+    subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -793,6 +882,14 @@ private fun HomeSection(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.8.sp,
             )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = VeyraColors.cyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             if (count != null) {
                 VeyraPill(
                     text = count.toString(),
@@ -927,6 +1024,96 @@ private fun WideCard(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Een kaart in de planken "Gedeeld met jou" en "Wat vrienden kijken": een gewone poster met de naam
+ * van de vriend eronder (Apple: `VeyraFriendsActivitySection.card` en `VeyraSharedItemsSection.card`).
+ * Bij "Gedeeld met jou" staat een klein kruisje om een titel weg te zetten; het haalt een
+ * aanbeveling bij Kronix weg en verbergt een titel uit een gedeelde lijst alleen op dit toestel.
+ */
+@Composable
+private fun SocialPosterCard(
+    item: CatalogItem,
+    label: String,
+    isNew: Boolean,
+    onClick: () -> Unit,
+    onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(shape)
+                .background(VeyraColors.surface)
+                .border(
+                    width = if (hovered) 1.5.dp else 0.5.dp,
+                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                    shape = shape,
+                ),
+        ) {
+            RemoteImage(
+                url = item.posterUrl(),
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            if (isNew) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(9.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(VeyraColors.cyan),
+                )
+            }
+            if (onRemove != null && hovered) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xD9070B11))
+                        .border(1.dp, VeyraFrame.resting, RoundedCornerShape(50))
+                        .clickable(onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("×", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 17.sp,
+        )
+        if (label.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = label,
+                color = VeyraColors.secondary,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

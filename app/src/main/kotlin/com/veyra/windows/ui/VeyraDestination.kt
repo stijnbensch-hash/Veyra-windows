@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -42,6 +43,7 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
     Collections("Collecties", Icons.Filled.CollectionsBookmark),
     Trakt("Trakt", Icons.Filled.Sync),
     Simkl("Simkl", Icons.Filled.CheckCircle),
+    Social("Sociaal", Icons.Filled.Group),
     Music("Muziek", Icons.Filled.MusicNote),
     Podcasts("Podcasts", Icons.Filled.Headphones),
     Ask("Vraag Veyra", Icons.Filled.Chat),
@@ -63,5 +65,7 @@ val VeyraDestination.placeholderMessage: String
             "Trakt staat op het scherm Trakt zelf."
         VeyraDestination.Simkl ->
             "Simkl staat op het scherm Simkl zelf."
+        VeyraDestination.Social ->
+            "Delen met Kronix staat op het scherm Sociaal zelf."
         else -> "Deze pagina volgt in een latere reeks."
     }

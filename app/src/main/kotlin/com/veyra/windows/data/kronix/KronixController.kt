@@ -139,6 +139,19 @@ class KronixController(
     val configured: Boolean get() = api.isConfigured
     var linked by mutableStateOf(store.isLinked)
         private set
+
+    /**
+     * Delen met Kronix (Apple: `KronixSocialStore`) op dezelfde client en kluis. `null` alleen in
+     * tests met een namaak-API zonder sociale routes.
+     */
+    val social: KronixSocialController? = (api as? KronixSocialApi)?.let { socialApi ->
+        KronixSocialController(
+            api = socialApi,
+            active = { linked },
+            prefs = KronixSocialPrefs(store.path.resolveSibling("kronix-social.json")),
+            now = clock,
+        )
+    }
     var busy by mutableStateOf(false)
         private set
     var code by mutableStateOf<KronixDeviceCode?>(null)
@@ -238,7 +251,10 @@ class KronixController(
             code = null
             busy = false
         }
-        if (success) sync(full = true, silent = true)
+        if (success) {
+            sync(full = true, silent = true)
+            social?.scheduleRefresh()
+        }
     }
 
     /** Verbreekt de koppeling. De lokale geschiedenis en lijsten van deze pc blijven staan. */
@@ -254,6 +270,7 @@ class KronixController(
         lastSync = null
         lastPositionSent.clear()
         refreshLinkState()
+        social?.reset()
         message = "Kronix is ontkoppeld."
     }
 
@@ -266,6 +283,7 @@ class KronixController(
         lastPositionSent.clear()
         refreshLinkState()
         lastSync = null
+        social?.reset()
         message = "De Kronix-koppeling is verlopen. Koppel opnieuw."
     }
 
@@ -290,6 +308,7 @@ class KronixController(
                 pendingOutbox = outbox.pendingCount()
                 if (!silent) message = "Gesynchroniseerd met Kronix."
                 onDataChanged()
+                if (full) social?.scheduleRefresh()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: KronixException) {

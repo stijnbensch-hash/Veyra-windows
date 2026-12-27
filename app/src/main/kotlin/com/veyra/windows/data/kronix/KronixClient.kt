@@ -71,7 +71,7 @@ class KronixClient(
     private val clientID: String = KronixConfiguration.clientID,
     private val transport: OkHttpClient = defaultHttp(),
     private val clock: () -> Long = System::currentTimeMillis,
-) : KronixApi {
+) : KronixApi, KronixSocialApi {
     override val isConfigured: Boolean get() = clientID.isNotEmpty()
     override val isAuthenticated: Boolean get() = storage.read() != null
 
@@ -302,6 +302,112 @@ class KronixClient(
         }
         return body
     }
+
+    // MARK: - Sociaal delen (Apple: `KronixClient`'s `social...`, Google TV: `KronixClient`)
+
+    override suspend fun socialHandle(): String? {
+        val answer = JSONObject(getText("/v1/dev/social/me"))
+        if (!answer.optBoolean("enabled", true)) return null
+        return answer.optString("handle", "").takeIf { it.isNotEmpty() }
+    }
+
+    override suspend fun friends(): List<KronixPerson> =
+        KronixSocialParsers.friends(JSONObject(getText("/v1/dev/social/friends")))
+
+    override suspend fun socialActivity(): List<KronixActivity> =
+        KronixSocialParsers.activities(JSONObject(getText("/v1/dev/social/activity?limit=50")))
+
+    override suspend fun tasteConsents(): List<KronixTasteConsent> =
+        KronixSocialParsers.tasteConsents(JSONObject(getText("/v1/dev/social/taste")))
+
+    override suspend fun setTasteConsent(handle: String, on: Boolean) {
+        sendSocial("/v1/dev/social/taste/${kronixQueryValue(handle)}", if (on) "PUT" else "DELETE", if (on) JSONObject() else null)
+    }
+
+    override suspend fun tasteMatch(handle: String): KronixTasteMatch =
+        KronixSocialParsers.tasteMatch(JSONObject(getText("/v1/dev/social/taste/${kronixQueryValue(handle)}")))
+
+    override suspend fun recommendations(sent: Boolean): List<KronixRecommendation> =
+        KronixSocialParsers.recommendations(
+            JSONObject(getText("/v1/dev/social/recommendations" + if (sent) "?box=out" else "")),
+        )
+
+    override suspend fun recommend(to: String, contentID: String, note: String) {
+        val body = JSONObject().put("to", to).put("key", contentID)
+        if (note.isNotEmpty()) body.put("note", note.take(280))
+        postText("/v1/dev/social/recommendations", body)
+    }
+
+    override suspend fun markRecommendationRead(id: String) {
+        postText("/v1/dev/social/recommendations/${kronixQueryValue(id)}/read", JSONObject())
+    }
+
+    override suspend fun deleteRecommendation(id: String) {
+        sendSocial("/v1/dev/social/recommendations/${kronixQueryValue(id)}", "DELETE", null)
+    }
+
+    override suspend fun block(handle: String) {
+        postText("/v1/dev/social/blocks", JSONObject().put("handle", handle))
+    }
+
+    override suspend fun report(kind: String, ref: String) {
+        postText("/v1/dev/social/reports", JSONObject().put("kind", kind).put("ref", ref.take(100)))
+    }
+
+    override suspend fun shares(incoming: Boolean): List<KronixShare> =
+        KronixSocialParsers.shares(
+            JSONObject(getText("/v1/dev/social/shares?box=" + if (incoming) "in" else "out")),
+        )
+
+    override suspend fun share(kind: String, key: String, with: String) {
+        postText("/v1/dev/social/shares", JSONObject().put("kind", kind).put("key", key).put("with", with))
+    }
+
+    override suspend fun unshare(id: String) {
+        sendSocial("/v1/dev/social/shares/${kronixQueryValue(id)}", "DELETE", null)
+    }
+
+    override suspend fun sharedContent(id: String): KronixSharedContent {
+        val answer = JSONObject(getText("/v1/dev/social/shares/${kronixQueryValue(id)}"))
+        return KronixSocialParsers.sharedContent(answer, id)
+            ?: throw KronixException("Gedeelde lijst ontbreekt.", status = 422)
+    }
+
+    override suspend fun addSharedEntry(
+        id: String,
+        contentID: String,
+        title: String?,
+        artist: String?,
+        year: Int?,
+        clearLogo: String?,
+        artwork: String?,
+        kind: String?,
+    ) {
+        val body = JSONObject().put("contentID", contentID)
+        title?.takeIf { it.isNotBlank() }?.let { body.put("title", it) }
+        artist?.takeIf { it.isNotBlank() }?.let { body.put("artist", it) }
+        year?.takeIf { it > 0 }?.let { body.put("year", it) }
+        clearLogo?.takeIf { it.isNotBlank() }?.let { body.put("clearLogo", it) }
+        artwork?.takeIf { it.isNotBlank() }?.let { body.put("artwork", it) }
+        kind?.takeIf { it.isNotBlank() }?.let { body.put("kind", it) }
+        postText("/v1/dev/social/shares/${kronixQueryValue(id)}/entries", body)
+    }
+
+    override suspend fun editSharedList(id: String, patch: JSONObject) {
+        sendSocial("/v1/dev/social/shares/${kronixQueryValue(id)}/list", "PATCH", patch)
+    }
+
+    override suspend fun removeSharedEntry(id: String, contentID: String) {
+        sendSocial(
+            "/v1/dev/social/shares/${kronixQueryValue(id)}/entries",
+            "DELETE",
+            JSONObject().put("contentID", contentID),
+        )
+    }
+
+    /** Een sociaal verzoek met een andere methode dan GET of POST; dezelfde foutafhandeling als de rest. */
+    private suspend fun sendSocial(path: String, method: String, body: JSONObject?): String =
+        authorized(path, method, body, 30).text
 
     // MARK: - Transport
 

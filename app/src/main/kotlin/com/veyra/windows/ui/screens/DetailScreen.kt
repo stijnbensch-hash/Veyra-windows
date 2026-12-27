@@ -52,6 +52,7 @@ import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.kronix.KronixController
+import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -529,6 +530,12 @@ private fun PersonalActionsCard(
     }
     val all = remember(personalVersion) { collections.all() }
     var newCollection by remember(item.key) { mutableStateOf("") }
+    val social = kronix?.social
+    val shareContentID = KronixSocialRule.contentIDFor(item)
+    var showShare by remember(item.key) { mutableStateOf(false) }
+    if (showShare && social != null) {
+        KronixShareDialog(item = item, controller = social, onDismiss = { showShare = false })
+    }
 
     Column(
         modifier = Modifier
@@ -559,6 +566,9 @@ private fun PersonalActionsCard(
                 },
             )
             if (watched) VeyraPill(text = "GEZIEN", color = VeyraColors.green)
+            if (social != null && kronix?.linked == true && shareContentID != null) {
+                VeyraChip(text = "Delen", onClick = { showShare = true })
+            }
         }
         Spacer(Modifier.height(14.dp))
         Text(
