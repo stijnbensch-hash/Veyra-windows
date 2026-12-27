@@ -52,6 +52,13 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi
 
+      - name: Controleren dat libmpv in de gebouwde app zit
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Path "app\build\compose" -Recurse -Filter "libmpv-2.dll" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dll) { throw "libmpv-2.dll ontbreekt in de gebouwde app-image" }
+          Write-Host "libmpv-2.dll gevonden op $($dll.FullName)"
+
       - name: Installateurs als artifact opslaan
         uses: actions/upload-artifact@v4
         with:
