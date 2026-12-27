@@ -77,6 +77,7 @@ fun DetailScreen(
     onOpenSettings: () -> Unit,
     onSelectSources: (CatalogItem) -> Unit,
     onSelectEpisode: (CatalogItem, LibraryItem) -> Unit,
+    onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
 ) {
     val shape = RoundedCornerShape(22.dp)
     val enabled = accounts.filter { it.enabled }
@@ -93,6 +94,7 @@ fun DetailScreen(
         episodesState = SeriesState.Loading
         episodesState = try {
             val result = resolver.episodes(accounts, item.toTitleQuery())
+            onEpisodes(item, result.episodes)
             SeriesState.Ready(result.episodes, result.diagnostics)
         } catch (cancelled: CancellationException) {
             throw cancelled

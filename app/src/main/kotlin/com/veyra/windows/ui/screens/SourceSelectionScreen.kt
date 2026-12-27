@@ -92,6 +92,7 @@ fun SourceSelectionScreen(
     resolver: SourceResolver,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onPlay: (PlayableSource) -> Unit,
 ) {
     val enabled = accounts.filter { it.enabled }
     val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
@@ -310,7 +311,11 @@ fun SourceSelectionScreen(
                     }
                     selectedSource?.let { source ->
                         Spacer(Modifier.height(14.dp))
-                        ChosenSourcePanel(source = source, onClear = { selectedId = null })
+                        ChosenSourcePanel(
+                            source = source,
+                            onClear = { selectedId = null },
+                            onPlay = { onPlay(source) },
+                        )
                     }
                 }
 
@@ -462,7 +467,7 @@ private fun SourceCard(source: PlayableSource, selected: Boolean, onClick: () ->
 }
 
 @Composable
-private fun ChosenSourcePanel(source: PlayableSource, onClear: () -> Unit) {
+private fun ChosenSourcePanel(source: PlayableSource, onClear: () -> Unit, onPlay: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
@@ -487,12 +492,15 @@ private fun ChosenSourcePanel(source: PlayableSource, onClear: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Deze bron is opgehaald en klaar om af te spelen. De speler op libmpv volgt in reeks 3.",
+            text = "Deze bron is opgehaald en klaar om af te spelen in de speler op libmpv.",
             color = VeyraColors.secondary,
             fontSize = 12.sp,
         )
         Spacer(Modifier.height(12.dp))
-        VeyraButton("Keuze wissen", onClear)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraButton("Afspelen", onPlay)
+            VeyraButton("Keuze wissen", onClear)
+        }
     }
 }
 

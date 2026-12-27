@@ -4,8 +4,8 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 2** van een grote reeks: eigen bronnen en de bibliotheek. De volledige volgorde staat
-in [REEKSEN.md](REEKSEN.md).
+Dit is **reeks 3** van een grote reeks: de videospeler op libmpv, met ondertitels, verder kijken,
+volgende aflevering en overslaan. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -63,7 +63,28 @@ dezelfde DLL-aanpak en de LGPL-vermelding in de app. Squirrel.Windows (zelf-upda
   bron"; die volgorde bepaalt ook de filterknoppen en de volgorde van de bronnen zelf
   (`source-order.json`).
 
-Wat er nog **niet** is: afspelen (de speler op libmpv volgt in reeks 3), Live tv, Veyra Now, sport,
+## Wat reeks 3 doet
+
+- **Speler op libmpv** (`playback/mpv/`, `ui/screens/PlayerScreen.kt`): roept `libmpv-2.dll` rechtstreeks
+  aan via JNA, zoals Strand voor Windows. Het beeld gaat via de software-render-API naar een Skia-bitmap
+  en wordt door Compose getekend; daaroverheen de bediening (afspelen/pauzeren, 10 s vooruit/terug,
+  tijdlijn met skipmarkers, volume, sluiten, toetsenbord: spatie, pijlen, Escape). Zonder
+  `libmpv-2.dll` naast de app of in de `PATH` toont de speler een nette melding met het herstelpad.
+- **Spoor- en taalkeuze** (`data/playback/PlaybackModels.kt`): audiotrack en ingebakken ondertitel kiezen
+  volgens de ingestelde voorkeurstalen (oorspronkelijk, Nederlands, Engels, Frans, Duits, Spaans), met
+  ondertitelmodus uit / alleen verplicht / volledig / automatisch bij vreemde taal en een voorkeur voor
+  of tegen slechthorenden-ondertitels. Keuzes bewaard in `%APPDATA%\Veyra\playback-settings.json`.
+- **Online ondertitels**: OpenSubtitles, SubDL en SubSource achter één zoekopdracht, met release-score
+  (groep, bron, resolutie, codec, aflevering, AI/machinevertaling, moviehash, downloads), ontdubbelen,
+  archieven uitpakken, tekenset raden en lengtecontroleren. Vertraging in stappen van 0,5 s.
+- **Verder kijken**: voortgang in `%APPDATA%\Veyra\progress.json`, hervatten met terugspoelregels op
+  ouderdom (5/10/15/25 s), 3%-drempel, 90%-grens voor "gezien", en een rij "Verder kijken" op Home.
+- **Overslaan en volgende aflevering**: intro/recap/aftiteling/preview uit TheIntroDB als markers op de
+  tijdlijn en als knop, of stil overslaan; na het einde een aftelklok naar de volgende aflevering.
+- **LGPL-vermelding**: "Over de speler" in het instellingenpaneel van de speler.
+
+Let op: `libmpv-2.dll` (met de bijbehorende licentiebestanden) moet naast de app of in de `PATH`
+staan; die DLL zit niet in de repo. Wat er nog **niet** is: Live tv, Veyra Now, sport,
 Kronix-hubkoppeling als bron, Trakt, enz. De andere zijbalkitems tonen nu een korte uitleg in welke
 reeks ze komen.
 
@@ -109,7 +130,9 @@ app/src/main/kotlin/com/veyra/windows/
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
+    playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
+  playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia
       ServerModels.kt, ServerStore.kt, ServerHttp.kt
       JellyfinClient.kt   Jellyfin, Emby en Trellis
       PlexClient.kt       Plex

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
@@ -76,6 +77,8 @@ fun HomeScreen(
     client: TmdbClient,
     onOpenSettings: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
+    continueWatching: List<WatchProgressEntry> = emptyList(),
+    onContinueWatching: (WatchProgressEntry) -> Unit = {},
 ) {
     if (!client.hasToken) {
         Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
@@ -123,12 +126,17 @@ fun HomeScreen(
                 }
             }
         }
-        is HomeLoad.Ready -> HomeContent(current, onOpenItem)
+        is HomeLoad.Ready -> HomeContent(current, onOpenItem, continueWatching, onContinueWatching)
     }
 }
 
 @Composable
-private fun HomeContent(state: HomeLoad.Ready, onOpenItem: (CatalogItem) -> Unit) {
+private fun HomeContent(
+    state: HomeLoad.Ready,
+    onOpenItem: (CatalogItem) -> Unit,
+    continueWatching: List<WatchProgressEntry>,
+    onContinueWatching: (WatchProgressEntry) -> Unit,
+) {
     val hero = state.trending.firstOrNull { it.backdropPath != null }
         ?: state.trending.firstOrNull()
         ?: state.movies.firstOrNull()
@@ -146,6 +154,11 @@ private fun HomeContent(state: HomeLoad.Ready, onOpenItem: (CatalogItem) -> Unit
         item(key = "header") {
             VeyraScreenHeader("Home", "Wat er nu speelt, en wat eraan komt.")
         }
+        if (continueWatching.isNotEmpty()) {
+            item(key = "continue") {
+                ContinueWatchingRow(entries = continueWatching, onClick = onContinueWatching)
+            }
+        }
         if (hero != null) {
             item(key = "hero") {
                 HeroCard(hero, onClick = { onOpenItem(hero) })
@@ -153,6 +166,90 @@ private fun HomeContent(state: HomeLoad.Ready, onOpenItem: (CatalogItem) -> Unit
         }
         items(items = rows, key = { it.first }) { (title, list) ->
             PosterRow(title = title, entries = list, onOpenItem = onOpenItem)
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingRow(
+    entries: List<WatchProgressEntry>,
+    onClick: (WatchProgressEntry) -> Unit,
+) {
+    Column {
+        VeyraSectionTitle("Verder kijken")
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = 4.dp),
+        ) {
+            items(items = entries, key = { it.contentId }) { entry ->
+                ContinueCard(entry = entry, onClick = { onClick(entry) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(entry: WatchProgressEntry, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier = Modifier.width(PosterCardWidth)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(PosterCardWidth * 1.42f)
+                .clip(shape)
+                .hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .background(VeyraColors.surface)
+                .border(
+                    width = if (hovered) 1.5.dp else 0.5.dp,
+                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                    shape = shape,
+                ),
+        ) {
+            RemoteImage(
+                url = entry.posterUrl,
+                contentDescription = entry.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(Color.White.copy(alpha = 0.2f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(entry.fraction.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .background(VeyraColors.cyan),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = entry.title,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val detail = listOfNotNull(
+            entry.seriesTitle.takeIf { entry.isEpisode },
+            entry.episodeCode,
+        ).joinToString(" · ")
+        if (detail.isNotEmpty()) {
+            Text(
+                text = detail,
+                color = VeyraColors.secondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

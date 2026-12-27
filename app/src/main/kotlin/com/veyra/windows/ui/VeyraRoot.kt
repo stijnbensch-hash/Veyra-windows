@@ -15,10 +15,17 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.playback.IntroDbClient
+import com.veyra.windows.data.playback.PlaybackRequest
+import com.veyra.windows.data.playback.PlaybackSettings
+import com.veyra.windows.data.playback.PlaybackSettingsStore
+import com.veyra.windows.data.playback.SubtitleService
+import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.FormatFiltersStore
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.MediaServerAccount
+import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ServerStore
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
@@ -29,10 +36,53 @@ import com.veyra.windows.ui.screens.DetailScreen
 import com.veyra.windows.ui.screens.HomeScreen
 import com.veyra.windows.ui.screens.LibraryScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
+import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
+
+/** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
+private data class SeriesContext(val series: LibraryItem, val episodes: List<LibraryItem>)
+
+private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource): PlaybackRequest {
+    val query = target.query
+    val isEpisode = query.isEpisode && query.season != null && query.episode != null
+    val contentId = PlaybackRequest.contentId(
+        tmdbId = query.tmdbId,
+        isEpisode = isEpisode,
+        season = query.season,
+        episode = query.episode,
+        fallbackKey = target.libraryItem?.id ?: query.title,
+    )
+    return PlaybackRequest(
+        source = source,
+        title = target.title,
+        subtitle = target.subtitle,
+        seriesTitle = if (isEpisode) query.title else null,
+        queryTitle = query.title,
+        year = query.year,
+        season = if (isEpisode) query.season else null,
+        episode = if (isEpisode) query.episode else null,
+        tmdbId = query.tmdbId,
+        imdbId = query.imdbId,
+        posterUrl = target.posterUrl,
+        backdropUrl = target.backdropUrl,
+        imageHeaders = target.imageHeaders,
+        contentId = contentId,
+    )
+}
+
+/** De eerstvolgende aflevering na [current] in de lijst van de serie, gesorteerd op seizoen en aflevering. */
+private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest): LibraryItem? {
+    if (context == null || !current.isEpisode) return null
+    val sorted = context.episodes
+        .filter { it.season != null && it.episode != null }
+        .sortedWith(compareBy<LibraryItem>({ it.season }, { it.episode }))
+    val index = sorted.indexOfFirst { it.season == current.season && it.episode == current.episode }
+    if (index < 0) return null
+    return sorted.getOrNull(index + 1)
+}
 
 @Composable
 fun VeyraRoot() {
@@ -41,13 +91,20 @@ fun VeyraRoot() {
     val filterStore = remember { FormatFiltersStore() }
     val sourceOrderStore = remember { SourceOrderStore() }
     val sourceResolver = remember { SourceResolver() }
+    val playbackSettingsStore = remember { PlaybackSettingsStore() }
+    val progressStore = remember { WatchProgressStore() }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
+    var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     var destination by remember { mutableStateOf(VeyraDestination.Home) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
     var selection by remember { mutableStateOf<PlaybackTarget?>(null) }
     var librarySeries by remember { mutableStateOf<Pair<LibraryItem, MediaServerAccount>?>(null) }
+    var seriesContext by remember { mutableStateOf<SeriesContext?>(null) }
+    var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
+    val subtitleService = remember { SubtitleService { playbackSettings } }
+    val introDb = remember { IntroDbClient(apiKey = { playbackSettings.introDbApiKey }) }
     val client = remember(settings.tmdbReadAccessToken, settings.language, settings.region) {
         TmdbClient(
             token = settings.tmdbReadAccessToken,
@@ -76,99 +133,150 @@ fun VeyraRoot() {
         runCatching { filterStore.save(updated) }
         formatFilters = updated
     }
+    val updatePlaybackSettings: (PlaybackSettings) -> Unit = { updated ->
+        runCatching { playbackSettingsStore.save(updated) }
+        playbackSettings = updated
+    }
 
     VeyraTheme {
         Box(Modifier.fillMaxSize()) {
-            VeyraBackground()
-            Row(Modifier.fillMaxSize()) {
-                VeyraSidebar(
-                    destination = destination,
-                    onSelect = { selected ->
-                        destination = selected
-                        detail = null
-                        selection = null
-                        librarySeries = null
+            val activeRequest = playing
+            if (activeRequest != null) {
+                val nextEpisode = nextEpisodeAfter(seriesContext, activeRequest)
+                val nextLabel = nextEpisode?.displayTitle
+                PlayerScreen(
+                    request = activeRequest,
+                    settings = playbackSettings,
+                    onSettingsChange = updatePlaybackSettings,
+                    progressStore = progressStore,
+                    subtitleService = subtitleService,
+                    introDb = introDb,
+                    nextEpisodeLabel = nextLabel,
+                    onNextEpisode = if (nextEpisode != null && seriesContext != null) {
+                        {
+                            val context = seriesContext
+                            if (context != null) {
+                                playing = null
+                                selection = PlaybackTarget.libraryEpisode(context.series, nextEpisode)
+                            }
+                        }
+                    } else {
+                        null
                     },
+                    onClose = { playing = null },
                 )
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    val selectedSource = selection
-                    val selectedSeries = librarySeries
-                    val selectedItem = detail
-                    when {
-                        selectedSource != null -> SourceSelectionScreen(
-                            target = selectedSource,
-                            accounts = accounts,
-                            formatFilters = formatFilters,
-                            sourceOrderStore = sourceOrderStore,
-                            resolver = sourceResolver,
-                            onBack = { selection = null },
-                            onOpenSettings = openSettings,
-                        )
-                        selectedSeries != null -> SeriesEpisodesScreen(
-                            series = selectedSeries.first,
-                            account = selectedSeries.second,
-                            onBack = { librarySeries = null },
-                            onEpisode = { series, episode ->
-                                selection = PlaybackTarget.libraryEpisode(series, episode)
-                            },
-                        )
-                        selectedItem != null -> DetailScreen(
-                            item = selectedItem,
-                            accounts = accounts,
-                            resolver = sourceResolver,
-                            onBack = { detail = null },
-                            onOpenSettings = openSettings,
-                            onSelectSources = { item -> selection = PlaybackTarget.catalog(item) },
-                            onSelectEpisode = { catalog, episode ->
-                                selection = PlaybackTarget.catalogEpisode(catalog, episode)
-                            },
-                        )
-                        else -> when (destination) {
-                            VeyraDestination.Home -> HomeScreen(
-                                client = client,
-                                onOpenSettings = openSettings,
-                                onOpenItem = openItem,
-                            )
-                            VeyraDestination.Movies -> CatalogScreen(
-                                kind = MediaKind.Movie,
-                                client = client,
-                                onOpenSettings = openSettings,
-                                onOpenItem = openItem,
-                            )
-                            VeyraDestination.Series -> CatalogScreen(
-                                kind = MediaKind.Series,
-                                client = client,
-                                onOpenSettings = openSettings,
-                                onOpenItem = openItem,
-                            )
-                            VeyraDestination.Library -> LibraryScreen(
+            } else {
+                VeyraBackground()
+                Row(Modifier.fillMaxSize()) {
+                    VeyraSidebar(
+                        destination = destination,
+                        onSelect = { selected ->
+                            destination = selected
+                            detail = null
+                            selection = null
+                            librarySeries = null
+                        },
+                    )
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        val selectedSource = selection
+                        val selectedSeries = librarySeries
+                        val selectedItem = detail
+                        when {
+                            selectedSource != null -> SourceSelectionScreen(
+                                target = selectedSource,
                                 accounts = accounts,
-                                onOpenSettings = openSettings,
-                                onOpenMovie = { movie -> selection = PlaybackTarget.libraryMovie(movie) },
-                                onOpenSeries = { series, account -> librarySeries = series to account },
-                            )
-                            VeyraDestination.Search -> SearchScreen(
-                                client = client,
-                                onOpenSettings = openSettings,
-                                onOpenItem = openItem,
-                            )
-                            VeyraDestination.Settings -> SettingsScreen(
-                                settings = settings,
-                                settingsPath = settingsStore.path.toString(),
-                                serverStorePath = serverStore.path.toString(),
-                                accounts = accounts,
-                                onAccountsChange = updateAccounts,
                                 formatFilters = formatFilters,
-                                onFormatFiltersChange = updateFormatFilters,
                                 sourceOrderStore = sourceOrderStore,
-                                onSave = { updated: AppSettings ->
-                                    val ok = runCatching { settingsStore.save(updated) }.isSuccess
-                                    if (ok) settings = updated
-                                    ok
-                                },
-                                onBack = { destination = VeyraDestination.Home },
+                                resolver = sourceResolver,
+                                onBack = { selection = null },
+                                onOpenSettings = openSettings,
+                                onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
                             )
-                            else -> PlaceholderScreen(destination)
+                            selectedSeries != null -> SeriesEpisodesScreen(
+                                series = selectedSeries.first,
+                                account = selectedSeries.second,
+                                onBack = { librarySeries = null },
+                                onEpisode = { series, episode ->
+                                    seriesContext = SeriesContext(series, emptyList())
+                                    selection = PlaybackTarget.libraryEpisode(series, episode)
+                                },
+                                onEpisodes = { episodes ->
+                                    seriesContext = SeriesContext(selectedSeries.first, episodes)
+                                },
+                            )
+                            selectedItem != null -> DetailScreen(
+                                item = selectedItem,
+                                accounts = accounts,
+                                resolver = sourceResolver,
+                                onBack = { detail = null },
+                                onOpenSettings = openSettings,
+                                onSelectSources = { item -> selection = PlaybackTarget.catalog(item) },
+                                onSelectEpisode = { catalog, episode ->
+                                    selection = PlaybackTarget.catalogEpisode(catalog, episode)
+                                },
+                                onEpisodes = { catalog, episodes ->
+                                    val seriesItem = LibraryItem(
+                                        id = "tmdb:${catalog.id}",
+                                        serverId = "",
+                                        type = "Series",
+                                        name = catalog.title,
+                                        year = catalog.year?.toIntOrNull(),
+                                        tmdbId = catalog.id.toLong().takeIf { it > 0 },
+                                        imageUrl = catalog.posterUrl(),
+                                        backdropUrl = catalog.backdropUrl(),
+                                    )
+                                    seriesContext = SeriesContext(seriesItem, episodes)
+                                },
+                            )
+                            else -> when (destination) {
+                                VeyraDestination.Home -> HomeScreen(
+                                    client = client,
+                                    onOpenSettings = openSettings,
+                                    onOpenItem = openItem,
+                                    continueWatching = progressStore.continueWatching(),
+                                    onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
+                                )
+                                VeyraDestination.Movies -> CatalogScreen(
+                                    kind = MediaKind.Movie,
+                                    client = client,
+                                    onOpenSettings = openSettings,
+                                    onOpenItem = openItem,
+                                )
+                                VeyraDestination.Series -> CatalogScreen(
+                                    kind = MediaKind.Series,
+                                    client = client,
+                                    onOpenSettings = openSettings,
+                                    onOpenItem = openItem,
+                                )
+                                VeyraDestination.Library -> LibraryScreen(
+                                    accounts = accounts,
+                                    onOpenSettings = openSettings,
+                                    onOpenMovie = { movie -> selection = PlaybackTarget.libraryMovie(movie) },
+                                    onOpenSeries = { series, account -> librarySeries = series to account },
+                                )
+                                VeyraDestination.Search -> SearchScreen(
+                                    client = client,
+                                    onOpenSettings = openSettings,
+                                    onOpenItem = openItem,
+                                )
+                                VeyraDestination.Settings -> SettingsScreen(
+                                    settings = settings,
+                                    settingsPath = settingsStore.path.toString(),
+                                    serverStorePath = serverStore.path.toString(),
+                                    accounts = accounts,
+                                    onAccountsChange = updateAccounts,
+                                    formatFilters = formatFilters,
+                                    onFormatFiltersChange = updateFormatFilters,
+                                    sourceOrderStore = sourceOrderStore,
+                                    onSave = { updated: AppSettings ->
+                                        val ok = runCatching { settingsStore.save(updated) }.isSuccess
+                                        if (ok) settings = updated
+                                        ok
+                                    },
+                                    onBack = { destination = VeyraDestination.Home },
+                                )
+                                else -> PlaceholderScreen(destination)
+                            }
                         }
                     }
                 }

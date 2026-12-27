@@ -2,6 +2,7 @@ package com.veyra.windows.ui
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.TitleQuery
 import com.veyra.windows.data.servers.toTitleQuery
@@ -30,6 +31,25 @@ data class PlaybackTarget(
             posterUrl = item.posterUrl(),
             backdropUrl = item.backdropUrl(),
             query = item.toTitleQuery(),
+        )
+
+        /** Een kaart uit "Verder kijken": opnieuw de bronzoeker in voor dezelfde film of aflevering. */
+        fun fromProgress(entry: WatchProgressEntry): PlaybackTarget = PlaybackTarget(
+            title = entry.title,
+            subtitle = entry.subtitle ?: listOfNotNull(entry.seriesTitle, entry.episodeCode)
+                .joinToString(" · ")
+                .ifEmpty { null },
+            posterUrl = entry.posterUrl,
+            backdropUrl = entry.backdropUrl,
+            query = TitleQuery(
+                title = entry.queryTitle,
+                year = entry.year,
+                isEpisode = entry.isEpisode,
+                season = entry.season,
+                episode = entry.episode,
+                tmdbId = entry.tmdbId,
+                imdbId = entry.imdbId,
+            ),
         )
 
         fun libraryMovie(item: LibraryItem): PlaybackTarget = PlaybackTarget(

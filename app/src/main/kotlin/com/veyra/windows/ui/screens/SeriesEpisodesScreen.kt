@@ -71,6 +71,7 @@ fun SeriesEpisodesScreen(
     account: MediaServerAccount,
     onBack: () -> Unit,
     onEpisode: (LibraryItem, LibraryItem) -> Unit,
+    onEpisodes: (List<LibraryItem>) -> Unit = {},
 ) {
     var attempt by remember(series.id) { mutableIntStateOf(0) }
     var state by remember(series.id) { mutableStateOf<EpisodesLoad>(EpisodesLoad.Loading) }
@@ -78,6 +79,7 @@ fun SeriesEpisodesScreen(
         state = EpisodesLoad.Loading
         state = try {
             val episodes = withContext(Dispatchers.IO) { LibraryService.episodes(account, series.id) }
+            onEpisodes(episodes)
             EpisodesLoad.Ready(episodes)
         } catch (cancelled: CancellationException) {
             throw cancelled

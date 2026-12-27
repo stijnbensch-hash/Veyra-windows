@@ -25,6 +25,9 @@ dependencies {
     // Zelfde soepele JSON-lezer als de Android-app voor Jellyfin, Emby, Plex en WebDAV-antwoorden;
     // dezelfde versie als in de tests van Google TV, zodat elk antwoordveld optioneel gelezen kan worden.
     implementation("org.json:json:20260814")
+    // libmpv via JNA, zoals Strand voor Windows: de speler roept rechtstreeks de C-API van libmpv-2.dll aan.
+    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
     testImplementation(kotlin("test"))
 }
 
