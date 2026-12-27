@@ -2,11 +2,6 @@ package com.veyra.windows.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +22,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,6 +80,7 @@ object VeyraLaunchMetrics {
 
 private val LaunchesMarkEasing = CubicBezierEasing(0.3f, 0.0f, 0.2f, 1.0f)
 private val LaunchEaseOut = CubicBezierEasing(0.0f, 0.0f, 0.58f, 1.0f)
+private val LaunchEaseInOut = CubicBezierEasing(0.42f, 0.0f, 0.58f, 1.0f)
 
 /**
  * Het volledige opstartscherm over de app heen (Apple: `LaunchAnimationView`). De app laadt
@@ -102,21 +100,12 @@ fun LaunchAnimation(
     val subtitleOpacity = remember { Animatable(0f) }
     val overlayOpacity = remember { Animatable(1f) }
     val exitScale = remember { Animatable(1f) }
+    val breathe = remember { Animatable(1f) }
     var breathing by remember { mutableStateOf(false) }
-
-    val infinite = rememberInfiniteTransition(label = "opstart-adem")
-    val breathe by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "adem",
-    )
 
     LaunchedEffect(Unit) {
         val started = System.currentTimeMillis()
+        var breatheJob: kotlinx.coroutines.Job? = null
         if (reduceMotion) {
             markOpacity.snapTo(1f)
             markScale.snapTo(1f)
@@ -124,32 +113,42 @@ fun LaunchAnimation(
             subtitleOpacity.snapTo(1f)
             delay((VeyraLaunchMetrics.REDUCE_MOTION_HOLD_SECONDS * 1000).toLong())
         } else {
-            coroutineScope {
-                launch {
-                    markOpacity.animateTo(
-                        1f,
-                        tween((VeyraLaunchMetrics.MARK_REVEAL_SECONDS * 1000).toInt(), easing = LaunchesMarkEasing),
-                    )
-                }
-                launch {
-                    markScale.animateTo(
-                        1f,
-                        tween((VeyraLaunchMetrics.MARK_REVEAL_SECONDS * 1000).toInt(), easing = LaunchesMarkEasing),
-                    )
-                }
+            // Zoals Apple's `LaunchAnimationView.runSequence`: de reveal-animaties lopen naast
+            // de wachttijd en niet erachter, zodat de volgorde exact dezelfde 2,6 seconden duurt.
+            launch {
+                markOpacity.animateTo(
+                    1f,
+                    tween((VeyraLaunchMetrics.MARK_REVEAL_SECONDS * 1000).toInt(), easing = LaunchesMarkEasing),
+                )
+            }
+            launch {
+                markScale.animateTo(
+                    1f,
+                    tween((VeyraLaunchMetrics.MARK_REVEAL_SECONDS * 1000).toInt(), easing = LaunchesMarkEasing),
+                )
             }
             delay((VeyraLaunchMetrics.MARK_HOLD_SECONDS * 1000).toLong())
-            nameOpacity.animateTo(
-                1f,
-                tween((VeyraLaunchMetrics.NAME_REVEAL_SECONDS * 1000).toInt(), easing = LaunchEaseOut),
-            )
+            launch {
+                nameOpacity.animateTo(
+                    1f,
+                    tween((VeyraLaunchMetrics.NAME_REVEAL_SECONDS * 1000).toInt(), easing = LaunchEaseOut),
+                )
+            }
             delay((VeyraLaunchMetrics.NAME_HOLD_SECONDS * 1000).toLong())
-            subtitleOpacity.animateTo(
-                1f,
-                tween((VeyraLaunchMetrics.SUBTITLE_REVEAL_SECONDS * 1000).toInt(), easing = LaunchEaseOut),
-            )
+            launch {
+                subtitleOpacity.animateTo(
+                    1f,
+                    tween((VeyraLaunchMetrics.SUBTITLE_REVEAL_SECONDS * 1000).toInt(), easing = LaunchEaseOut),
+                )
+            }
             delay((VeyraLaunchMetrics.SUBTITLE_HOLD_SECONDS * 1000).toLong())
             breathing = true
+            breatheJob = launch {
+                while (true) {
+                    breathe.animateTo(1.03f, tween(durationMillis = 1500, easing = LaunchEaseInOut))
+                    breathe.animateTo(1f, tween(durationMillis = 1500, easing = LaunchEaseInOut))
+                }
+            }
             delay((VeyraLaunchMetrics.BREATHE_HOLD_SECONDS * 1000).toLong())
         }
         while (VeyraLaunchMetrics.waitsForHome(homeReady, (System.currentTimeMillis() - started) / 1000f)) {
@@ -157,13 +156,14 @@ fun LaunchAnimation(
         }
         val fadeMillis = (VeyraLaunchMetrics.FADE_OUT_SECONDS * 1000).toInt()
         coroutineScope {
-            launch { overlayOpacity.animateTo(0f, tween(fadeMillis, easing = FastOutSlowInEasing)) }
-            launch { exitScale.animateTo(1.04f, tween(fadeMillis, easing = FastOutSlowInEasing)) }
+            launch { overlayOpacity.animateTo(0f, tween(fadeMillis, easing = LaunchEaseInOut)) }
+            launch { exitScale.animateTo(1.04f, tween(fadeMillis, easing = LaunchEaseInOut)) }
         }
+        breatheJob?.cancel()
         onFinished()
     }
 
-    val markScaleValue = markScale.value * exitScale.value * (if (breathing) breathe else 1f)
+    val markScaleValue = markScale.value * exitScale.value * (if (breathing) breathe.value else 1f)
 
     Box(
         modifier = Modifier
@@ -263,6 +263,19 @@ private fun GlowText(
     val cyan = Color(red = 0.17f, green = 0.66f, blue = 1.0f)
     val glowPx = with(LocalDensity.current) { glow.toPx() }
     Box(contentAlignment = Alignment.Center, modifier = modifier) {
+        // Apple's eerste laag: onscherp cyaan, `blur(radius: glow / 2)`.
+        Text(
+            text = text,
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontFamily = fontFamily,
+                fontSize = fontSize,
+                letterSpacing = letterSpacing,
+                color = cyan,
+            ),
+            modifier = Modifier.blur(glow / 2f, BlurredEdgeTreatment.Unbounded),
+        )
         Text(
             text = text,
             maxLines = 1,
@@ -272,7 +285,7 @@ private fun GlowText(
                 fontSize = fontSize,
                 letterSpacing = letterSpacing,
                 color = cyan.copy(alpha = 0.9f),
-                shadow = Shadow(color = cyan.copy(alpha = 0.9f), offset = Offset.Zero, blurRadius = glowPx),
+                shadow = Shadow(color = cyan, offset = Offset.Zero, blurRadius = glowPx),
             ),
         )
         Text(

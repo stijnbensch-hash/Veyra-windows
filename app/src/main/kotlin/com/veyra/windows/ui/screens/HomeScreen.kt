@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -69,6 +70,7 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.RemoteImage
@@ -77,8 +79,10 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
+import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
+import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
@@ -135,8 +139,7 @@ private sealed interface HomeLoad {
     data class Failed(val message: String) : HomeLoad
 }
 
-private val WideCardWidth = 248.dp
-private val WideBarHeight = 88.dp
+private val WideCardWidth = 272.dp
 
 @Composable
 fun HomeScreen(
@@ -400,8 +403,8 @@ private fun HomeContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
         item(key = "header") {
             HomeHeader(now = now, onNavigate = onNavigate)
@@ -417,7 +420,7 @@ private fun HomeContent(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         items(items = continueWatching, key = { it.contentId }) { entry ->
                             WideCard(
-                                artUrl = entry.posterUrl,
+                                artUrl = entry.backdropUrl ?: entry.posterUrl,
                                 title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
                                 subtitle = HomeLogic.continueSubtitle(entry),
                                 progress = entry.fraction.coerceIn(0f, 1f),
@@ -453,7 +456,7 @@ private fun HomeContent(
                 HomeSection(
                     title = "Collecties",
                     count = state.collections.size,
-                    actionLabel = "Alles",
+                    actionLabel = "Alles bekijken",
                     onAction = { onNavigate(VeyraDestination.Collections) },
                 ) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -477,6 +480,7 @@ private fun HomeContent(
                             item = item,
                             onClick = { onOpenItem(item) },
                             modifier = Modifier.width(PosterCardWidth),
+                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                         )
                     }
                 }
@@ -560,7 +564,7 @@ private fun HomeContent(
             item(key = "movies") {
                 HomeSection(
                     title = "Populaire films",
-                    actionLabel = "Alles",
+                    actionLabel = "Alles bekijken",
                     onAction = { onNavigate(VeyraDestination.Movies) },
                 ) {
                     PosterRow(entries = movies, keyPrefix = "movies", onOpenItem = onOpenItem)
@@ -571,7 +575,7 @@ private fun HomeContent(
             item(key = "series") {
                 HomeSection(
                     title = "Populaire series",
-                    actionLabel = "Alles",
+                    actionLabel = "Alles bekijken",
                     onAction = { onNavigate(VeyraDestination.Series) },
                 ) {
                     PosterRow(entries = series, keyPrefix = "series", onOpenItem = onOpenItem)
@@ -711,16 +715,23 @@ private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Un
         }
     }
 
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(420.dp)
+            .shadow(
+                elevation = if (hovered) 16.dp else 0.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = VeyraColors.cyan.copy(alpha = 0.35f),
+                spotColor = VeyraColors.red.copy(alpha = 0.22f),
+            )
             .clip(shape)
             .background(VeyraColors.surface)
             .border(
-                width = if (hovered) 1.5.dp else 0.5.dp,
-                brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                width = if (hovered) 2.dp else 1.dp,
+                brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
                 shape = shape,
             )
             .hoverable(interaction),
@@ -869,39 +880,17 @@ private fun HomeSection(
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    // Apple: `VeyraRailHeader` -- cyaan kop, lijn die doorloopt, tekstactie "Alles bekijken"
+    // en de telling als klein cijfer achter de lijn in plaats van een pil.
     Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = title.uppercase(),
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.8.sp,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    color = VeyraColors.cyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            if (count != null) {
-                VeyraPill(
-                    text = count.toString(),
-                    color = VeyraColors.cyan,
-                    background = VeyraColors.cyan.copy(alpha = 0.16f),
-                )
-            }
-            if (actionLabel != null && onAction != null) {
-                VeyraChip(text = actionLabel, onClick = onAction)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+        VeyraRailHeader(
+            title = title,
+            subtitle = subtitle,
+            trailing = count?.toString(),
+            actionLabel = actionLabel,
+            onAction = onAction,
+        )
+        Spacer(Modifier.height(16.dp))
         content()
     }
 }
@@ -914,6 +903,7 @@ private fun PosterRow(entries: List<CatalogItem>, keyPrefix: String, onOpenItem:
                 item = item,
                 onClick = { onOpenItem(item) },
                 modifier = Modifier.width(PosterCardWidth),
+                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
             )
         }
     }
@@ -935,96 +925,109 @@ private fun WideCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(14.dp)
-    Column(
+    val shape = VeyraPosterShape
+    Box(
         modifier = modifier
             .width(WideCardWidth)
+            .aspectRatio(16f / 9f)
+            .shadow(
+                elevation = if (hovered) 16.dp else 8.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = VeyraColors.cyan.copy(alpha = 0.30f),
+                spotColor = VeyraColors.red.copy(alpha = 0.20f),
+            )
+            .clip(shape)
+            .background(VeyraColors.surface)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        if (!tag.isNullOrBlank()) {
-            Text(
-                text = tag.uppercase(),
-                color = VeyraColors.cyan,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 5.dp),
-            )
-        }
+        RemoteImage(
+            url = artUrl,
+            contentDescription = title,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        // Donker verloop onderin zodat de clearlogo/titel en de ondertitel op elk beeld leesbaar zijn.
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(shape)
-                .background(VeyraColors.surface)
-                .border(
-                    width = if (hovered) 1.5.dp else 0.5.dp,
-                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
-                    shape = shape,
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Black.copy(alpha = 0.10f),
+                            0.45f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.88f),
+                        ),
+                    ),
                 ),
-        ) {
-            RemoteImage(
-                url = artUrl,
-                contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WideBarHeight)
-                .clip(shape)
-                .background(Color.White.copy(alpha = if (hovered) 0.11f else 0.06f))
-                .border(0.5.dp, Color.White.copy(alpha = if (hovered) 0.24f else 0.09f), shape),
-        ) {
-            Column(
+        )
+        if (!tag.isNullOrBlank()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, VeyraFrame.resting, RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    text = tag.uppercase(),
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1,
                 )
-                if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = subtitle,
-                        color = VeyraColors.secondary,
-                        fontSize = 12.sp,
-                        lineHeight = 15.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (progress != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .background(Color.White.copy(alpha = 0.18f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(VeyraColors.red),
-                    )
-                }
             }
         }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, bottom = if (progress != null) 16.dp else 12.dp),
+        ) {
+            Text(
+                text = title.uppercase(),
+                color = Color.White,
+                fontSize = 18.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.6.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (progress != null) {
+            VeyraHairline(
+                progress = progress.coerceIn(0f, 1f),
+                modifier = Modifier.align(Alignment.BottomCenter),
+                height = 4.dp,
+                tint = VeyraColors.red,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    width = if (hovered) 2.5.dp else 1.dp,
+                    brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
+                    shape = shape,
+                ),
+        )
     }
 }
 
@@ -1045,7 +1048,7 @@ private fun SocialPosterCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = VeyraPosterShape
     Column(
         modifier = modifier
             .hoverable(interaction)
@@ -1055,11 +1058,18 @@ private fun SocialPosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
+                .shadow(
+                    elevation = if (hovered) 14.dp else 0.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = VeyraColors.cyan.copy(alpha = 0.35f),
+                    spotColor = VeyraColors.red.copy(alpha = 0.22f),
+                )
                 .clip(shape)
                 .background(VeyraColors.surface)
                 .border(
-                    width = if (hovered) 1.5.dp else 0.5.dp,
-                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                    width = if (hovered) 2.5.dp else 1.dp,
+                    brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
                     shape = shape,
                 ),
         ) {

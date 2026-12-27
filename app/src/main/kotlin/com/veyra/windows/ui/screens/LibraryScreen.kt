@@ -51,6 +51,7 @@ import com.veyra.windows.data.servers.LibraryService
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
@@ -374,7 +375,7 @@ private fun LibraryCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = VeyraPosterShape
     Column(
         modifier = Modifier
             .hoverable(interaction)

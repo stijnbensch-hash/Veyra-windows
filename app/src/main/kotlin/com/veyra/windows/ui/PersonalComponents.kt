@@ -41,30 +41,41 @@ fun VeyraChip(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(50)
+    // Apple's VeyraChip: gekozen is vol cyaan met zwarte tekst, anders een rustig wit vlak met
+    // een dun ijsblauw kader. Dat leest op elke ondergrond hetzelfde als op de Mac.
     val background = when {
-        selected -> VeyraColors.cyan.copy(alpha = 0.22f)
-        hovered || focused -> Color.White.copy(alpha = if (focused) 0.18f else 0.10f)
-        else -> Color.White.copy(alpha = 0.055f)
+        selected -> VeyraColors.cyan.copy(alpha = if (enabled) 1f else 0.5f)
+        hovered || focused -> Color.White.copy(alpha = 0.16f)
+        else -> Color.White.copy(alpha = 0.10f)
+    }
+    val borderBrush = if (selected) {
+        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+    } else {
+        Brush.horizontalGradient(listOf(VeyraColors.ice.copy(alpha = 0.22f), VeyraColors.ice.copy(alpha = 0.22f)))
     }
     Box(
         modifier = modifier
             .hoverable(interaction, enabled = enabled)
             .clip(shape)
             .background(background, shape)
-            .border(1.dp, if (selected || focused) VeyraFrame.active else VeyraFrame.resting, shape)
+            .border(1.dp, borderBrush, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            color = if (selected) Color.White else Color.White.copy(alpha = if (enabled) 0.80f else 0.35f),
-            fontSize = 12.sp,
+            color = when {
+                selected -> Color.Black.copy(alpha = if (enabled) 1f else 0.7f)
+                enabled -> Color.White
+                else -> Color.White.copy(alpha = 0.35f)
+            },
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
         )

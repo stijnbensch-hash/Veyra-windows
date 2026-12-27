@@ -57,6 +57,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -559,7 +560,7 @@ private fun SharedListDetail(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VeyraButton("← Terug", onClick = onBack)
+            VeyraBackButton(onClick = onBack)
             Text(
                 text = KronixSocialRule.displayTitle(content?.share?.name ?: share.name, share.key),
                 color = Color.White,

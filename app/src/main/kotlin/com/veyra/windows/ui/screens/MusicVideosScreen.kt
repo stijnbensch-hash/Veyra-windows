@@ -76,6 +76,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -717,7 +718,7 @@ private fun ListDetail(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            VeyraButton("← Terug", onClick = onBack)
+            VeyraBackButton(onClick = onBack)
             Column(Modifier.weight(1f)) {
                 Text(list.name, style = MaterialTheme.typography.h2, color = Color.White)
                 Text(
@@ -1045,7 +1046,7 @@ private fun ArtistDetail(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            VeyraButton("← Terug", onClick = onBack)
+            VeyraBackButton(onClick = onBack)
             Column(Modifier.weight(1f)) {
                 Text(artist?.name?.takeIf { it.isNotBlank() } ?: route.name, style = MaterialTheme.typography.h2, color = Color.White)
                 val genre = artist?.genre

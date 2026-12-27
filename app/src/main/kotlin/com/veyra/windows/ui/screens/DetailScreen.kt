@@ -71,6 +71,7 @@ import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.RatingPickerRow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraLoading
@@ -117,17 +118,25 @@ fun DetailScreen(
     kronix: KronixController? = null,
     mdbList: MdbListController? = null,
 ) {
-    val shape = RoundedCornerShape(22.dp)
     val enabled = accounts.filter { it.enabled }
     val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
     var episodesAttempt by remember(item.key) { mutableIntStateOf(0) }
     var episodesState by remember(item.key) { mutableStateOf<SeriesState>(SeriesState.Loading) }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
     var mdbScores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
+    var logoUrl by remember(item.key) { mutableStateOf<String?>(null) }
     val watched = remember(item.key, personalVersion, history) {
         TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
     }
 
+    // Clearlogo boven de titel, zoals Apple's titelpagina (`VeyraTitleLogo`); valt terug op tekst.
+    LaunchedEffect(item.key, client) {
+        if (item.id <= 0 || !client.hasToken) {
+            logoUrl = null
+            return@LaunchedEffect
+        }
+        logoUrl = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+    }
     LaunchedEffect(item.key, client) {
         if (item.kind != MediaKind.Movie || item.id <= 0 || !client.hasToken) return@LaunchedEffect
         filmCollection = runCatching {
@@ -166,29 +175,14 @@ fun DetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .verticalScroll(rememberScrollState()),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VeyraButton("← Terug", onBack)
-            if (privacy != null && privacy.hasPIN) {
-                val marked = privacy.isTitleMarked(item.title)
-                VeyraChip(
-                    text = if (marked) "Privé" else "Maak privé",
-                    selected = marked,
-                    onClick = {
-                        privacy.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
-                    },
-                )
-            }
-        }
-        Spacer(Modifier.height(16.dp))
+        // Apple's titelpagina begint met een schermvullende backdrop waar de clearlogo en de
+        // ronde terugknop overheen liggen; de rest van de pagina staat eronder op de paginamarge.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(320.dp)
-                .clip(shape)
-                .border(0.5.dp, VeyraFrame.resting, shape),
+                .height(380.dp),
         ) {
             RemoteImage(
                 url = item.backdropUrl(),
@@ -199,12 +193,32 @@ fun DetailScreen(
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xFF070B11).copy(alpha = 0.88f)),
+                        listOf(
+                            Color(0xFF070B11).copy(alpha = 0.30f),
+                            Color.Transparent,
+                            Color(0xFF070B11).copy(alpha = 0.92f),
+                        ),
                     ),
                 ),
             )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF070B11).copy(alpha = 0.55f), Color.Transparent, Color.Transparent),
+                    ),
+                ),
+            )
+            VeyraBackButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(24.dp),
+            )
             Column(
-                modifier = Modifier.align(Alignment.BottomStart).padding(24.dp).widthIn(max = 680.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = ScreenPadding, end = ScreenPadding, bottom = 26.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -220,14 +234,41 @@ fun DetailScreen(
                     item.year?.let { VeyraPill(text = it, color = Color.White.copy(alpha = 0.82f)) }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.h1,
-                    color = Color.White,
-                )
+                val logo = logoUrl
+                if (logo != null) {
+                    RemoteImage(
+                        url = logo,
+                        contentDescription = item.title,
+                        modifier = Modifier.width(360.dp).height(110.dp),
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                    )
+                } else {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.h1,
+                        color = Color.White,
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ScreenPadding),
+        ) {
+        Spacer(Modifier.height(18.dp))
+        if (privacy != null && privacy.hasPIN) {
+            val marked = privacy.isTitleMarked(item.title)
+            VeyraChip(
+                text = if (marked) "Privé" else "Maak privé",
+                selected = marked,
+                onClick = {
+                    privacy.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+                },
+            )
+            Spacer(Modifier.height(12.dp))
+        }
         val scores = mdbScores
         if (scores != null && (scores.chips.isNotEmpty() || (scores.tmdb == null && item.rating != null))) {
             MdbScoresRow(scores = scores, fallbackTmdbRating = item.rating)
@@ -339,6 +380,7 @@ fun DetailScreen(
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(ScreenPadding))
+        }
     }
 }
 

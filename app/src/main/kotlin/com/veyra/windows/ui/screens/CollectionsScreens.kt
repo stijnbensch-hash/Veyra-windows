@@ -56,6 +56,7 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -417,7 +418,7 @@ fun CollectionDetailScreen(
     val collection = remember(version, collections, collectionId) { collections.collection(collectionId) }
     if (collection == null || privacy?.isCollectionHidden(collectionId) == true) {
         Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
-            VeyraButton("← Terug", onBack)
+            VeyraBackButton(onBack)
             Spacer(Modifier.height(16.dp))
             VeyraEmptyState(
                 title = if (collection == null) "Collectie niet gevonden" else "Deze collectie is privé",
@@ -442,7 +443,7 @@ fun CollectionDetailScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
         Spacer(Modifier.height(ScreenPadding))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            VeyraButton("← Terug", onBack)
+            VeyraBackButton(onBack)
         }
         Spacer(Modifier.height(14.dp))
         VeyraScreenHeader(

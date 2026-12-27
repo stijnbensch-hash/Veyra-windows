@@ -12,8 +12,14 @@ import androidx.compose.material.Typography
 import androidx.compose.material.darkColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -25,6 +31,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.time.LocalTime
 
 /**
  * De kleuren van de Apple-app (Shared/Theme/VeyraColors.swift). Eén op één overgenomen zodat een scherm
@@ -43,6 +51,25 @@ object VeyraColors {
     val faint = Color.White.copy(alpha = 0.44f)
     val ink = Color(red = 7f / 255f, green = 11f / 255f, blue = 17f / 255f)
 }
+
+/**
+ * De maten en de eigen postervorm van Apple (Shared/Theme/VeyraSpacing.swift). Vooral de
+ * ongelijke hoeken (`VeyraRadius.posterShape`: twee diagonale hoeken sterk afgerond, twee licht)
+ * geven elke kaart in de app hetzelfde silhouet als op de Mac.
+ */
+object VeyraRadius {
+    val poster = 16.dp
+    val card = 20.dp
+    val panel = 26.dp
+    val pill = 44.dp
+}
+
+val VeyraPosterShape = RoundedCornerShape(
+    topStart = 26.dp,
+    topEnd = 8.dp,
+    bottomEnd = 26.dp,
+    bottomStart = 8.dp,
+)
 
 val VeyraTypography = Typography(
     h1 = TextStyle(
@@ -115,7 +142,7 @@ private val VeyraDarkColors = darkColors(
  */
 object VeyraFrame {
     val active = Brush.horizontalGradient(
-        listOf(VeyraColors.ice, VeyraColors.cyan, VeyraColors.red.copy(alpha = 0.75f)),
+        listOf(VeyraColors.ice, VeyraColors.cyan, VeyraColors.red.copy(alpha = 0.70f)),
     )
     val resting = Brush.horizontalGradient(
         listOf(
@@ -125,7 +152,7 @@ object VeyraFrame {
         ),
     )
     val quiet = Brush.horizontalGradient(
-        listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.12f)),
+        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.16f)),
     )
     val fill = Brush.linearGradient(
         listOf(
@@ -143,8 +170,13 @@ object VeyraFrame {
     )
 }
 
-/** VeyraCard-glas: cyaan- naar roodgloed met het Veyra-kader; `active` voor de kaart onder de muis. */
-fun Modifier.veyraCard(active: Boolean = false, radius: Dp = 16.dp, primary: Boolean = false): Modifier {
+/**
+ * VeyraCard zoals Apple's `VeyraCard` (Shared/Components/VeyraCard.swift): cyaan-naar-rood vulling,
+ * in rust een dun wit kader (`primary` iets sterker) en bij hover/focus het ijs→cyaan→rood kader
+ * met een zachte gloed. De oude doorlopende cyaan/rode rand in rust maakte elk vlak in de app
+ * drukker dan op de Mac.
+ */
+fun Modifier.veyraCard(active: Boolean = false, radius: Dp = VeyraRadius.card, primary: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius)
     val fill = if (primary) {
         Brush.linearGradient(
@@ -162,18 +194,113 @@ fun Modifier.veyraCard(active: Boolean = false, radius: Dp = 16.dp, primary: Boo
             ),
         )
     }
-    val frame = if (active) VeyraFrame.active else VeyraFrame.resting
+    val frame = if (active) {
+        VeyraFrame.active
+    } else {
+        Brush.horizontalGradient(listOf(Color.White.copy(alpha = if (primary) 0.24f else 0.10f)))
+    }
     return this
+        .shadow(
+            elevation = if (active) 12.dp else 0.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = VeyraColors.cyan.copy(alpha = 0.30f),
+            spotColor = VeyraColors.red.copy(alpha = 0.18f),
+        )
         .background(fill, shape)
-        .border(width = if (active) 1.dp else 0.5.dp, brush = frame, shape = shape)
+        .border(width = if (active) 2.dp else 1.dp, brush = frame, shape = shape)
 }
 
 /**
- * De nachtelijke achtergrond: donker inkt met een cyaan gloed linksboven en een rode rechtsonder,
- * zoals `VeyraBackground` in Shared/Components/VeyraBackdrop.swift (zonder de uurgebonden tint).
+ * Het Veyra-glaspaneel zoals `VeyraGlassPanel` (Shared/Theme/VeyraGlassStyle.swift): donker
+ * doorschijnend vlak met een zachte cyaan/rode gloed, ijs→rood kader en een diepe schaduw.
+ */
+fun Modifier.veyraGlass(radius: Dp = VeyraRadius.panel): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return this
+        .shadow(14.dp, shape, clip = false)
+        .background(Color(red = 0.02f, green = 0.045f, blue = 0.065f).copy(alpha = 0.74f), shape)
+        .background(
+            Brush.horizontalGradient(
+                listOf(
+                    VeyraColors.cyan.copy(alpha = 0.06f),
+                    Color.Transparent,
+                    VeyraColors.red.copy(alpha = 0.05f),
+                ),
+            ),
+            shape,
+        )
+        .border(
+            width = 1.dp,
+            brush = Brush.horizontalGradient(
+                listOf(
+                    VeyraColors.ice.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.08f),
+                    VeyraColors.red.copy(alpha = 0.20f),
+                ),
+            ),
+            shape = shape,
+        )
+}
+
+/**
+ * "Avondlicht" uit Apple's `VeyraTimeOfDay` (Shared/Theme/VeyraTimeOfDay.swift): de gloedkleuren
+ * van de achtergrond verschuiven met het uur (warmer in de ochtend, koeler overdag, dieper
+ * rood in de avond, donker in de nacht).
+ */
+object VeyraTimeOfDay {
+    data class GlowColors(val blue: Color, val red: Color)
+
+    private data class Key(val hour: Double, val blue: Triple<Double, Double, Double>, val red: Triple<Double, Double, Double>)
+
+    private val keyframes = listOf(
+        Key(0.0, Triple(6.0, 40.0, 58.0), Triple(46.0, 10.0, 32.0)),
+        Key(5.0, Triple(6.0, 40.0, 58.0), Triple(46.0, 10.0, 32.0)),
+        Key(8.0, Triple(14.0, 78.0, 98.0), Triple(98.0, 52.0, 44.0)),
+        Key(12.0, Triple(10.0, 72.0, 104.0), Triple(68.0, 34.0, 60.0)),
+        Key(17.0, Triple(10.0, 68.0, 96.0), Triple(78.0, 22.0, 52.0)),
+        Key(20.0, Triple(9.0, 62.0, 88.0), Triple(92.0, 16.0, 48.0)),
+        Key(23.0, Triple(6.0, 44.0, 62.0), Triple(56.0, 12.0, 36.0)),
+        Key(24.0, Triple(6.0, 40.0, 58.0), Triple(46.0, 10.0, 32.0)),
+    )
+
+    fun colors(at: LocalTime = LocalTime.now()): GlowColors {
+        val hour = at.hour + at.minute / 60.0
+        for (i in 1 until keyframes.size) {
+            if (hour <= keyframes[i].hour) {
+                val a = keyframes[i - 1]
+                val b = keyframes[i]
+                val t = (hour - a.hour) / maxOf(0.001, b.hour - a.hour)
+                fun mix(x: Triple<Double, Double, Double>, y: Triple<Double, Double, Double>) = Color(
+                    red = (x.first + (y.first - x.first) * t) / 255.0,
+                    green = (x.second + (y.second - x.second) * t) / 255.0,
+                    blue = (x.third + (y.third - x.third) * t) / 255.0,
+                )
+                return GlowColors(mix(a.blue, b.blue), mix(a.red, b.red))
+            }
+        }
+        val first = keyframes.first()
+        return GlowColors(
+            Color(first.blue.first / 255.0, first.blue.second / 255.0, first.blue.third / 255.0),
+            Color(first.red.first / 255.0, first.red.second / 255.0, first.red.third / 255.0),
+        )
+    }
+}
+
+/**
+ * De nachtelijke achtergrond zoals `VeyraBackground` in Shared/Components/VeyraBackdrop.swift:
+ * donker inkt met een blauwe gloed linksboven en een rode rechtsonder, plus de slate gloed boven,
+ * met de uurgebonden tint ("Avondlicht") die elke drie minuten bijwerkt.
  */
 @Composable
 fun VeyraBackground(modifier: Modifier = Modifier) {
+    var glow by remember { mutableStateOf(VeyraTimeOfDay.colors(LocalTime.now())) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(180_000)
+            glow = VeyraTimeOfDay.colors(LocalTime.now())
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -181,14 +308,14 @@ fun VeyraBackground(modifier: Modifier = Modifier) {
             .drawBehind {
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(VeyraColors.cyan.copy(alpha = 0.20f), Color.Transparent),
+                        colors = listOf(glow.blue.copy(alpha = 0.75f), Color.Transparent),
                         center = Offset(size.width * 0.08f, size.height * 0.12f),
                         radius = size.width * 0.72f,
                     ),
                 )
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(VeyraColors.red.copy(alpha = 0.14f), Color.Transparent),
+                        colors = listOf(glow.red.copy(alpha = 0.75f), Color.Transparent),
                         center = Offset(size.width * 1.02f, size.height * 0.91f),
                         radius = size.width * 0.76f,
                     ),

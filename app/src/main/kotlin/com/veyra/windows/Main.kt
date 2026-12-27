@@ -15,6 +15,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.veyra.windows.data.AppInfo
+import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.updater.SquirrelLifecycle
 import kotlinx.coroutines.runBlocking
@@ -32,7 +33,10 @@ fun main(args: Array<String>) {
     application {
         val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
         var homeReady by remember { mutableStateOf(false) }
-        var splashDone by remember { mutableStateOf(false) }
+        // Zoals Apple's `GeneralSettingsDefaults.showsStartupAnimation()`: zonder openingsanimatie
+        // toont de app meteen Home en bouwt ze geen verborgen animatielaag op.
+        val showsStartupAnimation = remember { runCatching { SettingsStore().load().startupAnimation }.getOrDefault(true) }
+        var splashDone by remember { mutableStateOf(!showsStartupAnimation) }
         // Philips Hue: bij sluiten de lampen van de gekozen ruimte uit zetten als de gebruiker "Lampen aan bij openen,
         // uit bij sluiten" aanzette. Kort begrensd: het venster mag niet lang blijven hangen op een trage bridge.
         val quit: () -> Unit = {

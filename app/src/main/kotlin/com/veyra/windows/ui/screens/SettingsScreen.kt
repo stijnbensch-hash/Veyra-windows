@@ -125,6 +125,7 @@ fun SettingsScreen(
     var textSize by remember(settings) { mutableStateOf(settings.textSize) }
     var notificationsEnabled by remember(settings) { mutableStateOf(settings.notificationsEnabled) }
     var notifyReminders by remember(settings) { mutableStateOf(settings.notifyReminders) }
+    var startupAnimation by remember(settings) { mutableStateOf(settings.startupAnimation) }
     var saved by remember { mutableStateOf<Boolean?>(null) }
 
     var backupMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -283,6 +284,18 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Openingsanimatie: het merk, VEYRA en de slogan bij een koude start (Apple: Algemeen → Openingsanimatie). Uit toont meteen Home.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = if (startupAnimation) "Openingsanimatie aan" else "Openingsanimatie uit",
+                                selected = startupAnimation,
+                                onClick = { startupAnimation = !startupAnimation; saved = null },
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Meldingen") {
@@ -321,6 +334,7 @@ fun SettingsScreen(
                                         textSize = textSize,
                                         notificationsEnabled = notificationsEnabled,
                                         notifyReminders = notifyReminders,
+                                        startupAnimation = startupAnimation,
                                     )
                                     saved = onSave(cleaned)
                                     if (saved == true) {

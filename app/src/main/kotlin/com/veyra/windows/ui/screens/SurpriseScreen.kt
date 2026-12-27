@@ -55,6 +55,7 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
@@ -229,7 +230,7 @@ private fun SurpriseCard(suggestion: SurpriseSuggestion, onOpenItem: (CatalogIte
     val item = suggestion.item
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(12.dp)
+    val shape = VeyraPosterShape
     Column(
         modifier = Modifier
             .hoverable(interaction)

@@ -43,9 +43,11 @@ import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.LibraryService
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -94,7 +96,7 @@ fun SeriesEpisodesScreen(
             .padding(ScreenPadding),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VeyraButton("← Terug", onBack)
+            VeyraBackButton(onBack)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -103,8 +105,8 @@ fun SeriesEpisodesScreen(
                 modifier = Modifier
                     .width(132.dp)
                     .aspectRatio(2f / 3f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(0.5.dp, androidx.compose.ui.graphics.SolidColor(VeyraColors.cyan.copy(alpha = 0.35f)), RoundedCornerShape(14.dp)),
+                    .clip(VeyraPosterShape)
+                    .border(0.5.dp, androidx.compose.ui.graphics.SolidColor(VeyraColors.cyan.copy(alpha = 0.35f)), VeyraPosterShape),
             ) {
                 RemoteImage(
                     url = series.imageUrl,

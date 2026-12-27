@@ -59,6 +59,7 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PlaybackTarget
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -184,7 +185,7 @@ fun SourceSelectionScreen(
     ) {
         Column(Modifier.widthIn(max = 980.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                VeyraButton("← Terug", onBack)
+                VeyraBackButton(onBack)
             }
             Spacer(Modifier.height(14.dp))
             SourceHero(target)

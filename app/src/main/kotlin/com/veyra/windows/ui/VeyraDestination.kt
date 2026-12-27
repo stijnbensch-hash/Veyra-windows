@@ -38,7 +38,7 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
     History("Geschiedenis", Icons.Filled.History),
     Watchlist("Kijklijst", Icons.Filled.Bookmark),
     Search("Zoeken", Icons.Filled.Search),
-    Live("Live", Icons.Filled.LiveTv),
+    Live("Live TV", Icons.Filled.LiveTv),
     Sports("Sport", Icons.Filled.EmojiEvents),
     Collections("Collecties", Icons.Filled.CollectionsBookmark),
     Trakt("Trakt", Icons.Filled.Sync),
