@@ -326,7 +326,7 @@ private fun MultiviewTile(
         modifier = modifier
             .clip(shape)
             .background(Color.Black)
-            .border(if (active) 1.5.dp else 0.5.dp, if (active) VeyraColors.cyan else VeyraFrame.quiet, shape)
+            .border(if (active) 1.5.dp else 0.5.dp, if (active) VeyraColors.cyan else Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onActivate),
     ) {
         val bitmap = frame

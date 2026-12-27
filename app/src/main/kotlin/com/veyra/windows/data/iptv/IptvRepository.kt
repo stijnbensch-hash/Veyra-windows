@@ -87,7 +87,7 @@ class IptvRepository(
     private suspend fun loadM3u(provider: IptvProvider): List<IptvChannel> {
         val primary = provider.playlistUrl.trim()
         if (!M3uParser.isHttp(primary)) throw IptvFailure("Het playlist-adres is geen geldig HTTP(S)-adres.")
-        fun parse(url: String): List<IptvChannel> {
+        suspend fun parse(url: String): List<IptvChannel> {
             val text = XtreamApi.fetchText(url, timeoutMs = 90_000)
             M3uParser.epgSource(text)?.let { guideUrl -> playlistGuideUrl[provider.id] = guideUrl }
             return M3uParser.parse(text, provider.id, provider.displayName)

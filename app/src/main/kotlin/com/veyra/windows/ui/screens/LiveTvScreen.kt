@@ -707,7 +707,7 @@ private fun GuideSlotCell(
     val border = when {
         selectedHere -> VeyraColors.cyan
         onAir -> VeyraColors.cyan.copy(alpha = 0.40f)
-        else -> VeyraFrame.quiet
+        else -> Color.White.copy(alpha = 0.12f)
     }
     Box(
         modifier = modifier
