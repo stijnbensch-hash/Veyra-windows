@@ -4,19 +4,17 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 7** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 8** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
-Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5) en
-Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6) brengt reeks 7
-**privé en vergrendeling**: een pincode (hash met zout), privé-markeringen voor mediaservers,
-IPTV-providers en -categorieën, collecties en titels die uit Home, zoeken, Veyra Now, lijsten,
-geschiedenis en Live tv verdwijnen zolang Veyra vergrendeld is; de Windows Credential Manager voor
-de TMDB-sleutel, servertokens, IPTV-wachtwoorden, ondertitel- en IntroDB-sleutels en de
-pincode-verifier; lokale meldingen via het systeemvak voor Veyra Now-herinneringen; volledige
-Instellingen met zoeken (Algemeen, Afspelen, Bronnen, Live tv, Sport, Privé, Data, Sneltoetsen en
-Over); tekstgrootte; en toetsenbord- en muis-sneltoetsen. Trakt/Simkl/MDBList, Kronix-sociaal,
-muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De volledige volgorde
-staat in [REEKSEN.md](REEKSEN.md).
+Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
+Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6) en privé en
+vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7)
+brengt reeks 8 **verpakking en uitgifte**: het goedgekeurde Windows-icoon in de installateur en
+het venster, het opstartscherm met het merk (VeyraDisplay/VeyraTagline, minimaal 2,6 seconden),
+de opstarthaken van Squirrel.Windows/Velopack, de updatecontrole bij GitHub Releases met
+stille bijwerk-installatie (`/qn /norestart`) en de uitgifte-workflow voor tags. Trakt/Simkl/
+MDBList, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen
+apart. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -35,8 +33,9 @@ recorder-builds). Uit de installateur, de `.jar`-lijst en de `strings` blijkt:
 
 Veyra voor Windows neemt dezelfde basis over: **Kotlin 2.4.21 + Compose Multiplatform 1.12.2,
 Java 21, en gradle-taken voor MSI/EXE met jpackage**. De speler volgt in reeks 3 op libmpv, met
-dezelfde DLL-aanpak en de LGPL-vermelding in de app. Squirrel.Windows (zelf-update met
-`releasify`) volgt in reeks 8; tot dan maakt Gradle een gewone installateur.
+dezelfde DLL-aanpak en de LGPL-vermelding in de app. Reeks 8 krijgt het zelf-bijwerken zoals
+Strand: de opstarthaken van Squirrel/Velopack worden afgehandeld en de app controleert bij GitHub
+Releases en installeert de nieuwe jpackage-installateur stil.
 
 ## Wat reeks 1 doet
 
@@ -189,6 +188,39 @@ staan.
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
+## Wat reeks 8 doet
+
+- **Icoon** (`app/src/main/resources/icons/veyra.ico`): het goedgekeurde Windows-icoon uit de
+  Veyra Brand Kit (16, 24, 32, 48, 64, 128 en 256 px) staat in de jpackage-installateur
+  (`iconFile` in `app/build.gradle.kts`), in het venster (`Window(icon = ...)`) en in het
+  systeemvak voor meldingen. De merklettertypen (`fonts/VeyraDisplay.ttf`, `fonts/VeyraTagline.ttf`)
+  en het startmerk (`branding/LaunchBrandmark.png`) komen uit Apple's branding.
+- **Opstartscherm** (`ui/LaunchAnimation.kt`, `theme/VeyraBrandFonts.kt`): over de app heen zoals
+  Apple's `LaunchAnimationView` — het merk, VEYRA en "ALL YOUR MEDIA. ONE PLACE." in zilver met
+  blauwe gloed, na elkaar in beeld en minimaal 2,6 seconden zichtbaar voordat het uitfadet. De
+  animatie wacht tot Home klaar is, met een uiterste grens van 6 seconden. Beweging verminderen
+  toont de vaste aanblik zonder in- en uitzoom.
+- **Opstarthaken** (`data/updater/SquirrelLifecycle.kt`): Squirrel.Windows/Velopack start de app na
+  installeren, bijwerken, verwijderen of verouderen met `--squirrel-install`, `--squirrel-updated`,
+  `--squirrel-uninstall` en `--squirrel-obsolete`; de app handelt die af en sluit netjes af.
+  `--squirrel-firstrun` start gewoon.
+- **Updatecontrole en bijwerken** (`data/updater/AppUpdater.kt`, `UpdateController.kt`,
+  `UpdaterLogic.kt`, `UpdaterStore.kt`): bij het opstarten (uit te zetten in Instellingen > Over)
+  en met de knop "Controleren op updates" vraagt Veyra de nieuwste uitgave op bij GitHub Releases
+  (`AppInfo.LATEST_RELEASE_API`; geen eigen server). Is er een nieuwere versie met een
+  Windows-installateur, dan verschijnt een meldingsbalk en toont Instellingen > Over de release.
+  Bijwerken downloadt de `.exe`, controleert het SHA-256-controlegetal en de grootte, schrijft
+  `update.cmd` naast de installateur en start het stil (`/qn /norestart`) en daarna opnieuw. Een
+  versie kan overgeslagen worden (`updater.json`); een eerdere overgeslagen versie is weer te
+  melden. Buiten Windows (ontwikkeling) downloadt de knop wel, maar installeert niet.
+- **Uitgifte** (`.github/workflows/package-windows.yml`): bouwt de tests en de `.exe`/`.msi` op
+  `windows-latest` bij een push naar `main` of een tag `v*`. De versie in `AppInfo.VERSION` en
+  `packageVersion` moet gelijk zijn; een test (`AppInfoTest`) controleert dat.
+- **Grenzen:** code-ondertekening (EV-certificaat, SmartScreen-opbouw) en een eventuele MSIX/Store-
+  uitgave zijn niet in deze reeks gedaan; zie de audit `WINDOWS-FEASIBILITY.md`. De updater is op de
+  Mac getest met een lokale HTTP-server (download, controlesom, foutpaden) en niet op Windows zelf
+  gedraaid.
+
 ## Wat reeks 7 doet
 
 - **Privé** (`data/privacy/PrivacyGate.kt`, `ui/screens/PrivacySettingsSection.kt`): een pincode van
@@ -287,6 +319,8 @@ app/src/main/kotlin/com/veyra/windows/
   theme/VeyraTheme.kt     VeyraColors, VeyraFrame, VeyraBackground, VeyraBrandMark, thema
   data/
     AppPaths.kt           mappen per besturingssysteem (%APPDATA%\Veyra)
+    AppInfo.kt            naam, versie, uitgifte-adressen
+    updater/              opstarthaken (Squirrel/Velopack), updatecontrole, download, installatie
     AppSettings.kt        instellingen + SettingsStore (JSON)
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)

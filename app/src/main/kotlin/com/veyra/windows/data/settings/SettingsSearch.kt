@@ -91,6 +91,7 @@ object SettingsSearch {
             SettingsPage.About,
             listOf(
                 "Over Veyra", "Versie", "Reeksen", "Instellingenbestand", "Credential Manager",
+                "Updates", "Bijwerken", "Nieuwe versie", "Controleren op updates", "GitHub",
             ),
         )
     }

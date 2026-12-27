@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.AppInfo
 import com.veyra.windows.theme.VeyraBrandMark
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
@@ -133,7 +134,7 @@ fun VeyraSidebar(
                 Spacer(Modifier.height(10.dp))
             }
             Text(
-                text = "Reeks 7 · 0.7.0",
+                text = "Reeks ${AppInfo.SERIES} · ${AppInfo.VERSION}",
                 color = VeyraColors.faint,
                 fontSize = 11.sp,
             )

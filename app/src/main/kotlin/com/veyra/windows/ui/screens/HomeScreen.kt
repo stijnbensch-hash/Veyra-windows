@@ -82,7 +82,9 @@ fun HomeScreen(
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
     privacy: PrivacyGate? = null,
+    onReady: () -> Unit = {},
 ) {
+    LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
     if (!client.hasToken) {
         Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
             Column(Modifier.widthIn(max = 640.dp)) {
@@ -117,6 +119,7 @@ fun HomeScreen(
             HomeLoad.Failed(error.message ?: "De catalogus kon niet worden geladen.")
         }
     }
+    LaunchedEffect(state) { if (state !is HomeLoad.Loading) onReady() }
 
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")

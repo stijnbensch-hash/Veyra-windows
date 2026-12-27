@@ -68,6 +68,8 @@ import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.updater.UpdateController
+import com.veyra.windows.data.updater.UpdateUiState
 import com.veyra.windows.theme.VeyraBackground
 import com.veyra.windows.theme.VeyraTheme
 import com.veyra.windows.ui.screens.CatalogScreen
@@ -165,8 +167,11 @@ private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest):
 fun VeyraRoot(
     onActivateWindow: () -> Unit = {},
     onToggleFullscreen: () -> Unit = {},
+    onQuitApplication: () -> Unit = {},
+    onHomeReady: () -> Unit = {},
 ) {
     val settingsStore = remember { SettingsStore() }
+    val updateController = remember { UpdateController() }
     val serverStore = remember { ServerStore() }
     val filterStore = remember { FormatFiltersStore() }
     val sourceOrderStore = remember { SourceOrderStore() }
@@ -219,6 +224,7 @@ fun VeyraRoot(
     val focusRequester = remember { FocusRequester() }
     var showUnlock by remember { mutableStateOf(false) }
     var settingsPrivacyRequest by remember { mutableIntStateOf(0) }
+    var settingsAboutRequest by remember { mutableIntStateOf(0) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
@@ -257,6 +263,14 @@ fun VeyraRoot(
         openCollectionId = null
         destination = VeyraDestination.Settings
     }
+    val openSettingsAbout: () -> Unit = {
+        detail = null
+        selection = null
+        librarySeries = null
+        openCollectionId = null
+        destination = VeyraDestination.Settings
+        settingsAboutRequest += 1
+    }
     val updateAccounts: (List<MediaServerAccount>) -> Unit = { updated ->
         if (runCatching { serverStore.save(updated) }.isSuccess) {
             accounts = updated
@@ -274,6 +288,9 @@ fun VeyraRoot(
 
     val privacyLocked = privacyGate.isLocked
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(Unit) {
+        if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
+    }
     LaunchedEffect(settings.notificationsEnabled, settings.notifyReminders) {
         val notificationsAllowed = settings.notificationsEnabled && settings.notifyReminders
         if (!notificationsAllowed) return@LaunchedEffect
@@ -451,6 +468,14 @@ fun VeyraRoot(
                                 if (privacyGate.hasPIN) showUnlock = true else openPrivacySettings()
                             },
                         )
+                        val updateState = updateController.state
+                        if (updateState is UpdateUiState.Available && !updateState.skipped) {
+                            UpdateBanner(
+                                version = updateState.release.version,
+                                onOpen = openSettingsAbout,
+                                onDismiss = { updateController.skip(updateState.release) },
+                            )
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                         val selectedSource = selection
                         val selectedSeries = librarySeries
@@ -531,6 +556,7 @@ fun VeyraRoot(
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
                                     privacy = privacyGate,
+                                    onReady = onHomeReady,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(
                                     client = client,
@@ -650,6 +676,9 @@ fun VeyraRoot(
                                     privacyGate = privacyGate,
                                     collectionsStore = collectionsStore,
                                     openPrivacyRequest = settingsPrivacyRequest,
+                                    openAboutRequest = settingsAboutRequest,
+                                    updater = updateController,
+                                    onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess
                                         if (ok) settings = updated

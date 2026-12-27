@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.iptv.IptvRepository
@@ -46,9 +47,11 @@ import com.veyra.windows.data.shortcuts.VeyraShortcut
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.updater.UpdateController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.UpdaterSection
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraScreenHeader
@@ -82,6 +85,9 @@ fun SettingsScreen(
     privacyGate: PrivacyGate,
     collectionsStore: CollectionsStore,
     openPrivacyRequest: Int = 0,
+    openAboutRequest: Int = 0,
+    updater: UpdateController,
+    onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
 ) {
@@ -90,6 +96,12 @@ fun SettingsScreen(
     LaunchedEffect(openPrivacyRequest) {
         if (openPrivacyRequest > 0) {
             page = SettingsPage.Privacy
+            searchQuery = ""
+        }
+    }
+    LaunchedEffect(openAboutRequest) {
+        if (openAboutRequest > 0) {
+            page = SettingsPage.About
             searchQuery = ""
         }
     }
@@ -116,7 +128,7 @@ fun SettingsScreen(
             .padding(horizontal = ScreenPadding),
     ) {
         Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé en data")
+        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé, data en updates")
         Spacer(Modifier.height(14.dp))
 
         Row(
@@ -514,7 +526,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows 0.7.0 (reeks 7). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv en Sport) brengt reeks 7 privé-markeringen met pincode, de Windows Credential Manager voor sleutels, lokale herinneringsmeldingen, tekstgrootte, volledige Instellingen met zoeken en sneltoetsen.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport en Privé) brengt reeks 8 verpakking en uitgifte: het goedgekeurde Windows-icoon, het opstartscherm met het merk, de updatecontrole bij GitHub Releases, stil bijwerken van de installateur en de uitgifte-workflow voor tags.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -524,6 +536,10 @@ fun SettingsScreen(
                                 color = VeyraColors.faint,
                                 fontSize = 12.sp,
                             )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Card("Updates") {
+                            UpdaterSection(controller = updater, onQuit = onQuitApplication)
                         }
                     }
                 }

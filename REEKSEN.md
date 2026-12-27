@@ -14,7 +14,7 @@ eigen commit in deze repo met een werklogregel in VeyraHub (`W`-nummer).
 | 5 | Live tv: M3U, Xtream, XMLTV; gids met kanalen/favorieten/categorieën; kijk terug; herhaling- en fragmentdetectie; gekeken-markering voor uitzendingen; multiview; kanaalmappen; providerbeheer; IPTV-films en -series als bron | **Af (deze commit), op Windows te bouwen en te proberen** |
 | 6 | Sport (ESPN/TheSportsDB, competities, teams, wedstrijden, standen, opstellingen) en de rest van de Apple-app: Kronix-sociaal, muziek/muziekvideo's, podcasts, Vraag Veyra, Verras me, Philips Hue | **Sport af (deze commit), op Windows te bouwen en te proberen**; Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en Philips Hue volgen apart |
 | 7 | Private modus en vergrendeling, Windows Credential Manager voor sleutels, meldingen, volledige Instellingen (inclusief zoeken in instellingen), tekstgrootte, toegankelijkheid, toetsenbord/muis-sneltoetsen | **Af (deze commit), op Windows te bouwen en te proberen** |
-| 8 | Verpakking en uitgifte: Squirrel.Windows-updater zoals Strand, icoon en startscherm, ondertekening/SmartScreen, eventueel MSIX en Microsoft Store (zie `AndroidTV/docs/audits/WINDOWS-FEASIBILITY.md`) | Gepland |
+| 8 | Verpakking en uitgifte: updatecontrole en stil bijwerken zoals Strand, Squirrel/Velopack-opstarthaken, goedgekeurd icoon en opstartscherm, uitgifte-workflow voor tags | **Af (deze commit), op Windows te bouwen en te proberen**; code-ondertekening/SmartScreen, eventuele MSIX en Microsoft Store volgen apart (zie `AndroidTV/docs/audits/WINDOWS-FEASIBILITY.md`) |
 
 ## Vaste regels
 

@@ -37,12 +37,15 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Veyra"
-            packageVersion = "0.7.0"
+            // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
+            packageVersion = "0.8.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {
                 menuGroup = "Veyra"
                 shortcut = true
+                // Het goedgekeurde Windows-icoon uit de Veyra Brand Kit (16, 24, 32, 48, 64, 128 en 256 px).
+                iconFile.set(project.file("src/main/resources/icons/veyra.ico"))
                 // Moet gelijk blijven tussen versies, anders ziet Windows een nieuwe versie als een ander programma.
                 upgradeUuid = "5f3f0c3e-1c47-4c7a-9a55-6a2b7d2f0c21"
             }
