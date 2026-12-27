@@ -142,7 +142,13 @@ class PersonalBackupManager(
         target
     }
 
-    /** De gemaakte back-ups, nieuwste eerst. */
+    /**
+     * De gemaakte back-ups, nieuwste eerst. De volgorde komt uit de tijd in de bestandsnaam
+     * (`veyra-backup-20261227-143000.json`, met `-2` en verder als twee back-ups in dezelfde
+     * seconde vallen), niet uit de bestandstijd: twee back-ups die in dezelfde milliseconde
+     * geschreven worden hebben dezelfde tijd, en een gekopieerde of opnieuw geplaatste back-up
+     * houdt zijn oude tijd niet. Alleen als de naam geen tijd bevat valt het terug op de tijd.
+     */
     fun backups(): List<Path> {
         if (!Files.exists(backupDir)) return emptyList()
         return runCatching {
@@ -151,8 +157,20 @@ class PersonalBackupManager(
                     val name = path.fileName.toString()
                     name.startsWith("veyra-backup-") && name.endsWith(".json")
                 }.toList()
-            }.sortedByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }
+            }.sortedWith(
+                compareByDescending<Path> { backupStamp(it).first }
+                    .thenByDescending { backupStamp(it).second }
+                    .thenByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) },
+            )
         }.getOrDefault(emptyList())
+    }
+
+    /** De tijd in de bestandsnaam (`yyyyMMdd-HHmmss`) en het volgnummer als dezelfde seconde meerdere keren voorkomt. */
+    private fun backupStamp(path: Path): Pair<String, Int> {
+        val stem = path.fileName.toString().removePrefix("veyra-backup-").removeSuffix(".json")
+        val match = Regex("^(\\d{8}-\\d{6})(?:-(\\d+))?$").matchEntire(stem)
+            ?: return "" to 0
+        return match.groupValues[1] to (match.groupValues[2].toIntOrNull() ?: 1)
     }
 
     /** Herstelt de nieuwste back-up uit de back-upmap. */
