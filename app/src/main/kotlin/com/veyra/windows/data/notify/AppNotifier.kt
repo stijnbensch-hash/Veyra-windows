@@ -14,8 +14,8 @@ import java.awt.TrayIcon
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.Path
+import com.veyra.windows.theme.VeyraAppIcon
 import java.time.LocalDate
-import javax.imageio.ImageIO
 
 /** Eén melding die de planner vandaag wil tonen. */
 data class NotificationItem(
@@ -124,24 +124,10 @@ class DesktopNotifier(private val onActivate: () -> Unit = {}) {
         trayIcon = null
     }
 
-    /** Het goedgekeurde Veyra-icoon uit de hulpbronnen, geschaald naar systeemvakformaat. */
+    /** Het goedgekeurde Veyra-icoon uit de hulpbronnen, geschaald naar de maat van het systeemvak. */
     private fun brandIcon(): BufferedImage? = runCatching {
-        val stream = Thread.currentThread().contextClassLoader
-            ?.getResourceAsStream("icons/veyra-icon-256.png")
-            ?: return@runCatching null
-        stream.use { input ->
-            val source = ImageIO.read(input) ?: return@runCatching null
-            val scaled = BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB)
-            val graphics = scaled.createGraphics()
-            try {
-                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-                graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
-                graphics.drawImage(source, 0, 0, 32, 32, null)
-            } finally {
-                graphics.dispose()
-            }
-            scaled
-        }
+        val size = SystemTray.getSystemTray().trayIconSize?.width?.takeIf { it >= 16 } ?: 16
+        VeyraAppIcon.load(size)
     }.getOrNull()
 
     private fun iconImage(): BufferedImage = brandIcon() ?: fallbackIconImage()

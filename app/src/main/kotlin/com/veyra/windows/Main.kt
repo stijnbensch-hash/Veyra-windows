@@ -2,6 +2,7 @@ package com.veyra.windows
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.updater.SquirrelLifecycle
+import com.veyra.windows.theme.VeyraAppIcon
 import com.veyra.windows.ui.LaunchAnimation
 import com.veyra.windows.ui.VeyraRoot
 
@@ -34,6 +36,10 @@ fun main(args: Array<String>) {
             icon = painterResource("icons/veyra-icon-256.png"),
             state = windowState,
         ) {
+            LaunchedEffect(Unit) {
+                VeyraAppIcon.applyToWindow(window)
+                VeyraAppIcon.applyToTaskbar()
+            }
             Box(Modifier.fillMaxSize()) {
                 VeyraRoot(
                     onActivateWindow = {
