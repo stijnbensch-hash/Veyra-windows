@@ -45,15 +45,22 @@ fun main(args: Array<String>) {
             }
             exitApplication()
         }
+        // Geen systeemwerkbalk meer: net als de Mac-app (`MacWindowChrome` verbergt de titelbalk) tekent
+        // Veyra zelf de knoppenrij bovenaan (`VeyraChromeBar`), met de drie vensterknoppen, de menuknop
+        // en de terugknop. Compose 1.12 laat zo'n onversierde vensterrand vanaf de randen verslepen en
+        // vergroten; slepen aan de knoppenrij doet `VeyraRoot` via `onMoveWindow`.
         Window(
             onCloseRequest = quit,
             title = AppInfo.NAME,
             icon = painterResource("icons/veyra-icon-256.png"),
             state = windowState,
+            undecorated = true,
         ) {
             LaunchedEffect(Unit) {
                 VeyraAppIcon.applyToWindow(window)
                 VeyraAppIcon.applyToTaskbar()
+                // Kleinste maat van Apple's Mac-venster (`VeyraMacApp.swift`: minWidth 1000, minHeight 650).
+                window.minimumSize = java.awt.Dimension(1000, 650)
             }
             Box(Modifier.fillMaxSize()) {
                 VeyraRoot(
@@ -66,6 +73,19 @@ fun main(args: Array<String>) {
                             WindowPlacement.Floating
                         } else {
                             WindowPlacement.Fullscreen
+                        }
+                    },
+                    onMoveWindow = { dx, dy ->
+                        if (windowState.placement == WindowPlacement.Floating) {
+                            window.setLocation(window.x + dx.toInt(), window.y + dy.toInt())
+                        }
+                    },
+                    onMinimizeWindow = { window.isMinimized = true },
+                    onToggleMaximizeWindow = {
+                        windowState.placement = if (windowState.placement == WindowPlacement.Maximized) {
+                            WindowPlacement.Floating
+                        } else {
+                            WindowPlacement.Maximized
                         }
                     },
                     onQuitApplication = quit,

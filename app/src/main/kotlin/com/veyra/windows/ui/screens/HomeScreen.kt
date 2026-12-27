@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,6 +73,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
+import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.RemoteImage
@@ -80,10 +82,10 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
-import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
+import com.veyra.windows.ui.VeyraMenuPillShape
+import com.veyra.windows.ui.VeyraNowRailHeader
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
@@ -94,22 +96,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
-
-/** De knoppen in de kop van Home, in de volgorde van de Apple-kop (Apple: `VeyraHomeQuickActions`). */
-private val headerDestinations = listOf(
-    VeyraDestination.Movies,
-    VeyraDestination.Series,
-    VeyraDestination.Live,
-    VeyraDestination.Sports,
-    VeyraDestination.Collections,
-    VeyraDestination.Music,
-    VeyraDestination.Podcasts,
-    VeyraDestination.Watchlist,
-    VeyraDestination.History,
-    VeyraDestination.Ask,
-    VeyraDestination.Surprise,
-    VeyraDestination.Settings,
-)
 
 /** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
 private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
@@ -140,7 +126,7 @@ private sealed interface HomeLoad {
     data class Failed(val message: String) : HomeLoad
 }
 
-private val WideCardWidth = 272.dp
+private val WideCardWidth = 230.dp
 
 @Composable
 fun HomeScreen(
@@ -408,7 +394,7 @@ private fun HomeContent(
         verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
         item(key = "header") {
-            HomeHeader(now = now, onNavigate = onNavigate)
+            HomeHeader(now = now)
         }
         if (state.spotlight.isNotEmpty()) {
             item(key = "hero") {
@@ -417,8 +403,8 @@ private fun HomeContent(
         }
         if (continueWatching.isNotEmpty()) {
             item(key = "continue") {
-                HomeSection(title = "Verder kijken") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                HomeSection(title = "Verder kijken", count = continueWatching.size) {
+                    HomeRail {
                         items(items = continueWatching, key = { it.contentId }) { entry ->
                             WideCard(
                                 artUrl = entry.backdropUrl ?: entry.posterUrl,
@@ -435,7 +421,7 @@ private fun HomeContent(
         if (state.upcoming.isNotEmpty()) {
             item(key = "upcoming") {
                 HomeSection(title = "Binnenkort", count = state.upcoming.size) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    HomeRail {
                         items(
                             items = state.upcoming,
                             key = { "upcoming:${it.entry.reminder.titleKey}" },
@@ -444,7 +430,7 @@ private fun HomeContent(
                                 artUrl = card.artUrl,
                                 title = card.entry.reminder.title,
                                 subtitle = card.entry.detail,
-                                tag = card.entry.dateLabel,
+                                captionTrailing = card.entry.dateLabel,
                                 onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
                             )
                         }
@@ -457,15 +443,15 @@ private fun HomeContent(
                 HomeSection(
                     title = "Collecties",
                     count = state.collections.size,
-                    actionLabel = "Alles bekijken",
                     onAction = { onNavigate(VeyraDestination.Collections) },
                 ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    HomeRail {
                         items(items = state.collections, key = { "collection:${it.id}" }) { card ->
                             WideCard(
                                 artUrl = card.artUrl,
                                 title = card.name,
                                 subtitle = HomeLogic.collectionCount(card.count),
+                                captionTag = "Collectie",
                                 onClick = { onOpenCollection(card.id) },
                             )
                         }
@@ -474,14 +460,14 @@ private fun HomeContent(
             }
         }
         items(items = state.tasteRails, key = { "taste:${it.label}" }) { rail ->
-            HomeSection(title = rail.label) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            HomeSection(title = rail.label, count = rail.items.size) {
+                HomeRail {
                     items(items = rail.items, key = { "${rail.label}:${it.key}:${it.title}" }) { item ->
-                        PosterCard(
-                            item = item,
+                        WideCard(
+                            artUrl = item.backdropUrl(780),
+                            title = item.title,
+                            subtitle = HomeLogic.recommendationDetail(item),
                             onClick = { onOpenItem(item) },
-                            modifier = Modifier.width(PosterCardWidth),
-                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                         )
                     }
                 }
@@ -491,10 +477,11 @@ private fun HomeContent(
             item(key = "shared") {
                 val unread = social?.unreadCount ?: 0
                 HomeSection(
-                    title = "Gedeeld met jou",
+                    title = "Gedeeld door vrienden",
+                    count = sharedItems.size,
                     subtitle = if (unread > 0) "$unread nieuw van vrienden" else null,
                 ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    HomeRail {
                         items(items = sharedItems, key = { "shared:${it.contentID}" }) { shared ->
                             val item = KronixSocialRule.mediaItem(shared.contentID, shared.title, shared.poster)
                             if (item != null) {
@@ -521,8 +508,8 @@ private fun HomeContent(
         }
         if (kronixActive && friendsCards.isNotEmpty()) {
             item(key = "friends") {
-                HomeSection(title = "Wat vrienden kijken") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                HomeSection(title = "Wat vrienden kijken", count = friendsCards.size) {
+                    HomeRail {
                         items(
                             items = friendsCards,
                             key = { "friend:${it.first.handle}:${it.third.key}:${it.second.activity.type}:${it.second.activity.at}" },
@@ -544,8 +531,8 @@ private fun HomeContent(
         }
         if (trending.isNotEmpty()) {
             item(key = "trending") {
-                HomeSection(title = "Trending nu") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                HomeSection(title = "Trending nu", count = trending.size) {
+                    HomeRail {
                         items(items = trending, key = { "trending:${it.key}" }) { item ->
                             WideCard(
                                 artUrl = item.backdropUrl(780),
@@ -565,10 +552,19 @@ private fun HomeContent(
             item(key = "movies") {
                 HomeSection(
                     title = "Populaire films",
-                    actionLabel = "Alles bekijken",
+                    count = movies.size,
                     onAction = { onNavigate(VeyraDestination.Movies) },
                 ) {
-                    PosterRow(entries = movies, keyPrefix = "movies", onOpenItem = onOpenItem)
+                    HomeRail {
+                        items(items = movies, key = { "movies:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -576,18 +572,36 @@ private fun HomeContent(
             item(key = "series") {
                 HomeSection(
                     title = "Populaire series",
-                    actionLabel = "Alles bekijken",
+                    count = series.size,
                     onAction = { onNavigate(VeyraDestination.Series) },
                 ) {
-                    PosterRow(entries = series, keyPrefix = "series", onOpenItem = onOpenItem)
+                    HomeRail {
+                        items(items = series, key = { "series:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
                 }
             }
         }
         items(items = shelves, key = { "mdb:${it.id}" }) { shelf ->
             val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
             if (visible.isNotEmpty()) {
-                HomeSection(title = shelf.name) {
-                    PosterRow(entries = visible, keyPrefix = "mdb:${shelf.id}", onOpenItem = onOpenItem)
+                HomeSection(title = shelf.name, count = visible.size) {
+                    HomeRail {
+                        items(items = visible, key = { "mdb:${shelf.id}:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -597,6 +611,20 @@ private fun HomeContent(
             }
         }
     }
+}
+
+/**
+ * De horizontale kaartrij zoals Apple's `horizontalRail` (VeyraNowScreen.swift): een `LazyRow`
+ * met 20 punten tussen de kaarten (14 rasterruimte + 6) en 4/8 binnenmarge voor de schaduw en
+ * de focusrand, zodat de eerste kaart niet tegen de rand wordt afgesneden.
+ */
+@Composable
+private fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -612,87 +640,62 @@ private fun rememberCurrentTime(): LocalDateTime {
     return now
 }
 
+/**
+ * De kop van Home zoals Apple's Now-pagina op de Mac (`VeyraNowScreen.header`): alleen de datum
+ * en het uur als opengeklapte menuknop rechtsboven. De symboolknoppen die op de Apple TV in de
+ * kop staan, vervallen op de Mac omdat de zijbalk naast het scherm dezelfde bestemmingen al
+ * toont (`headerHidesNavigation` + `actionsInSidebar` in VeyraNowScreen.swift); de losse
+ * snelknoppenrij die hier eerder stond was dus een tweede menu op één scherm.
+ */
 @Composable
-private fun HomeHeader(now: LocalDateTime, onNavigate: (VeyraDestination) -> Unit) {
+private fun HomeHeader(now: LocalDateTime) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items(items = headerDestinations, key = { it.name }) { dest ->
-                QuickAction(dest = dest, onClick = { onNavigate(dest) })
-            }
-        }
+        Spacer(Modifier.weight(1f))
         ClockPill(now = now)
     }
 }
 
-@Composable
-private fun QuickAction(dest: VeyraDestination, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(13.dp)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(Color.White.copy(alpha = if (hovered) 0.13f else 0.055f))
-            .border(0.5.dp, Color.White.copy(alpha = if (hovered) 0.34f else 0.10f), shape)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = dest.icon,
-            contentDescription = null,
-            tint = if (hovered) VeyraColors.ice else VeyraColors.cyan,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = dest.title,
-            color = Color.White.copy(alpha = if (hovered) 0.98f else 0.86f),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
-
+/**
+ * Datum en uur in de vorm van Apple's `VeyraMenuPill` (Shared/Bento/VeyraMenuButtonStyle.swift),
+ * dezelfde vorm als de klok in `VeyraNowScreen.dateLine()`: 50 punten hoog, hoeken 19/6/19/6,
+ * witte 6%-onderlaag met een rand van 16% wit, een klok van 19 punten, de tijd in 19 punten vet
+ * met vaste cijferbreedte en de datum in 11,5 punten cyaan.
+ */
 @Composable
 private fun ClockPill(now: LocalDateTime) {
-    val shape = RoundedCornerShape(16.dp)
+    val side = 50.dp
+    val shape = VeyraMenuPillShape
     Row(
         modifier = Modifier
+            .height(side)
             .clip(shape)
-            .background(Color(0xFF070B11).copy(alpha = 0.74f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .background(Color.White.copy(alpha = 0.06f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Icon(
             imageVector = Icons.Filled.AccessTime,
             contentDescription = null,
-            tint = VeyraColors.ice,
-            modifier = Modifier.size(16.dp),
+            tint = Color.White,
+            modifier = Modifier.size(19.dp),
         )
         Column {
             Text(
                 text = HomeLogic.clockText(now),
                 color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
             Text(
                 text = HomeLogic.dateText(now),
                 color = VeyraColors.cyan,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
@@ -872,163 +875,194 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
     }
 }
 
+/**
+ * Een rij op Home met de kop van Apple's Now-pagina (`VeyraNowScreen.header`): witte titel,
+ * aantal in een cyaan capsule, de knop "Alles" en een rustende lijn. Een ondertitel staat er
+ * klein onder, zoals bij "Gedeeld met jou".
+ */
 @Composable
 private fun HomeSection(
     title: String,
     count: Int? = null,
     subtitle: String? = null,
-    actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    // Apple: `VeyraRailHeader` -- cyaan kop, lijn die doorloopt, tekstactie "Alles bekijken"
-    // en de telling als klein cijfer achter de lijn in plaats van een pil.
     Column {
-        VeyraRailHeader(
+        VeyraNowRailHeader(
             title = title,
-            subtitle = subtitle,
-            trailing = count?.toString(),
-            actionLabel = actionLabel,
+            count = count,
             onAction = onAction,
         )
-        Spacer(Modifier.height(16.dp))
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = subtitle,
+                color = VeyraColors.ice.copy(alpha = 0.62f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         content()
     }
 }
 
-@Composable
-private fun PosterRow(entries: List<CatalogItem>, keyPrefix: String, onOpenItem: (CatalogItem) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(items = entries, key = { "$keyPrefix:${it.key}" }) { item ->
-            PosterCard(
-                item = item,
-                onClick = { onOpenItem(item) },
-                modifier = Modifier.width(PosterCardWidth),
-                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-            )
-        }
-    }
-}
-
 /**
- * De brede kaart van Home (Apple: `VeyraWideCard` en `VeyraContinueWatchingCard`): 16:9-beeld met
- * daaronder een tekstbalk en optioneel een voortgangslijn met het rode deel dat al gekeken is.
+ * De brede kaart van Home, zoals Apple's kaart op de Now-pagina (`VeyraNowScreen.card`): 230
+ * punten breed, met boven het beeld een labelregel (soort links in cyaan, tijd rechts in wit),
+ * daaronder het 16:9-beeld in de eigen postervorm met een donker verloop aan de onderkant, en
+ * tenslotte een glazen tekstbalk (`veyraGlass`, hoek 14) met de titel in gewone schrijfwijze
+ * (15 semivetzwart), de ondertitel (12, wit 60%) en bij "Verder kijken" een rode voortgangs-
+ * balk op de onderrand van die balk.
  */
 @Composable
 private fun WideCard(
     artUrl: String?,
     title: String,
     subtitle: String?,
-    tag: String? = null,
+    captionTag: String? = null,
+    captionTrailing: String? = null,
     progress: Float? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = VeyraPosterShape
-    Box(
+    val artShape = VeyraPosterShape
+    val barShape = RoundedCornerShape(14.dp)
+    Column(
         modifier = modifier
             .width(WideCardWidth)
-            .aspectRatio(16f / 9f)
-            .shadow(
-                elevation = if (hovered) 16.dp else 8.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = VeyraColors.cyan.copy(alpha = 0.30f),
-                spotColor = VeyraColors.red.copy(alpha = 0.20f),
-            )
-            .clip(shape)
-            .background(VeyraColors.surface)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        RemoteImage(
-            url = artUrl,
-            contentDescription = title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-        // Donker verloop onderin zodat de clearlogo/titel en de ondertitel op elk beeld leesbaar zijn.
+        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!captionTag.isNullOrBlank()) {
+                    Text(
+                        text = captionTag.uppercase(),
+                        color = VeyraColors.cyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (!captionTrailing.isNullOrBlank()) {
+                    Text(
+                        text = captionTrailing,
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Black.copy(alpha = 0.10f),
-                            0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.88f),
-                        ),
-                    ),
-                ),
-        )
-        if (!tag.isNullOrBlank()) {
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .shadow(
+                    elevation = if (hovered) 16.dp else 0.dp,
+                    shape = artShape,
+                    clip = false,
+                    ambientColor = VeyraColors.cyan.copy(alpha = 0.32f),
+                    spotColor = VeyraColors.red.copy(alpha = 0.20f),
+                )
+                .clip(artShape)
+                .background(VeyraFrame.fill),
+        ) {
+            RemoteImage(
+                url = artUrl,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            // Donker verloop onderin (Apple: 44 punten hoog, zwart 55%) zodat een label op het beeld leesbaar blijft.
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .border(1.dp, VeyraFrame.resting, RoundedCornerShape(50))
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = tag.uppercase(),
-                    color = Color.White.copy(alpha = 0.90f),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp,
-                    maxLines = 1,
-                )
-            }
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, bottom = if (progress != null) 16.dp else 12.dp),
-        ) {
-            Text(
-                text = title.uppercase(),
-                color = Color.White,
-                fontSize = 18.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.6.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                        ),
+                    ),
             )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = subtitle,
-                    color = Color.White.copy(alpha = 0.80f),
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (progress != null) {
-            VeyraHairline(
-                progress = progress.coerceIn(0f, 1f),
-                modifier = Modifier.align(Alignment.BottomCenter),
-                height = 4.dp,
-                tint = VeyraColors.red,
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = if (hovered) 3.dp else 1.5.dp,
+                        brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                        shape = artShape,
+                    ),
             )
         }
+        Spacer(Modifier.height(6.dp))
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .veyraGlass(radius = 14.dp)
                 .border(
-                    width = if (hovered) 2.5.dp else 1.dp,
-                    brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
-                    shape = shape,
+                    width = if (hovered) 2.dp else 0.dp,
+                    brush = if (hovered) VeyraFrame.active else SolidColor(Color.Transparent),
+                    shape = barShape,
                 ),
-        )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        color = Color.White.copy(alpha = 0.60f),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (progress != null) {
+                val fraction = progress.coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                        .background(Color.White.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(VeyraColors.red),
+                    )
+                }
+            }
+        }
     }
 }
 

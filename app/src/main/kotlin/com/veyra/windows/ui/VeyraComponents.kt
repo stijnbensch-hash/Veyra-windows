@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.TextStyle
@@ -537,6 +538,104 @@ fun VeyraRailHeader(
                 maxLines = 2,
             )
         }
+    }
+}
+
+/**
+ * De vorm van Apple's `VeyraMenuPill` (Shared/Bento/VeyraMenuButtonStyle.swift): twee tegenover
+ * elkaar liggende hoeken sterk afgerond (topStart en bottomEnd, 38% van de hoogte), de andere
+ * twee licht (12%). De klok in de kop van Home gebruikt dezelfde vorm, dus de maat hier is
+ * 50 punten hoog op de Mac, met hoeken van 19 en 6.
+ */
+val VeyraMenuPillShape = RoundedCornerShape(
+    topStart = 19.dp,
+    topEnd = 6.dp,
+    bottomEnd = 19.dp,
+    bottomStart = 6.dp,
+)
+
+/**
+ * De kop van een rij op de Veyra Now-pagina (Apple: `VeyraNowScreen.header(_:count:all:cards:)`,
+ * sinds 6 december 2026 ook de Home-pagina op de Mac en iPad): de titel in wit, vet, 15 punten
+ * met 2 punten spatiëring, het aantal in een cyaan capsule, de knop "Alles" als cyaan capsule
+ * met rasterpictogram, en daarna een dunne rustende lijn over de rest van de breedte. Geen
+ * cyaan titel en geen gekleurde lijn zoals [VeyraRailHeader] op de oude Home.
+ */
+@Composable
+fun VeyraNowRailHeader(
+    title: String,
+    count: Int? = null,
+    actionLabel: String = "Alles",
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title.uppercase(),
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.sp,
+            maxLines = 2,
+        )
+        if (count != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(VeyraColors.cyan.copy(alpha = 0.16f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = count.toString(),
+                    color = VeyraColors.cyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (onAction != null) {
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val focused by interaction.collectIsFocusedAsState()
+            val active = hovered || focused
+            val capsule = RoundedCornerShape(50)
+            Row(
+                modifier = Modifier
+                    .hoverable(interaction)
+                    .clip(capsule)
+                    .background(VeyraColors.cyan.copy(alpha = if (active) 0.26f else 0.16f), capsule)
+                    .border(1.dp, VeyraColors.cyan.copy(alpha = if (active) 0.9f else 0.5f), capsule)
+                    .clickable(interactionSource = interaction, indication = null, onClick = onAction)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.GridView,
+                    contentDescription = null,
+                    tint = if (active) VeyraColors.ice else Color.White,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = actionLabel,
+                    color = if (active) VeyraColors.ice else Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(VeyraFrame.resting),
+        )
     }
 }
 

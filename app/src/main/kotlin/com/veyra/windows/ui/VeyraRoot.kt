@@ -198,6 +198,9 @@ private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest):
 fun VeyraRoot(
     onActivateWindow: () -> Unit = {},
     onToggleFullscreen: () -> Unit = {},
+    onMoveWindow: (Float, Float) -> Unit = { _, _ -> },
+    onMinimizeWindow: () -> Unit = {},
+    onToggleMaximizeWindow: () -> Unit = {},
     onQuitApplication: () -> Unit = {},
     onHomeReady: () -> Unit = {},
 ) {
@@ -472,6 +475,14 @@ fun VeyraRoot(
         settingsPrivacyRequest += 1
     }
 
+    // De zijbalk staat standaard open en is met de menuknop in de knoppenrij te verbergen, net als
+    // Apple's `showSidebar` in MacContentView.swift (standaard aan, onthouden in de instellingen).
+    var sidebarVisible by remember { mutableStateOf(true) }
+    // De terugknop in de knoppenrij verschijnt zodra er iets te sluiten valt: een subscherm, een
+    // collectie, een detail of een andere bestemming dan Home (Apple: `MacChromeBar.backButton`).
+    val canGoBack = selection != null || librarySeries != null || detail != null ||
+        openCollectionId != null || destination != VeyraDestination.Home
+
     VeyraTheme(fontScale = settings.textSize.scale) {
         Box(
             Modifier
@@ -578,7 +589,19 @@ fun VeyraRoot(
                 }
             } else {
                 VeyraBackground()
-                Row(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    VeyraChromeBar(
+                        sidebarVisible = sidebarVisible,
+                        onToggleSidebar = { sidebarVisible = !sidebarVisible },
+                        onBack = if (canGoBack) ({ goBack() }) else null,
+                        onClose = onQuitApplication,
+                        onMinimize = onMinimizeWindow,
+                        onToggleFullscreen = onToggleFullscreen,
+                        onMoveWindow = onMoveWindow,
+                        onToggleMaximize = onToggleMaximizeWindow,
+                    )
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                    if (sidebarVisible) {
                     VeyraSidebar(
                         destination = destination,
                         onSelect = { selected -> goTo(selected) },
@@ -593,6 +616,7 @@ fun VeyraRoot(
                             }
                         },
                     )
+                    }
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         PrivacyBanner(
                             gate = privacyGate,
@@ -928,6 +952,7 @@ fun VeyraRoot(
                             }
                         }
                         }
+                    }
                     }
                 }
             }
