@@ -159,6 +159,19 @@ class SavedTitlesStore(
         save()
     }
 
+    /** Vervangt de hele lijst in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(items: List<SavedTitle>) {
+        val clean = items
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.addedAt }
+            .take(limit)
+        entries.clear()
+        entries.addAll(clean)
+        save()
+    }
+
     private fun save() {
         runCatching {
             Files.createDirectories(file.parent)

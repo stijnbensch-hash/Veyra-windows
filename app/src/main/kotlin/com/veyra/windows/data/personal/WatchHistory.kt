@@ -130,6 +130,19 @@ class WatchHistoryStore(
         save()
     }
 
+    /** Vervangt de hele geschiedenis in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(items: List<WatchEvent>) {
+        val clean = items
+            .filter { it.id.isNotBlank() && it.title.isNotBlank() && it.contentId.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.startedAt }
+            .take(MAX_EVENTS)
+        events.clear()
+        events.addAll(clean)
+        save()
+    }
+
     /** De kijkbeurten per dag, nieuwste dag eerst (Apple: `VeyraHistoryTimeline.days`). */
     @Synchronized
     fun days(zone: ZoneId = ZoneId.systemDefault(), limit: Int = HistoryTimeline.LIMIT): List<HistoryDay> =

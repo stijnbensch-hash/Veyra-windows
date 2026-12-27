@@ -86,6 +86,20 @@ class TitleRatingsStore(
         save()
     }
 
+    /** Vervangt alle cijfers in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(values: Map<String, TitleRating>) {
+        val clean = values
+            .filter { it.key.isNotBlank() && RANGE.contains(it.value.value) }
+            .entries
+            .sortedByDescending { it.value.ratedAt }
+            .take(MAX)
+            .associate { it.key to it.value }
+        ratings.clear()
+        ratings.putAll(clean)
+        save()
+    }
+
     private fun save() {
         runCatching {
             Files.createDirectories(file.parent)

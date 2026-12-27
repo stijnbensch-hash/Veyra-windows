@@ -88,19 +88,22 @@ class NowRemindersStore(
     @Synchronized
     fun find(titleKey: String): NowReminder? = entries.firstOrNull { it.titleKey == titleKey }
 
+    private fun sanitized(reminder: NowReminder): NowReminder = reminder.copy(
+        title = reminder.title.trim().take(300),
+        tmdbId = reminder.tmdbId?.takeIf { it > 0 },
+        posterUrl = reminder.posterUrl?.takeIf { it.startsWith("https://") },
+        airDate = reminder.airDate?.trim()?.takeIf { NowLogic.parseDate(it) != null },
+        episodeCode = reminder.episodeCode?.trim()?.takeIf { it.isNotEmpty() },
+        episodeName = reminder.episodeName?.trim()?.takeIf { it.isNotEmpty() },
+        note = reminder.note?.trim()?.takeIf { it.isNotEmpty() },
+        createdAt = if (reminder.createdAt > 0) reminder.createdAt else now(),
+    )
+
     /** Zet of vervangt de herinnering van deze titel. Geeft terug of er iets veranderde. */
     @Synchronized
     fun put(reminder: NowReminder): Boolean {
         if (reminder.titleKey.isBlank() || reminder.title.isBlank()) return false
-        val clean = reminder.copy(
-            title = reminder.title.take(300),
-            tmdbId = reminder.tmdbId?.takeIf { it > 0 },
-            posterUrl = reminder.posterUrl?.takeIf { it.startsWith("https://") },
-            airDate = reminder.airDate?.trim()?.takeIf { NowLogic.parseDate(it) != null },
-            episodeCode = reminder.episodeCode?.trim()?.takeIf { it.isNotEmpty() },
-            episodeName = reminder.episodeName?.trim()?.takeIf { it.isNotEmpty() },
-            createdAt = if (reminder.createdAt > 0) reminder.createdAt else now(),
-        )
+        val clean = sanitized(reminder)
         val index = entries.indexOfFirst { it.titleKey == clean.titleKey }
         if (index >= 0) {
             if (entries[index] == clean) return false
@@ -127,6 +130,19 @@ class NowRemindersStore(
     fun clear() {
         if (entries.isEmpty()) return
         entries.clear()
+        save()
+    }
+
+    /** Vervangt alle herinneringen in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(items: List<NowReminder>) {
+        val clean = items
+            .filter { it.titleKey.isNotBlank() && it.title.isNotBlank() }
+            .map { sanitized(it) }
+            .distinctBy { it.titleKey }
+            .take(MAX_REMINDERS)
+        entries.clear()
+        entries.addAll(clean)
         save()
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.SourceOrderStore
@@ -32,8 +34,10 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraTextField
+import java.nio.file.Path
 
 /**
  * Begin van Instellingen. Apple's Instellingen heeft tientallen secties; deze reeks opent met wat de
@@ -50,6 +54,9 @@ fun SettingsScreen(
     formatFilters: FormatFilters,
     onFormatFiltersChange: (FormatFilters) -> Unit,
     sourceOrderStore: SourceOrderStore,
+    backupManager: PersonalBackupManager,
+    personalVersion: Int,
+    onPersonalChange: () -> Unit,
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
 ) {
@@ -57,6 +64,12 @@ fun SettingsScreen(
     var language by remember(settings) { mutableStateOf(settings.language) }
     var region by remember(settings) { mutableStateOf(settings.region) }
     var saved by remember { mutableStateOf<Boolean?>(null) }
+    var backupMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var restorePath by remember { mutableStateOf("") }
+    var confirmRestore by remember { mutableStateOf(false) }
+    var backupTick by remember { mutableIntStateOf(0) }
+    val backups = remember(backupTick, personalVersion, backupManager) { backupManager.backups() }
+    val personalSummary = remember(backupTick, personalVersion, backupManager) { backupManager.snapshot().summary }
 
     Column(
         modifier = Modifier
@@ -187,10 +200,143 @@ fun SettingsScreen(
                     .veyraCard(radius = 18.dp)
                     .padding(20.dp),
             ) {
+                Text("Persoonlijk en back-up", style = MaterialTheme.typography.h4, color = Color.White)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
+                    style = MaterialTheme.typography.body2,
+                    color = VeyraColors.secondary,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Op dit apparaat: $personalSummary",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VeyraButton(
+                        text = "Maak back-up",
+                        onClick = {
+                            backupManager.createBackup().fold(
+                                onSuccess = {
+                                    backupMessage = "Bewaard als ${it.fileName}" to true
+                                    backupTick += 1
+                                },
+                                onFailure = {
+                                    backupMessage = (it.message ?: "Bewaren lukte niet.") to false
+                                },
+                            )
+                            confirmRestore = false
+                        },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Back-upmap: ${backupManager.backupDir}",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                if (backups.isEmpty()) {
+                    Text(
+                        text = "Er is nog geen back-up gemaakt.",
+                        color = VeyraColors.faint,
+                        fontSize = 12.sp,
+                    )
+                } else {
+                    Text("Laatste back-ups", color = VeyraColors.secondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        backups.take(4).forEach { path ->
+                            VeyraChip(
+                                text = path.fileName.toString(),
+                                selected = restorePath == path.toString(),
+                                onClick = {
+                                    restorePath = path.toString()
+                                    confirmRestore = false
+                                    backupMessage = null
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                VeyraTextField(
+                    value = restorePath,
+                    onValueChange = {
+                        restorePath = it
+                        confirmRestore = false
+                        backupMessage = null
+                    },
+                    placeholder = "Of vul het pad naar een back-upbestand (.json) in",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                if (!confirmRestore) {
+                    VeyraButton(
+                        text = "Herstel uit back-up",
+                        enabled = restorePath.isNotBlank(),
+                        onClick = { confirmRestore = true },
+                    )
+                } else {
+                    Text(
+                        text = "Dit vervangt je huidige favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen op deze pc.",
+                        color = VeyraColors.amber,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        VeyraButton(
+                            text = "Ja, herstel",
+                            onClick = {
+                                val result = runCatching {
+                                    backupManager.restoreFromFile(Path.of(restorePath.trim())).getOrThrow()
+                                }
+                                result.fold(
+                                    onSuccess = { restored ->
+                                        backupMessage = "Hersteld: ${restored.text}" to true
+                                        confirmRestore = false
+                                        backupTick += 1
+                                        onPersonalChange()
+                                    },
+                                    onFailure = { error ->
+                                        backupMessage = (error.message ?: "Herstellen lukte niet.") to false
+                                    },
+                                )
+                            },
+                        )
+                        VeyraButton(
+                            text = "Annuleren",
+                            onClick = {
+                                confirmRestore = false
+                                backupMessage = null
+                            },
+                        )
+                    }
+                }
+                backupMessage?.let { (text, ok) ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = text,
+                        color = if (ok) VeyraColors.green else VeyraColors.red,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .veyraCard(radius = 18.dp)
+                    .padding(20.dp),
+            ) {
                 Text("Over deze reeks", style = MaterialTheme.typography.h4, color = Color.White)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Veyra voor Windows 0.2.0 (reeks 2). Fundament en catalogus uit reeks 1, plus eigen mediaservers (Jellyfin, Emby, Plex en WebDAV), Trellis-herkenning, bibliotheken, bronnen zoeken bij elke titel, formaatfilters en \"Waarom geen bron van mijn server?\". De speler op libmpv, Veyra Now, Live tv, sport, Kronix en de rest van Apple's functies volgen in latere reeksen.",
+                    text = "Veyra voor Windows 0.4.2 (reeks 4c). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties en Veyra Now (reeks 4a en 4b), en nu back-up en herstel van je persoonlijke gegevens in Instellingen. Trakt/Simkl/MDBList, synchronisatie tussen apparaten en de latere reeksen (Live tv, sport, Kronix, muziek, podcasts, Vraag Veyra, Verras me, private modus, verpakking) volgen nog.",
                     style = MaterialTheme.typography.body2,
                     color = VeyraColors.secondary,
                 )

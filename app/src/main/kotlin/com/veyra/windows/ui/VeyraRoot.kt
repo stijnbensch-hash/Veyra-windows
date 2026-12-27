@@ -19,6 +19,7 @@ import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowRemindersStore
+import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -117,6 +118,18 @@ fun VeyraRoot() {
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
+    val backupManager = remember {
+        PersonalBackupManager(
+            favorites = favoritesStore,
+            watchlist = watchlistStore,
+            ratings = ratingsStore,
+            collections = collectionsStore,
+            history = historyStore,
+            reminders = remindersStore,
+            preferences = personalPrefs,
+            backupDir = dataDir.resolve("backups"),
+        )
+    }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
@@ -361,6 +374,9 @@ fun VeyraRoot() {
                                     formatFilters = formatFilters,
                                     onFormatFiltersChange = updateFormatFilters,
                                     sourceOrderStore = sourceOrderStore,
+                                    backupManager = backupManager,
+                                    personalVersion = personalVersion,
+                                    onPersonalChange = personalChanged,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess
                                         if (ok) settings = updated

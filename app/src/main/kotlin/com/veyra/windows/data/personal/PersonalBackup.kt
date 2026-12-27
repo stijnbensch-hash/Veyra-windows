@@ -1,0 +1,203 @@
+package com.veyra.windows.data.personal
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Bewaarde voorkeuren in een back-up (`personal.json`): nu alleen de volgorde van Favorieten. */
+@Serializable
+data class BackupPreferences(val favoritesSort: String? = null)
+
+/**
+ * Eén back-upbestand met al je persoonlijke gegevens van Veyra voor Windows (favorieten, kijklijst,
+ * cijfers, collecties, geschiedenis, herinneringen en lijstvoorkeuren). Bewust **geen** instellingen,
+ * mediaservers, wachtwoorden of tokens: die horen niet in een deelbaar bestand.
+ */
+@Serializable
+data class PersonalBackup(
+    val app: String = PersonalBackupCodec.APP_ID,
+    val version: Int = PersonalBackupCodec.VERSION,
+    val exportedAt: Long = 0L,
+    val favorites: List<SavedTitle> = emptyList(),
+    val watchlist: List<SavedTitle> = emptyList(),
+    val ratings: Map<String, TitleRating> = emptyMap(),
+    val collections: List<VeyraCollection> = emptyList(),
+    val history: List<WatchEvent> = emptyList(),
+    val reminders: List<NowReminder> = emptyList(),
+    val preferences: BackupPreferences? = null,
+) {
+    val summary: String get() = PersonalBackupCodec.summary(this)
+}
+
+/** Wat er na een herstel in de winkels staat, voor de melding in Instellingen. */
+data class RestoreSummary(
+    val favorites: Int,
+    val watchlist: Int,
+    val ratings: Int,
+    val collections: Int,
+    val history: Int,
+    val reminders: Int,
+) {
+    val text: String
+        get() = listOf(
+            "$favorites ${if (favorites == 1) "favoriet" else "favorieten"}",
+            "$watchlist kijklijstitels",
+            "$ratings ${if (ratings == 1) "cijfer" else "cijfers"}",
+            "$collections ${if (collections == 1) "collectie" else "collecties"}",
+            "$history kijkbeurten",
+            "$reminders ${if (reminders == 1) "herinnering" else "herinneringen"}",
+        ).joinToString(" · ")
+}
+
+/** Lezen en schrijven van het back-upbestand als leesbare JSON, met een vaste app-naam en versie. */
+object PersonalBackupCodec {
+    const val APP_ID = "veyra-windows"
+    const val VERSION = 1
+    private const val EXTENSION = ".json"
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    fun encode(backup: PersonalBackup): String = json.encodeToString(backup)
+
+    /** Leest een back-up en weigert een ander bestand of een onbekende versie met een duidelijke reden. */
+    fun decode(text: String): Result<PersonalBackup> = runCatching {
+        val trimmed = text.trim()
+        require(trimmed.startsWith("{")) { "Dit is geen Veyra-back-up (geen JSON-object)." }
+        val backup = json.decodeFromString<PersonalBackup>(trimmed)
+        require(backup.app == APP_ID) { "Dit bestand is geen Veyra voor Windows-back-up." }
+        require(backup.version == VERSION) {
+            "Deze back-up heeft versie ${backup.version}; deze app leest versie $VERSION."
+        }
+        backup
+    }
+
+    fun summary(backup: PersonalBackup): String {
+        val ratingCount = backup.ratings.size
+        return listOf(
+            "${backup.favorites.size} ${if (backup.favorites.size == 1) "favoriet" else "favorieten"}",
+            "${backup.watchlist.size} kijklijstitels",
+            "$ratingCount ${if (ratingCount == 1) "cijfer" else "cijfers"}",
+            "${backup.collections.size} ${if (backup.collections.size == 1) "collectie" else "collecties"}",
+            "${backup.history.size} kijkbeurten",
+            "${backup.reminders.size} ${if (backup.reminders.size == 1) "herinnering" else "herinneringen"}",
+        ).joinToString(" · ")
+    }
+
+    fun fileName(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(Instant.ofEpochMilli(epochMillis).atZone(zone))
+        return "veyra-backup-$stamp$EXTENSION"
+    }
+}
+
+/**
+ * Maakt en herstelt back-ups van je persoonlijke gegevens in `%APPDATA%\Veyra\backups\`. De laatste
+ * tien back-ups blijven staan; een herstel vervangt per onderdeel de huidige lijst en telt niet af
+ * op een extern account, zoals Apple's eigen iCloud-synchronisatie dat ook niet doet.
+ */
+class PersonalBackupManager(
+    private val favorites: SavedTitlesStore,
+    private val watchlist: SavedTitlesStore,
+    private val ratings: TitleRatingsStore,
+    private val collections: CollectionsStore,
+    private val history: WatchHistoryStore,
+    private val reminders: NowRemindersStore,
+    private val preferences: PersonalPreferencesStore,
+    val backupDir: Path,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    /** De huidige stand van alle persoonlijke opslag als één bundel. */
+    fun snapshot(): PersonalBackup = PersonalBackup(
+        exportedAt = now(),
+        favorites = favorites.all(),
+        watchlist = watchlist.all(),
+        ratings = ratings.all(),
+        collections = collections.all(),
+        history = history.all(),
+        reminders = reminders.all(),
+        preferences = BackupPreferences(favoritesSort = preferences.loadFavoriteSort().key),
+    )
+
+    /** Schrijft een nieuwe back-up en houdt de nieuwste [MAX_BACKUPS] over. */
+    fun createBackup(): Result<Path> = runCatching {
+        val stamp = now()
+        Files.createDirectories(backupDir)
+        var target = backupDir.resolve(PersonalBackupCodec.fileName(stamp))
+        var suffix = 2
+        while (Files.exists(target)) {
+            target = backupDir.resolve(PersonalBackupCodec.fileName(stamp).removeSuffix(".json") + "-$suffix.json")
+            suffix += 1
+        }
+        Files.writeString(target, PersonalBackupCodec.encode(snapshot()))
+        prune()
+        target
+    }
+
+    /** De gemaakte back-ups, nieuwste eerst. */
+    fun backups(): List<Path> {
+        if (!Files.exists(backupDir)) return emptyList()
+        return runCatching {
+            Files.list(backupDir).use { stream ->
+                stream.filter { path ->
+                    val name = path.fileName.toString()
+                    name.startsWith("veyra-backup-") && name.endsWith(".json")
+                }.toList()
+            }.sortedByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Herstelt de nieuwste back-up uit de back-upmap. */
+    fun restoreLatest(): Result<RestoreSummary> =
+        backups().firstOrNull()?.let { restoreFromFile(it) }
+            ?: Result.failure(IllegalStateException("Er is nog geen back-up gemaakt."))
+
+    /** Leest een back-upbestand en zet alle persoonlijke onderdelen op de inhoud ervan. */
+    fun restoreFromFile(path: Path): Result<RestoreSummary> = runCatching {
+        val target = path.toAbsolutePath()
+        require(target.fileName?.toString()?.endsWith(".json", ignoreCase = true) == true) {
+            "Kies een Veyra-back-upbestand (.json)."
+        }
+        require(Files.isRegularFile(target)) { "Het bestand $target bestaat niet." }
+        val text = Files.readString(target)
+        val backup = PersonalBackupCodec.decode(text).getOrElse { error ->
+            throw IllegalArgumentException(error.message ?: "Het back-upbestand kon niet worden gelezen.")
+        }
+        restore(backup)
+    }
+
+    /** Vervangt de huidige persoonlijke opslag door de inhoud van [backup]. */
+    fun restore(backup: PersonalBackup): RestoreSummary {
+        favorites.replaceAll(backup.favorites)
+        watchlist.replaceAll(backup.watchlist)
+        ratings.replaceAll(backup.ratings)
+        collections.replaceAll(backup.collections)
+        history.replaceAll(backup.history)
+        reminders.replaceAll(backup.reminders)
+        backup.preferences?.favoritesSort?.let { preferences.saveFavoriteSort(FavoritesSort.of(it)) }
+        return RestoreSummary(
+            favorites = favorites.count(),
+            watchlist = watchlist.count(),
+            ratings = ratings.count(),
+            collections = collections.all().size,
+            history = history.count(),
+            reminders = reminders.count(),
+        )
+    }
+
+    private fun prune() {
+        backups().drop(MAX_BACKUPS).forEach { old -> runCatching { Files.deleteIfExists(old) } }
+    }
+
+    companion object {
+        const val MAX_BACKUPS = 10
+    }
+}

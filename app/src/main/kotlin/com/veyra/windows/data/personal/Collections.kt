@@ -361,6 +361,15 @@ class CollectionsStore(
             else "tmdb:movie:${item.tmdbId}" in watchedContentIds
         }
 
+    /** Vervangt alle collecties in een keer, bijvoorbeeld bij het herstellen van een back-up. */
+    @Synchronized
+    fun replaceAll(items: List<VeyraCollection>) {
+        val clean = items.filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+        collections.clear()
+        collections.addAll(clean)
+        save()
+    }
+
     private fun save() {
         runCatching {
             Files.createDirectories(file.parent)

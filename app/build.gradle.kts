@@ -37,7 +37,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Veyra"
-            packageVersion = "0.4.1"
+            packageVersion = "0.4.2"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

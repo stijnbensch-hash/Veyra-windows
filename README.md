@@ -5,10 +5,11 @@ De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-t
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
 Dit is **reeks 4** van een grote reeks: 4a brengt je persoonlijke lijsten — eigen favorieten,
-kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële TMDB-filmreeksen — en
-4b brengt **Veyra Now** met aanbevelingen ("Omdat je ... keek"), een smaakprofiel, een tijdlijn van
-wat eraan komt en herinneringen. Trakt/Simkl/MDBList en synchronisatie/back-up volgen in het
-laatste deel van reeks 4. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële TMDB-filmreeksen — 4b
+brengt **Veyra Now** met aanbevelingen ("Omdat je ... keek"), een smaakprofiel, een tijdlijn van
+wat eraan komt en herinneringen, en 4c brengt **back-up en herstel** van al je persoonlijke
+gegevens. Trakt/Simkl/MDBList en synchronisatie tussen apparaten volgen apart. De volledige
+volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -126,10 +127,25 @@ staan; die DLL zit niet in de repo.
   geschiedenis/favorieten/kijklijst, smaakprofiel, tijdlijngroepering, herinnering uit een
   uitzenddatum) en `NowRemindersStore`, met tests in `NowLogicTest`.
 
-Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, synchronisatie/back-up en de
-latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private
-modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine afwijkingen
-van Apple's iPad/Mac-zijbalk, waar Veyra Now als rail op Home en Collecties via Films staan.
+## Wat reeks 4c doet
+
+- **Back-up in Instellingen** (`data/personal/PersonalBackup.kt`): "Maak back-up" schrijft al je
+  persoonlijke gegevens naar `%APPDATA%\Veyra\backups\veyra-backup-<datum>-<tijd>.json` — favorieten,
+  kijklijst, cijfers, collecties, geschiedenis, herinneringen en de volgorde van Favorieten. De
+  nieuwste tien blijven staan. Instellingen, mediaservers, wachtwoorden en tokens zitten **niet**
+  in een back-up, zodat je het bestand gerust kunt bewaren of delen.
+- **Herstel**: kies een van de laatste back-ups of vul een pad in. Voor het vervangen van je
+  huidige persoonlijke gegevens vraagt de app om bevestiging; daarna toont ze hoeveel er is
+  hersteld. Een kapot bestand, een ander Veyra-bestand of een back-up van een andere versie wordt
+  geweigerd zonder iets aan te raken.
+- **Tests**: `PersonalBackupTest` dekt het maken, herstellen (vervangen in plaats van samenvoegen),
+  de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
+
+Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, synchronisatie tussen apparaten
+en de latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me,
+private modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine
+afwijkingen van Apple's iPad/Mac-zijbalk, waar Veyra Now als rail op Home en Collecties via Films
+staan.
 
 ## Bouwen en draaien
 
@@ -173,7 +189,7 @@ app/src/main/kotlin/com/veyra/windows/
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
-    personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (4a), Veyra Now (4b)
+    personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (4a), Veyra Now (4b), back-up (4c)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia
