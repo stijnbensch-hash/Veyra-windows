@@ -4,10 +4,11 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 4** van een grote reeks: de eerste helft (4a) brengt je persoonlijke lijsten —
-eigen favorieten, kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële
-TMDB-filmreeksen. Trakt/Simkl/MDBList, Veyra Now en synchronisatie/back-up volgen in de volgende
-delen van reeks 4. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+Dit is **reeks 4** van een grote reeks: 4a brengt je persoonlijke lijsten — eigen favorieten,
+kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële TMDB-filmreeksen — en
+4b brengt **Veyra Now** met aanbevelingen ("Omdat je ... keek"), een smaakprofiel, een tijdlijn van
+wat eraan komt en herinneringen. Trakt/Simkl/MDBList en synchronisatie/back-up volgen in het
+laatste deel van reeks 4. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -110,10 +111,25 @@ staan; die DLL zit niet in de repo.
 - **Titelpagina**: naast bronnen en afleveringen staan nu favoriet, kijklijst, cijfer 1–10, de
   collecties waarin de titel zit, een veld voor een nieuwe collectie en de officiële filmreeks.
 
-Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, Veyra Now, synchronisatie/back-up
-en de latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me,
-private modus, verpakking). De zijbalk toont "Collecties" erbij; dat is een kleine afwijking van
-Apple's iPad/Mac-zijbalk, waar Collecties via Films te bereiken is.
+## Wat reeks 4b doet
+
+- **Veyra Now in de zijbalk**: een eigen scherm dat je smaak samenvat ("Je kijkt vooral series",
+  meest bekeken serie, gemiddeld cijfer, vaakst voorkomende decade), aanbevelingen toont per titel
+  die je het laatst bekeek, bewaarde of op je kijklijst zette — "Omdat je *titel* keek" — en een
+  tijdlijn van wat eraan komt. De aanbevelingen komen van TMDB (`recommendations`), gefilterd op wat
+  je al kent (favorieten, kijklijst, geschiedenis).
+- **Tijdlijn en herinneringen (`reminders.json`)**: "Vandaag", "Morgen" en de datum in het
+  Nederlands, voor herinneringen die je zelf aanzet en voor de eerstvolgende aflevering van series
+  op je kijklijst (TMDB `next_episode_to_air`, met afleveringscode en naam). Eén herinnering per
+  titel, maximaal 120; een herinnering zetten of weghalen werkt direct in de tijdlijn.
+- **Kale logica apart getoetst**: `data/personal/VeyraNow.kt` bevat `NowLogic` (zaadjes kiezen uit
+  geschiedenis/favorieten/kijklijst, smaakprofiel, tijdlijngroepering, herinnering uit een
+  uitzenddatum) en `NowRemindersStore`, met tests in `NowLogicTest`.
+
+Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, synchronisatie/back-up en de
+latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private
+modus, verpakking). De zijbalk toont "Veyra Now" en "Collecties" erbij; dat zijn kleine afwijkingen
+van Apple's iPad/Mac-zijbalk, waar Veyra Now als rail op Home en Collecties via Films staan.
 
 ## Bouwen en draaien
 
@@ -157,7 +173,7 @@ app/src/main/kotlin/com/veyra/windows/
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
-    personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (reeks 4a)
+    personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (4a), Veyra Now (4b)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia

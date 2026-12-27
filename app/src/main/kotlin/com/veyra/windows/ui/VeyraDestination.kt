@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
@@ -21,11 +22,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
  * De bestemmingen van de zijbalk, in dezelfde volgorde als Apple's `ContentView` (iPad/Mac):
- * Home, Films, Series, Favorieten, Geschiedenis, Kijklijst, Zoeken, Live, Sport, Instellingen,
+ * Home, Veyra Now, Films, Series, Favorieten, Geschiedenis, Kijklijst, Zoeken, Live, Sport, Instellingen,
  * met daaronder de acties Muziek, Podcasts, Vraag Veyra en Verras me.
  */
 enum class VeyraDestination(val title: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
+    Now("Veyra Now", Icons.Filled.Explore),
     Movies("Films", Icons.Filled.Movie),
     Series("Series", Icons.Filled.Tv),
     Library("Bibliotheek", Icons.Filled.VideoLibrary),

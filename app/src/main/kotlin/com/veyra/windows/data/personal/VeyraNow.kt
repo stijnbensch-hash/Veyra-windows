@@ -1,0 +1,362 @@
+package com.veyra.windows.data.personal
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.SeriesAiring
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Eén herinnering voor Veyra Now (Apple: `VeyraNowAlerts` / `VeyraNowReminder`): de serie of film
+ * waarvan je op deze dag een nieuwe aflevering of release verwacht, bewaard in `reminders.json`.
+ * Alleen catalogusgegevens en de datum; nooit een bron of token.
+ */
+@Serializable
+data class NowReminder(
+    val titleKey: String,
+    val title: String,
+    val isMovie: Boolean,
+    val tmdbId: Long? = null,
+    val posterUrl: String? = null,
+    /** ISO-datum ("2027-01-12"); `null` als de datum nog niet bekend is. */
+    val airDate: String? = null,
+    val episodeCode: String? = null,
+    val episodeName: String? = null,
+    val note: String? = null,
+    val createdAt: Long = 0L,
+) {
+    val date: LocalDate? get() = NowLogic.parseDate(airDate)
+
+    fun toCatalogItem(): CatalogItem = CatalogItem(
+        id = tmdbId?.toInt() ?: 0,
+        kind = if (isMovie) MediaKind.Movie else MediaKind.Series,
+        title = title,
+        overview = "",
+        posterPath = null,
+        backdropPath = null,
+        year = null,
+        rating = null,
+        imdbId = null,
+        posterUrlOverride = posterUrl,
+        backdropUrlOverride = null,
+    )
+}
+
+/**
+ * Je herinneringen voor Veyra Now, bewaard in `reminders.json` naast de andere persoonlijke
+ * bestanden. Eén herinnering per titel (de eerstvolgende aflevering), begrensd op 120.
+ */
+class NowRemindersStore(
+    val file: Path,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+    private val entries: MutableList<NowReminder> = load().toMutableList()
+
+    private fun load(): List<NowReminder> = runCatching {
+        if (!Files.exists(file)) return@runCatching emptyList()
+        val text = Files.readString(file)
+        runCatching { json.decodeFromString<List<NowReminder>>(text) }
+            .getOrElse {
+                runCatching { Files.writeString(file.resolveSibling("${file.fileName}.unreadable"), text) }
+                emptyList()
+            }
+    }.getOrDefault(emptyList())
+        .filter { it.titleKey.isNotBlank() && it.title.isNotBlank() }
+        .distinctBy { it.titleKey }
+        .take(MAX_REMINDERS)
+
+    @Synchronized
+    fun all(): List<NowReminder> = entries.sortedWith(
+        compareBy<NowReminder>({ it.date == null }, { it.date ?: LocalDate.MAX }, { it.title.lowercase(Locale.ROOT) }),
+    )
+
+    @Synchronized
+    fun count(): Int = entries.size
+
+    @Synchronized
+    fun find(titleKey: String): NowReminder? = entries.firstOrNull { it.titleKey == titleKey }
+
+    /** Zet of vervangt de herinnering van deze titel. Geeft terug of er iets veranderde. */
+    @Synchronized
+    fun put(reminder: NowReminder): Boolean {
+        if (reminder.titleKey.isBlank() || reminder.title.isBlank()) return false
+        val clean = reminder.copy(
+            title = reminder.title.take(300),
+            tmdbId = reminder.tmdbId?.takeIf { it > 0 },
+            posterUrl = reminder.posterUrl?.takeIf { it.startsWith("https://") },
+            airDate = reminder.airDate?.trim()?.takeIf { NowLogic.parseDate(it) != null },
+            episodeCode = reminder.episodeCode?.trim()?.takeIf { it.isNotEmpty() },
+            episodeName = reminder.episodeName?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = if (reminder.createdAt > 0) reminder.createdAt else now(),
+        )
+        val index = entries.indexOfFirst { it.titleKey == clean.titleKey }
+        if (index >= 0) {
+            if (entries[index] == clean) return false
+            entries[index] = clean
+        } else {
+            entries.add(clean)
+            while (entries.size > MAX_REMINDERS) {
+                val oldest = entries.minByOrNull { it.createdAt } ?: break
+                entries.remove(oldest)
+            }
+        }
+        save()
+        return true
+    }
+
+    @Synchronized
+    fun remove(titleKey: String): Boolean {
+        val removed = entries.removeAll { it.titleKey == titleKey }
+        if (removed) save()
+        return removed
+    }
+
+    @Synchronized
+    fun clear() {
+        if (entries.isEmpty()) return
+        entries.clear()
+        save()
+    }
+
+    private fun save() {
+        runCatching {
+            file.parent?.let { Files.createDirectories(it) }
+            Files.writeString(file, json.encodeToString(entries.toList()))
+        }
+    }
+
+    companion object {
+        const val MAX_REMINDERS = 120
+    }
+}
+
+/** Een zaadje voor "Omdat je keek": een titel die je bekeek, bewaarde of op je kijklijst zette. */
+data class NowSeed(
+    val contentId: String,
+    val title: String,
+    val isMovie: Boolean,
+    val tmdbId: Long,
+) {
+    val kind: MediaKind get() = if (isMovie) MediaKind.Movie else MediaKind.Series
+}
+
+/** Je smaakprofiel zoals Veyra Now het toont: geteld uit je eigen lijsten, geschiedenis en cijfers. */
+data class NowTaste(
+    val favoriteCount: Int,
+    val watchlistCount: Int,
+    val ratedCount: Int,
+    val averageRating: Double?,
+    val lovedCount: Int,
+    val watchEventCount: Int,
+    val watchedMovies: Int,
+    val watchedSeries: Int,
+    val topSeries: List<Pair<String, Int>>,
+    val topDecade: Int?,
+    val summary: String,
+    val isEmpty: Boolean,
+)
+
+/** Eén regel in de tijdlijn van Veyra Now: wat eraan komt, gegroepeerd per dag. */
+data class NowTimelineEntry(
+    val reminder: NowReminder,
+    val date: LocalDate?,
+    val dateLabel: String,
+    val detailLine: String,
+)
+
+data class NowTimelineDay(
+    val date: LocalDate?,
+    val label: String,
+    val entries: List<NowTimelineEntry>,
+)
+
+/**
+ * Het rekenwerk van Veyra Now zonder netwerk, zodat het te toetsen is: zaadjes kiezen uit je
+ * geschiedenis en lijsten, je smaakprofiel samenvatten en herinneringen op de tijdlijn zetten.
+ * De aanbevelingen zelf komen van TMDB (`recommendations`) en worden hier alleen gefilterd.
+ */
+object NowLogic {
+    private val nl = Locale.forLanguageTag("nl-NL")
+    private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", nl)
+
+    fun parseDate(text: String?): LocalDate? = runCatching {
+        text?.trim()?.takeIf { it.length >= 10 }?.let { LocalDate.parse(it.take(10)) }
+    }.getOrNull()
+
+    /** "Vandaag", "Morgen", of "maandag 5 januari" in het Nederlands. */
+    fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
+        today -> "Vandaag"
+        today.plusDays(1) -> "Morgen"
+        else -> dayFormat.format(date).replaceFirstChar { it.titlecase(nl) }
+    }
+
+    /**
+     * De titels die Veyra Now als "Omdat je keek" gebruikt: eerst wat je het laatst bekeek, dan je
+     * favorieten, dan je kijklijst. Alleen titels met een TMDB-id, omdat aanbevelingen daarop steunen.
+     */
+    fun seeds(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        events: List<WatchEvent>,
+        limit: Int = 3,
+    ): List<NowSeed> {
+        val result = LinkedHashMap<String, NowSeed>()
+        fun add(contentId: String?, title: String, isMovie: Boolean) {
+            if (contentId == null || title.isBlank()) return
+            val parts = contentId.split(':')
+            if (parts.size != 3 || parts[0] != "tmdb" || (parts[1] != "movie" && parts[1] != "tv")) return
+            val id = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return
+            if (result.containsKey(contentId)) return
+            result[contentId] = NowSeed(contentId = contentId, title = title, isMovie = parts[1] == "movie", tmdbId = id)
+        }
+        events.sortedByDescending { it.startedAt }.forEach { event ->
+            val name = if (event.kind == "episode") event.seriesTitle?.takeIf { it.isNotBlank() } ?: event.title else event.title
+            add(event.contentId, name, event.kind != "episode")
+        }
+        favorites.sortedByDescending { it.addedAt }.forEach { saved ->
+            val id = saved.tmdbId?.takeIf { it > 0 } ?: return@forEach
+            add("tmdb:${if (saved.isMovie) "movie" else "tv"}:$id", saved.title, saved.isMovie)
+        }
+        watchlist.sortedByDescending { it.addedAt }.forEach { saved ->
+            val id = saved.tmdbId?.takeIf { it > 0 } ?: return@forEach
+            add("tmdb:${if (saved.isMovie) "movie" else "tv"}:$id", saved.title, saved.isMovie)
+        }
+        return result.values.take(limit)
+    }
+
+    /** Alles wat je al kent (favorieten, kijklijst, geschiedenis) als titelsleutels en content-id's. */
+    fun seenIds(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        events: List<WatchEvent>,
+    ): Set<String> {
+        val keys = LinkedHashSet<String>()
+        favorites.forEach { keys.add(it.id) }
+        watchlist.forEach { keys.add(it.id) }
+        events.forEach { keys.add(it.contentId) }
+        return keys
+    }
+
+    fun isSeen(item: CatalogItem, seen: Set<String>): Boolean =
+        TitleKey.of(item) in seen || (TitleKey.contentId(TitleKey.of(item))?.let { it in seen } == true)
+
+    /** Houdt alleen titels over die je nog niet in een lijst of geschiedenis hebt. */
+    fun filterUnseen(items: List<CatalogItem>, seen: Set<String>): List<CatalogItem> =
+        items.filterNot { isSeen(it, seen) }.distinctBy { TitleKey.of(it) }
+
+    /** De kop boven een "Omdat je keek"-rij. */
+    fun becauseLabel(seedTitle: String): String = "Omdat je $seedTitle keek"
+
+    /** Je smaakprofiel uit favorieten, kijklijst, cijfers en geschiedenis. */
+    fun taste(
+        favorites: List<SavedTitle>,
+        watchlistCount: Int,
+        ratings: Collection<TitleRating>,
+        events: List<WatchEvent>,
+    ): NowTaste {
+        val values = ratings.map { it.value }
+        val average = values.takeIf { it.isNotEmpty() }?.average()?.let { kotlin.math.round(it * 10) / 10.0 }
+        val movies = events.filter { it.kind == "movie" }.map { it.contentId }.distinct().size
+        val series = events.filter { it.kind == "episode" }.map { it.contentId }.distinct().size
+        val topSeries = events
+            .filter { it.kind == "episode" }
+            .groupBy { (it.seriesTitle?.takeIf { name -> name.isNotBlank() } ?: it.title).trim() }
+            .mapValues { it.value.size }
+            .entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase(Locale.ROOT) })
+            .take(3)
+            .map { it.key to it.value }
+        val decade = favorites.mapNotNull { it.year?.takeIf { year -> year in 1900..2100 } }
+            .groupingBy { (it / 10) * 10 }
+            .eachCount()
+            .entries
+            .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            ?.key
+        val loved = values.count { it >= 8 }
+        val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty()
+        val parts = ArrayList<String>()
+        if (series > 0 || movies > 0) {
+            parts.add(if (series > movies) "Je kijkt vooral series" else if (movies > series) "Je kijkt vooral films" else "Je kijkt films en series")
+        }
+        topSeries.firstOrNull()?.let { (name, count) ->
+            parts.add("$name (${count}x bekeken)")
+        }
+        if (average != null) parts.add("gemiddeld cijfer ${formatOneDecimal(average)}")
+        if (decade != null) parts.add("vaak uit de jaren ${decade % 100}")
+        if (parts.isEmpty() && !isEmpty) parts.add("Veyra Now leert van je lijst en je cijfers")
+        val summary = if (isEmpty) "Veyra Now leert van wat je kijkt." else parts.joinToString(" · ") + "."
+        return NowTaste(
+            favoriteCount = favorites.size,
+            watchlistCount = watchlistCount,
+            ratedCount = values.size,
+            averageRating = average,
+            lovedCount = loved,
+            watchEventCount = events.size,
+            watchedMovies = movies,
+            watchedSeries = series,
+            topSeries = topSeries,
+            topDecade = decade,
+            summary = summary,
+            isEmpty = isEmpty,
+        )
+    }
+
+    private fun formatOneDecimal(value: Double): String {
+        val rounded = kotlin.math.round(value * 10) / 10
+        return if (rounded % 1.0 == 0.0) "$rounded".removeSuffix(".0") else "$rounded".replace('.', ',')
+    }
+
+    /**
+     * De tijdlijn van wat eraan komt: alleen herinneringen vanaf vandaag, gegroepeerd per dag.
+     * Herinneringen zonder datum staan onderaan onder "Datum nog onbekend".
+     */
+    fun timeline(reminders: List<NowReminder>, today: LocalDate): List<NowTimelineDay> {
+        val upcoming = reminders.mapNotNull { reminder ->
+            val date = reminder.date
+            if (date != null && date < today) return@mapNotNull null
+            val detail = listOfNotNull(
+                reminder.episodeCode,
+                reminder.episodeName?.takeIf { it.isNotBlank() },
+                reminder.note?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            NowTimelineEntry(
+                reminder = reminder,
+                date = date,
+                dateLabel = date?.let { dayLabel(it, today) } ?: "Datum nog onbekend",
+                detailLine = detail.ifBlank { if (reminder.isMovie) "Film" else "Nieuwe aflevering" },
+            )
+        }
+        val dated = upcoming.filter { it.date != null }.groupBy { it.date!! }.toSortedMap()
+            .map { (date, entries) -> NowTimelineDay(date = date, label = dayLabel(date, today), entries = entries) }
+        val undated = upcoming.filter { it.date == null }
+        return if (undated.isEmpty()) dated else dated + NowTimelineDay(date = null, label = "Datum nog onbekend", entries = undated)
+    }
+
+    /** Maakt een herinnering van de eerstvolgende aflevering van een serie op je kijklijst. */
+    fun reminderFromAiring(saved: SavedTitle, airing: SeriesAiring?, now: Long): NowReminder? {
+        val next = airing?.nextEpisode ?: return null
+        return NowReminder(
+            titleKey = saved.id,
+            title = saved.title,
+            isMovie = false,
+            tmdbId = saved.tmdbId,
+            posterUrl = saved.posterUrl,
+            airDate = next.airDate,
+            episodeCode = next.code,
+            episodeName = next.name.takeIf { it.isNotBlank() },
+            createdAt = now,
+        )
+    }
+}

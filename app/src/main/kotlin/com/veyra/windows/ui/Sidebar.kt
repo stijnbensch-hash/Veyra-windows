@@ -30,6 +30,7 @@ import com.veyra.windows.theme.VeyraFrame
 
 private val MainDestinations = listOf(
     VeyraDestination.Home,
+    VeyraDestination.Now,
     VeyraDestination.Movies,
     VeyraDestination.Series,
     VeyraDestination.Library,
@@ -117,7 +118,7 @@ fun VeyraSidebar(
         }
         Column(Modifier.padding(start = 22.dp, end = 16.dp, top = 12.dp, bottom = 18.dp)) {
             Text(
-                text = "Reeks 4 · 0.4.0",
+                text = "Reeks 4 · 0.4.1",
                 color = VeyraColors.faint,
                 fontSize = 11.sp,
             )

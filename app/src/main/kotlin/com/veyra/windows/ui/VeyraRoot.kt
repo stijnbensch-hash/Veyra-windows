@@ -18,6 +18,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -52,6 +53,7 @@ import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
+import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
@@ -114,6 +116,7 @@ fun VeyraRoot() {
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
+    val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
@@ -284,6 +287,18 @@ fun VeyraRoot() {
                                     onOpenItem = openItem,
                                     continueWatching = progressStore.continueWatching(),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
+                                )
+                                VeyraDestination.Now -> VeyraNowScreen(
+                                    client = client,
+                                    favorites = favoritesStore,
+                                    watchlist = watchlistStore,
+                                    ratings = ratingsStore,
+                                    history = historyStore,
+                                    reminders = remindersStore,
+                                    version = personalVersion,
+                                    onPersonalChange = personalChanged,
+                                    onOpenItem = openItem,
+                                    onOpenSettings = openSettings,
                                 )
                                 VeyraDestination.Movies -> CatalogScreen(
                                     kind = MediaKind.Movie,

@@ -1,0 +1,367 @@
+package com.veyra.windows.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.personal.NowLogic
+import com.veyra.windows.data.personal.NowReminder
+import com.veyra.windows.data.personal.NowRemindersStore
+import com.veyra.windows.data.personal.NowTaste
+import com.veyra.windows.data.personal.NowTimelineDay
+import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
+import com.veyra.windows.ui.VeyraEmptyState
+import com.veyra.windows.ui.VeyraLoading
+import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.time.LocalDate
+
+private data class NowRail(val seedTitle: String, val items: List<CatalogItem>)
+
+private sealed interface NowLoad {
+    object Loading : NowLoad
+    data class Ready(
+        val rails: List<NowRail>,
+        val days: List<NowTimelineDay>,
+        val taste: NowTaste,
+        val rememberedKeys: Set<String>,
+    ) : NowLoad
+    data class Failed(val message: String) : NowLoad
+}
+
+/**
+ * Veyra Now (Apple: `VeyraNowScreen` + `VeyraNowBrain`): wat je bezig was, wat je smaak is en wat
+ * eraan komt. De aanbevelingen komen van TMDB op basis van wat je het laatst bekeek ("Omdat je ...
+ * keek"), de tijdlijn uit je herinneringen en de eerstvolgende afleveringen van series op je
+ * kijklijst. Al het rekenwerk zonder netwerk staat in `NowLogic`, zodat het te toetsen is.
+ */
+@Composable
+fun VeyraNowScreen(
+    client: TmdbClient,
+    favorites: SavedTitlesStore,
+    watchlist: SavedTitlesStore,
+    ratings: TitleRatingsStore,
+    history: WatchHistoryStore,
+    reminders: NowRemindersStore,
+    version: Int,
+    onPersonalChange: () -> Unit,
+    onOpenItem: (CatalogItem) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    if (!client.hasToken) {
+        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+            VeyraScreenHeader("Veyra Now", "Wat je bezig was, en wat eraan komt")
+            Spacer(Modifier.height(18.dp))
+            VeyraEmptyState(
+                title = "Verbind TMDB",
+                message = "Veyra Now haalt aanbevelingen uit TMDB en de eerstvolgende afleveringen van je kijklijst. Stel je TMDB-token in bij Instellingen.",
+                modifier = Modifier.widthIn(max = 640.dp),
+            ) {
+                VeyraButton("Naar Instellingen", onOpenSettings)
+            }
+        }
+        return
+    }
+
+    var attempt by remember(client) { mutableIntStateOf(0) }
+    var state by remember(client) { mutableStateOf<NowLoad>(NowLoad.Loading) }
+
+    LaunchedEffect(client, attempt, version) {
+        state = NowLoad.Loading
+        state = try {
+            val favoriteList = favorites.all()
+            val watchList = watchlist.all()
+            val events = history.all()
+            val ratingMap = ratings.all()
+            val seeds = NowLogic.seeds(favoriteList, watchList, events, limit = 3)
+            val seen = NowLogic.seenIds(favoriteList, watchList, events)
+            val watchSeries = watchList.filter { !it.isMovie && (it.tmdbId ?: 0) > 0 }.take(12)
+            val stamp = System.currentTimeMillis()
+
+            val loaded = coroutineScope {
+                val railsTask = seeds.map { seed ->
+                    async {
+                        val items = runCatching {
+                            client.recommendations(seed.kind, seed.tmdbId.toInt())
+                        }.getOrDefault(emptyList())
+                        NowRail(seed.title, NowLogic.filterUnseen(items, seen).take(18))
+                    }
+                }
+                val airingTask = watchSeries.map { saved ->
+                    async {
+                        val airing = runCatching { client.seriesAiring(saved.tmdbId!!.toInt()) }.getOrNull()
+                        NowLogic.reminderFromAiring(saved, airing, stamp)
+                    }
+                }
+                railsTask.awaitAll().filter { it.items.isNotEmpty() } to airingTask.awaitAll().filterNotNull()
+            }
+            val (rails, derived) = loaded
+            val stored = reminders.all()
+            val storedKeys = stored.map { it.titleKey }.toSet()
+            val merged = stored + derived.filterNot { it.titleKey in storedKeys }
+            val days = NowLogic.timeline(merged, LocalDate.now())
+            NowLoad.Ready(
+                rails = rails,
+                days = days,
+                taste = NowLogic.taste(favoriteList, watchList.size, ratingMap.values, events),
+                rememberedKeys = storedKeys,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NowLoad.Failed(error.message ?: "Veyra Now kon niet worden geladen.")
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+        Spacer(Modifier.height(ScreenPadding))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                VeyraScreenHeader("Veyra Now", "Wat je bezig was, je smaak en wat eraan komt.")
+            }
+            VeyraChip(text = "Vernieuwen", onClick = { attempt += 1 })
+        }
+        Spacer(Modifier.height(16.dp))
+        when (val current = state) {
+            NowLoad.Loading -> VeyraLoading("Veyra Now vult zich…")
+            is NowLoad.Failed -> VeyraEmptyState(
+                title = "Geen verbinding",
+                message = current.message,
+                modifier = Modifier.widthIn(max = 640.dp),
+            ) {
+                VeyraButton("Opnieuw proberen", { attempt += 1 })
+            }
+            is NowLoad.Ready -> NowContent(
+                state = current,
+                onOpenItem = onOpenItem,
+                onToggleReminder = { entry ->
+                    val key = entry.titleKey
+                    if (reminders.find(key) != null) {
+                        reminders.remove(key)
+                    } else {
+                        reminders.put(entry.copy(createdAt = 0))
+                    }
+                    onPersonalChange()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowContent(
+    state: NowLoad.Ready,
+    onOpenItem: (CatalogItem) -> Unit,
+    onToggleReminder: (NowReminder) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        item(key = "taste") {
+            TasteCard(state.taste)
+        }
+        if (state.rails.isEmpty() && state.days.isEmpty() && state.taste.isEmpty) {
+            item(key = "empty") {
+                VeyraEmptyState(
+                    title = "Nog niets voor jou",
+                    message = "Veyra Now leert van wat je kijkt. Kijk een paar afleveringen of programma's, bewaar een titel of geef een cijfer en dit vult zich.",
+                    modifier = Modifier.widthIn(max = 640.dp),
+                )
+            }
+        }
+        if (state.days.isNotEmpty()) {
+            item(key = "timeline-header") {
+                VeyraSectionTitle("Wat eraan komt")
+            }
+            items(items = state.days, key = { it.label }) { day ->
+                TimelineDay(day = day, state = state, onOpenItem = onOpenItem, onToggleReminder = onToggleReminder)
+            }
+        }
+        items(items = state.rails, key = { "rail:${it.seedTitle}" }) { rail ->
+            Column {
+                VeyraSectionTitle(NowLogic.becauseLabel(rail.seedTitle))
+                Spacer(Modifier.height(12.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(
+                        items = rail.items,
+                        key = { item -> "now:${rail.seedTitle}:${item.key}:${item.title}" },
+                    ) { item ->
+                        PosterCard(item = item, onClick = { onOpenItem(item) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasteCard(taste: NowTaste) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 760.dp)
+            .veyraCard(radius = 18.dp)
+            .padding(18.dp),
+    ) {
+        Text(
+            text = "JOUW SMAAK",
+            color = VeyraColors.cyan,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.4.sp,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = taste.summary,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        if (!taste.isEmpty) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (taste.favoriteCount > 0) {
+                    VeyraChip(text = if (taste.favoriteCount == 1) "1 favoriet" else "${taste.favoriteCount} favorieten", onClick = {})
+                }
+                if (taste.ratedCount > 0) {
+                    VeyraChip(
+                        text = if (taste.lovedCount > 0) "${taste.ratedCount} cijfers · ${taste.lovedCount} top" else "${taste.ratedCount} cijfers",
+                        onClick = {},
+                    )
+                }
+                if (taste.watchEventCount > 0) {
+                    VeyraChip(
+                        text = when {
+                            taste.watchedSeries > 0 && taste.watchedMovies > 0 -> "${taste.watchedSeries} series · ${taste.watchedMovies} films"
+                            taste.watchedSeries > 0 -> "${taste.watchedSeries} series bekeken"
+                            else -> "${taste.watchedMovies} films bekeken"
+                        },
+                        onClick = {},
+                    )
+                }
+            }
+            taste.topSeries.firstOrNull()?.let { (name, count) ->
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Meest bekeken: $name ($count)",
+                    color = VeyraColors.secondary,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineDay(
+    day: NowTimelineDay,
+    state: NowLoad.Ready,
+    onOpenItem: (CatalogItem) -> Unit,
+    onToggleReminder: (NowReminder) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = day.label.uppercase(),
+            color = VeyraColors.faint,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+        )
+        day.entries.forEach { entry ->
+            val reminder = entry.reminder
+            val remembered = reminder.titleKey in state.rememberedKeys
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .veyraCard(radius = 14.dp)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val poster = reminder.posterUrl
+                if (poster != null) {
+                    RemoteImage(
+                        url = poster,
+                        contentDescription = reminder.title,
+                        modifier = Modifier
+                            .height(72.dp)
+                            .width(52.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = reminder.title,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = listOfNotNull(entry.dateLabel.takeIf { day.date != null }, entry.detailLine)
+                            .joinToString(" · "),
+                        color = VeyraColors.secondary,
+                        fontSize = 12.sp,
+                    )
+                }
+                VeyraChip(
+                    text = if (remembered) "Herinnering aan" else "Herinner me",
+                    selected = remembered,
+                    onClick = { onToggleReminder(reminder) },
+                )
+                VeyraChip(
+                    text = "Open",
+                    onClick = { onOpenItem(reminder.toCatalogItem()) },
+                )
+            }
+        }
+    }
+}
