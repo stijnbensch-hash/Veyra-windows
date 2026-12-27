@@ -272,17 +272,25 @@ object VeyraTimeOfDay {
                 val b = keyframes[i]
                 val t = (hour - a.hour) / maxOf(0.001, b.hour - a.hour)
                 fun mix(x: Triple<Double, Double, Double>, y: Triple<Double, Double, Double>) = Color(
-                    red = (x.first + (y.first - x.first) * t) / 255.0,
-                    green = (x.second + (y.second - x.second) * t) / 255.0,
-                    blue = (x.third + (y.third - x.third) * t) / 255.0,
+                    red = ((x.first + (y.first - x.first) * t) / 255.0).toFloat(),
+                    green = ((x.second + (y.second - x.second) * t) / 255.0).toFloat(),
+                    blue = ((x.third + (y.third - x.third) * t) / 255.0).toFloat(),
                 )
                 return GlowColors(mix(a.blue, b.blue), mix(a.red, b.red))
             }
         }
         val first = keyframes.first()
         return GlowColors(
-            Color(first.blue.first / 255.0, first.blue.second / 255.0, first.blue.third / 255.0),
-            Color(first.red.first / 255.0, first.red.second / 255.0, first.red.third / 255.0),
+            Color(
+                (first.blue.first / 255.0).toFloat(),
+                (first.blue.second / 255.0).toFloat(),
+                (first.blue.third / 255.0).toFloat(),
+            ),
+            Color(
+                (first.red.first / 255.0).toFloat(),
+                (first.red.second / 255.0).toFloat(),
+                (first.red.third / 255.0).toFloat(),
+            ),
         )
     }
 }

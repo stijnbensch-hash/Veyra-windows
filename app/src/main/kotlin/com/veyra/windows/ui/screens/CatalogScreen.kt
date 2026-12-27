@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -428,9 +429,11 @@ private fun FilterMenuChip(
                 .height(40.dp)
                 .clip(shape)
                 .background(
-                    if (active) VeyraColors.cyan.copy(alpha = 0.18f)
-                    else if (hovered) VeyraColors.cyan.copy(alpha = 0.10f)
-                    else VeyraFrame.fill,
+                    when {
+                        active -> SolidColor(VeyraColors.cyan.copy(alpha = 0.18f))
+                        hovered -> SolidColor(VeyraColors.cyan.copy(alpha = 0.10f))
+                        else -> VeyraFrame.fill
+                    },
                     shape,
                 )
                 .border(
