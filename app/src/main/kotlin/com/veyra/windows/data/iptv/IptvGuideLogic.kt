@@ -18,6 +18,7 @@ object EpisodeNumbers {
         RegexOption.IGNORE_CASE,
     )
     private const val TRIM = " -–—:.,;·|"
+    private val spaces = Regex("\\s+")
 
     /** Vindt het nummer in een titel en geeft de titel zonder dat stuk terug. */
     fun parseInText(text: String): Pair<Numbers, String>? {
@@ -25,7 +26,7 @@ object EpisodeNumbers {
         val season = (match.groupValues[1].ifEmpty { match.groupValues[3] }).toIntOrNull()
         val episode = (match.groupValues[2].ifEmpty { match.groupValues[4] }).toIntOrNull()
         if (season == null || episode == null || season !in 1..200 || episode !in 1..2000) return null
-        val cleaned = text.removeRange(match.range).trim().trim { it in TRIM }
+        val cleaned = text.removeRange(match.range).trim().trim { it in TRIM }.let { spaces.replace(it, " ") }
         return Numbers(season, episode) to cleaned
     }
 

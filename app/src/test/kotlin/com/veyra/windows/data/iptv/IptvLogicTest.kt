@@ -224,8 +224,8 @@ class IptvLogicTest {
         assertEquals(1f, GuideLogic.progress(programmes[1], now + 9_000_000))
 
         val windowStart = GuideLogic.currentWindowStart(now + 1_234)
-        assertEquals(1_800_000L, windowStart)
-        assertEquals(1_800_000 + GuideLogic.WINDOW_MS, windowStart + GuideLogic.WINDOW_MS)
+        assertEquals(9_000_000L, windowStart)
+        assertEquals(9_000_000L + GuideLogic.WINDOW_MS, windowStart + GuideLogic.WINDOW_MS)
 
         val slots = GuideLogic.slots(programmes, from = 10_800_000, to = 16_200_000)
         assertEquals(2, slots.size)
@@ -242,7 +242,7 @@ class IptvLogicTest {
         assertEquals("A", gapped[1].programme?.title)
         assertNull(gapped[2].programme)
 
-        assertEquals(3_600_000L, GuideLogic.moveWindow(3_600_000, 1, 0))
+        assertEquals(7_200_000L, GuideLogic.moveWindow(3_600_000, 1, 0))
         assertEquals(-86_400_000L, GuideLogic.moveWindow(0, -100, 0))
         assertEquals(7 * 86_400_000L, GuideLogic.moveWindow(0, 1000, 0))
 
@@ -391,8 +391,9 @@ class IptvLogicTest {
         assertFalse(stall.shouldRecover(isPaused = true, at = 5_000))
         assertTrue(stall.shouldRecover(isPaused = true, at = 10_000))
 
-        assertTrue(LiveEpisodeWatch.watchedEnough(540, 600))
-        assertFalse(LiveEpisodeWatch.watchedEnough(540, 899))
+        assertTrue(LiveEpisodeWatch.watchedEnough(1620, 1800))
+        assertFalse(LiveEpisodeWatch.watchedEnough(1619, 1800))
+        assertFalse(LiveEpisodeWatch.watchedEnough(540, 600))
         val airing = IptvProgramme("c1", "Film", start = 0, end = 3_600_000)
         assertTrue(LiveEpisodeWatch.watchedEnoughLive(2_700, joinedAt = 600_000, airing = airing))
         assertFalse(LiveEpisodeWatch.watchedEnoughLive(2_000, joinedAt = 600_000, airing = airing))
@@ -411,8 +412,18 @@ class IptvLogicTest {
         assertNull(LiveChannelMatch.score(identity, other))
 
         val dutch = channel(id = "nl1", name = "NL | NPO 1 FHD", tvgId = "npo1.nl")
-        val belgian = channel(id = "be1", name = "BE | NPO 1", tvgId = "npo1.be")
-        val duplicate = channel(id = "nl2", name = "NL | NPO 1 HD", tvgId = "npo1.nl")
+        val belgian = channel(
+            id = "be1",
+            name = "BE | NPO 1",
+            tvgId = "npo1.be",
+            streamUrl = "http://iptv.example.com:8080/live/user/pass/789.ts",
+        )
+        val duplicate = channel(
+            id = "nl2",
+            name = "NL | NPO 1 HD",
+            tvgId = "npo1.nl",
+            streamUrl = "http://iptv.example.com:8080/live/user/pass/456.ts",
+        )
         val alternatives = LiveChannelMatch.alternatives(dutch, listOf(dutch, belgian, duplicate))
         assertTrue(alternatives.any { it.id == "nl2" })
         assertFalse(alternatives.any { it.id == "nl1" })
