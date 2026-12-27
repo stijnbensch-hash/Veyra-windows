@@ -2,6 +2,10 @@ package com.veyra.windows.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,27 +35,72 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.servers.DiagnosticState
+import com.veyra.windows.data.servers.LibraryItem
+import com.veyra.windows.data.servers.MediaServerAccount
+import com.veyra.windows.data.servers.SourceDiagnostic
+import com.veyra.windows.data.servers.SourceResolver
+import com.veyra.windows.data.servers.toTitleQuery
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.formatRating
+import kotlinx.coroutines.CancellationException
+
+private sealed interface SeriesState {
+    object Loading : SeriesState
+    data class Ready(val episodes: List<LibraryItem>, val diagnostics: List<SourceDiagnostic>) : SeriesState
+    data class Failed(val message: String) : SeriesState
+}
 
 /**
  * Titelpagina zoals Apple's films/series-detail: achtergrond bovenaan, soort en cijfer, omschrijving.
- * Afleveringen, cast, bronnen kiezen en afspelen volgen in reeksen 2 en 3; deze pagina toont nu wat
- * de catalogus al weet zonder extra netwerkaanvraag.
+ * Bij een film opent "Selecteer bron" de bronzoeker bij al je mediaservers; bij een serie haalt Veyra
+ * de afleveringen uit je eigen bibliotheken en opent een aflevering de bronzoeker voor die aflevering.
  */
 @Composable
-fun DetailScreen(item: CatalogItem, onBack: () -> Unit) {
+fun DetailScreen(
+    item: CatalogItem,
+    accounts: List<MediaServerAccount>,
+    resolver: SourceResolver,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelectSources: (CatalogItem) -> Unit,
+    onSelectEpisode: (CatalogItem, LibraryItem) -> Unit,
+) {
     val shape = RoundedCornerShape(22.dp)
+    val enabled = accounts.filter { it.enabled }
+    val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
+    var episodesAttempt by remember(item.key) { mutableIntStateOf(0) }
+    var episodesState by remember(item.key) { mutableStateOf<SeriesState>(SeriesState.Loading) }
+
+    LaunchedEffect(item.key, accountsKey, episodesAttempt) {
+        if (item.kind != MediaKind.Series) return@LaunchedEffect
+        if (enabled.isEmpty()) {
+            episodesState = SeriesState.Ready(emptyList(), emptyList())
+            return@LaunchedEffect
+        }
+        episodesState = SeriesState.Loading
+        episodesState = try {
+            val result = resolver.episodes(accounts, item.toTitleQuery())
+            SeriesState.Ready(result.episodes, result.diagnostics)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            SeriesState.Failed(error.message ?: "De afleveringen konden niet worden geladen.")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -124,24 +179,221 @@ fun DetailScreen(item: CatalogItem, onBack: () -> Unit) {
                 .padding(20.dp),
         ) {
             Text(
-                text = "Bronnen en afspelen",
+                text = if (item.kind == MediaKind.Movie) "Bronnen en afspelen" else "Afleveringen uit je bibliotheek",
                 style = MaterialTheme.typography.h4,
                 color = Color.White,
             )
             Spacer(Modifier.height(6.dp))
-            Text(
-                text = "In deze reeks staat de catalogus. Een bron kiezen (eigen server, IPTV of add-on), afleveringen en afspelen volgen in de reeksen 2 en 3.",
-                style = MaterialTheme.typography.body1,
-                color = VeyraColors.secondary,
-            )
+
+            if (enabled.isEmpty()) {
+                Text(
+                    text = "Nog geen mediaservers gekoppeld. Koppel je eigen Jellyfin-, Emby-, Plex- of WebDAV-server; daarna zoekt Veyra bij deze titel naar direct afspeelbare bronnen.",
+                    style = MaterialTheme.typography.body1,
+                    color = VeyraColors.secondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                VeyraButton("Mediaservers beheren", onOpenSettings)
+            } else if (item.kind == MediaKind.Movie) {
+                Text(
+                    text = "Veyra vraagt al je ingeschakelde mediaservers tegelijk naar een direct afspeelbare bron en laat in \"Waarom geen bron van mijn server?\" zien wat elke server deed.",
+                    style = MaterialTheme.typography.body1,
+                    color = VeyraColors.secondary,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    VeyraButton("Selecteer bron", { onSelectSources(item) })
+                    Text(
+                        text = if (enabled.size == 1) "1 mediaserver ingeschakeld" else "${enabled.size} mediaservers ingeschakeld",
+                        color = VeyraColors.faint,
+                        fontSize = 12.sp,
+                    )
+                }
+            } else {
+                when (val current = episodesState) {
+                    SeriesState.Loading -> VeyraLoading("Afleveringen laden…", Modifier.fillMaxWidth().height(110.dp))
+                    is SeriesState.Failed -> {
+                        Text(current.message, style = MaterialTheme.typography.body1, color = VeyraColors.amber)
+                        Spacer(Modifier.height(10.dp))
+                        VeyraButton("Opnieuw proberen", { episodesAttempt += 1 })
+                    }
+                    is SeriesState.Ready -> SeriesEpisodesContent(
+                        episodes = current.episodes,
+                        diagnostics = current.diagnostics,
+                        accounts = accounts,
+                        onRetry = { episodesAttempt += 1 },
+                        onSelectEpisode = { episode -> onSelectEpisode(item, episode) },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "TMDB-id: ${item.id}",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.height(ScreenPadding))
+    }
+}
+
+@Composable
+private fun SeriesEpisodesContent(
+    episodes: List<LibraryItem>,
+    diagnostics: List<SourceDiagnostic>,
+    accounts: List<MediaServerAccount>,
+    onRetry: () -> Unit,
+    onSelectEpisode: (LibraryItem) -> Unit,
+) {
+    if (episodes.isEmpty()) {
+        Text(
+            text = "Geen afleveringen gevonden in je bibliotheken.",
+            style = MaterialTheme.typography.body1,
+            color = VeyraColors.secondary,
+        )
+        if (diagnostics.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                diagnostics.forEach { diagnostic ->
+                    val color = when (diagnostic.state) {
+                        DiagnosticState.Found -> VeyraColors.green
+                        DiagnosticState.MatchedNoSources -> VeyraColors.amber
+                        DiagnosticState.NotFound -> VeyraColors.secondary
+                        DiagnosticState.Failed -> VeyraColors.red
+                    }
+                    Text(
+                        text = "${diagnostic.serverName} · ${diagnostic.kind.label}: ${diagnostic.message}",
+                        color = color,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraButton("Opnieuw zoeken", onRetry)
             Text(
-                text = "TMDB-id: ${item.id}",
+                text = "Open een serie ook via Bibliotheek om door je eigen bibliotheken te bladeren.",
                 color = VeyraColors.faint,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
             )
         }
-        Spacer(Modifier.height(ScreenPadding))
+        return
+    }
+
+    val seasons = episodes.groupBy { it.season ?: 0 }.toSortedMap()
+    var openSeasons by remember(episodes.map { it.id }) { mutableStateOf<Set<Int>?>(null) }
+    val effectiveOpen = openSeasons ?: setOf(seasons.keys.firstOrNull() ?: 0)
+
+    Text(
+        text = if (episodes.size == 1) "1 aflevering uit je bibliotheek" else "${episodes.size} afleveringen uit je bibliotheken",
+        color = VeyraColors.secondary,
+        fontSize = 13.sp,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        seasons.forEach { (season, list) ->
+            val open = season in effectiveOpen
+            val interaction = remember(season) { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val headerShape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(headerShape)
+                    .background(Color.White.copy(alpha = if (hovered) 0.08f else 0.045f), headerShape)
+                    .hoverable(interaction)
+                    .clickable(interactionSource = interaction, indication = null) {
+                        openSeasons = if (open) effectiveOpen - season else effectiveOpen + season
+                    }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(if (open) "▾" else "▸", color = VeyraColors.cyan, fontSize = 13.sp)
+                Text(
+                    text = if (season > 0) "Seizoen $season" else "Overige afleveringen",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (list.size == 1) "1 aflevering" else "${list.size} afleveringen",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
+            }
+            if (open) {
+                list.forEach { episode ->
+                    EpisodePickRow(
+                        episode = episode,
+                        serverName = accounts.firstOrNull { it.id == episode.serverId }?.name ?: episode.serverId,
+                        onClick = { onSelectEpisode(episode) },
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        VeyraButton("Opnieuw zoeken", onRetry)
+        Text(
+            text = "Een aflevering openen zoekt bronnen bij al je mediaservers.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun EpisodePickRow(
+    episode: LibraryItem,
+    serverName: String,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .veyraCard(active = hovered, radius = 12.dp)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val number = if (episode.season != null && episode.episode != null) {
+            "S%02dE%02d".format(episode.season, episode.episode)
+        } else {
+            "—"
+        }
+        Text(number, color = VeyraColors.cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = episode.name,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (episode.overview.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = episode.overview,
+                    color = VeyraColors.secondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        VeyraPill(text = serverName.uppercase(), color = VeyraColors.amber)
+        Text("Bronnen →", color = if (hovered) VeyraColors.ice else VeyraColors.secondary, fontSize = 12.sp)
     }
 }

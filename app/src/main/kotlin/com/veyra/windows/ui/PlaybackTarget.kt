@@ -1,0 +1,96 @@
+package com.veyra.windows.ui
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.servers.LibraryItem
+import com.veyra.windows.data.servers.TitleQuery
+import com.veyra.windows.data.servers.toTitleQuery
+
+/**
+ * Wat "Selecteer bron" zoekt: een titel uit de catalogus of een film, serie of aflevering uit een
+ * eigen bibliotheek. De [libraryItem] is gevuld wanneer de kijker vanuit Bibliotheek kwam; dan vraagt
+ * Veyra die server eerst rechtstreeks naar de bronnen van precies dat item.
+ */
+data class PlaybackTarget(
+    val title: String,
+    val subtitle: String? = null,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val imageHeaders: Map<String, String> = emptyMap(),
+    val query: TitleQuery,
+    val libraryItem: LibraryItem? = null,
+) {
+    companion object {
+        fun catalog(item: CatalogItem): PlaybackTarget = PlaybackTarget(
+            title = item.title,
+            subtitle = listOfNotNull(
+                item.year,
+                if (item.kind == MediaKind.Movie) "Film" else "Serie",
+            ).joinToString(" · ").ifEmpty { null },
+            posterUrl = item.posterUrl(),
+            backdropUrl = item.backdropUrl(),
+            query = item.toTitleQuery(),
+        )
+
+        fun libraryMovie(item: LibraryItem): PlaybackTarget = PlaybackTarget(
+            title = item.name,
+            subtitle = listOfNotNull(item.year?.toString(), "Film").joinToString(" · "),
+            posterUrl = item.imageUrl,
+            backdropUrl = item.backdropUrl,
+            imageHeaders = item.imageHeaders,
+            query = TitleQuery(
+                title = item.name,
+                year = item.year,
+                tmdbId = item.tmdbId,
+                imdbId = item.imdbId,
+            ),
+            libraryItem = item,
+        )
+
+        fun libraryEpisode(series: LibraryItem, episode: LibraryItem): PlaybackTarget {
+            val season = episode.season
+            val number = episode.episode
+            val episodeLabel = if (season != null && number != null) "S%02dE%02d".format(season, number) else null
+            return PlaybackTarget(
+                title = episode.name,
+                subtitle = listOfNotNull(series.name, episodeLabel).joinToString(" · ").ifEmpty { null },
+                posterUrl = episode.imageUrl ?: series.imageUrl,
+                backdropUrl = series.backdropUrl ?: episode.backdropUrl,
+                imageHeaders = if (episode.imageUrl != null) episode.imageHeaders else series.imageHeaders,
+                query = TitleQuery(
+                    title = episode.seriesName ?: series.name,
+                    year = series.year,
+                    isEpisode = true,
+                    season = season,
+                    episode = number,
+                    tmdbId = series.tmdbId ?: episode.tmdbId,
+                    imdbId = series.imdbId ?: episode.imdbId,
+                ),
+                libraryItem = episode,
+            )
+        }
+
+        fun catalogEpisode(catalog: CatalogItem, episode: LibraryItem): PlaybackTarget {
+            val season = episode.season
+            val number = episode.episode
+            val episodeLabel = if (season != null && number != null) "S%02dE%02d".format(season, number) else null
+            return PlaybackTarget(
+                title = episode.name,
+                subtitle = listOfNotNull(catalog.title, episodeLabel).joinToString(" · ").ifEmpty { null },
+                posterUrl = episode.imageUrl ?: catalog.posterUrl(),
+                backdropUrl = catalog.backdropUrl() ?: episode.backdropUrl,
+                imageHeaders = episode.imageHeaders,
+                query = TitleQuery(
+                    title = episode.seriesName ?: catalog.title,
+                    year = catalog.year?.toIntOrNull(),
+                    isEpisode = true,
+                    season = season,
+                    episode = number,
+                    tmdbId = catalog.id.toLong().takeIf { it > 0 },
+                    imdbId = episode.imdbId,
+                ),
+                libraryItem = episode,
+            )
+        }
+    }
+}

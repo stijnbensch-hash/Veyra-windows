@@ -22,6 +22,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Zelfde soepele JSON-lezer als de Android-app voor Jellyfin, Emby, Plex en WebDAV-antwoorden;
+    // dezelfde versie als in de tests van Google TV, zodat elk antwoordveld optioneel gelezen kan worden.
+    implementation("org.json:json:20260814")
     testImplementation(kotlin("test"))
 }
 
@@ -31,7 +34,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Veyra"
-            packageVersion = "0.1.0"
+            packageVersion = "0.2.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

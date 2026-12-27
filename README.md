@@ -4,7 +4,7 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 1** van een grote reeks: het fundament en de catalogus. De volledige volgorde staat
+Dit is **reeks 2** van een grote reeks: eigen bronnen en de bibliotheek. De volledige volgorde staat
 in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -42,8 +42,30 @@ dezelfde DLL-aanpak en de LGPL-vermelding in de app. Squirrel.Windows (zelf-upda
   `%APPDATA%\Veyra\settings.json` (op macOS in `~/Library/Application Support/Veyra/`).
   Zonder token toont de app uitleg en een knop naar Instellingen.
 
-Wat er nog **niet** is: eigen servers, afspelen, Live tv, Veyra Now, sport, Kronix, Trakt, enz.
-De andere zijbalkitems tonen nu een korte uitleg in welke reeks ze komen.
+## Wat reeks 2 doet
+
+- **Eigen mediaservers** in Instellingen → Bronnen: Jellyfin, Emby, Plex, Trellis-compatibel en
+  WebDAV. Meerdere servers naast elkaar, in- en uitzetten, verbinding testen en live
+  online/offline-badges. Gegevens staan in `%APPDATA%\Veyra\servers.json` (op macOS in
+  `~/Library/Application Support/Veyra/servers.json`); wachtwoorden en tokens worden in logboeken
+  afgeschermd.
+- **Bibliotheek** in de zijbalk: kies een server en sectie en blader door films en series, met
+  posters, paginering en lege toestanden. Bij een serie opent de seizoenen- en afleveringenlijst.
+- **Bronnen zoeken** vanaf een titelpagina: parallel op alle ingeschakelde servers, film of
+  aflevering, met slimme titel-/jaar-/IMDb-/TMDB-herkenning (Jellyfin/Emby/Trellis, Plex,
+  WebDAV-bestandsnamen). Gevonden bronnen komen in "Selecteer bron" met herkomst, resolutie en
+  formaatlabels.
+- **"Waarom geen bron van mijn server?"**: per server een diagnose (niet bereikbaar, niets gevonden,
+  uitgezette server, formaatfilter, enz.).
+- **Formaatfilters**: Atmos, TrueHD, DTS-HD, DD+, HDR, Dolby Vision en 4K/UHD verbergen, bewaard in
+  `%APPDATA%\Veyra\format-filters.json`.
+- **Bronvolgorde**: onder Instellingen → Bronnen bepaal je welke herkomst eerst komt in "Selecteer
+  bron"; die volgorde bepaalt ook de filterknoppen en de volgorde van de bronnen zelf
+  (`source-order.json`).
+
+Wat er nog **niet** is: afspelen (de speler op libmpv volgt in reeks 3), Live tv, Veyra Now, sport,
+Kronix-hubkoppeling als bron, Trakt, enz. De andere zijbalkitems tonen nu een korte uitleg in welke
+reeks ze komen.
 
 ## Bouwen en draaien
 
@@ -87,6 +109,13 @@ app/src/main/kotlin/com/veyra/windows/
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
+    servers/              mediaservers, bibliotheek, bronnen en filters
+      ServerModels.kt, ServerStore.kt, ServerHttp.kt
+      JellyfinClient.kt   Jellyfin, Emby en Trellis
+      PlexClient.kt       Plex
+      WebDavClient.kt, WebDavLibrary.kt, WebDavDigestAuth.kt, WebDavNameParser.kt
+      MediaServerConnector.kt, LibraryService.kt, SourceResolver.kt
+      FormatFilters.kt, SourceOrder.kt, DerivedItemIds.kt, LibraryModels.kt
   ui/
     VeyraRoot.kt          zijbalk + bestemmingen + detailnavigatie
     Sidebar.kt            vaste zijbalk
@@ -94,5 +123,7 @@ app/src/main/kotlin/com/veyra/windows/
     VeyraComponents.kt    knoppen, invoerveld, kader, koppen, laden
     PosterCard.kt         posterkaart
     RemoteImage.kt        afbeelding met plaatshouder
-    screens/              Home, Films/Series, Zoeken, Detail, Instellingen, plaatshouder
+    PlaybackTarget.kt     titel of bibliotheekitem als bronvraag
+    screens/              Home, Films/Series, Bibliotheek, Afleveringen, Zoeken, Detail,
+                          Selecteer bron, Instellingen (met serverbeheer), plaatshouder
 ```

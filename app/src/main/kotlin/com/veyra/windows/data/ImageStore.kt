@@ -23,15 +23,25 @@ object ImageStore {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    fun peek(url: String): ImageBitmap? = synchronized(memory) { memory[url] }
+    /** Een beeldsleutel die de kop (bijv. een Jellyfin-token) niet bewaart, maar wel onderscheidt. */
+    private fun key(url: String, headers: Map<String, String>): String {
+        if (headers.isEmpty()) return url
+        val signature = headers.toSortedMap().entries.joinToString(";") { "${it.key}=${it.value}" }
+        return "$url#${signature.hashCode()}"
+    }
 
-    suspend fun load(url: String): ImageBitmap? {
-        peek(url)?.let { return it }
+    fun peek(url: String, headers: Map<String, String> = emptyMap()): ImageBitmap? =
+        synchronized(memory) { memory[key(url, headers)] }
+
+    suspend fun load(url: String, headers: Map<String, String> = emptyMap()): ImageBitmap? {
+        val cacheKey = key(url, headers)
+        peek(url, headers)?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder()
                     .url(url)
                     .header("Accept", "image/*")
+                    .apply { headers.forEach { (name, value) -> header(name, value) } }
                     .build()
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@runCatching null
@@ -40,6 +50,6 @@ object ImageStore {
                     org.jetbrains.skia.Image.makeFromEncoded(bytes).toComposeImageBitmap()
                 }
             }.getOrNull()
-        }?.also { bitmap -> synchronized(memory) { memory[url] = bitmap } }
+        }?.also { bitmap -> synchronized(memory) { memory[cacheKey] = bitmap } }
     }
 }

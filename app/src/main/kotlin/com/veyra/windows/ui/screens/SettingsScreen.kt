@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.servers.FormatFilters
+import com.veyra.windows.data.servers.MediaServerAccount
+import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ScreenPadding
@@ -41,6 +44,12 @@ import com.veyra.windows.ui.VeyraTextField
 fun SettingsScreen(
     settings: AppSettings,
     settingsPath: String,
+    serverStorePath: String,
+    accounts: List<MediaServerAccount>,
+    onAccountsChange: (List<MediaServerAccount>) -> Unit,
+    formatFilters: FormatFilters,
+    onFormatFiltersChange: (FormatFilters) -> Unit,
+    sourceOrderStore: SourceOrderStore,
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
 ) {
@@ -56,7 +65,7 @@ fun SettingsScreen(
             .padding(ScreenPadding),
     ) {
         Column(Modifier.widthIn(max = 760.dp)) {
-            VeyraScreenHeader("Instellingen", "Algemeen · catalogus en TMDB")
+            VeyraScreenHeader("Instellingen", "Algemeen · catalogus, mediaservers en bronnen")
             Spacer(Modifier.height(18.dp))
 
             Column(
@@ -161,6 +170,16 @@ fun SettingsScreen(
             }
 
             Spacer(Modifier.height(22.dp))
+            ServerSettingsSection(
+                accounts = accounts,
+                serverStorePath = serverStorePath,
+                onAccountsChange = onAccountsChange,
+                formatFilters = formatFilters,
+                onFormatFiltersChange = onFormatFiltersChange,
+                sourceOrderStore = sourceOrderStore,
+            )
+
+            Spacer(Modifier.height(22.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -171,7 +190,7 @@ fun SettingsScreen(
                 Text("Over deze reeks", style = MaterialTheme.typography.h4, color = Color.White)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Veyra voor Windows 0.1.0 (reeks 1). Fundament: hetzelfde venster met zijbalk als Apple op iPad en Mac, hetzelfde kleurenpalet (VeyraColors) en de catalogus uit TMDB. De komende reeksen voegen bronnen, de speler op libmpv, Veyra Now, Live tv, sport, Kronix en de rest van Apple's functies toe.",
+                    text = "Veyra voor Windows 0.2.0 (reeks 2). Fundament en catalogus uit reeks 1, plus eigen mediaservers (Jellyfin, Emby, Plex en WebDAV), Trellis-herkenning, bibliotheken, bronnen zoeken bij elke titel, formaatfilters en \"Waarom geen bron van mijn server?\". De speler op libmpv, Veyra Now, Live tv, sport, Kronix en de rest van Apple's functies volgen in latere reeksen.",
                     style = MaterialTheme.typography.body2,
                     color = VeyraColors.secondary,
                 )

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
@@ -27,6 +28,7 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Movies("Films", Icons.Filled.Movie),
     Series("Series", Icons.Filled.Tv),
+    Library("Bibliotheek", Icons.Filled.VideoLibrary),
     Favorites("Favorieten", Icons.Filled.Favorite),
     History("Geschiedenis", Icons.Filled.History),
     Watchlist("Kijklijst", Icons.Filled.Bookmark),

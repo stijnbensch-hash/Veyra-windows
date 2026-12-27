@@ -15,9 +15,13 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.ImageStore
 
 @Composable
-fun rememberRemoteBitmap(url: String?): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(initialValue = url?.let { ImageStore.peek(it) }, key1 = url) {
-        value = if (url.isNullOrBlank()) null else ImageStore.load(url)
+fun rememberRemoteBitmap(url: String?, headers: Map<String, String> = emptyMap()): ImageBitmap? {
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = url?.let { ImageStore.peek(it, headers) },
+        key1 = url,
+        key2 = headers,
+    ) {
+        value = if (url.isNullOrBlank()) null else ImageStore.load(url, headers)
     }
     return bitmap
 }
@@ -33,8 +37,9 @@ fun RemoteImage(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     alignment: Alignment = Alignment.Center,
+    headers: Map<String, String> = emptyMap(),
 ) {
-    val bitmap = rememberRemoteBitmap(url)
+    val bitmap = rememberRemoteBitmap(url, headers)
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
