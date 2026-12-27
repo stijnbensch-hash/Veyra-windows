@@ -1,0 +1,28 @@
+# Reeksen: Veyra voor Windows, gelijk aan Veyra Apple
+
+De Apple-app (`~/Developer/Veyra`, `Shared/` en `Veyra/`) is de bron van waarheid voor functies en
+vormgeving. De Google TV-port (`Veyra-google-tv/AndroidTV`) en de Google-pariteitstabel
+(`AndroidTV/PARITY.md`) zijn de kaart van wat er per functiegebied nodig is. Elke reeks is een
+eigen commit in deze repo met een werklogregel in VeyraHub (`W`-nummer).
+
+| Reeks | Inhoud | Status |
+|---|---|---|
+| 1 | Fundament en catalogus: Compose Desktop-venster, zijbalk als Apple, Veyra-kleuren/kaders/achtergrond, TMDB-catalogus (Home, Films, Series, Zoeken), titelpagina, Instellingen (TMDB-token, taal, regio), Windows-installateur via Gradle | **Af (deze commit)** |
+| 2 | Bronnen en bibliotheek: Jellyfin, Emby, Plex, Trellis-compatibel, WebDAV; serverbeheer en meerdere servers; bibliotheekfilms/series/afleveringen; bronkeuze, bronvolgorde, diagnostiek ("Waarom geen bron?") en formaatfilters; Kronix-hubkoppeling als bron | Gepland |
+| 3 | Speler op libmpv (zoals Strand): `libmpv-2.dll`, HLS/DASH, spoor- en audiostreamkeuze, ondertitels (lokaal, OpenSubtitles, SubDL, SubSource, timing/vertraging), afleveringsoverzicht, verder kijken, volgende aflevering, intro/recap overslaan, herstelpad, LGPL-vermelding | Gepland |
+| 4 | Persoonlijk: kijklijst, favorieten (eigen + Trakt), geschiedenis, beoordelen, collecties (eigen en officiële filmreeksen), Trakt/Simkl/MDBList, Veyra Now (tijdlijn, "omdat je keek", aanbevelingen, smaakprofiel, regio, herinneringen), Synchronisatie/back-up | Gepland |
+| 5 | Live tv: M3U, Xtream, XMLTV; gids met kanalen/favorieten/categorieën; kijk terug; herhaling- en fragmentdetectie; gekeken-markering voor uitzendingen; multiview; kanaalmappen; providerbeheer; IPTV-films en -series als bron | Gepland |
+| 6 | Sport (ESPN/TheSportsDB, competities, teams, wedstrijden, standen, opstellingen) en de rest van de Apple-app: Kronix-sociaal, muziek/muziekvideo's, podcasts, Vraag Veyra, Verras me, Philips Hue | Gepland |
+| 7 | Private modus en vergrendeling, Windows Credential Manager voor sleutels, meldingen, volledige Instellingen (inclusief zoeken in instellingen), tekstgrootte, toegankelijkheid, toetsenbord/muis-sneltoetsen | Gepland |
+| 8 | Verpakking en uitgifte: Squirrel.Windows-updater zoals Strand, icoon en startscherm, ondertekening/SmartScreen, eventueel MSIX en Microsoft Store (zie `AndroidTV/docs/audits/WINDOWS-FEASIBILITY.md`) | Gepland |
+
+## Vaste regels
+
+- **Apple is de referentie.** Wijk alleen af waar Windows een eigen invoer of weergave vraagt
+  (muis/toetsenbord in plaats van remote/touch). Benoem de afwijking dan in de commit.
+- **Geen eigen server.** Net als Apple heeft de Windows-app geen account en stuurt niets naar
+  Veyra; bronnen en instellingen horen bij de gebruiker.
+- **Nederlands in de UI**, dezelfde zinnen als Apple's `Localizable`/`Localizable.xcstrings`.
+- **Niets forceren wat Stijn zelf bouwt.** De app wordt op Windows (of in de IDE) gebouwd; hier
+  staat geen Windows-toolchain. Een wijziging is pas "klaar" als de bron is nagelezen en eerlijk
+  is gemeld wat niet is gecontroleerd.

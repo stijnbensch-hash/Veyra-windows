@@ -1,0 +1,33 @@
+package com.veyra.windows.data
+
+enum class MediaKind { Movie, Series }
+
+/**
+ * Eén titel uit TMDB zoals de schermen hem nodig hebben. Dezelfde velden als Apple's `MediaItem` op de
+ * punten die de catalogus toont (nummer, soort, naam, omschrijving, poster, achtergrond, jaar, cijfer).
+ */
+data class CatalogItem(
+    val id: Int,
+    val kind: MediaKind,
+    val title: String,
+    val overview: String,
+    val posterPath: String?,
+    val backdropPath: String?,
+    val year: String?,
+    val rating: Double?,
+) {
+    val key: String get() = "${kind.name}-$id"
+
+    fun posterUrl(width: Int = 500): String? = TmdbImages.url(posterPath, width)
+
+    fun backdropUrl(width: Int = 1280): String? = TmdbImages.url(backdropPath, width)
+}
+
+object TmdbImages {
+    fun url(path: String?, width: Int): String? {
+        val clean = path?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return "https://image.tmdb.org/t/p/w$width$clean"
+    }
+}
+
+class CatalogFailure(message: String) : Exception(message)
