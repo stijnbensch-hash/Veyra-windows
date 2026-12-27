@@ -4,8 +4,10 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 3** van een grote reeks: de videospeler op libmpv, met ondertitels, verder kijken,
-volgende aflevering en overslaan. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+Dit is **reeks 4** van een grote reeks: de eerste helft (4a) brengt je persoonlijke lijsten —
+eigen favorieten, kijklijst, geschiedenis, je cijfer 1–10 en collecties, inclusief officiële
+TMDB-filmreeksen. Trakt/Simkl/MDBList, Veyra Now en synchronisatie/back-up volgen in de volgende
+delen van reeks 4. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -84,9 +86,34 @@ dezelfde DLL-aanpak en de LGPL-vermelding in de app. Squirrel.Windows (zelf-upda
 - **LGPL-vermelding**: "Over de speler" in het instellingenpaneel van de speler.
 
 Let op: `libmpv-2.dll` (met de bijbehorende licentiebestanden) moet naast de app of in de `PATH`
-staan; die DLL zit niet in de repo. Wat er nog **niet** is: Live tv, Veyra Now, sport,
-Kronix-hubkoppeling als bron, Trakt, enz. De andere zijbalkitems tonen nu een korte uitleg in welke
-reeks ze komen.
+staan; die DLL zit niet in de repo.
+
+## Wat reeks 4a doet
+
+- **Favorieten (`favorites.json`)** en **kijklijst (`watchlist.json`)**: je eigen lijsten in Veyra,
+  altijd op dit apparaat en zonder koppeling. Op de titelpagina zet je het hart, "Kijklijst" of een
+  cijfer; Favorieten heeft de volgorde van Apple (recent, alfabetisch, nieuwste/oudste jaartal, best
+  beoordeeld) en onthoudt je keuze in `personal.json`. Dezelfde titelsleutel als Apple
+  (`VeyraTitleKey`: TMDB → IMDb → genormaliseerde titel) houdt hart, cijfer en lijst bij dezelfde titel.
+- **Beoordelen (`ratings.json`)**: 1 tot 10, nog eens op hetzelfde cijfer klikken haalt het weg;
+  waarden buiten 1–10 worden geweigerd en een onleesbaar bestand wordt apart bewaard (`.unreadable`).
+- **Geschiedenis (`history.json`)**: de speler legt elke kijkbeurt vast (begin, voortgang, einde) en
+  de pagina Geschiedenis toont ze per dag — "Vandaag", "Gisteren", "zaterdag 24 oktober" — met
+  afleveringscode, naam, tijd en "Uitgekeken" of het percentage. Een tik opent de film of de serie.
+  "Geschiedenis wissen" wist ook de hervatpunten en de "gezien"-markering, net als Apple.
+- **Collecties (`collections.json`)**: eigen collecties maken, hernoemen, titels toevoegen vanaf de
+  titelpagina (ontdubbeld op TMDB/IMDb-identiteit), verplaatsen, verwijderen en sorteren op
+  handmatige volgorde, releasedatum, titel, toevoegdatum of een zelf ingestelde chronologie (nooit
+  geraden). Een officiële TMDB-filmreeks zoek je op in Collecties of verschijnt als "Filmreeks" op de
+  filmpagina; "Bewaar als eigen collectie" maakt een eigen kopie. De voortgang staat erbij
+  ("2 films · 1 bekeken", "COLLECTIE VOLTOOID").
+- **Titelpagina**: naast bronnen en afleveringen staan nu favoriet, kijklijst, cijfer 1–10, de
+  collecties waarin de titel zit, een veld voor een nieuwe collectie en de officiële filmreeks.
+
+Wat nog **niet** in deze Windows-versie zit: Trakt/Simkl/MDBList, Veyra Now, synchronisatie/back-up
+en de latere reeksen (Live tv, sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me,
+private modus, verpakking). De zijbalk toont "Collecties" erbij; dat is een kleine afwijking van
+Apple's iPad/Mac-zijbalk, waar Collecties via Films te bereiken is.
 
 ## Bouwen en draaien
 
@@ -130,6 +157,7 @@ app/src/main/kotlin/com/veyra/windows/
     CatalogItem.kt        titelmodel, TMDB-beeld-URL's
     TmdbClient.kt         TMDB catalogus (trending, populair, zoeken)
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
+    personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (reeks 4a)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia

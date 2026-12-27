@@ -6,15 +6,22 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.PersonalPreferencesStore
+import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
@@ -32,7 +39,11 @@ import com.veyra.windows.data.servers.SourceResolver
 import com.veyra.windows.theme.VeyraBackground
 import com.veyra.windows.theme.VeyraTheme
 import com.veyra.windows.ui.screens.CatalogScreen
+import com.veyra.windows.ui.screens.CollectionDetailScreen
+import com.veyra.windows.ui.screens.CollectionsScreen
 import com.veyra.windows.ui.screens.DetailScreen
+import com.veyra.windows.ui.screens.FavoritesScreen
+import com.veyra.windows.ui.screens.HistoryScreen
 import com.veyra.windows.ui.screens.HomeScreen
 import com.veyra.windows.ui.screens.LibraryScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
@@ -41,6 +52,7 @@ import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
+import com.veyra.windows.ui.screens.WatchlistScreen
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
 private data class SeriesContext(val series: LibraryItem, val episodes: List<LibraryItem>)
@@ -93,6 +105,19 @@ fun VeyraRoot() {
     val sourceResolver = remember { SourceResolver() }
     val playbackSettingsStore = remember { PlaybackSettingsStore() }
     val progressStore = remember { WatchProgressStore() }
+    val dataDir = remember { AppPaths.dataDir() }
+    val favoritesStore = remember { SavedTitlesStore(dataDir.resolve("favorites.json")) }
+    val watchlistStore = remember {
+        SavedTitlesStore(dataDir.resolve("watchlist.json"), limit = SavedTitlesStore.MAX_WATCHLIST)
+    }
+    val ratingsStore = remember { TitleRatingsStore(dataDir.resolve("ratings.json")) }
+    val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
+    val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
+    val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
+    var personalVersion by remember { mutableIntStateOf(0) }
+    val personalChanged: () -> Unit = { personalVersion++ }
+    var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
+    var openCollectionId by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
@@ -149,6 +174,7 @@ fun VeyraRoot() {
                     settings = playbackSettings,
                     onSettingsChange = updatePlaybackSettings,
                     progressStore = progressStore,
+                    historyStore = historyStore,
                     subtitleService = subtitleService,
                     introDb = introDb,
                     nextEpisodeLabel = nextLabel,
@@ -156,6 +182,7 @@ fun VeyraRoot() {
                         {
                             val context = seriesContext
                             if (context != null) {
+                                personalChanged()
                                 playing = null
                                 selection = PlaybackTarget.libraryEpisode(context.series, nextEpisode)
                             }
@@ -163,7 +190,10 @@ fun VeyraRoot() {
                     } else {
                         null
                     },
-                    onClose = { playing = null },
+                    onClose = {
+                        playing = null
+                        personalChanged()
+                    },
                 )
             } else {
                 VeyraBackground()
@@ -175,6 +205,7 @@ fun VeyraRoot() {
                             detail = null
                             selection = null
                             librarySeries = null
+                            openCollectionId = null
                         },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -208,6 +239,15 @@ fun VeyraRoot() {
                                 item = selectedItem,
                                 accounts = accounts,
                                 resolver = sourceResolver,
+                                client = client,
+                                favorites = favoritesStore,
+                                watchlist = watchlistStore,
+                                ratings = ratingsStore,
+                                collections = collectionsStore,
+                                history = historyStore,
+                                personalVersion = personalVersion,
+                                onPersonalChange = personalChanged,
+                                onOpenItem = openItem,
                                 onBack = { detail = null },
                                 onOpenSettings = openSettings,
                                 onSelectSources = { item -> selection = PlaybackTarget.catalog(item) },
@@ -227,6 +267,15 @@ fun VeyraRoot() {
                                     )
                                     seriesContext = SeriesContext(seriesItem, episodes)
                                 },
+                            )
+                            openCollectionId != null -> CollectionDetailScreen(
+                                collectionId = openCollectionId!!,
+                                collections = collectionsStore,
+                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                version = personalVersion,
+                                onBack = { openCollectionId = null },
+                                onOpenItem = openItem,
+                                onPersonalChange = personalChanged,
                             )
                             else -> when (destination) {
                                 VeyraDestination.Home -> HomeScreen(
@@ -253,6 +302,35 @@ fun VeyraRoot() {
                                     onOpenSettings = openSettings,
                                     onOpenMovie = { movie -> selection = PlaybackTarget.libraryMovie(movie) },
                                     onOpenSeries = { series, account -> librarySeries = series to account },
+                                )
+                                VeyraDestination.Favorites -> FavoritesScreen(
+                                    favorites = favoritesStore,
+                                    sort = favoriteSort,
+                                    onSortChange = { option ->
+                                        favoriteSort = option
+                                        personalPrefs.saveFavoriteSort(option)
+                                    },
+                                    onOpenItem = openItem,
+                                    version = personalVersion,
+                                )
+                                VeyraDestination.Watchlist -> WatchlistScreen(
+                                    watchlist = watchlistStore,
+                                    onOpenItem = openItem,
+                                    version = personalVersion,
+                                )
+                                VeyraDestination.History -> HistoryScreen(
+                                    history = historyStore,
+                                    progressStore = progressStore,
+                                    version = personalVersion,
+                                    onOpenItem = openItem,
+                                    onPersonalChange = personalChanged,
+                                )
+                                VeyraDestination.Collections -> CollectionsScreen(
+                                    client = client,
+                                    collections = collectionsStore,
+                                    version = personalVersion,
+                                    onOpen = { id -> openCollectionId = id },
+                                    onPersonalChange = personalChanged,
                                 )
                                 VeyraDestination.Search -> SearchScreen(
                                     client = client,

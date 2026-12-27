@@ -45,18 +45,10 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
 
 val VeyraDestination.placeholderMessage: String
     get() = when (this) {
-        VeyraDestination.Favorites ->
-            "Je eigen favorieten met Trakt als tweede tab, en de sorteerknop erbij, volgen in reeks 4."
-        VeyraDestination.History ->
-            "Je kijkgeschiedenis per dag (met alles wat je keek, ook live tv) volgt in reeks 4."
-        VeyraDestination.Watchlist ->
-            "De kijklijst met Trakt-koppeling volgt in reeks 4."
         VeyraDestination.Live ->
             "De tv-gids, M3U/Xtream/XMLTV en live afspelen volgen in reeks 5."
         VeyraDestination.Sports ->
             "Competities, teams, wedstrijden en het sportmenu volgen in reeks 6."
-        VeyraDestination.Collections ->
-            "Eigen collecties en officiële filmreeksen volgen in reeks 4."
         VeyraDestination.Music ->
             "Muziek en muziekvideo's volgen in reeks 6."
         VeyraDestination.Podcasts ->

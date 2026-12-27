@@ -14,6 +14,99 @@ import java.util.concurrent.TimeUnit
 private data class TmdbPage<T>(val results: List<T> = emptyList())
 
 @Serializable
+private data class TmdbMovieCollectionRef(val id: Int = 0, val name: String = "")
+
+@Serializable
+private data class TmdbMovieDetailsDto(val belongs_to_collection: TmdbMovieCollectionRef? = null)
+
+@Serializable
+private data class TmdbCollectionDto(
+    val id: Int = 0,
+    val name: String = "",
+    val overview: String? = null,
+    val poster_path: String? = null,
+    val backdrop_path: String? = null,
+    val parts: List<TmdbItemDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbCollectionSearchDto(val results: List<TmdbCollectionSummary> = emptyList())
+
+@Serializable
+private data class TmdbExternalIdsDto(val imdb_id: String? = null)
+
+@Serializable
+private data class TmdbEpisodeAirDto(
+    val air_date: String? = null,
+    val season_number: Int? = null,
+    val episode_number: Int? = null,
+    val name: String? = null,
+) {
+    fun toUpcoming(): UpcomingEpisode? {
+        val season = season_number ?: return null
+        val episode = episode_number ?: return null
+        if (season <= 0 || episode <= 0) return null
+        return UpcomingEpisode(
+            airDate = air_date?.trim()?.takeIf { it.isNotEmpty() },
+            season = season,
+            episode = episode,
+            name = name?.trim().orEmpty(),
+        )
+    }
+}
+
+@Serializable
+private data class TmdbTitleDetailsDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val title: String? = null,
+    val status: String? = null,
+    val next_episode_to_air: TmdbEpisodeAirDto? = null,
+    val last_episode_to_air: TmdbEpisodeAirDto? = null,
+)
+
+/** Eén officiële filmreeks uit TMDB als overzicht (zoekresultaat of bewaarde kopie). */
+@Serializable
+data class TmdbCollectionSummary(
+    val id: Int = 0,
+    val name: String = "",
+    val poster_path: String? = null,
+    val backdrop_path: String? = null,
+) {
+    val posterUrl: String? get() = TmdbImages.url(poster_path, 500)
+    val backdropUrl: String? get() = TmdbImages.url(backdrop_path, 1280)
+}
+
+/** Een officiële filmreeks met al zijn films (Apple: `VeyraOfficialCollectionResolver`). */
+data class FilmCollection(
+    val id: Int,
+    val name: String,
+    val overview: String,
+    val posterUrl: String?,
+    val backdropUrl: String?,
+    val items: List<CatalogItem>,
+)
+
+/** De eerstvolgende of laatst uitgezonden aflevering van een serie. */
+data class UpcomingEpisode(
+    val airDate: String?,
+    val season: Int,
+    val episode: Int,
+    val name: String,
+) {
+    val code: String get() = "S%02dE%02d".format(season, episode)
+}
+
+/** Wat er van een serie te verwachten is: status en de volgende (of laatste) aflevering. */
+data class SeriesAiring(
+    val id: Int,
+    val title: String,
+    val status: String?,
+    val nextEpisode: UpcomingEpisode?,
+    val lastEpisode: UpcomingEpisode?,
+)
+
+@Serializable
 private data class TmdbItemDto(
     val id: Int = 0,
     val media_type: String? = null,
@@ -83,6 +176,78 @@ class TmdbClient(
             mapOf("query" to text, "include_adult" to "false", "page" to "1"),
         ).mapNotNull { it.toItem() }
     }
+
+    /**
+     * De officiële filmreeks waar een film bij hoort (bijv. Alien → Alien Collection), met alle films
+     * op releasedatum. `null` als de film in geen reeks zit of de reeks niet bestaat.
+     */
+    suspend fun filmCollectionForMovie(movieId: Int): FilmCollection? {
+        val body = get("movie/$movieId", emptyMap())
+        val ref = json.decodeFromString<TmdbMovieDetailsDto>(body).belongs_to_collection ?: return null
+        if (ref.id <= 0) return null
+        return collection(ref.id)
+    }
+
+    /** Eén officiële TMDB-filmreeks (`/collection/{id}`), dezelfde vorm als Apple's `VeyraOfficialCollection`. */
+    suspend fun collection(collectionId: Int): FilmCollection? {
+        val body = get("collection/$collectionId", emptyMap())
+        val dto = json.decodeFromString<TmdbCollectionDto>(body)
+        if (dto.id <= 0 || dto.name.isBlank()) return null
+        return FilmCollection(
+            id = dto.id,
+            name = dto.name.trim(),
+            overview = dto.overview.orEmpty().trim(),
+            posterUrl = TmdbImages.url(dto.poster_path, 500),
+            backdropUrl = TmdbImages.url(dto.backdrop_path, 1280),
+            items = dto.parts.mapNotNull { it.toItem(MediaKind.Movie) }.sortedWith(
+                compareBy<CatalogItem> { it.year == null }.thenBy { it.year ?: "" },
+            ),
+        )
+    }
+
+    /** Zoek officiële filmreeksen op naam ("Alien", "James Bond") om ze als eigen collectie te bewaren. */
+    suspend fun searchCollections(query: String): List<TmdbCollectionSummary> {
+        val text = query.trim()
+        if (text.length < 2) return emptyList()
+        val body = get("search/collection", mapOf("query" to text, "page" to "1"))
+        return json.decodeFromString<TmdbCollectionSearchDto>(body).results
+            .filter { it.id > 0 && it.name.isNotBlank() }
+            .distinctBy { it.id }
+    }
+
+    /** Wat TMDB aanbeveelt bij een film of serie ("Omdat je X keek", Apple: `VeyraRecommendationService`). */
+    suspend fun recommendations(kind: MediaKind, id: Int): List<CatalogItem> {
+        if (id <= 0) return emptyList()
+        val path = if (kind == MediaKind.Movie) "movie/$id/recommendations" else "tv/$id/recommendations"
+        return requestPage(path).mapNotNull { it.toItem(kind) }
+    }
+
+    /** De IMDb-id van een titel, voor lijsten die op IMDb nummeren; `null` als TMDB er geen heeft. */
+    suspend fun imdbId(kind: MediaKind, id: Int): String? {
+        if (id <= 0) return null
+        val path = if (kind == MediaKind.Movie) "movie/$id/external_ids" else "tv/$id/external_ids"
+        return runCatching {
+            json.decodeFromString<TmdbExternalIdsDto>(get(path, emptyMap())).imdb_id?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+    }
+
+    /** De eerstvolgende aflevering van een serie, voor "Komt eraan" in Veyra Now (Apple: `VeyraNowReminders`). */
+    suspend fun seriesAiring(id: Int): SeriesAiring? {
+        if (id <= 0) return null
+        val dto = json.decodeFromString<TmdbTitleDetailsDto>(get("tv/$id", emptyMap()))
+        val name = (dto.name ?: dto.title)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return SeriesAiring(
+            id = dto.id.takeIf { it > 0 } ?: id,
+            title = name,
+            status = dto.status?.trim()?.takeIf { it.isNotEmpty() },
+            nextEpisode = dto.next_episode_to_air?.toUpcoming(),
+            lastEpisode = dto.last_episode_to_air?.toUpcoming(),
+        )
+    }
+
+    /** Films die de komende weken in de bioscoop uitkomen (per regio), voor "Binnenkort". */
+    suspend fun upcomingMovies(page: Int = 1): List<CatalogItem> =
+        requestPage("movie/upcoming", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
 
     private suspend fun requestPage(path: String, query: Map<String, String> = emptyMap()): List<TmdbItemDto> {
         val params = if ("page" in query) query else query + ("page" to "1")

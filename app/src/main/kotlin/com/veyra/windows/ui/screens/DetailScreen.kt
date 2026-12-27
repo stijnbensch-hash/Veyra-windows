@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +41,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleKey
+import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.servers.DiagnosticState
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.MediaServerAccount
@@ -49,13 +58,20 @@ import com.veyra.windows.data.servers.toTitleQuery
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.PosterCardWidth
+import com.veyra.windows.ui.RatingPickerRow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
+import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private sealed interface SeriesState {
     object Loading : SeriesState
@@ -73,6 +89,15 @@ fun DetailScreen(
     item: CatalogItem,
     accounts: List<MediaServerAccount>,
     resolver: SourceResolver,
+    client: TmdbClient,
+    favorites: SavedTitlesStore,
+    watchlist: SavedTitlesStore,
+    ratings: TitleRatingsStore,
+    collections: CollectionsStore,
+    history: WatchHistoryStore,
+    personalVersion: Int,
+    onPersonalChange: () -> Unit,
+    onOpenItem: (CatalogItem) -> Unit,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectSources: (CatalogItem) -> Unit,
@@ -84,6 +109,17 @@ fun DetailScreen(
     val accountsKey = enabled.joinToString("|") { "${it.id}:${it.kind}:${it.url}:${it.userId}" }
     var episodesAttempt by remember(item.key) { mutableIntStateOf(0) }
     var episodesState by remember(item.key) { mutableStateOf<SeriesState>(SeriesState.Loading) }
+    var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
+    val watched = remember(item.key, personalVersion, history) {
+        TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
+    }
+
+    LaunchedEffect(item.key, client) {
+        if (item.kind != MediaKind.Movie || item.id <= 0 || !client.hasToken) return@LaunchedEffect
+        filmCollection = runCatching {
+            withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
+        }.getOrNull()
+    }
 
     LaunchedEffect(item.key, accountsKey, episodesAttempt) {
         if (item.kind != MediaKind.Series) return@LaunchedEffect
@@ -158,6 +194,17 @@ fun DetailScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
+        PersonalActionsCard(
+            item = item,
+            favorites = favorites,
+            watchlist = watchlist,
+            ratings = ratings,
+            collections = collections,
+            watched = watched,
+            personalVersion = personalVersion,
+            onPersonalChange = onPersonalChange,
+        )
+        Spacer(Modifier.height(20.dp))
         if (item.overview.isNotBlank()) {
             Text(
                 text = item.overview,
@@ -173,6 +220,16 @@ fun DetailScreen(
             )
         }
         Spacer(Modifier.height(22.dp))
+        filmCollection?.let { collection ->
+            OfficialCollectionCard(
+                collection = collection,
+                collections = collections,
+                personalVersion = personalVersion,
+                onOpenItem = onOpenItem,
+                onPersonalChange = onPersonalChange,
+            )
+            Spacer(Modifier.height(22.dp))
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -397,5 +454,195 @@ private fun EpisodePickRow(
         }
         VeyraPill(text = serverName.uppercase(), color = VeyraColors.amber)
         Text("Bronnen →", color = if (hovered) VeyraColors.ice else VeyraColors.secondary, fontSize = 12.sp)
+    }
+}
+
+/**
+ * Je persoonlijke knoppen bij deze titel (Apple: het titelmenu met hart, kijklijst, cijfer en
+ * "Toevoegen aan collectie"): favoriet, kijklijst, je cijfer 1–10 en in welke collecties hij zit.
+ * Alles staat meteen op dit apparaat, ook zonder Trakt.
+ */
+@Composable
+private fun PersonalActionsCard(
+    item: CatalogItem,
+    favorites: SavedTitlesStore,
+    watchlist: SavedTitlesStore,
+    ratings: TitleRatingsStore,
+    collections: CollectionsStore,
+    watched: Boolean,
+    personalVersion: Int,
+    onPersonalChange: () -> Unit,
+) {
+    val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
+    val isListed = remember(item.key, personalVersion) { watchlist.contains(item) }
+    val rating = remember(item.key, personalVersion) { ratings.rating(item) }
+    val membership = remember(item.key, personalVersion) {
+        collections.collectionsContaining(item).map { it.id }.toSet()
+    }
+    val all = remember(personalVersion) { collections.all() }
+    var newCollection by remember(item.key) { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            VeyraChip(
+                text = if (isFavorite) "♥ In favorieten" else "♡ Favoriet",
+                selected = isFavorite,
+                onClick = {
+                    favorites.toggle(item)
+                    onPersonalChange()
+                },
+            )
+            VeyraChip(
+                text = if (isListed) "✓ Op kijklijst" else "＋ Kijklijst",
+                selected = isListed,
+                onClick = {
+                    watchlist.toggle(item)
+                    onPersonalChange()
+                },
+            )
+            if (watched) VeyraPill(text = "GEZIEN", color = VeyraColors.green)
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = if (rating != null) "Jouw cijfer · $rating/10 (nog eens klikken haalt het weg)" else "Jouw cijfer (1–10)",
+            color = VeyraColors.secondary,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        RatingPickerRow(
+            current = rating,
+            onPick = { value ->
+                ratings.setRating(item, value)
+                onPersonalChange()
+            },
+        )
+        Spacer(Modifier.height(14.dp))
+        Text("In collecties", color = VeyraColors.secondary, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        if (all.isEmpty()) {
+            Text(
+                text = "Nog geen collecties. Maak er hieronder een aan of op de pagina Collecties.",
+                color = VeyraColors.faint,
+                fontSize = 12.sp,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                all.forEach { collection ->
+                    val included = collection.id in membership
+                    VeyraChip(
+                        text = if (included) "✓ ${collection.name}" else collection.name,
+                        selected = included,
+                        onClick = {
+                            collections.toggleItem(item, collection.id)
+                            onPersonalChange()
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraTextField(
+                value = newCollection,
+                onValueChange = { newCollection = it.take(120) },
+                placeholder = "Nieuwe collectie, bijv. Kerstfilms",
+                modifier = Modifier.weight(1f),
+            )
+            VeyraButton(
+                text = "Maak en voeg toe",
+                enabled = newCollection.trim().isNotEmpty(),
+                onClick = {
+                    val created = collections.create(newCollection)
+                    collections.addItem(item, created.id)
+                    newCollection = ""
+                    onPersonalChange()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * De officiële TMDB-filmreeks waar deze film bij hoort (Apple: "Filmreeks" op de titelpagina), met
+ * alle films en de knop om hem als eigen collectie te bewaren. De officiële reeks blijft ongemoeid.
+ */
+@Composable
+private fun OfficialCollectionCard(
+    collection: FilmCollection,
+    collections: CollectionsStore,
+    personalVersion: Int,
+    onOpenItem: (CatalogItem) -> Unit,
+    onPersonalChange: () -> Unit,
+) {
+    val alreadySaved = remember(personalVersion, collection.id) {
+        collections.all().any { it.copiedFromTmdbCollectionId == collection.id }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "Filmreeks",
+                style = MaterialTheme.typography.h4,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
+            VeyraPill(text = "OFFICIËLE REEKS", color = VeyraColors.cyan)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(collection.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        if (collection.overview.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = collection.overview,
+                color = VeyraColors.secondary,
+                fontSize = 12.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 17.sp,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            collection.items.forEach { film ->
+                PosterCard(
+                    item = film,
+                    onClick = { onOpenItem(film) },
+                    modifier = Modifier.width(PosterCardWidth),
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            VeyraButton(
+                text = if (alreadySaved) "Al in je collecties" else "Bewaar als eigen collectie",
+                enabled = !alreadySaved && collection.items.isNotEmpty(),
+                onClick = {
+                    collections.saveAsOwn(collection.name, collection.id, collection.items)
+                    onPersonalChange()
+                },
+            )
+            Text(
+                text = "De officiële reeks blijft ongemoeid; je krijgt een eigen kopie om zelf te ordenen.",
+                color = VeyraColors.faint,
+                fontSize = 12.sp,
+            )
+        }
     }
 }

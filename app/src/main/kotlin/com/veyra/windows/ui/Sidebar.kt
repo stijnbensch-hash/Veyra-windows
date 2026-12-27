@@ -33,6 +33,7 @@ private val MainDestinations = listOf(
     VeyraDestination.Movies,
     VeyraDestination.Series,
     VeyraDestination.Library,
+    VeyraDestination.Collections,
     VeyraDestination.Favorites,
     VeyraDestination.History,
     VeyraDestination.Watchlist,
@@ -116,7 +117,7 @@ fun VeyraSidebar(
         }
         Column(Modifier.padding(start = 22.dp, end = 16.dp, top = 12.dp, bottom = 18.dp)) {
             Text(
-                text = "Reeks 2 · 0.2.0",
+                text = "Reeks 4 · 0.4.0",
                 color = VeyraColors.faint,
                 fontSize = 11.sp,
             )

@@ -15,12 +15,17 @@ data class CatalogItem(
     val backdropPath: String?,
     val year: String?,
     val rating: Double?,
+    /** IMDb-id, als de bron dat meegaf (een mediaserver of een titelvraag). */
+    val imdbId: String? = null,
+    /** Een volledig beeldadres uit een eigen lijst (favorieten, kijklijst, collectie); anders het TMDB-pad hierboven. */
+    val posterUrlOverride: String? = null,
+    val backdropUrlOverride: String? = null,
 ) {
     val key: String get() = "${kind.name}-$id"
 
-    fun posterUrl(width: Int = 500): String? = TmdbImages.url(posterPath, width)
+    fun posterUrl(width: Int = 500): String? = posterUrlOverride ?: TmdbImages.url(posterPath, width)
 
-    fun backdropUrl(width: Int = 1280): String? = TmdbImages.url(backdropPath, width)
+    fun backdropUrl(width: Int = 1280): String? = backdropUrlOverride ?: TmdbImages.url(backdropPath, width)
 }
 
 object TmdbImages {
