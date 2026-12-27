@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.type
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.TmdbClient
@@ -74,6 +75,7 @@ import com.veyra.windows.data.updater.UpdateController
 import com.veyra.windows.data.updater.UpdateUiState
 import com.veyra.windows.theme.VeyraBackground
 import com.veyra.windows.theme.VeyraTheme
+import com.veyra.windows.ui.screens.AskScreen
 import com.veyra.windows.ui.screens.CatalogScreen
 import com.veyra.windows.ui.screens.CollectionDetailScreen
 import com.veyra.windows.ui.screens.CollectionsScreen
@@ -91,6 +93,7 @@ import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
 import com.veyra.windows.ui.screens.SportsScreen
+import com.veyra.windows.ui.screens.SurpriseScreen
 import com.veyra.windows.ui.screens.TraktScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
@@ -200,6 +203,7 @@ fun VeyraRoot(
     val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
     val traktController = remember { TraktController(traktStore) }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
+    val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val backupManager = remember {
         PersonalBackupManager(
             favorites = favoritesStore,
@@ -679,6 +683,30 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     onOpenSettings = openSettings,
                                     onPersonalChange = personalChanged,
+                                )
+                                VeyraDestination.Ask -> AskScreen(
+                                    client = client,
+                                    favorites = favoritesStore,
+                                    watchlist = watchlistStore,
+                                    history = historyStore,
+                                    iptvStore = iptvStore,
+                                    iptvRepository = iptvRepository,
+                                    version = personalVersion,
+                                    onOpenItem = openItem,
+                                    onOpenLive = { destination = VeyraDestination.Live },
+                                    onOpenSettings = openSettings,
+                                    privacy = privacyGate,
+                                )
+                                VeyraDestination.Surprise -> SurpriseScreen(
+                                    client = client,
+                                    favorites = favoritesStore,
+                                    watchlist = watchlistStore,
+                                    history = historyStore,
+                                    shownStore = surpriseShownStore,
+                                    version = personalVersion,
+                                    onOpenItem = openItem,
+                                    onOpenSettings = openSettings,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,

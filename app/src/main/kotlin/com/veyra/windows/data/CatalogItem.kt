@@ -20,6 +20,8 @@ data class CatalogItem(
     /** Een volledig beeldadres uit een eigen lijst (favorieten, kijklijst, collectie); anders het TMDB-pad hierboven. */
     val posterUrlOverride: String? = null,
     val backdropUrlOverride: String? = null,
+    /** De genre-nummers van TMDB, zodat "Vraag Veyra" en "Verras me" een reden en gewicht kunnen geven. */
+    val genreIds: List<Int> = emptyList(),
 ) {
     val key: String get() = "${kind.name}-$id"
 

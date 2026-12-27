@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -84,12 +87,16 @@ fun VeyraTextField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isSecret: Boolean = false,
+    /** Enter in het veld (bijv. een vraag versturen); zonder opgave doet Enter niets bijzonders. */
+    onSubmit: (() -> Unit)? = null,
 ) {
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Default),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
         visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
         textStyle = TextStyle(
             color = Color.White,

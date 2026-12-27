@@ -52,13 +52,13 @@ val VeyraDestination.placeholderMessage: String
         VeyraDestination.Live ->
             "Live tv staat op het scherm Live zelf."
         VeyraDestination.Music ->
-            "Muziek en muziekvideo's volgen in reeks 6."
+            "Muziek en muziekvideo's volgen in een latere reeks."
         VeyraDestination.Podcasts ->
-            "Podcasts volgen in reeks 6."
+            "Podcasts volgen in een latere reeks."
         VeyraDestination.Ask ->
-            "Vraag Veyra en Verras me volgen in reeks 6, op het leermodel van je smaak."
+            "Vraag Veyra staat op het scherm Vraag Veyra zelf."
         VeyraDestination.Surprise ->
-            "Verras me volgt in reeks 6, op het leermodel van je smaak."
+            "Verras me staat op het scherm Verras me zelf."
         VeyraDestination.Trakt ->
             "Trakt staat op het scherm Trakt zelf."
         else -> "Deze pagina volgt in een latere reeks."

@@ -28,6 +28,8 @@ data class SavedTitle(
     val year: Int? = null,
     val rating: Double? = null,
     val addedAt: Long = 0L,
+    /** De genre-nummers van TMDB, voor "Verras me" en "Vraag Veyra". */
+    val genreIds: List<Int> = emptyList(),
 ) {
     fun toCatalogItem(): CatalogItem = CatalogItem(
         id = tmdbId?.toInt() ?: 0,
@@ -41,6 +43,7 @@ data class SavedTitle(
         imdbId = imdbId,
         posterUrlOverride = posterUrl,
         backdropUrlOverride = backdropUrl,
+        genreIds = genreIds,
     )
 
     companion object {
@@ -55,6 +58,7 @@ data class SavedTitle(
             year = item.year?.trim()?.take(4)?.toIntOrNull(),
             rating = item.rating,
             addedAt = addedAt,
+            genreIds = item.genreIds,
         )
     }
 }

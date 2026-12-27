@@ -118,7 +118,14 @@ private data class TmdbItemDto(
     val release_date: String? = null,
     val first_air_date: String? = null,
     val vote_average: Double? = null,
+    val genre_ids: List<Int> = emptyList(),
 )
+
+@Serializable
+private data class TmdbPersonDto(val id: Int = 0, val name: String? = null)
+
+@Serializable
+private data class TmdbPersonSearchDto(val results: List<TmdbPersonDto> = emptyList())
 
 private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
     val kind = kindHint ?: when (media_type) {
@@ -138,6 +145,7 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         backdropPath = backdrop_path?.trim()?.takeIf { it.isNotEmpty() },
         year = date?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) },
         rating = vote_average?.takeIf { it > 0.0 },
+        genreIds = genre_ids,
     )
 }
 
@@ -220,6 +228,30 @@ class TmdbClient(
         if (id <= 0) return emptyList()
         val path = if (kind == MediaKind.Movie) "movie/$id/recommendations" else "tv/$id/recommendations"
         return requestPage(path).mapNotNull { it.toItem(kind) }
+    }
+
+    /**
+     * De catalogus met filters, zoals Apple's en Google TV's `discover`: "Vraag Veyra" en "Verras me"
+     * geven hier genres, stemmingen, landen, jaren en een lengte aan TMDB mee.
+     */
+    suspend fun discover(kind: MediaKind, params: Map<String, String>, page: Int = 1): List<CatalogItem> {
+        val path = if (kind == MediaKind.Movie) "discover/movie" else "discover/tv"
+        return requestPage(path, params + ("page" to page.toString())).mapNotNull { it.toItem(kind) }
+    }
+
+    /** De titels die lijken op deze titel ("zoals Dark"): TMDB's `similar`-lijst. */
+    suspend fun similar(kind: MediaKind, id: Int): List<CatalogItem> {
+        if (id <= 0) return emptyList()
+        val path = if (kind == MediaKind.Movie) "movie/$id/similar" else "tv/$id/similar"
+        return requestPage(path).mapNotNull { it.toItem(kind) }
+    }
+
+    /** Het TMDB-nummer van een acteur, regisseur of maker, voor "een film met Tom Hanks". */
+    suspend fun searchPersonId(name: String): Int? {
+        val text = name.trim()
+        if (text.length < 2) return null
+        val body = get("search/person", mapOf("query" to text, "include_adult" to "false", "page" to "1"))
+        return json.decodeFromString<TmdbPersonSearchDto>(body).results.firstOrNull { it.id > 0 }?.id
     }
 
     /** De IMDb-id van een titel, voor lijsten die op IMDb nummeren; `null` als TMDB er geen heeft. */

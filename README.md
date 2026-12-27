@@ -4,19 +4,17 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 9** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 10** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
-vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7)
-en verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8) brengt reeks 9
-**de Trakt-koppeling**: je eigen gratis Trakt-app (client-id en geheim in de Windows Credential
-Manager), koppelen met een code op auth.trakt.tv, een Trakt-scherm met je kijklijst, verder
-kijken, geschiedenis, beoordelingen en eigen lijsten, en de kijkgeschiedenis in twee richtingen
-synchroniseren (uploaden en importeren, elk aan en uit te zetten). Een hart, kijklijst-keuze of
-cijfer op de titelpagina gaat mee naar Trakt. Simkl, MDBList, scrobbelen tijdens het afspelen,
-Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De
-volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
+verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8) en de Trakt-koppeling
+met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9) brengt reeks 10
+**Vraag Veyra en Verras me**: een vraag in gewoon Nederlands die op het toestel wordt begrepen
+(films, series en live tv, elk met de reden) en een verrassingslijstje met passende, gevarieerde
+titels uit je smaak. Simkl, MDBList, Kronix-sociaal, muziek, podcasts, Philips Hue en de latere
+reeksen volgen apart. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -193,6 +191,35 @@ staan.
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
+## Wat reeks 10 doet
+
+- **Vraag Veyra** (`data/ask/AskIntent.kt`, `AskFilter.kt`, `AskEngine.kt`, `ui/screens/AskScreen.kt`):
+  een zin als "iets korts en spannends", "een komedie zonder horror", "series zoals Dark",
+  "een film met Tom Hanks", "franse misdaadserie uit de jaren 90" of "wat is er nu live op tv?"
+  wordt lokaal gelezen (genres, stemmingen, uitsluitingen, landen, decennia, lengte, persoon,
+  voorbeeld, sport en live) zonder taalmodel of account. Dezelfde parser en filters als Apple's
+  `VeyraAskIntent`/`VeyraAskFilter` en Google TV's `ask/`: TMDB krijgt genres, stemmingen via
+  genres en keywords (thriller, horror, romantiek, geschiedenis en muziek bestaan voor series niet
+  als genre, wel als keywords), landen, jaren en lengte; films en series komen om de beurt, zonder
+  wat je al zag, zonder titels zonder poster of uit de toekomst. Elke titel en elke zender komt met
+  de echte reden ("Past bij je vraag (thriller) en is hoog beoordeeld.", "Lijkt op Dark.", "Sport,
+  nu op tv."). Vervolgvragen ("Iets anders", "Korter", "Liever een film", "Liever een serie",
+  "zonder horror") passen de vorige vraag aan en slaan eerder getoonde titels over. Live tv komt
+  uit je eigen IPTV-gids (wat er nu op staat).
+- **Verras me** (`data/ask/Surprise.kt`, `ui/screens/SurpriseScreen.kt`): vijf passende,
+  gevarieerde titels met de reden eronder ("Je kijkt veel komedie; dit is hoog beoordeeld en je
+  hebt het nog niet gezien.", "Lijkt op Dark, dat je keek."). Kandidaten komen uit
+  TMDB-aanbevelingen op je laatst bekeken en bewaarde titels, aangevuld met je favorieten en
+  kijklijst (en bij een koud begin de populaire titels van dit moment). Wat je al zag, privé
+  markeerde of de laatste 30 dagen al kreeg blijft weg; de gewichten komen uit de genres van je
+  eigen lijsten. Wat getoond is staat in `surprise-shown.json` (max 200); "Andere suggesties"
+  haalt een nieuw lijstje.
+- **Grenzen:** "Vraag Veyra" gebruikt de eigen taalregels en geen taalmodel op het apparaat
+  (Apple's `VeyraAskUnderstanding` heeft op de Mac een taalmodel; op Windows volgt dat later) en
+  "Verras me" heeft nog geen duim-knoppen per kaart die het smaakprofiel bijstellen. De tests
+  draaien op de Mac (`AskParserTest`, `AskEngineTest`, `SurpriseTest`); op Windows zelf is nog
+  niet gebouwd of geprobeerd.
+
 ## Wat reeks 9 doet
 
 - **Koppelen** (`data/trakt/TraktStore.kt`, `TraktClient.kt`, `TraktController.kt`): Trakt is een
@@ -215,11 +242,13 @@ staan.
 - **Titelpagina** (`DetailScreen.kt`): het hart, de kijklijst-keuze en het cijfer 1–10 gaan naast
   de eigen opslag ook naar Trakt als de koppeling er is. Lukt doorgeven niet, dan blijft de keuze
   op deze pc staan met een melding.
-- **Openbare lijsten** (`TraktListDiscovery` in `TraktClient.kt`): lijsten van andere kijkers rond
-  een titel ophalen, met een half uur bewaard en een sortering op likes en grootte; het scherm
-  "Op Trakt-lijsten" op de titelpagina volgt in een latere reeks.
-- **Grenzen:** live scrobbelen (`start`/`pause`/`stop`) tijdens het afspelen met de wachtrij
-  daarvoor, Simkl en MDBList-scores volgen apart. De koppeling is op de Mac getest met een lokale
+- **Openbare lijsten** (`TraktListDiscovery` in `TraktClient.kt`, `TraktListsSection.kt`): lijsten
+  van andere kijkers rond een titel ophalen, met een half uur bewaard en een sortering op likes en
+  grootte; "Op Trakt-lijsten" op de titelpagina toont de beste en opent een doorzoekbaar overzicht.
+- **Scrobbelen** (`TraktPlaybackScrobbler.kt`, `TraktOutbox.kt`): tijdens het afspelen gaat
+  start/pauze/stop naar Trakt; mislukte meldingen wachten in `trakt-outbox.json` (tot 500, zeven
+  dagen, met oplopende wachttijd) en gaan vanzelf mee als het netwerk het weer toestaat.
+- **Grenzen:** Simkl en MDBList-scores volgen apart. De koppeling is op de Mac getest met een lokale
   HTTP-server (apparaatcode, kijklijst, synchronisatie, foutpaden) en niet tegen het echte
   Trakt-account.
 
@@ -365,7 +394,8 @@ app/src/main/kotlin/com/veyra/windows/
     sports/               ESPN-parsers, client, opslag, logica en TheSportsDB-badges (6)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
-    trakt/                Trakt-koppeling: client, sleutels in de kluis, geschiedenissync, openbare lijsten
+    trakt/                Trakt-koppeling: client, sleutels in de kluis, geschiedenissync, openbare lijsten, scrobbler en wachtrij
+    ask/                  Vraag Veyra en Verras me: zinslezer, filters, zoekmotor, kiezer en getoonde titels
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia
       ServerModels.kt, ServerStore.kt, ServerHttp.kt
       JellyfinClient.kt   Jellyfin, Emby en Trellis
