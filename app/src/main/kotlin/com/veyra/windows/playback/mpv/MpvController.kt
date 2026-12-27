@@ -80,7 +80,10 @@ class MpvController private constructor(
 
     private val renderSignal = Semaphore(0)
     private val updateCallback = object : LibMpv.UpdateCallback {
-        override fun invoke(callbackData: Pointer) {
+        // Kotlin eist anders een niet-null `Pointer`; JNA geeft hier de callbackdata door die we zelf
+        // als null meegeven, waardoor elke aanroep een NullPointerException gaf en het beeld nooit
+        // werd bijgewerkt (de renderthread bleef op zijn 100 ms-polling hangen).
+        override fun invoke(callbackData: Pointer?) {
             renderSignal.release()
         }
     }
@@ -93,6 +96,7 @@ class MpvController private constructor(
     private var bufferStride = 0
     private var lastPositionEmit = 0L
     private var lastLogError: String? = null
+    private var lastErrorLog: String? = null
 
     init {
         // Sterke referentie naar de callback houden: anders ruimt de GC hem op terwijl mpv hem nog gebruikt.
@@ -116,6 +120,7 @@ class MpvController private constructor(
      */
     fun load(url: String, headers: Map<String, String> = emptyMap(), startSeconds: Double = 0.0) {
         pendingStartSeconds = if (startSeconds.isFinite() && startSeconds > 0) startSeconds else 0.0
+        lastErrorLog = null
         applyHeaders(headers)
         _state.update { it.copy(loaded = false, loadError = null, eofReached = false, positionSeconds = pendingStartSeconds, durationSeconds = 0.0) }
         command("loadfile", url, "replace")
@@ -323,15 +328,17 @@ class MpvController private constructor(
     }
 
     private fun handleLog(data: Pointer) {
-        // mpv_event_log_message: prefix (0), level (8), text (16), log_level (24)
+        // mpv_event_log_message: prefix (0), level (8), text (16), log_level (24).
+        // Een logregel op error-niveau is geen mislukte laadpoging: mpv schrijft er ook
+        // proefmeldingen over hardware-decoders (dxva2, CUDA, AVHWDeviceContext) die daarna
+        // netjes op software vallen. Alleen een echt mislukte bron (END_FILE met fout) is fataal,
+        // dus hier bewaren we de regel alleen voor de foutmelding en het diagnosebestand.
         val level = data.getPointer(8)?.getString(0, "UTF-8") ?: ""
         if (level != "error" && level != "fatal") return
-        val text = data.getPointer(16)?.getString(0, "UTF-8") ?: return
+        val text = data.getPointer(16)?.getString(0, "UTF-8")?.trim() ?: return
         if (text == lastLogError) return
         lastLogError = text
-        val error = MpvError(code = LibMpv.ERROR_LOADING_FAILED, message = text.trim(), raw = text.trim())
-        _state.update { it.copy(loadError = text.trim()) }
-        errorListener?.invoke(error)
+        lastErrorLog = text.take(400)
     }
 
     private fun handleFileLoaded() {
@@ -364,12 +371,13 @@ class MpvController private constructor(
             MpvError(
                 code = errorCode,
                 message = MpvRecovery.message(errorCode, errorText(errorCode)),
-                raw = errorText(errorCode),
+                raw = lastErrorLog ?: errorText(errorCode),
             )
         } else {
             null
         }
         _state.update { it.copy(loaded = false, eofReached = reason == MpvEndReason.Eof, loadError = error?.message) }
+        if (error != null) errorListener?.invoke(error)
         endedListener?.invoke(reason, error)
     }
 
@@ -522,6 +530,12 @@ class MpvController private constructor(
         params.setPointer(offset + 8, null)
 
         val result = mpv.mpv_render_context_render(renderContext, params)
+        // Houd de hulpbuffers bereikbaar tot na de native aanroep; JNA geeft het geheugen vrij
+        // zodra de Java-objecten niet meer bereikbaar zijn.
+        java.lang.ref.Reference.reachabilityFence(sizeMemory)
+        java.lang.ref.Reference.reachabilityFence(formatMemory)
+        java.lang.ref.Reference.reachabilityFence(strideMemory)
+        java.lang.ref.Reference.reachabilityFence(params)
         if (result < 0) {
             if (force) sizeDirty = true
             return
@@ -671,6 +685,8 @@ class MpvController private constructor(
             params.setPointer(24, null)
             val context = PointerByReference()
             val result = library.mpv_render_context_create(context, handle, params)
+            java.lang.ref.Reference.reachabilityFence(apiType)
+            java.lang.ref.Reference.reachabilityFence(params)
             if (result < 0) return null
             return context.value
         }

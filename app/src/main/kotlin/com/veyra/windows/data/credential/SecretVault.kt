@@ -146,6 +146,12 @@ class WindowsCredentialVault(private val prefix: String = "Veyra/") : SecretVaul
         credential.userName = userMemory
         credential.write()
         val ok = library.CredWriteW(credential.pointer, 0)
+        // De structurele wijzers wijzen naar deze JNA-buffers; houd ze tot na de aanroep bereikbaar.
+        java.lang.ref.Reference.reachabilityFence(targetMemory)
+        java.lang.ref.Reference.reachabilityFence(commentMemory)
+        java.lang.ref.Reference.reachabilityFence(userMemory)
+        java.lang.ref.Reference.reachabilityFence(blobMemory)
+        java.lang.ref.Reference.reachabilityFence(credential)
         if (!ok) throw IllegalStateException("De Windows Credential Manager weigerde de sleutel (fout ${Native.getLastError()}).")
     }
 

@@ -46,7 +46,8 @@ interface LibMpv : Library {
     fun mpv_render_context_free(context: Pointer)
 
     interface UpdateCallback : Callback {
-        fun invoke(callbackData: Pointer)
+        /** `callbackData` is de `void *` die bij het zetten van de callback is meegegeven; die mag null zijn. */
+        fun invoke(callbackData: Pointer?)
     }
 
     companion object {
