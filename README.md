@@ -501,10 +501,12 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 
 ## Wat reeks 8 doet
 
-- **Icoon** (`app/src/main/resources/icons/veyra.ico`): het goedgekeurde Windows-icoon uit de
-  Veyra Brand Kit (16, 24, 32, 48, 64, 128 en 256 px) staat in de jpackage-installateur
-  (`iconFile` in `app/build.gradle.kts`), in het venster (`Window(icon = ...)`) en in het
-  systeemvak voor meldingen. De merklettertypen (`fonts/VeyraDisplay.ttf`, `fonts/VeyraTagline.ttf`)
+- **Icoon** (`app/src/main/resources/icons/veyra.ico`, `icons/veyra-icon-256.png`): het
+  Veyra-app-icoon zoals op iPhone, iPad en Mac (`Veyra-iOS/AppIcon.appiconset` en
+  `Veyra-macOS/MacAppIcon.appiconset` zijn identiek), met dezelfde maten 16, 24, 32, 48, 64,
+  128 en 256 px in de jpackage-installateur (`iconFile` in `app/build.gradle.kts`), in het
+  venster (`Window(icon = ...)`) en in het systeemvak voor meldingen. Het merk-icoon uit de
+  losse Brand Kit-week is vervangen: dat is niet het logo dat de app op Apple draagt. De merklettertypen (`fonts/VeyraDisplay.ttf`, `fonts/VeyraTagline.ttf`)
   en het startmerk (`branding/LaunchBrandmark.png`) komen uit Apple's branding.
 - **Opstartscherm** (`ui/LaunchAnimation.kt`, `theme/VeyraBrandFonts.kt`): over de app heen zoals
   Apple's `LaunchAnimationView` — het merk, VEYRA en "ALL YOUR MEDIA. ONE PLACE." in zilver met

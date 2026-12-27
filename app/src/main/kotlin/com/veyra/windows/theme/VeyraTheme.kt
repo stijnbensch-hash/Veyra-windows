@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -197,7 +198,7 @@ fun Modifier.veyraCard(active: Boolean = false, radius: Dp = VeyraRadius.card, p
     val frame = if (active) {
         VeyraFrame.active
     } else {
-        Brush.horizontalGradient(listOf(Color.White.copy(alpha = if (primary) 0.24f else 0.10f)))
+        SolidColor(Color.White.copy(alpha = if (primary) 0.24f else 0.10f))
     }
     return this
         .shadow(

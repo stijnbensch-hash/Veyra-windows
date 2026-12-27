@@ -544,7 +544,7 @@ private fun CatalogHero(
             .background(VeyraColors.surface)
             .border(
                 width = if (hovered) 2.dp else 1.dp,
-                brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
+                brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
                 shape = shape,
             )
             .hoverable(interaction),

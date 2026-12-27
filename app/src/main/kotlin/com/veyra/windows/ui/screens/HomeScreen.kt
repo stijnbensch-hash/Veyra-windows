@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -731,7 +732,7 @@ private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Un
             .background(VeyraColors.surface)
             .border(
                 width = if (hovered) 2.dp else 1.dp,
-                brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
+                brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
                 shape = shape,
             )
             .hoverable(interaction),
@@ -1024,7 +1025,7 @@ private fun WideCard(
                 .fillMaxSize()
                 .border(
                     width = if (hovered) 2.5.dp else 1.dp,
-                    brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
+                    brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
                     shape = shape,
                 ),
         )
@@ -1069,7 +1070,7 @@ private fun SocialPosterCard(
                 .background(VeyraColors.surface)
                 .border(
                     width = if (hovered) 2.5.dp else 1.dp,
-                    brush = if (hovered) VeyraFrame.active else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.10f))),
+                    brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
                     shape = shape,
                 ),
         ) {
