@@ -29,6 +29,9 @@ data class LibraryItem(
     /** "Movie", "Series" of "Episode". */
     val type: String,
     val name: String,
+    /** Uitvoerder en genre: muziekvideo's dragen die in de bibliotheek en ze horen op de kaart. */
+    val artist: String? = null,
+    val genre: String? = null,
     val overview: String = "",
     val year: Int? = null,
     val season: Int? = null,

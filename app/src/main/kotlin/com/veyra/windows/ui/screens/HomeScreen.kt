@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.musicvideo.MusicVideoStore
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +90,8 @@ fun HomeScreen(
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
     privacy: PrivacyGate? = null,
     mdbList: MdbListController? = null,
+    musicVideos: MusicVideoStore? = null,
+    onOpenMusic: () -> Unit = {},
     onReady: () -> Unit = {},
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
@@ -175,6 +179,8 @@ fun HomeScreen(
             onContinueWatching,
             privacy,
             shelves,
+            musicVideos,
+            onOpenMusic,
         )
     }
 }
@@ -187,6 +193,8 @@ private fun HomeContent(
     onContinueWatching: (WatchProgressEntry) -> Unit,
     privacy: PrivacyGate?,
     shelves: List<HomeShelf>,
+    musicVideos: MusicVideoStore? = null,
+    onOpenMusic: () -> Unit = {},
 ) {
     val trending = PrivacyFilter.visibleCatalog(state.trending, privacy)
     val movies = PrivacyFilter.visibleCatalog(state.movies, privacy)
@@ -225,6 +233,11 @@ private fun HomeContent(
             val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
             if (visible.isNotEmpty()) {
                 PosterRow(title = shelf.name, entries = visible, onOpenItem = onOpenItem)
+            }
+        }
+        if (musicVideos != null) {
+            item(key = "musicvideos") {
+                MusicVideoHomeShelf(store = musicVideos, onOpen = onOpenMusic)
             }
         }
     }

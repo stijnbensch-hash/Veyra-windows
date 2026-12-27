@@ -11,10 +11,11 @@ Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6)
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
 verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
 met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9), Vraag Veyra en
-Verras me (reeks 10) en de Simkl-koppeling en MDBList (reeks 11) brengt reeks 12 **podcasts**:
-abonneren met een feedadres, zoeken en aanbevelingen met je eigen Podcast Index-sleutel, de speler
-met video, snelheid, slaaptimer en wachtrij, en verder luisteren met merkteken. Kronix-sociaal,
-muziek, Philips Hue en de latere reeksen volgen apart.
+Verras me (reeks 10), de Simkl-koppeling en MDBList (reeks 11) en **podcasts** (reeks 12) brengt
+reeks 13 **muziekvideo's**: de Apple-catalogus en je eigen clips, lijsten in `musicvideos.json`,
+slimme shuffle met smaak en wachttijd, decennium- en letterfilters, de MTV-kaart en de speler op
+libmpv met wachtrij en een voorbeeld van dertig seconden. Kronix-sociaal, muziek en Philips Hue
+volgen apart.
 De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -190,6 +191,52 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 13 doet
+
+- **Muziekvideo's** (`data/musicvideo/`, `ui/screens/MusicVideosScreen.kt`): het scherm **Muziek**
+  in de zijbalk heeft drie gezichten. **Ontdek** toont de populaire clips van Apple Music (de
+  topfeed), de eigen muziekvideo's van je Jellyfin-, Emby- of Trellis-servers, de artiesten en je
+  eigen lijsten. **Lijsten** bundelt Bibliotheek, Favorieten en je eigen lijsten, met een lijst
+  openen, sorteren (A–Z, Z–A, laatst toegevoegd, meest bekeken), filteren op decennium en letter
+  (op artiest of op titel), alles afspelen of shuffelen, een clip uit de lijst halen en een lijst
+  verwijderen. **Zoeken** vraagt de Apple-catalogus (iTunes-zoeken) en je eigen bibliotheek en zet
+  de treffers in lettersecties; op elke kaart staat waar de clip al staat.
+- **Identiteit en catalogus** (`MusicVideoIdentity`, `MusicVideoCatalog`): een clip is
+  `musicvideo:itunes:<trackId>` of `musicvideo:youtube:<videoId>`, een artiest
+  `artist:itunes:<artistId>`. De catalogus leest de iTunes-zoek-API en de topfeed, houdt de
+  verzoeken in een eigen tempo (ongeveer twintig per minuut) en bewaart antwoorden kort in het
+  geheugen; de topfeed en eigen clips worden samengevoegd en ontdubbeld op titel en artiest.
+- **Lijsten en opslag** (`MusicVideoStore`): Bibliotheek en Favorieten bestaan altijd; eigen
+  lijsten maken, hernoemen en verwijderen gaat lokaal. Lijsten, wachtrij, smaak en uitgekeken
+  beurten staan in `%APPDATA%\Veyra\musicvideos.json`; streamadressen worden nooit bewaard.
+  Favorieten zijn een lijst, "bekeken" telt uitgekeken beurten die minstens tien minuten uit
+  elkaar liggen en minstens de helft van de clip duurden (dezelfde regel als Google TV).
+- **Slimme shuffle** (`MusicVideoShuffleRule`): de volgorde weegt wat je graag ziet, spreidt
+  dezelfde artiest uit en geeft een clip die je net zag zeven dagen rust; clips die je binnen
+  twintig seconden wegzapt of overslaat zakken in smaak. Een geschudde lijst begint bij de clip
+  die je koos en schudt de rest; "opnieuw schudden" kan ook de hele lijst pakken.
+- **Speler** (`MusicVideoPlayer`, `ui/screens/MusicVideoPlayerScreen.kt`): libmpv speelt de hele
+  clip van je eigen server of de rest van een geschudde lijst, met de wachtrij als paneel (tikken
+  om te springen, een clip eruit halen, alles wissen), vorige/volgende, pauzeren, shuffelen en
+  zoeken in de tijdbalk. Vindt de speler geen bron, dan blijft de clip staan met de reden en de
+  knop **Bekijk fragment** voor het fragment van dertig seconden uit de Apple-catalogus; een
+  fragment speelt af maar telt niet als wegzappen en de rij loopt na een fragment niet door. De
+  MTV-kaart met titel en artiest staat in de eerste zes seconden en in de laatste tien seconden van
+  een hele clip, niet van een fragment.
+- **Home en bediening:** Home krijgt een plank **Muziekvideo's** met de populaire en eigen clips;
+  een tik opent het scherm Muziekvideo's. In de speler sluit **Sluiten** of Escape; de privacygate
+  verbergt ook hier titels die je in de privémodus verborgen hebt.
+- **Tests:** `MusicVideoModelsTest`, `MusicVideoShuffleTest`, `MusicVideoCatalogTest` en
+  `MusicVideoStoreTest` dekken identiteit, lijsten, sorteren, filters, MTV-regels, delen,
+  schudvolgorde, smaak, het tempo van verzoeken, het lezen van de topfeed, de catalogus met een
+  lokale HTTP-server en het bewaren van lijsten, wachtrij, smaak en beurten; de volledige
+  Windows-suite van 292 tests is op de Mac groen.
+- **Grenzen en afwijkingen:** de Apple-catalogus is een openbare feed en geen ingelogde
+  Apple Music-verzameling; eigen lijsten staan op dit toestel en niet in een Kronix-account (die
+  koppeling volgt apart); er is geen losse mini-speler onderaan het venster (de speler is een
+  volledig scherm met een wachtrijpaneel). Niet op Windows gebouwd, niet in CrossOver geprobeerd en
+  niet met een echte mediabibliotheek vol muziekvideo's getest.
 
 ## Wat reeks 12 doet
 

@@ -40,6 +40,8 @@ import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.musicvideo.MusicVideoPlayer
+import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.mdblist.MdbListStore
 import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.simkl.SimklStore
@@ -96,6 +98,8 @@ import com.veyra.windows.ui.screens.HomeScreen
 import com.veyra.windows.ui.screens.LibraryScreen
 import com.veyra.windows.ui.screens.LiveTvScreen
 import com.veyra.windows.ui.screens.MultiviewScreen
+import com.veyra.windows.ui.screens.MusicVideoPlayerOverlay
+import com.veyra.windows.ui.screens.MusicVideosScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
 import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.PodcastMiniBar
@@ -282,6 +286,17 @@ fun VeyraRoot(
     var multiview by remember { mutableStateOf<MultiviewLaunch?>(null) }
     var liveOnFinished by remember { mutableStateOf<((Long) -> Unit)?>(null) }
     var liveStartedAt by remember { mutableStateOf<Long?>(null) }
+    val musicVideoStore = remember { MusicVideoStore(dataDir.resolve("musicvideos.json")) }
+    val musicVideoPlayer = remember {
+        MusicVideoPlayer(
+            store = musicVideoStore,
+            accountsProvider = { accounts },
+            onTakeOver = { playing = null },
+        )
+    }
+    DisposableEffect(musicVideoPlayer) {
+        onDispose { musicVideoPlayer.dispose() }
+    }
     val subtitleService = remember { SubtitleService { playbackSettings } }
     val introDb = remember { IntroDbClient(apiKey = { playbackSettings.introDbApiKey }) }
     val client = remember(settings.tmdbReadAccessToken, settings.language, settings.region) {
@@ -409,7 +424,10 @@ fun VeyraRoot(
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val ctrl = event.isCtrlPressed
                     val shift = event.isShiftPressed
-                    if (showUnlock && event.key == Key.Escape) {
+                    if (musicVideoPlayer.state.open && event.key == Key.Escape) {
+                        musicVideoPlayer.close()
+                        true
+                    } else if (showUnlock && event.key == Key.Escape) {
                         showUnlock = false
                         true
                     } else if (event.key == Key.F11) {
@@ -613,6 +631,8 @@ fun VeyraRoot(
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
+                                    musicVideos = musicVideoStore,
+                                    onOpenMusic = { destination = VeyraDestination.Music },
                                     onReady = onHomeReady,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(
@@ -791,6 +811,12 @@ fun VeyraRoot(
                                     },
                                     onBack = { destination = VeyraDestination.Home },
                                 )
+                                VeyraDestination.Music -> MusicVideosScreen(
+                                    store = musicVideoStore,
+                                    player = musicVideoPlayer,
+                                    accounts = accounts,
+                                    privacy = privacyGate,
+                                )
                                 else -> PlaceholderScreen(destination)
                             }
                         }
@@ -811,6 +837,9 @@ fun VeyraRoot(
                         }
                     }
                 }
+            }
+            if (musicVideoPlayer.state.open) {
+                MusicVideoPlayerOverlay(player = musicVideoPlayer)
             }
             if (showUnlock) {
                 PrivacyUnlockDialog(

@@ -507,6 +507,18 @@ fun jellyfinLibraryItem(account: MediaServerAccount, json: JSONObject): LibraryI
     val imdbId = imdbKey?.let { providerIds?.optString(it)?.trim()?.takeIf { value -> value.startsWith("tt") && value.length >= 9 } }
     val headers = if (account.secret.isNotBlank()) mapOf("X-Emby-Token" to account.secret) else emptyMap()
     val base = account.apiBase
+    fun firstText(arrayName: String, singleName: String): String? {
+        val array = json.optJSONArray(arrayName)
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val value = array.optString(i).trim()
+                if (value.isNotEmpty()) return value
+            }
+        }
+        return json.optString(singleName).trim().takeIf { it.isNotEmpty() }
+    }
+    val artist = firstText("Artists", "AlbumArtist")
+    val genre = firstText("Genres", "Genre")
     fun image(backdrop: Boolean): String? = runCatching {
         base.trimEnd('/').toHttpUrl().newBuilder()
             .addPathSegment("Items").addPathSegment(id)
@@ -520,6 +532,8 @@ fun jellyfinLibraryItem(account: MediaServerAccount, json: JSONObject): LibraryI
         serverId = account.id,
         type = type,
         name = json.optString("Name").ifBlank { "Onbekende titel" },
+        artist = artist,
+        genre = genre,
         overview = json.optString("Overview").trim(),
         year = json.optInt("ProductionYear", 0).takeIf { it > 0 },
         season = json.optInt("ParentIndexNumber", -1).takeIf { it >= 0 },
