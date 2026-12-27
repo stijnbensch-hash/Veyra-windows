@@ -1,5 +1,6 @@
 package com.veyra.windows.data.servers
 
+import com.veyra.windows.data.credential.FileSecretVault
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import kotlinx.coroutines.runBlocking
@@ -104,7 +105,8 @@ class ServersTest {
     fun serverStoreRoundTripsTogglesAndRemoves() {
         val dir = Files.createTempDirectory("veyra-servers")
         val file = dir.resolve("servers.json")
-        val store = ServerStore(file)
+        val vaultFile = dir.resolve("secrets.json")
+        val store = ServerStore(file, FileSecretVault(vaultFile))
         val one = MediaServerAccount(
             name = "Thuis",
             kind = ServerKind.Jellyfin,
@@ -122,6 +124,8 @@ class ServersTest {
         )
         store.save(listOf(one, two))
         assertEquals(listOf(one, two), store.load())
+        assertFalse(Files.readString(file).contains("token-1"))
+        assertTrue(Files.readString(vaultFile).contains("token-1"))
         store.setEnabled(one.id, false)
         assertFalse(store.load().first { it.id == one.id }.enabled)
         store.remove(two.id)
@@ -132,6 +136,7 @@ class ServersTest {
         store.save(many)
         assertEquals(ServerStore.MAX_SERVERS, store.load().size)
         Files.deleteIfExists(file)
+        Files.deleteIfExists(vaultFile)
         Files.deleteIfExists(dir)
     }
 

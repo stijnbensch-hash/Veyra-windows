@@ -40,6 +40,8 @@ import com.veyra.windows.data.personal.NowTimelineDay
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
@@ -88,6 +90,7 @@ fun VeyraNowScreen(
     onPersonalChange: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onOpenSettings: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
@@ -106,13 +109,15 @@ fun VeyraNowScreen(
 
     var attempt by remember(client) { mutableIntStateOf(0) }
     var state by remember(client) { mutableStateOf<NowLoad>(NowLoad.Loading) }
+    val privacyLocked = privacy?.isLocked
+    val privacyState = privacy?.store?.state
 
-    LaunchedEffect(client, attempt, version) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState) {
         state = NowLoad.Loading
         state = try {
-            val favoriteList = favorites.all()
-            val watchList = watchlist.all()
-            val events = history.all()
+            val favoriteList = PrivacyFilter.visibleSaved(favorites.all(), privacy)
+            val watchList = PrivacyFilter.visibleSaved(watchlist.all(), privacy)
+            val events = PrivacyFilter.visibleEvents(history.all(), privacy)
             val ratingMap = ratings.all()
             val seeds = NowLogic.seeds(favoriteList, watchList, events, limit = 3)
             val seen = NowLogic.seenIds(favoriteList, watchList, events)
@@ -125,7 +130,8 @@ fun VeyraNowScreen(
                         val items = runCatching {
                             client.recommendations(seed.kind, seed.tmdbId.toInt())
                         }.getOrDefault(emptyList())
-                        NowRail(seed.title, NowLogic.filterUnseen(items, seen).take(18))
+                        val visible = PrivacyFilter.visibleCatalog(items, privacy)
+                        NowRail(seed.title, NowLogic.filterUnseen(visible, seen).take(18))
                     }
                 }
                 val airingTask = watchSeries.map { saved ->
@@ -137,7 +143,7 @@ fun VeyraNowScreen(
                 railsTask.awaitAll().filter { it.items.isNotEmpty() } to airingTask.awaitAll().filterNotNull()
             }
             val (rails, derived) = loaded
-            val stored = reminders.all()
+            val stored = PrivacyFilter.visibleReminders(reminders.all(), privacy)
             val storedKeys = stored.map { it.titleKey }.toSet()
             val merged = stored + derived.filterNot { it.titleKey in storedKeys }
             val days = NowLogic.timeline(merged, LocalDate.now())

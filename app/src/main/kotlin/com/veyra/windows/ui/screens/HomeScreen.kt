@@ -45,6 +45,8 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.playback.WatchProgressEntry
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
@@ -79,6 +81,7 @@ fun HomeScreen(
     onOpenItem: (CatalogItem) -> Unit,
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
+    privacy: PrivacyGate? = null,
 ) {
     if (!client.hasToken) {
         Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
@@ -126,7 +129,7 @@ fun HomeScreen(
                 }
             }
         }
-        is HomeLoad.Ready -> HomeContent(current, onOpenItem, continueWatching, onContinueWatching)
+        is HomeLoad.Ready -> HomeContent(current, onOpenItem, PrivacyFilter.visibleProgress(continueWatching, privacy), onContinueWatching, privacy)
     }
 }
 
@@ -136,14 +139,18 @@ private fun HomeContent(
     onOpenItem: (CatalogItem) -> Unit,
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
+    privacy: PrivacyGate?,
 ) {
-    val hero = state.trending.firstOrNull { it.backdropPath != null }
-        ?: state.trending.firstOrNull()
-        ?: state.movies.firstOrNull()
+    val trending = PrivacyFilter.visibleCatalog(state.trending, privacy)
+    val movies = PrivacyFilter.visibleCatalog(state.movies, privacy)
+    val series = PrivacyFilter.visibleCatalog(state.series, privacy)
+    val hero = trending.firstOrNull { it.backdropPath != null }
+        ?: trending.firstOrNull()
+        ?: movies.firstOrNull()
     val rows = listOf(
-        "Trending" to state.trending,
-        "Films" to state.movies,
-        "Series" to state.series,
+        "Trending" to trending,
+        "Films" to movies,
+        "Series" to series,
     ).filter { it.second.isNotEmpty() }
 
     LazyColumn(

@@ -56,6 +56,9 @@ fun VeyraSidebar(
     destination: VeyraDestination,
     onSelect: (VeyraDestination) -> Unit,
     modifier: Modifier = Modifier,
+    privacyLocked: Boolean = false,
+    hasPrivacyPin: Boolean = false,
+    onPrivacyAction: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -117,8 +120,20 @@ fun VeyraSidebar(
             }
         }
         Column(Modifier.padding(start = 22.dp, end = 16.dp, top = 12.dp, bottom = 18.dp)) {
+            if (hasPrivacyPin || privacyLocked) {
+                VeyraChip(
+                    text = when {
+                        privacyLocked && hasPrivacyPin -> "Ontgrendelen"
+                        privacyLocked -> "Privé"
+                        else -> "Vergrendelen"
+                    },
+                    selected = privacyLocked,
+                    onClick = onPrivacyAction,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             Text(
-                text = "Reeks 6 · 0.6.0",
+                text = "Reeks 7 · 0.7.0",
                 color = VeyraColors.faint,
                 fontSize = 11.sp,
             )

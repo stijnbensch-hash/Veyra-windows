@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.personal.FavoritesSort
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraChip
@@ -37,8 +39,11 @@ fun FavoritesScreen(
     onSortChange: (FavoritesSort) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     version: Int,
+    privacy: PrivacyGate? = null,
 ) {
-    val entries = remember(version, favorites) { favorites.all() }
+    val entries = remember(version, favorites, privacy?.isLocked, privacy?.store?.state) {
+        PrivacyFilter.visibleSaved(favorites.all(), privacy)
+    }
     val items = remember(entries, sort) { sort.sorted(entries.map { it.toCatalogItem() }) }
     SavedTitlesContent(
         title = "Favorieten",
@@ -77,8 +82,11 @@ fun WatchlistScreen(
     watchlist: SavedTitlesStore,
     onOpenItem: (CatalogItem) -> Unit,
     version: Int,
+    privacy: PrivacyGate? = null,
 ) {
-    val entries = remember(version, watchlist) { watchlist.all() }
+    val entries = remember(version, watchlist, privacy?.isLocked, privacy?.store?.state) {
+        PrivacyFilter.visibleSaved(watchlist.all(), privacy)
+    }
     val items = remember(entries) { entries.map { it.toCatalogItem() } }
     SavedTitlesContent(
         title = "Kijklijst",

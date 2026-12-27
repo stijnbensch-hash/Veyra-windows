@@ -1,0 +1,118 @@
+package com.veyra.windows.data.settings
+
+import java.text.Normalizer
+import java.util.Locale
+
+/** De pagina's die Instellingen op Windows heeft (Apple: `SettingsDestination`). */
+enum class SettingsPage(val title: String) {
+    General("Algemeen"),
+    Playback("Afspelen"),
+    Sources("Bronnen"),
+    LiveTv("Live tv"),
+    Sports("Sport"),
+    Privacy("Privé"),
+    Data("Data"),
+    Shortcuts("Sneltoetsen"),
+    About("Over"),
+}
+
+data class SettingsSearchEntry(
+    val page: SettingsPage,
+    val title: String,
+)
+
+/**
+ * Zoeken in Instellingen, gelijk aan Apple's `VeyraSettingsSearch`: alle woorden van de zoekopdracht
+ * moeten in de naam van de instelling of de naam van de pagina staan. Hoofdletters en accenten doen
+ * niet mee. Een treffer opent die pagina.
+ */
+object SettingsSearch {
+    private val entries: List<SettingsSearchEntry> = buildList {
+        page(
+            SettingsPage.General,
+            listOf(
+                "TMDB", "TMDB API Read Access Token", "Taal", "Regio", "Tekstgrootte", "Klein", "Standaard",
+                "Middel", "Groot", "Extra groot", "Meldingen", "Meldingen aan", "Herinneringen melden",
+            ),
+        )
+        page(
+            SettingsPage.Playback,
+            listOf(
+                "Volgende aflevering automatisch afspelen", "Aftelklok", "Skipknoppen tonen",
+                "Skipmarkers online ophalen", "Intro automatisch overslaan", "Recap automatisch overslaan",
+                "Aftiteling automatisch overslaan", "Preview automatisch overslaan", "Ondertitels",
+                "Ondertitelmodus", "Ondertiteltaal", "Audiotaal", "Slechthorenden",
+                "OpenSubtitles", "SubDL", "SubSource", "TheIntroDB", "Volume",
+            ),
+        )
+        page(
+            SettingsPage.Sources,
+            listOf(
+                "Mediaservers", "Jellyfin", "Emby", "Plex", "Trellis", "WebDAV", "Server toevoegen",
+                "Formaatfilters", "Bronvolgorde", "Standaardvolgorde",
+            ),
+        )
+        page(
+            SettingsPage.LiveTv,
+            listOf(
+                "IPTV-providers", "Live tv", "M3U", "Xtream", "Playlist", "Gids", "XMLTV",
+            ),
+        )
+        page(
+            SettingsPage.Sports,
+            listOf(
+                "Jouw teams", "Team zoeken", "Competities", "Weergave", "Sport", "ESPN", "TheSportsDB",
+                "Favoriete teams", "Uitslag verbergen",
+            ),
+        )
+        page(
+            SettingsPage.Privacy,
+            listOf(
+                "Pincode", "Pincode instellen", "Ontgrendelen", "Vergrendelen", "Nu vergrendelen",
+                "Privé", "Privé-bronnen", "Privé-titels", "Mediaservers", "IPTV-providers",
+                "Categorieën", "Collecties", "Pincode vergeten", "Pincode verwijderen",
+            ),
+        )
+        page(
+            SettingsPage.Data,
+            listOf(
+                "Persoonlijk en back-up", "Back-up", "Maak back-up", "Herstel uit back-up",
+                "Favorieten", "Kijklijst", "Kijkgeschiedenis", "Cijfers", "Collecties", "Herinneringen",
+            ),
+        )
+        page(
+            SettingsPage.Shortcuts,
+            listOf(
+                "Sneltoetsen", "Zoeken", "Instellingen", "Home", "Veyra Now", "Films", "Series",
+                "Bibliotheek", "Vastleggen", "Terug", "Vergrendelen",
+            ),
+        )
+        page(
+            SettingsPage.About,
+            listOf(
+                "Over Veyra", "Versie", "Reeksen", "Instellingenbestand", "Credential Manager",
+            ),
+        )
+    }
+
+    private fun MutableList<SettingsSearchEntry>.page(page: SettingsPage, titles: List<String>) {
+        add(SettingsSearchEntry(page, page.title))
+        titles.forEach { title -> add(SettingsSearchEntry(page, title)) }
+    }
+
+    fun all(): List<SettingsSearchEntry> = entries
+
+    fun results(query: String): List<SettingsSearchEntry> {
+        val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.map(::normalize)
+        if (words.isEmpty()) return emptyList()
+        return entries.filter { entry ->
+            val text = normalize(entry.title + " " + entry.page.title)
+            words.all { word -> text.contains(word) }
+        }.distinct()
+    }
+
+    private fun normalize(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+}

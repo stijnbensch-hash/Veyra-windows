@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,12 +55,13 @@ fun VeyraButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.45f)
             .hoverable(interaction, enabled = enabled)
             .clip(RoundedCornerShape(12.dp))
-            .veyraCard(active = hovered && enabled, radius = 12.dp, primary = true)
+            .veyraCard(active = (hovered || focused) && enabled, radius = 12.dp, primary = true)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -128,6 +130,7 @@ fun VeyraNavItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(11.dp)
     val fill: Brush = when {
         selected -> Brush.linearGradient(
@@ -137,7 +140,7 @@ fun VeyraNavItem(
                 VeyraColors.red.copy(alpha = 0.12f),
             ),
         )
-        hovered -> SolidColor(Color.White.copy(alpha = 0.065f))
+        hovered || focused -> SolidColor(Color.White.copy(alpha = if (focused) 0.14f else 0.065f))
         else -> SolidColor(Color.Transparent)
     }
     Row(
@@ -145,7 +148,7 @@ fun VeyraNavItem(
             .fillMaxWidth()
             .clip(shape)
             .background(fill, shape)
-            .then(if (selected) Modifier.border(1.dp, VeyraFrame.active, shape) else Modifier)
+            .then(if (selected || focused) Modifier.border(1.dp, VeyraFrame.active, shape) else Modifier)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),

@@ -3,7 +3,10 @@ package com.veyra.windows.data
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.veyra.windows.data.credential.FileSecretVault
+import com.veyra.windows.data.credential.SecretKeys
 import java.nio.file.Files
 
 class AppSettingsTest {
@@ -18,7 +21,9 @@ class AppSettingsTest {
     fun settingsRoundTripThroughFile() {
         val dir = Files.createTempDirectory("veyra-settings")
         val file = dir.resolve("settings.json")
-        val store = SettingsStore(file)
+        val vaultFile = dir.resolve("secrets.json")
+        val vault = FileSecretVault(vaultFile)
+        val store = SettingsStore(file, vault)
         val original = AppSettings(
             tmdbReadAccessToken = "token-123",
             language = "en-US",
@@ -26,8 +31,26 @@ class AppSettingsTest {
         )
         store.save(original)
         assertEquals(original, store.load())
-        assertTrue(Files.readString(file).contains("token-123"))
+        assertFalse(Files.readString(file).contains("token-123"))
+        assertTrue(Files.readString(vaultFile).contains("token-123"))
         Files.deleteIfExists(file)
+        Files.deleteIfExists(vaultFile)
+        Files.deleteIfExists(dir)
+    }
+
+    @Test
+    fun settingsVerhuistOudeTmdbSleutelNaarDeKluis() {
+        val dir = Files.createTempDirectory("veyra-settings-legacy")
+        val file = dir.resolve("settings.json")
+        val vaultFile = dir.resolve("secrets.json")
+        val vault = FileSecretVault(vaultFile)
+        Files.writeString(file, """{"tmdbReadAccessToken":"oud-token","language":"nl-NL","region":"NL"}""")
+        val store = SettingsStore(file, vault)
+        assertEquals("oud-token", store.load().tmdbReadAccessToken)
+        assertEquals("oud-token", vault.get(SecretKeys.TMDB_TOKEN))
+        assertFalse(Files.readString(file).contains("oud-token"))
+        Files.deleteIfExists(file)
+        Files.deleteIfExists(vaultFile)
         Files.deleteIfExists(dir)
     }
 

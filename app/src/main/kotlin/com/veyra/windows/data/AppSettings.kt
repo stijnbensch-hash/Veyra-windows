@@ -1,5 +1,8 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.credential.SecretKeys
+import com.veyra.windows.data.credential.SecretVault
+import com.veyra.windows.data.credential.SecretVaults
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -7,34 +10,71 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 
+/** Tekstgrootte zoals Apple's `GeneralTextSize` (Instellingen > Algemeen). */
+@Serializable
+enum class AppTextSize(val label: String, val scale: Float) {
+    Small("Klein", 0.88f),
+    Default("Standaard", 1.0f),
+    Medium("Middel", 1.12f),
+    Large("Groot", 1.24f),
+    ExtraLarge("Extra groot", 1.38f),
+}
+
 /**
  * Instellingen die nu al bestaan. Volgt Apple's `GeneralSettings`/`DataSettings` op de punten die deze
- * eerste reeks nodig heeft: de TMDB-toegang en de taal/regio waarin de catalogus antwoordt.
+ * reeksen nodig hebben: de TMDB-toegang, de taal/regio waarin de catalogus antwoordt, de tekstgrootte
+ * en de meldingen. De TMDB-sleutel zelf staat niet in `settings.json` maar in [SecretVault]
+ * (Windows Credential Manager); het veld in [AppSettings] is alleen de waarde in het geheugen.
  */
 @Serializable
 data class AppSettings(
     val tmdbReadAccessToken: String = "",
     val language: String = "nl-NL",
     val region: String = "NL",
+    val textSize: AppTextSize = AppTextSize.Default,
+    val notificationsEnabled: Boolean = true,
+    val notifyReminders: Boolean = true,
 )
 
 /**
  * Bewaart de instellingen als leesbare JSON naast de app-gegevens (`AppPaths.dataDir()`). Bewust geen
  * register of SharedPreferences: één bestand is op Windows te back-uppen en later door dezelfde
- * synchronisatie te nemen als Apple's iCloud-instellingen.
+ * synchronisatie te nemen als Apple's iCloud-instellingen. De TMDB-sleutel gaat naar [vault]; oudere
+ * bestanden met de sleutel er nog in worden bij het laden verhuisd.
  */
-class SettingsStore(private val file: Path = AppPaths.dataDir().resolve("settings.json")) {
+class SettingsStore(
+    private val file: Path = AppPaths.dataDir().resolve("settings.json"),
+    private val vault: SecretVault = SecretVaults.platform(file.toAbsolutePath().parent),
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
         encodeDefaults = true
     }
 
-    fun load(): AppSettings = runCatching {
-        if (Files.exists(file)) json.decodeFromString<AppSettings>(Files.readString(file)) else AppSettings()
-    }.getOrDefault(AppSettings())
+    fun load(): AppSettings {
+        val parsed = runCatching {
+            if (Files.exists(file)) json.decodeFromString<AppSettings>(Files.readString(file)) else AppSettings()
+        }.getOrDefault(AppSettings())
+        val stored = vault.get(SecretKeys.TMDB_TOKEN)?.takeIf { it.isNotBlank() }
+        val legacy = parsed.tmdbReadAccessToken.takeIf { it.isNotBlank() }
+        if (stored == null && legacy != null) {
+            runCatching { vault.put(SecretKeys.TMDB_TOKEN, legacy) }
+            runCatching { writeFile(parsed.copy(tmdbReadAccessToken = "")) }
+            return parsed
+        }
+        return parsed.copy(tmdbReadAccessToken = stored.orEmpty())
+    }
 
     fun save(settings: AppSettings) {
+        val token = settings.tmdbReadAccessToken.trim()
+        runCatching {
+            if (token.isNotEmpty()) vault.put(SecretKeys.TMDB_TOKEN, token) else vault.delete(SecretKeys.TMDB_TOKEN)
+        }
+        writeFile(settings.copy(tmdbReadAccessToken = ""))
+    }
+
+    private fun writeFile(settings: AppSettings) {
         Files.createDirectories(file.parent)
         Files.writeString(file, json.encodeToString(settings))
     }

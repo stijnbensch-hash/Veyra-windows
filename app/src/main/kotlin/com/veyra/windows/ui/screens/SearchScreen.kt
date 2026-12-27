@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.ScreenPadding
@@ -53,6 +55,7 @@ fun SearchScreen(
     client: TmdbClient,
     onOpenSettings: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     var query by remember { mutableStateOf("") }
     var state by remember(client) { mutableStateOf<SearchLoad>(SearchLoad.Idle) }
@@ -113,7 +116,8 @@ fun SearchScreen(
                 modifier = Modifier.widthIn(max = 640.dp),
             )
             is SearchLoad.Ready -> {
-                if (current.items.isEmpty()) {
+                val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
+                if (visible.isEmpty()) {
                     Text(
                         text = "Geen titels gevonden voor “${query.trim()}”.",
                         color = VeyraColors.secondary,
@@ -127,7 +131,7 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        items(items = current.items, key = { it.key }) { item ->
+                        items(items = visible, key = { it.key }) { item ->
                             PosterCard(item = item, onClick = { onOpenItem(item) })
                         }
                     }

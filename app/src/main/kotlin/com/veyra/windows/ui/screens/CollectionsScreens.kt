@@ -48,6 +48,7 @@ import com.veyra.windows.data.TmdbCollectionSummary
 import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionSortMode
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.personal.VeyraCollection
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
@@ -85,8 +86,12 @@ fun CollectionsScreen(
     version: Int,
     onOpen: (String) -> Unit,
     onPersonalChange: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
-    val all = remember(version, collections) { collections.all() }
+    val all = remember(version, collections, privacy?.isLocked, privacy?.store?.state) {
+        val list = collections.all()
+        if (privacy == null) list else list.filterNot { privacy.isCollectionHidden(it.id) }
+    }
     var newName by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var searchState by remember { mutableStateOf<CollectionSearchState>(CollectionSearchState.Idle) }
@@ -407,20 +412,28 @@ fun CollectionDetailScreen(
     onBack: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onPersonalChange: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     val collection = remember(version, collections, collectionId) { collections.collection(collectionId) }
-    if (collection == null) {
+    if (collection == null || privacy?.isCollectionHidden(collectionId) == true) {
         Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
             VeyraButton("← Terug", onBack)
             Spacer(Modifier.height(16.dp))
-            VeyraEmptyState(title = "Collectie niet gevonden", message = "Deze collectie bestaat niet meer of is verwijderd.")
+            VeyraEmptyState(
+                title = if (collection == null) "Collectie niet gevonden" else "Deze collectie is privé",
+                message = if (collection == null) "Deze collectie bestaat niet meer of is verwijderd."
+                else "Ontgrendel Veyra om deze privé-collectie te zien.",
+            )
         }
         return
     }
 
     var name by remember(collectionId) { mutableStateOf(collection.name) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
-    val ordered = remember(collection, version) { collection.orderedItems }
+    val ordered = remember(collection, version, privacy?.isLocked, privacy?.store?.state) {
+        val items = collection.orderedItems
+        if (privacy == null) items else items.filterNot { privacy.isTitleHidden(it.title) }
+    }
     val movieItems = remember(collection) { collection.items.count { it.kind == MediaKind.Movie } }
     val watched = remember(collection, watchedKeys) { collections.watchedCount(collection, watchedKeys) }
     val canMove = collection.sortMode == CollectionSortMode.Manual ||
@@ -500,7 +513,7 @@ fun CollectionDetailScreen(
         }
         Spacer(Modifier.height(16.dp))
 
-        if (collection.items.isEmpty()) {
+        if (ordered.isEmpty()) {
             VeyraEmptyState(
                 title = "Nog geen titels",
                 message = "Open een film of serie en kies deze collectie op de titelpagina om hem hier toe te voegen.",

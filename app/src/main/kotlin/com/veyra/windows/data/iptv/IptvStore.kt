@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.veyra.windows.data.AppPaths
+import com.veyra.windows.data.credential.SecretKeys
+import com.veyra.windows.data.credential.SecretVault
+import com.veyra.windows.data.credential.SecretVaults
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -30,10 +33,13 @@ data class IptvPersistedState(
 
 /**
  * Bewaart IPTV-providers, favorieten, recente zenders, mappen, gevolgde titels en bekeken uitzendingen
- * in `%APPDATA%\Veyra\iptv.json`. Bevat provider-inloggegevens, dus het bestand krijgt op macOS/Linux
- * alleen recht voor de eigenaar.
+ * in `%APPDATA%\Veyra\iptv.json`. Het wachtwoord van een Xtream-provider staat in de [SecretVault]
+ * (op Windows de Windows Credential Manager); de rest van het bestand bevat geen wachtwoorden.
  */
-class IptvStore(val path: Path = AppPaths.dataDir().resolve("iptv.json")) {
+class IptvStore(
+    val path: Path = AppPaths.dataDir().resolve("iptv.json"),
+    private val vault: SecretVault = SecretVaults.platform(path.toAbsolutePath().parent),
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -45,40 +51,73 @@ class IptvStore(val path: Path = AppPaths.dataDir().resolve("iptv.json")) {
     var state: IptvPersistedState by mutableStateOf(load())
         private set
 
-    private fun load(): IptvPersistedState = runCatching {
-        if (!Files.exists(path)) IptvPersistedState()
-        else {
-            val loaded = json.decodeFromString<IptvPersistedState>(Files.readString(path))
-            loaded.copy(
-                providers = loaded.providers.take(MAX_PROVIDERS),
-                favoriteChannelIds = loaded.favoriteChannelIds.distinct(),
-                recentChannelIds = loaded.recentChannelIds.distinct().take(MAX_RECENT),
-                multiviewChannelIds = loaded.multiviewChannelIds.distinct().take(MAX_MULTIVIEW),
-                hiddenCategories = loaded.hiddenCategories.distinct(),
-                followedTitles = loaded.followedTitles.distinct(),
-            )
-        }
-    }.getOrElse { IptvPersistedState() }
+    private fun load(): IptvPersistedState {
+        var migrated = false
+        val loaded = runCatching {
+            if (!Files.exists(path)) IptvPersistedState()
+            else {
+                val parsed = json.decodeFromString<IptvPersistedState>(Files.readString(path))
+                parsed.copy(
+                    providers = parsed.providers.take(MAX_PROVIDERS).map { provider ->
+                        val stored = vault.get(SecretKeys.iptvPassword(provider.id))?.takeIf { it.isNotEmpty() }
+                        val password = when {
+                            stored != null -> stored
+                            provider.password.isNotEmpty() -> {
+                                runCatching { vault.put(SecretKeys.iptvPassword(provider.id), provider.password) }
+                                migrated = true
+                                provider.password
+                            }
+                            else -> ""
+                        }
+                        provider.copy(password = password)
+                    },
+                    favoriteChannelIds = parsed.favoriteChannelIds.distinct(),
+                    recentChannelIds = parsed.recentChannelIds.distinct().take(MAX_RECENT),
+                    multiviewChannelIds = parsed.multiviewChannelIds.distinct().take(MAX_MULTIVIEW),
+                    hiddenCategories = parsed.hiddenCategories.distinct(),
+                    followedTitles = parsed.followedTitles.distinct(),
+                )
+            }
+        }.getOrElse { IptvPersistedState() }
+        if (migrated) runCatching { persist(loaded) }
+        return loaded
+    }
 
     private fun update(transform: (IptvPersistedState) -> IptvPersistedState) {
         synchronized(lock) {
             val next = transform(state)
             if (next == state) return
+            syncSecrets(state.providers, next.providers)
             state = next
             persist(next)
         }
     }
 
+    /** Zet de wachtwoorden van de providers in de kluis en ruimt die van verwijderde providers op. */
+    private fun syncSecrets(previous: List<IptvProvider>, next: List<IptvProvider>) {
+        val keep = next.map { it.id }.toSet()
+        previous.filterNot { it.id in keep }.forEach { provider ->
+            runCatching { vault.delete(SecretKeys.iptvPassword(provider.id)) }
+        }
+        next.forEach { provider ->
+            runCatching {
+                if (provider.password.isNotEmpty()) vault.put(SecretKeys.iptvPassword(provider.id), provider.password)
+                else vault.delete(SecretKeys.iptvPassword(provider.id))
+            }
+        }
+    }
+
     private fun persist(value: IptvPersistedState) {
+        val sanitized = value.copy(providers = value.providers.map { it.copy(password = "") })
         runCatching {
             Files.createDirectories(path.parent)
             val temp = path.resolveSibling("${path.fileName}.tmp")
-            Files.writeString(temp, json.encodeToString(value))
+            Files.writeString(temp, json.encodeToString(sanitized))
             restrictPermissions(temp)
             runCatching { Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING) }
                 .getOrElse {
                     Files.deleteIfExists(temp)
-                    Files.writeString(path, json.encodeToString(value))
+                    Files.writeString(path, json.encodeToString(sanitized))
                 }
             restrictPermissions(path)
         }

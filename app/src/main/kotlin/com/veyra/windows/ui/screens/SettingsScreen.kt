@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,23 +16,33 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.PersonalBackupManager
+import com.veyra.windows.data.playback.PlaybackSettings
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.SourceOrderStore
+import com.veyra.windows.data.settings.SettingsPage
+import com.veyra.windows.data.settings.SettingsSearch
+import com.veyra.windows.data.shortcuts.VeyraShortcut
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
@@ -45,9 +56,8 @@ import com.veyra.windows.ui.VeyraTextField
 import java.nio.file.Path
 
 /**
- * Begin van Instellingen. Apple's Instellingen heeft tientallen secties; deze reeks opent met wat de
- * catalogus nodig heeft (TMDB-toegang, taal en regio) en de plek waar de app het bewaart. Latere
- * reeksen vullen de overige secties in dezelfde volgorde als Apple en Google TV.
+ * Instellingen met dezelfde indeling als Apple, nu ook met zoeken: een treffer opent de pagina waar
+ * de instelling staat (Algemeen, Afspelen, Bronnen, Live tv, Sport, Privé, Data, Sneltoetsen en Over).
  */
 @Composable
 fun SettingsScreen(
@@ -67,13 +77,32 @@ fun SettingsScreen(
     backupManager: PersonalBackupManager,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
+    playbackSettings: PlaybackSettings,
+    onPlaybackSettingsChange: (PlaybackSettings) -> Unit,
+    privacyGate: PrivacyGate,
+    collectionsStore: CollectionsStore,
+    openPrivacyRequest: Int = 0,
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
 ) {
+    var page by remember { mutableStateOf(SettingsPage.General) }
+    var searchQuery by remember { mutableStateOf("") }
+    LaunchedEffect(openPrivacyRequest) {
+        if (openPrivacyRequest > 0) {
+            page = SettingsPage.Privacy
+            searchQuery = ""
+        }
+    }
+    val searchResults = remember(searchQuery) { SettingsSearch.results(searchQuery) }
+
     var token by remember(settings) { mutableStateOf(settings.tmdbReadAccessToken) }
     var language by remember(settings) { mutableStateOf(settings.language) }
     var region by remember(settings) { mutableStateOf(settings.region) }
+    var textSize by remember(settings) { mutableStateOf(settings.textSize) }
+    var notificationsEnabled by remember(settings) { mutableStateOf(settings.notificationsEnabled) }
+    var notifyReminders by remember(settings) { mutableStateOf(settings.notifyReminders) }
     var saved by remember { mutableStateOf<Boolean?>(null) }
+
     var backupMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var restorePath by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
@@ -84,290 +113,437 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .padding(horizontal = ScreenPadding),
     ) {
-        Column(Modifier.widthIn(max = 760.dp)) {
-            VeyraScreenHeader("Instellingen", "Algemeen · catalogus, mediaservers, bronnen en sport")
-            Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(ScreenPadding))
+        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé en data")
+        Spacer(Modifier.height(14.dp))
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
-            ) {
-                Text("TMDB", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel blijft op deze pc staan; latere reeksen bewaren hem op Windows in de Windows Credential Manager.",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
-                )
-                Spacer(Modifier.height(14.dp))
-                VeyraTextField(
-                    value = token,
-                    onValueChange = { token = it; saved = null },
-                    placeholder = "TMDB API Read Access Token (v4)",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Leeg laten betekent: geen catalogus. Films en series lezen dan alleen uit eigen bronnen zodra die in reeks 2 zijn aangesloten.",
-                    color = VeyraColors.faint,
-                    fontSize = 12.sp,
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            VeyraTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it.take(80) },
+                placeholder = "Zoek in instellingen (bijv. pincode, ondertitels, tekstgrootte)",
+                modifier = Modifier.weight(1f).widthIn(max = 520.dp),
+            )
+            if (searchQuery.isNotBlank()) {
+                VeyraChip(text = "Wissen", onClick = { searchQuery = "" })
             }
-
-            Spacer(Modifier.height(14.dp))
+        }
+        if (searchQuery.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
+                    .widthIn(max = 760.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .veyraCard(radius = 14.dp)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Taal en regio", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Taal waarin TMDB titels en omschrijvingen geeft (bijv. nl-NL) en regio voor films (bijv. NL).",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Taal", color = VeyraColors.secondary, fontSize = 12.sp)
-                        Spacer(Modifier.height(6.dp))
-                        VeyraTextField(
-                            value = language,
-                            onValueChange = { language = it; saved = null },
-                            placeholder = "nl-NL",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Regio", color = VeyraColors.secondary, fontSize = 12.sp)
-                        Spacer(Modifier.height(6.dp))
-                        VeyraTextField(
-                            value = region,
-                            onValueChange = { region = it; saved = null },
-                            placeholder = "NL",
-                            modifier = Modifier.fillMaxWidth(),
+                if (searchResults.isEmpty()) {
+                    Text("Geen instellingen gevonden voor \"${searchQuery.trim()}\".", color = VeyraColors.secondary, fontSize = 13.sp)
+                } else {
+                    searchResults.take(12).forEach { entry ->
+                        VeyraChip(
+                            text = "${entry.title} · ${entry.page.title}",
+                            onClick = {
+                                page = entry.page
+                                searchQuery = ""
+                            },
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(18.dp))
-            Row(
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                VeyraButton(
-                    text = "Bewaren",
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SettingsPage.entries.forEach { entry ->
+                VeyraChip(
+                    text = entry.title,
+                    selected = page == entry && searchQuery.isBlank(),
                     onClick = {
-                        val cleaned = AppSettings(
-                            tmdbReadAccessToken = token.trim(),
-                            language = language.trim().ifEmpty { "nl-NL" },
-                            region = region.trim().uppercase().ifEmpty { "NL" },
-                        )
-                        saved = onSave(cleaned)
-                        if (saved == true) {
-                            token = cleaned.tmdbReadAccessToken
-                            language = cleaned.language
-                            region = cleaned.region
-                        }
+                        page = entry
+                        searchQuery = ""
                     },
                 )
-                VeyraButton(text = "Terug", onClick = onBack)
-                when (saved) {
-                    true -> Text("Bewaard in $settingsPath", color = VeyraColors.green, fontSize = 12.sp)
-                    false -> Text("Bewaren lukte niet. Controleer of de schijf schrijfbaar is.", color = VeyraColors.red, fontSize = 12.sp)
-                    null -> Unit
-                }
             }
+        }
+        Spacer(Modifier.height(16.dp))
 
-            Spacer(Modifier.height(22.dp))
-            ServerSettingsSection(
-                accounts = accounts,
-                serverStorePath = serverStorePath,
-                onAccountsChange = onAccountsChange,
-                formatFilters = formatFilters,
-                onFormatFiltersChange = onFormatFiltersChange,
-                sourceOrderStore = sourceOrderStore,
-            )
-
-            Spacer(Modifier.height(22.dp))
-            IptvSettingsSection(store = iptvStore, repository = iptvRepository)
-
-            Spacer(Modifier.height(22.dp))
-            SportsSettingsSection(
-                store = sportsStore,
-                directory = sportsTeamDirectory,
-                sportsDb = sportsDb,
-            )
-
-            Spacer(Modifier.height(22.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
-            ) {
-                Text("Persoonlijk en back-up", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Op dit apparaat: $personalSummary",
-                    color = VeyraColors.faint,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    VeyraButton(
-                        text = "Maak back-up",
-                        onClick = {
-                            backupManager.createBackup().fold(
-                                onSuccess = {
-                                    backupMessage = "Bewaard als ${it.fileName}" to true
-                                    backupTick += 1
-                                },
-                                onFailure = {
-                                    backupMessage = (it.message ?: "Bewaren lukte niet.") to false
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Column(Modifier.widthIn(max = 760.dp)) {
+                when (page) {
+                    SettingsPage.General -> {
+                        Card("TMDB") {
+                            Text(
+                                text = "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel staat op Windows in de Windows Credential Manager en komt niet in settings.json.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            VeyraTextField(
+                                value = token,
+                                onValueChange = { token = it; saved = null },
+                                placeholder = "TMDB API Read Access Token (v4)",
+                                modifier = Modifier.fillMaxWidth(),
+                                isSecret = true,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Leeg laten betekent: geen catalogus.",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card("Taal en regio") {
+                            Text(
+                                text = "Taal waarin TMDB titels en omschrijvingen geeft (bijv. nl-NL) en regio voor films (bijv. NL).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Taal", color = VeyraColors.secondary, fontSize = 12.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    VeyraTextField(
+                                        value = language,
+                                        onValueChange = { language = it; saved = null },
+                                        placeholder = "nl-NL",
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("Regio", color = VeyraColors.secondary, fontSize = 12.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    VeyraTextField(
+                                        value = region,
+                                        onValueChange = { region = it; saved = null },
+                                        placeholder = "NL",
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card("Weergave") {
+                            Text(
+                                text = "Tekstgrootte voor de hele app. Standaard volgt de schaal van Windows (DPI); kies hier een grotere of kleinere maat.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AppTextSize.entries.forEach { size ->
+                                    VeyraChip(
+                                        text = size.label,
+                                        selected = textSize == size,
+                                        onClick = { textSize = size; saved = null },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card("Meldingen") {
+                            Text(
+                                text = "Lokale meldingen via het systeemvak. Veyra meldt je dat een herinnering uit Veyra Now vandaag uitkomt; privé-titels blijven ongenoemd.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                VeyraChip(
+                                    text = "Meldingen aan",
+                                    selected = notificationsEnabled,
+                                    onClick = { notificationsEnabled = !notificationsEnabled; saved = null },
+                                )
+                                VeyraChip(
+                                    text = "Herinneringen melden",
+                                    selected = notifyReminders,
+                                    enabled = notificationsEnabled,
+                                    onClick = { notifyReminders = !notifyReminders; saved = null },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            VeyraButton(
+                                text = "Bewaren",
+                                onClick = {
+                                    val cleaned = AppSettings(
+                                        tmdbReadAccessToken = token.trim(),
+                                        language = language.trim().ifEmpty { "nl-NL" },
+                                        region = region.trim().uppercase().ifEmpty { "NL" },
+                                        textSize = textSize,
+                                        notificationsEnabled = notificationsEnabled,
+                                        notifyReminders = notifyReminders,
+                                    )
+                                    saved = onSave(cleaned)
+                                    if (saved == true) {
+                                        token = cleaned.tmdbReadAccessToken
+                                        language = cleaned.language
+                                        region = cleaned.region
+                                    }
                                 },
                             )
-                            confirmRestore = false
-                        },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Back-upmap: ${backupManager.backupDir}",
-                    color = VeyraColors.faint,
-                    fontSize = 12.sp,
-                )
-                Spacer(Modifier.height(14.dp))
-                if (backups.isEmpty()) {
-                    Text(
-                        text = "Er is nog geen back-up gemaakt.",
-                        color = VeyraColors.faint,
-                        fontSize = 12.sp,
-                    )
-                } else {
-                    Text("Laatste back-ups", color = VeyraColors.secondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        backups.take(4).forEach { path ->
-                            VeyraChip(
-                                text = path.fileName.toString(),
-                                selected = restorePath == path.toString(),
-                                onClick = {
-                                    restorePath = path.toString()
+                            VeyraButton(text = "Terug", onClick = onBack)
+                            when (saved) {
+                                true -> Text("Bewaard in $settingsPath", color = VeyraColors.green, fontSize = 12.sp)
+                                false -> Text("Bewaren lukte niet. Controleer of de schijf schrijfbaar is.", color = VeyraColors.red, fontSize = 12.sp)
+                                null -> Unit
+                            }
+                        }
+                    }
+
+                    SettingsPage.Playback -> {
+                        PlaybackSettingsSection(
+                            settings = playbackSettings,
+                            onSettingsChange = onPlaybackSettingsChange,
+                        )
+                    }
+
+                    SettingsPage.Sources -> {
+                        ServerSettingsSection(
+                            accounts = accounts,
+                            serverStorePath = serverStorePath,
+                            onAccountsChange = onAccountsChange,
+                            formatFilters = formatFilters,
+                            onFormatFiltersChange = onFormatFiltersChange,
+                            sourceOrderStore = sourceOrderStore,
+                        )
+                    }
+
+                    SettingsPage.LiveTv -> {
+                        IptvSettingsSection(store = iptvStore, repository = iptvRepository)
+                    }
+
+                    SettingsPage.Sports -> {
+                        SportsSettingsSection(
+                            store = sportsStore,
+                            directory = sportsTeamDirectory,
+                            sportsDb = sportsDb,
+                        )
+                    }
+
+                    SettingsPage.Privacy -> {
+                        PrivacySettingsSection(
+                            gate = privacyGate,
+                            accounts = accounts,
+                            iptvProviders = iptvStore.state.providers,
+                            iptvRepository = iptvRepository,
+                            collectionsStore = collectionsStore,
+                            personalVersion = personalVersion,
+                        )
+                    }
+
+                    SettingsPage.Data -> {
+                        Card("Persoonlijk en back-up") {
+                            Text(
+                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Op dit apparaat: $personalSummary",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VeyraButton(
+                                    text = "Maak back-up",
+                                    onClick = {
+                                        backupManager.createBackup().fold(
+                                            onSuccess = {
+                                                backupMessage = "Bewaard als ${it.fileName}" to true
+                                                backupTick += 1
+                                            },
+                                            onFailure = {
+                                                backupMessage = (it.message ?: "Bewaren lukte niet.") to false
+                                            },
+                                        )
+                                        confirmRestore = false
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Back-upmap: ${backupManager.backupDir}",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            if (backups.isEmpty()) {
+                                Text(
+                                    text = "Er is nog geen back-up gemaakt.",
+                                    color = VeyraColors.faint,
+                                    fontSize = 12.sp,
+                                )
+                            } else {
+                                Text("Laatste back-ups", color = VeyraColors.secondary, fontSize = 12.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    backups.take(4).forEach { path ->
+                                        VeyraChip(
+                                            text = path.fileName.toString(),
+                                            selected = restorePath == path.toString(),
+                                            onClick = {
+                                                restorePath = path.toString()
+                                                confirmRestore = false
+                                                backupMessage = null
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            VeyraTextField(
+                                value = restorePath,
+                                onValueChange = {
+                                    restorePath = it
                                     confirmRestore = false
                                     backupMessage = null
                                 },
+                                placeholder = "Of vul het pad naar een back-upbestand (.json) in",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            if (!confirmRestore) {
+                                VeyraButton(
+                                    text = "Herstel uit back-up",
+                                    enabled = restorePath.isNotBlank(),
+                                    onClick = { confirmRestore = true },
+                                )
+                            } else {
+                                Text(
+                                    text = "Dit vervangt je huidige favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen op deze pc.",
+                                    color = VeyraColors.amber,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    VeyraButton(
+                                        text = "Ja, herstel",
+                                        onClick = {
+                                            val result = runCatching {
+                                                backupManager.restoreFromFile(Path.of(restorePath.trim())).getOrThrow()
+                                            }
+                                            result.fold(
+                                                onSuccess = { restored ->
+                                                    backupMessage = "Hersteld: ${restored.text}" to true
+                                                    confirmRestore = false
+                                                    backupTick += 1
+                                                    onPersonalChange()
+                                                },
+                                                onFailure = { error ->
+                                                    backupMessage = (error.message ?: "Herstellen lukte niet.") to false
+                                                },
+                                            )
+                                        },
+                                    )
+                                    VeyraButton(
+                                        text = "Annuleren",
+                                        onClick = {
+                                            confirmRestore = false
+                                            backupMessage = null
+                                        },
+                                    )
+                                }
+                            }
+                            backupMessage?.let { (text, ok) ->
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = text,
+                                    color = if (ok) VeyraColors.green else VeyraColors.red,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsPage.Shortcuts -> {
+                        Card("Sneltoetsen") {
+                            Text(
+                                text = "Sneltoetsen werken overal in Veyra, behalve in het spelerpaneel waar de speler zijn eigen toetsen heeft.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                VeyraShortcut.entries.forEach { shortcut ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(
+                                            text = shortcut.keys,
+                                            color = VeyraColors.cyan,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.widthIn(min = 140.dp),
+                                        )
+                                        Text(shortcut.label, color = Color.White, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsPage.About -> {
+                        Card("Over Veyra") {
+                            Text(
+                                text = "Veyra voor Windows 0.7.0 (reeks 7). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv en Sport) brengt reeks 7 privé-markeringen met pincode, de Windows Credential Manager voor sleutels, lokale herinneringsmeldingen, tekstgrootte, volledige Instellingen met zoeken en sneltoetsen.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Instellingenbestand: $settingsPath (zonder TMDB-sleutel). Sleutels staan in de Windows Credential Manager.",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                VeyraTextField(
-                    value = restorePath,
-                    onValueChange = {
-                        restorePath = it
-                        confirmRestore = false
-                        backupMessage = null
-                    },
-                    placeholder = "Of vul het pad naar een back-upbestand (.json) in",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                if (!confirmRestore) {
-                    VeyraButton(
-                        text = "Herstel uit back-up",
-                        enabled = restorePath.isNotBlank(),
-                        onClick = { confirmRestore = true },
-                    )
-                } else {
-                    Text(
-                        text = "Dit vervangt je huidige favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen op deze pc.",
-                        color = VeyraColors.amber,
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        VeyraButton(
-                            text = "Ja, herstel",
-                            onClick = {
-                                val result = runCatching {
-                                    backupManager.restoreFromFile(Path.of(restorePath.trim())).getOrThrow()
-                                }
-                                result.fold(
-                                    onSuccess = { restored ->
-                                        backupMessage = "Hersteld: ${restored.text}" to true
-                                        confirmRestore = false
-                                        backupTick += 1
-                                        onPersonalChange()
-                                    },
-                                    onFailure = { error ->
-                                        backupMessage = (error.message ?: "Herstellen lukte niet.") to false
-                                    },
-                                )
-                            },
-                        )
-                        VeyraButton(
-                            text = "Annuleren",
-                            onClick = {
-                                confirmRestore = false
-                                backupMessage = null
-                            },
-                        )
-                    }
-                }
-                backupMessage?.let { (text, ok) ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = text,
-                        color = if (ok) VeyraColors.green else VeyraColors.red,
-                        fontSize = 12.sp,
-                    )
-                }
+                Spacer(Modifier.height(ScreenPadding))
             }
-
-            Spacer(Modifier.height(22.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
-            ) {
-                Text("Over deze reeks", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Veyra voor Windows 0.6.0 (reeks 6). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties, Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5), en nu Sport: wedstrijden per dag uit alle ESPN-competities, live en uitslagen, favoriete teams en competities, competitiedetail met programma, standen en AP-ranglijst, teampagina met seizoen, selectie en nieuws, wedstrijddetail met statistieken, opstellingen en highlights, en sportinstellingen met teamzoeker en spoilerbescherming. Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private modus en verpakking volgen nog.",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Instellingenbestand: $settingsPath",
-                    color = VeyraColors.faint,
-                    fontSize = 12.sp,
-                )
-            }
-            Spacer(Modifier.height(ScreenPadding))
         }
+    }
+}
+
+@Composable
+private fun Card(title: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.h4, color = Color.White)
+        Spacer(Modifier.height(8.dp))
+        content()
     }
 }

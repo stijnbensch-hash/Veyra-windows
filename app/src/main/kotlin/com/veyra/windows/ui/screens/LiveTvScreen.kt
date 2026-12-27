@@ -48,6 +48,8 @@ import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.iptv.LiveFolders
@@ -114,9 +116,12 @@ fun LiveTvScreen(
     onPlayLive: (PlaybackRequest, onFinished: (Long) -> Unit) -> Unit,
     onOpenMultiview: (all: List<IptvChannel>, selected: List<IptvChannel>) -> Unit,
     onOpenSettings: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     val persisted = store.state
-    val providers = persisted.providers.filter { it.enabled }
+    val privacyLocked = privacy?.isLocked
+    val privacyState = privacy?.store?.state
+    val providers = PrivacyFilter.visibleProviders(persisted.providers.filter { it.enabled }, privacy)
     val providersKey = providers.joinToString("|") {
         "${it.id}:${it.kind}:${it.enabled}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.backupServerUrl}"
     }
@@ -139,7 +144,7 @@ fun LiveTvScreen(
         }
     }
 
-    LaunchedEffect(providersKey, refreshTick) {
+    LaunchedEffect(providersKey, refreshTick, privacyLocked, privacyState) {
         if (providers.isEmpty()) {
             channels = emptyList()
             guide = emptyMap()
@@ -158,7 +163,7 @@ fun LiveTvScreen(
         guideMessages = emptyList()
         try {
             val load = withContext(Dispatchers.IO) { repository.allChannels(providers, force = force, now = System.currentTimeMillis()) }
-            channels = load.channels
+            channels = PrivacyFilter.visibleChannels(load.channels, privacy)
             channelMessages = load.messages
         } catch (failure: Exception) {
             channels = emptyList()
@@ -187,6 +192,8 @@ fun LiveTvScreen(
             guide = emptyMap()
         }
     }
+
+    LaunchedEffect(privacyLocked, privacyState) { selected = null }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("all") }

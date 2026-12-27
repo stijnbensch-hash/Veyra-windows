@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
@@ -48,6 +50,7 @@ fun CatalogScreen(
     client: TmdbClient,
     onOpenSettings: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
     val subtitle = if (kind == MediaKind.Movie) {
@@ -100,7 +103,8 @@ fun CatalogScreen(
                 VeyraButton("Opnieuw proberen", { attempt += 1 })
             }
             is CatalogLoad.Ready -> {
-                if (current.items.isEmpty()) {
+                val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
+                if (visible.isEmpty()) {
                     VeyraEmptyState(
                         title = "Nog niets te zien",
                         message = "TMDB gaf voor deze lijst geen titels terug.",
@@ -114,7 +118,7 @@ fun CatalogScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        items(items = current.items, key = { it.key }) { item ->
+                        items(items = visible, key = { it.key }) { item ->
                             PosterCard(item = item, onClick = { onOpenItem(item) })
                         }
                     }

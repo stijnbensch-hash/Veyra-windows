@@ -4,15 +4,19 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 6** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 7** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
-Veyra Now en back-up (reeks 4) en Live tv met IPTV, gids, terugkijken en multiview (reeks 5)
-brengt reeks 6 **Sport**: wedstrijden per dag uit alle ESPN-competities, favoriete teams en
-competities, competitiedetail met standen en de AP Top 25-peiling, teampagina's met seizoen,
-selectie en nieuws, wedstrijddetail met statistieken, opstellingen en highlights, en
-sportinstellingen met teamzoeker, TheSportsDB-logo's en spoilerbeveiliging. Trakt/Simkl/MDBList,
-Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De
-volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5) en
+Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6) brengt reeks 7
+**privé en vergrendeling**: een pincode (hash met zout), privé-markeringen voor mediaservers,
+IPTV-providers en -categorieën, collecties en titels die uit Home, zoeken, Veyra Now, lijsten,
+geschiedenis en Live tv verdwijnen zolang Veyra vergrendeld is; de Windows Credential Manager voor
+de TMDB-sleutel, servertokens, IPTV-wachtwoorden, ondertitel- en IntroDB-sleutels en de
+pincode-verifier; lokale meldingen via het systeemvak voor Veyra Now-herinneringen; volledige
+Instellingen met zoeken (Algemeen, Afspelen, Bronnen, Live tv, Sport, Privé, Data, Sneltoetsen en
+Over); tekstgrootte; en toetsenbord- en muis-sneltoetsen. Trakt/Simkl/MDBList, Kronix-sociaal,
+muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De volledige volgorde
+staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -185,6 +189,35 @@ staan.
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
+## Wat reeks 7 doet
+
+- **Privé** (`data/privacy/PrivacyGate.kt`, `ui/screens/PrivacySettingsSection.kt`): een pincode van
+  4 tot 8 cijfers wordt als SHA-256-hash met zout in de kluis bewaard (nooit als tekst). Zolang
+  Veyra vergrendeld is, blijven gemarkeerde mediaservers, IPTV-providers, IPTV-categorieën,
+  collecties en titels weg uit Home, zoeken, Veyra Now, bibliotheek, bronkeuze, favorieten,
+  kijklijst, geschiedenis, collecties en Live tv. Vijf foute pogingen blokkeren het ontgrendelen
+  30 seconden; de ontgrendeling geldt tot de app sluit. "Pincode vergeten" zet pincode en
+  markeringen terug; bronnen zelf blijven bestaan. Op de titelpagina markeer je een titel met
+  "Maak privé".
+- **Kluis** (`data/credential/SecretVault.kt`): op Windows gaan de TMDB-token, tokens en
+  wachtwoorden van mediaservers, IPTV-wachtwoorden, OpenSubtitles/SubDL/SubSource/TheIntroDB-
+  sleutels en de pincode-verifier rechtstreeks naar de Windows Credential Manager via JNA
+  (`advapi32.dll`). De JSON-bestanden houden die sleutels leeg; oudere bestanden met een sleutel
+  erin worden bij het laden verhuisd. Op macOS/Linux (ontwikkeling en tests) valt de kluis terug op
+  een bestand dat alleen de eigenaar kan lezen.
+- **Meldingen** (`data/notify/AppNotifier.kt`): herinneringen uit Veyra Now die vandaag uitkomen
+  geven één lokale melding via het systeemvak (AWT `SystemTray`), met onthouding per herinnering
+  over herstarts heen. Privé-titels blijven in de melding ongenoemd.
+- **Instellingen met zoeken** (`data/settings/SettingsSearch.kt`, `SettingsScreen.kt`): negen
+  pagina's (Algemeen, Afspelen, Bronnen, Live tv, Sport, Privé, Data, Sneltoetsen, Over) met een
+  zoekveld dat accent- en hoofdletterongevoelig naar de juiste pagina verwijst. Algemeen krijgt
+  tekstgrootte (Klein tot Extra groot, via Compose `LocalDensity`) en meldingsschakelaars;
+  Afspelen bundelt aftelklok, overslaan, talen, ondertitelmodus en de ondertitelbronnen.
+- **Sneltoetsen** (`data/shortcuts/Shortcuts.kt`, `VeyraRoot.kt`): Ctrl+1..9 voor de vaste
+  schermen, Ctrl+L Live tv, Ctrl+F zoeken, Ctrl+, Instellingen, Ctrl+Shift+S Sport,
+  Ctrl+Shift+L vergrendelen, Alt+Links/Esc terug en F11 volledig scherm. Knoppen en chips tonen een
+  focusrand voor toetsenbordnavigatie.
+
 ## Wat reeks 6 doet
 
 - **Sport** (`data/sports/`, `ui/screens/SportsScreen.kt`): wedstrijden per dag uit alle aangezette
@@ -220,7 +253,7 @@ Op Windows (PowerShell of cmd), vanuit deze map:
 ```powershell
 .\gradlew.bat :app:run          # de app starten
 .\gradlew.bat :app:test         # de unit-tests
-.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.6.0.exe
+.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.7.0.exe
 .\gradlew.bat :app:packageMsi   # MSI: app\build\compose\binaries\main\msi\
 ```
 

@@ -39,6 +39,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.personal.HistoryMoment
 import com.veyra.windows.data.personal.HistoryTimeline
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
@@ -61,8 +62,17 @@ fun HistoryScreen(
     version: Int,
     onOpenItem: (CatalogItem) -> Unit,
     onPersonalChange: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
-    val days = remember(version, history) { history.days() }
+    val days = remember(version, history, privacy?.isLocked, privacy?.store?.state) {
+        if (privacy == null) history.days()
+        else history.days().mapNotNull { day ->
+            val kept = day.entries.filterNot { moment ->
+                privacy.isTitleHidden(moment.heading) || privacy.isTitleHidden(moment.title)
+            }
+            if (kept.isEmpty()) null else day.copy(entries = kept)
+        }
+    }
     val count = remember(days) { days.sumOf { it.entries.size } }
     var confirmClear by remember { mutableStateOf(false) }
 

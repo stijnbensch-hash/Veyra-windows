@@ -1,16 +1,31 @@
 package com.veyra.windows.ui
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.CatalogItem
@@ -20,6 +35,9 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.notify.DesktopNotifier
+import com.veyra.windows.data.notify.NotificationLogStore
+import com.veyra.windows.data.notify.NotificationRunner
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -33,6 +51,8 @@ import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.PlaybackSettingsStore
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.FormatFiltersStore
 import com.veyra.windows.data.servers.LibraryItem
@@ -69,6 +89,7 @@ import com.veyra.windows.ui.screens.SourceSelectionScreen
 import com.veyra.windows.ui.screens.SportsScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
+import kotlinx.coroutines.delay
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
 private data class SeriesContext(val series: LibraryItem, val episodes: List<LibraryItem>)
@@ -141,7 +162,10 @@ private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest):
 }
 
 @Composable
-fun VeyraRoot() {
+fun VeyraRoot(
+    onActivateWindow: () -> Unit = {},
+    onToggleFullscreen: () -> Unit = {},
+) {
     val settingsStore = remember { SettingsStore() }
     val serverStore = remember { ServerStore() }
     val filterStore = remember { FormatFiltersStore() }
@@ -178,6 +202,23 @@ fun VeyraRoot() {
             backupDir = dataDir.resolve("backups"),
         )
     }
+    val privacyGate = remember { PrivacyGate() }
+    val notificationLog = remember { NotificationLogStore(dataDir.resolve("notifications.json")) }
+    val desktopNotifier = remember { DesktopNotifier(onActivate = onActivateWindow) }
+    val notificationRunner = remember {
+        NotificationRunner(
+            reminders = { remindersStore.all() },
+            log = notificationLog,
+            notifier = { desktopNotifier },
+            hidden = { title -> privacyGate.isTitleHidden(title) },
+        )
+    }
+    DisposableEffect(desktopNotifier) {
+        onDispose { desktopNotifier.dispose() }
+    }
+    val focusRequester = remember { FocusRequester() }
+    var showUnlock by remember { mutableStateOf(false) }
+    var settingsPrivacyRequest by remember { mutableIntStateOf(0) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
@@ -213,6 +254,7 @@ fun VeyraRoot() {
         detail = null
         selection = null
         librarySeries = null
+        openCollectionId = null
         destination = VeyraDestination.Settings
     }
     val updateAccounts: (List<MediaServerAccount>) -> Unit = { updated ->
@@ -230,8 +272,110 @@ fun VeyraRoot() {
         playbackSettings = updated
     }
 
-    VeyraTheme {
-        Box(Modifier.fillMaxSize()) {
+    val privacyLocked = privacyGate.isLocked
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+    LaunchedEffect(settings.notificationsEnabled, settings.notifyReminders) {
+        val notificationsAllowed = settings.notificationsEnabled && settings.notifyReminders
+        if (!notificationsAllowed) return@LaunchedEffect
+        while (true) {
+            runCatching { notificationRunner.tick() }
+            delay(60_000L)
+        }
+    }
+    LaunchedEffect(privacyLocked, privacyGate.store.state) {
+        if (privacyLocked) {
+            detail?.let { if (privacyGate.hidesItem(it)) detail = null }
+            openCollectionId?.let { if (privacyGate.isCollectionHidden(it)) openCollectionId = null }
+            selection?.let { target ->
+                if (privacyGate.isTitleHidden(target.title) || privacyGate.isTitleHidden(target.query.title)) {
+                    selection = null
+                }
+            }
+            librarySeries?.let { (item, account) ->
+                if (privacyGate.isServerHidden(account.id) || privacyGate.isTitleHidden(item.name)) {
+                    librarySeries = null
+                }
+            }
+        }
+    }
+
+    fun clearOverlays() {
+        detail = null
+        selection = null
+        librarySeries = null
+        openCollectionId = null
+    }
+
+    fun goTo(target: VeyraDestination): Boolean {
+        clearOverlays()
+        destination = target
+        return true
+    }
+
+    fun goBack(): Boolean {
+        return when {
+            selection != null -> { selection = null; true }
+            librarySeries != null -> { librarySeries = null; true }
+            detail != null -> { detail = null; true }
+            openCollectionId != null -> { openCollectionId = null; true }
+            destination != VeyraDestination.Home -> { destination = VeyraDestination.Home; true }
+            else -> false
+        }
+    }
+
+    fun openPrivacySettings() {
+        showUnlock = false
+        clearOverlays()
+        destination = VeyraDestination.Settings
+        settingsPrivacyRequest += 1
+    }
+
+    VeyraTheme(fontScale = settings.textSize.scale) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val ctrl = event.isCtrlPressed
+                    val shift = event.isShiftPressed
+                    if (showUnlock && event.key == Key.Escape) {
+                        showUnlock = false
+                        true
+                    } else if (event.key == Key.F11) {
+                        onToggleFullscreen()
+                        true
+                    } else if (event.isAltPressed && event.key == Key.DirectionLeft) {
+                        goBack()
+                    } else if (event.key == Key.Escape) {
+                        if (playing != null || multiview != null) false else goBack()
+                    } else if (ctrl && shift && event.key == Key.L) {
+                        if (privacyGate.hasPIN) privacyGate.lockNow()
+                        true
+                    } else if (ctrl && shift && event.key == Key.S) {
+                        goTo(VeyraDestination.Sports)
+                    } else if (ctrl && !shift) {
+                        when (event.key) {
+                            Key.One -> goTo(VeyraDestination.Home)
+                            Key.Two -> goTo(VeyraDestination.Now)
+                            Key.Three -> goTo(VeyraDestination.Movies)
+                            Key.Four -> goTo(VeyraDestination.Series)
+                            Key.Five -> goTo(VeyraDestination.Library)
+                            Key.Six -> goTo(VeyraDestination.Collections)
+                            Key.Seven -> goTo(VeyraDestination.Favorites)
+                            Key.Eight -> goTo(VeyraDestination.Watchlist)
+                            Key.Nine -> goTo(VeyraDestination.History)
+                            Key.L -> goTo(VeyraDestination.Live)
+                            Key.F -> goTo(VeyraDestination.Search)
+                            Key.Comma -> goTo(VeyraDestination.Settings)
+                            else -> return@onPreviewKeyEvent false
+                        }
+                    } else {
+                        return@onPreviewKeyEvent false
+                    }
+                },
+        ) {
             val activeRequest = playing
             if (activeRequest != null) {
                 val nextEpisode = nextEpisodeAfter(seriesContext, activeRequest)
@@ -288,26 +432,37 @@ fun VeyraRoot() {
                 Row(Modifier.fillMaxSize()) {
                     VeyraSidebar(
                         destination = destination,
-                        onSelect = { selected ->
-                            destination = selected
-                            detail = null
-                            selection = null
-                            librarySeries = null
-                            openCollectionId = null
+                        onSelect = { selected -> goTo(selected) },
+                        privacyLocked = privacyLocked,
+                        hasPrivacyPin = privacyGate.hasPIN,
+                        onPrivacyAction = {
+                            when {
+                                privacyLocked && privacyGate.hasPIN -> showUnlock = true
+                                privacyLocked -> openPrivacySettings()
+                                privacyGate.hasPIN -> privacyGate.lockNow()
+                                else -> openPrivacySettings()
+                            }
                         },
                     )
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        PrivacyBanner(
+                            gate = privacyGate,
+                            onUnlock = {
+                                if (privacyGate.hasPIN) showUnlock = true else openPrivacySettings()
+                            },
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                         val selectedSource = selection
                         val selectedSeries = librarySeries
                         val selectedItem = detail
                         when {
                             selectedSource != null -> SourceSelectionScreen(
                                 target = selectedSource,
-                                accounts = accounts,
+                                accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
                                 formatFilters = formatFilters,
                                 sourceOrderStore = sourceOrderStore,
                                 resolver = sourceResolver,
-                                iptvProviders = iptvStore.state.providers,
+                                iptvProviders = PrivacyFilter.visibleProviders(iptvStore.state.providers, privacyGate),
                                 onBack = { selection = null },
                                 onOpenSettings = openSettings,
                                 onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
@@ -326,7 +481,7 @@ fun VeyraRoot() {
                             )
                             selectedItem != null -> DetailScreen(
                                 item = selectedItem,
-                                accounts = accounts,
+                                accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
                                 resolver = sourceResolver,
                                 client = client,
                                 favorites = favoritesStore,
@@ -356,6 +511,7 @@ fun VeyraRoot() {
                                     )
                                     seriesContext = SeriesContext(seriesItem, episodes)
                                 },
+                                privacy = privacyGate,
                             )
                             openCollectionId != null -> CollectionDetailScreen(
                                 collectionId = openCollectionId!!,
@@ -365,14 +521,16 @@ fun VeyraRoot() {
                                 onBack = { openCollectionId = null },
                                 onOpenItem = openItem,
                                 onPersonalChange = personalChanged,
+                                privacy = privacyGate,
                             )
                             else -> when (destination) {
                                 VeyraDestination.Home -> HomeScreen(
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
-                                    continueWatching = progressStore.continueWatching(),
+                                    continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(
                                     client = client,
@@ -385,21 +543,24 @@ fun VeyraRoot() {
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,
                                     onOpenSettings = openSettings,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Movies -> CatalogScreen(
                                     kind = MediaKind.Movie,
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
-                                    accounts = accounts,
+                                    accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
                                     onOpenSettings = openSettings,
                                     onOpenMovie = { movie -> selection = PlaybackTarget.libraryMovie(movie) },
                                     onOpenSeries = { series, account -> librarySeries = series to account },
@@ -413,11 +574,13 @@ fun VeyraRoot() {
                                     },
                                     onOpenItem = openItem,
                                     version = personalVersion,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
                                     onOpenItem = openItem,
                                     version = personalVersion,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,
@@ -425,6 +588,7 @@ fun VeyraRoot() {
                                     version = personalVersion,
                                     onOpenItem = openItem,
                                     onPersonalChange = personalChanged,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Collections -> CollectionsScreen(
                                     client = client,
@@ -432,11 +596,13 @@ fun VeyraRoot() {
                                     version = personalVersion,
                                     onOpen = { id -> openCollectionId = id },
                                     onPersonalChange = personalChanged,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Search -> SearchScreen(
                                     client = client,
                                     onOpenSettings = openSettings,
                                     onOpenItem = openItem,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Live -> LiveTvScreen(
                                     store = iptvStore,
@@ -450,6 +616,7 @@ fun VeyraRoot() {
                                         multiview = MultiviewLaunch(all, chosen)
                                     },
                                     onOpenSettings = openSettings,
+                                    privacy = privacyGate,
                                 )
                                 VeyraDestination.Sports -> SportsScreen(
                                     store = sportsStore,
@@ -478,6 +645,11 @@ fun VeyraRoot() {
                                     backupManager = backupManager,
                                     personalVersion = personalVersion,
                                     onPersonalChange = personalChanged,
+                                    playbackSettings = playbackSettings,
+                                    onPlaybackSettingsChange = updatePlaybackSettings,
+                                    privacyGate = privacyGate,
+                                    collectionsStore = collectionsStore,
+                                    openPrivacyRequest = settingsPrivacyRequest,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess
                                         if (ok) settings = updated
@@ -488,8 +660,19 @@ fun VeyraRoot() {
                                 else -> PlaceholderScreen(destination)
                             }
                         }
+                        }
                     }
                 }
+            }
+            if (showUnlock) {
+                PrivacyUnlockDialog(
+                    gate = privacyGate,
+                    onClose = {
+                        showUnlock = false
+                        runCatching { focusRequester.requestFocus() }
+                    },
+                    onOpenSettings = ::openPrivacySettings,
+                )
             }
         }
     }

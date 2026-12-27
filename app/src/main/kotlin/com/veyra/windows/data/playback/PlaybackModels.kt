@@ -1,6 +1,9 @@
 package com.veyra.windows.data.playback
 
 import com.veyra.windows.data.AppPaths
+import com.veyra.windows.data.credential.SecretKeys
+import com.veyra.windows.data.credential.SecretVault
+import com.veyra.windows.data.credential.SecretVaults
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -114,20 +117,66 @@ data class PlaybackSettings(
     }
 }
 
-class PlaybackSettingsStore(private val file: Path = AppPaths.dataDir().resolve("playback-settings.json")) {
+class PlaybackSettingsStore(
+    private val file: Path = AppPaths.dataDir().resolve("playback-settings.json"),
+    private val vault: SecretVault = SecretVaults.platform(file.toAbsolutePath().parent),
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
         encodeDefaults = true
     }
 
-    fun load(): PlaybackSettings = runCatching {
-        if (Files.exists(file)) json.decodeFromString<PlaybackSettings>(Files.readString(file)) else PlaybackSettings()
-    }.getOrDefault(PlaybackSettings())
+    fun load(): PlaybackSettings {
+        val parsed = runCatching {
+            if (Files.exists(file)) json.decodeFromString<PlaybackSettings>(Files.readString(file)) else PlaybackSettings()
+        }.getOrDefault(PlaybackSettings())
+        var migrated = false
+        fun secret(key: String, legacy: String): String {
+            val stored = vault.get(key)?.takeIf { it.isNotBlank() }
+            if (stored != null) return stored
+            if (legacy.isNotBlank()) {
+                runCatching { vault.put(key, legacy) }
+                migrated = true
+            }
+            return legacy
+        }
+        val loaded = parsed.copy(
+            openSubtitlesApiKey = secret(SecretKeys.OPEN_SUBTITLES, parsed.openSubtitlesApiKey),
+            subDLKey = secret(SecretKeys.SUBDL, parsed.subDLKey),
+            subSourceKey = secret(SecretKeys.SUBSOURCE, parsed.subSourceKey),
+            introDbApiKey = secret(SecretKeys.INTRODB, parsed.introDbApiKey),
+        )
+        if (migrated) runCatching { writeFile(loaded) }
+        return loaded
+    }
 
     fun save(settings: PlaybackSettings) {
+        fun store(key: String, value: String) {
+            runCatching {
+                if (value.isNotBlank()) vault.put(key, value.trim()) else vault.delete(key)
+            }
+        }
+        store(SecretKeys.OPEN_SUBTITLES, settings.openSubtitlesApiKey)
+        store(SecretKeys.SUBDL, settings.subDLKey)
+        store(SecretKeys.SUBSOURCE, settings.subSourceKey)
+        store(SecretKeys.INTRODB, settings.introDbApiKey)
+        writeFile(settings)
+    }
+
+    private fun writeFile(settings: PlaybackSettings) {
         Files.createDirectories(file.parent)
-        Files.writeString(file, json.encodeToString(settings))
+        Files.writeString(
+            file,
+            json.encodeToString(
+                settings.copy(
+                    openSubtitlesApiKey = "",
+                    subDLKey = "",
+                    subSourceKey = "",
+                    introDbApiKey = "",
+                ),
+            ),
+        )
     }
 
     val path: Path get() = file

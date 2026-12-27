@@ -49,6 +49,8 @@ import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.privacy.PrivacyFilter
+import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.DiagnosticState
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.MediaServerAccount
@@ -103,6 +105,7 @@ fun DetailScreen(
     onSelectSources: (CatalogItem) -> Unit,
     onSelectEpisode: (CatalogItem, LibraryItem) -> Unit,
     onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
+    privacy: PrivacyGate? = null,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val enabled = accounts.filter { it.enabled }
@@ -145,8 +148,16 @@ fun DetailScreen(
             .verticalScroll(rememberScrollState())
             .padding(ScreenPadding),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             VeyraButton("← Terug", onBack)
+            if (privacy != null && privacy.hasPIN) {
+                val hidden = privacy.isTitleHidden(item)
+                VeyraChip(
+                    text = if (hidden) "Privé · verborgen" else "Maak privé",
+                    selected = hidden,
+                    onClick = { privacy.store.setTitle(item.title, !hidden) },
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
         Box(
@@ -227,6 +238,7 @@ fun DetailScreen(
                 personalVersion = personalVersion,
                 onOpenItem = onOpenItem,
                 onPersonalChange = onPersonalChange,
+                privacy = privacy,
             )
             Spacer(Modifier.height(22.dp))
         }
@@ -582,9 +594,13 @@ private fun OfficialCollectionCard(
     personalVersion: Int,
     onOpenItem: (CatalogItem) -> Unit,
     onPersonalChange: () -> Unit,
+    privacy: PrivacyGate? = null,
 ) {
     val alreadySaved = remember(personalVersion, collection.id) {
         collections.all().any { it.copiedFromTmdbCollectionId == collection.id }
+    }
+    val visibleItems = remember(collection.items, privacy?.isLocked, privacy?.store?.state) {
+        PrivacyFilter.visibleCatalog(collection.items, privacy)
     }
     Column(
         modifier = Modifier
@@ -620,7 +636,7 @@ private fun OfficialCollectionCard(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            collection.items.forEach { film ->
+            visibleItems.forEach { film ->
                 PosterCard(
                     item = film,
                     onClick = { onOpenItem(film) },

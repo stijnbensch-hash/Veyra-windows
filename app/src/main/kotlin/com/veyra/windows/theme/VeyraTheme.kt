@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -216,9 +218,11 @@ fun VeyraBrandMark(modifier: Modifier = Modifier, length: Dp = 36.dp, thickness:
 }
 
 @Composable
-fun VeyraTheme(content: @Composable () -> Unit) {
+fun VeyraTheme(fontScale: Float = 1f, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val scaledDensity = if (fontScale == 1f) density else Density(density.density, fontScale)
     MaterialTheme(colors = VeyraDarkColors, typography = VeyraTypography) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
+        CompositionLocalProvider(LocalDensity provides scaledDensity, LocalContentColor provides Color.White) {
             content()
         }
     }

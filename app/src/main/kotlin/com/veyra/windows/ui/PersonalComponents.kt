@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,10 +39,11 @@ fun VeyraChip(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(50)
     val background = when {
         selected -> VeyraColors.cyan.copy(alpha = 0.22f)
-        hovered -> Color.White.copy(alpha = 0.10f)
+        hovered || focused -> Color.White.copy(alpha = if (focused) 0.18f else 0.10f)
         else -> Color.White.copy(alpha = 0.055f)
     }
     Box(
@@ -49,7 +51,7 @@ fun VeyraChip(
             .hoverable(interaction, enabled = enabled)
             .clip(shape)
             .background(background, shape)
-            .border(1.dp, if (selected) VeyraFrame.active else VeyraFrame.resting, shape)
+            .border(1.dp, if (selected || focused) VeyraFrame.active else VeyraFrame.resting, shape)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
