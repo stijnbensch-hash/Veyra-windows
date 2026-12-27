@@ -7,7 +7,7 @@ package com.veyra.windows.data
  */
 object AppInfo {
     const val NAME = "Veyra"
-    const val VERSION = "0.16.0"
+    const val VERSION = "0.17.0"
     const val SERIES = 16
 
     /** De opslagplaats waar de Windows-uitgaven (releases) staan; ook de bron voor de updatecontrole. */
