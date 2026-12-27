@@ -151,11 +151,13 @@ fun DetailScreen(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             VeyraButton("← Terug", onBack)
             if (privacy != null && privacy.hasPIN) {
-                val hidden = privacy.isTitleHidden(item)
+                val marked = privacy.isTitleMarked(item.title)
                 VeyraChip(
-                    text = if (hidden) "Privé · verborgen" else "Maak privé",
-                    selected = hidden,
-                    onClick = { privacy.store.setTitle(item.title, !hidden) },
+                    text = if (marked) "Privé" else "Maak privé",
+                    selected = marked,
+                    onClick = {
+                        privacy.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+                    },
                 )
             }
         }

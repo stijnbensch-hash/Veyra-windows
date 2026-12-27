@@ -158,7 +158,7 @@ class NotificationRunner(
         val now = today.today()
         val due = NotificationPlanner.dueReminders(reminders(), now, log.all(), hidden)
         due.forEach { item ->
-            notifier.get()?.notify(item)
+            notifier()?.notify(item)
             log.mark(item.key)
         }
         return due

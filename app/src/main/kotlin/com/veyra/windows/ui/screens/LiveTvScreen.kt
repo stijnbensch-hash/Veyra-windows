@@ -193,11 +193,10 @@ fun LiveTvScreen(
         }
     }
 
-    LaunchedEffect(privacyLocked, privacyState) { selected = null }
-
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<SelectedProgramme?>(null) }
+    LaunchedEffect(privacyLocked, privacyState) { selected = null }
     var windowOffset by remember { mutableIntStateOf(0) }
     var showCategoryManager by remember { mutableStateOf(false) }
 
