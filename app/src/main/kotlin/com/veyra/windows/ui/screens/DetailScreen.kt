@@ -249,6 +249,10 @@ fun DetailScreen(
             )
             Spacer(Modifier.height(22.dp))
         }
+        TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
+        if (trakt != null && trakt.linked && trakt.configured) {
+            Spacer(Modifier.height(22.dp))
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

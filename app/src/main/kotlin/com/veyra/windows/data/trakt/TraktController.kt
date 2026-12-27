@@ -59,6 +59,7 @@ class TraktController(
     val store: TraktStore = TraktStore(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val clientFactory: (TraktCredentials) -> TraktClient = { TraktClient(it) },
+    val outbox: TraktOutbox = TraktOutbox(store.path.resolveSibling("trakt-outbox.json")),
 ) {
     var linked by mutableStateOf(store.isLinked)
         private set
@@ -76,11 +77,15 @@ class TraktController(
         private set
     var lastSync by mutableStateOf<TraktSyncSummary?>(null)
         private set
+    /** Hoeveel kijkgebeurtenissen nog op een nieuwe poging wachten. */
+    var pendingOutbox by mutableStateOf(outbox.pendingCount())
+        private set
 
     private var linkCancelled = false
 
     val uploadHistory: Boolean get() = store.load().uploadHistory
     val importHistory: Boolean get() = store.load().importHistory
+    val scrobbleEnabled: Boolean get() = store.load().scrobbleEnabled
 
     private fun client(): TraktClient = clientFactory(store.credentials())
 
@@ -173,6 +178,8 @@ class TraktController(
         } finally {
             store.clearToken()
             store.setImportedSince(0L)
+            outbox.removeAll()
+            pendingOutbox = 0
             library = TraktLibraryState()
             lastSync = null
             refreshLinkState()
@@ -189,6 +196,10 @@ class TraktController(
         store.setImportHistory(enabled)
     }
 
+    fun setScrobbleEnabled(enabled: Boolean) {
+        store.setScrobbleEnabled(enabled)
+    }
+
     /** Een geldig toegangstoken, of null (dan is de koppeling verlopen). */
     private fun access(): String? = TraktSession(store, client(), clock).accessToken {
         refreshLinkState()
@@ -200,6 +211,9 @@ class TraktController(
      * importeert wat Trakt sinds de vorige ronde weet. Werkt alleen als de kijker de keuze aan heeft staan.
      */
     suspend fun syncHistory(historyStore: WatchHistoryStore): TraktSyncSummary {
+        // Eerst wat er nog in de uitgaande wachtrij staat (Apple: `VeyraTraktHistorySync.cycle`),
+        // dan pas de gewone geschiedenis-ronde.
+        runCatching { flushOutbox() }
         val summary = runSync(historyStore)
         lastSync = summary
         summary.failure?.let { message = failureText(it) }
@@ -328,6 +342,137 @@ class TraktController(
             message = failureText(error)
             Result.failure(error)
         }
+    }
+
+    // Kijkvoortgang (scrobbelen), de uitgaande wachtrij en de openbare lijsten.
+
+    private fun outboxEntry(ref: TraktRef, title: String, at: Long): TraktOutboxItem = TraktOutboxItem(
+        kind = if (ref.isEpisode) "episode" else "movie",
+        tmdbId = ref.tmdbId,
+        title = title,
+        season = if (ref.isEpisode) ref.season else null,
+        number = if (ref.isEpisode) ref.number else null,
+        watchedAt = at,
+    )
+
+    /**
+     * Meldt kijkvoortgang aan Trakt (Apple: `TraktStore.scrobble`). Lukt versturen niet, dan gaat de
+     * gebeurtenis de wachtrij in: een afgekeken titel wordt later met het echte kijkmoment als
+     * geschiedenis toegevoegd, een hervatpunt (3-80%) als laatste stand. Alleen voor films en
+     * afleveringen met een TMDB-id.
+     */
+    suspend fun scrobble(action: String, ref: TraktRef, title: String, progress: Double, now: Long? = null) {
+        if (!linked || !scrobbleEnabled || !progress.isFinite() || ref.tmdbId <= 0) return
+        if (action !in listOf("start", "pause", "stop")) return
+        if (action != "start" && progress < 1.0) return
+        val at = now ?: clock()
+        // Trakt weigert start/pause op 100% (422 progress_too_high); alleen stop mag naar 100.
+        val bounded = minOf(if (action == "stop") 100.0 else 99.9, maxOf(0.0, progress))
+        val entry = outboxEntry(ref, title, at)
+        val outcome = runCatching {
+            withContext(Dispatchers.IO) {
+                val access = access() ?: throw TraktFailure("De koppeling met Trakt is verlopen.")
+                client().scrobble(access, action, ref, bounded)
+            }
+        }
+        if (outcome.exceptionOrNull() == null) {
+            outbox.supersede(
+                entry,
+                if (action == "stop" && bounded >= 80) setOf("progress", "remove") else setOf("progress"),
+            )
+        } else {
+            when {
+                action == "stop" && bounded >= 80 -> outbox.enqueue(entry)
+                (action == "pause" || action == "stop") && bounded >= 3 && bounded < 80 -> outbox.upsert(
+                    entry.copy(
+                        id = "progress:${entry.kind}:${ref.tmdbId}:${ref.season ?: 0}:${ref.number ?: 0}",
+                        action = "progress",
+                        progressPercent = bounded,
+                    ),
+                )
+            }
+        }
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    /**
+     * Verstuurt wat er in de uitgaande wachtrij staat en aan de beurt is (Apple: `flushOutbox`).
+     * `force`: ook items proberen die nog op hun wachttijd staan. Stopt na de eerste fout, zodat
+     * een storing of API-limiet niet tientallen keren geprobeerd wordt.
+     */
+    suspend fun flushOutbox(force: Boolean = false) {
+        if (!linked || !scrobbleEnabled) {
+            pendingOutbox = outbox.pendingCount()
+            return
+        }
+        val due = outbox.due(if (force) Long.MAX_VALUE else clock())
+        if (due.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                val access = access() ?: return@withContext
+                val client = client()
+                for (item in due) {
+                    if (!linked || !scrobbleEnabled) break
+                    val tmdb = item.tmdbId
+                    if (tmdb == null) {
+                        outbox.complete(item)
+                        continue
+                    }
+                    try {
+                        when (item.resolvedAction) {
+                            "remove" -> client.syncHistory(
+                                access, item.kind == "episode", include = false, tmdbId = tmdb,
+                                season = item.season, number = item.number,
+                            )
+                            "progress" -> client.scrobble(
+                                access, "pause",
+                                TraktRef(item.kind == "episode", tmdb, item.season, item.number),
+                                (item.progressPercent ?: 0.0).coerceIn(0.0, 99.9),
+                            )
+                            else -> client.syncHistory(
+                                access, item.kind == "episode", include = true, tmdbId = tmdb,
+                                watchedAt = item.watchedAt, season = item.season, number = item.number,
+                            )
+                        }
+                        outbox.complete(item)
+                    } catch (error: TraktFailure) {
+                        outbox.fail(item.id, clock(), error.retryAfter?.takeIf { it > 0 }?.times(1000L))
+                        break
+                    }
+                }
+            }
+        }
+        pendingOutbox = outbox.pendingCount()
+    }
+
+    @Volatile
+    private var discovery: TraktListDiscovery? = null
+    @Volatile
+    private var discoveryClientId: String? = null
+
+    @Synchronized
+    private fun discovery(): TraktListDiscovery {
+        val id = store.clientId()
+        val current = discovery
+        if (current != null && discoveryClientId == id) return current
+        return TraktListDiscovery(clientFactory(store.credentials()), clock).also {
+            discovery = it
+            discoveryClientId = id
+        }
+    }
+
+    /**
+     * De openbare Trakt-lijsten van andere kijkers met deze titel (Apple: `TraktListLookup`).
+     * `null` als Trakt niet ingesteld is of het ophalen faalde; een lege lijst betekent echt geen lijsten.
+     */
+    suspend fun publicLists(subject: TraktListSubject): List<TraktPublicList>? {
+        if (!store.credentials().configured) return null
+        return withContext(Dispatchers.IO) { runCatching { discovery().lists(subject) }.getOrNull() }
+    }
+
+    /** De titels van een openbare Trakt-lijst, voor het lijstscherm. */
+    suspend fun publicListItems(list: TraktPublicList): List<TraktTitle> {
+        if (!store.credentials().configured) return emptyList()
+        return withContext(Dispatchers.IO) { runCatching { discovery().items(list) }.getOrDefault(emptyList()) }
     }
 
     /**

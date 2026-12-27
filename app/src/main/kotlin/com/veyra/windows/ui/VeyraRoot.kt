@@ -299,6 +299,15 @@ fun VeyraRoot(
     LaunchedEffect(Unit) {
         if (traktController.linked) runCatching { traktController.syncOnStart(historyStore) }
     }
+    // Wat er in de Trakt-wachtrij staat (kijkgebeurtenissen die Trakt niet bereikten) gaat vanzelf
+    // mee zodra het netwerk het weer toestaat; de wachttijd per mislukte poging zit in de wachtrij.
+    LaunchedEffect(traktController.linked) {
+        if (!traktController.linked) return@LaunchedEffect
+        while (true) {
+            runCatching { traktController.flushOutbox() }
+            delay(5 * 60_000L)
+        }
+    }
     LaunchedEffect(settings.notificationsEnabled, settings.notifyReminders) {
         val notificationsAllowed = settings.notificationsEnabled && settings.notifyReminders
         if (!notificationsAllowed) return@LaunchedEffect
@@ -414,6 +423,7 @@ fun VeyraRoot(
                     subtitleService = subtitleService,
                     introDb = introDb,
                     nextEpisodeLabel = nextLabel,
+                    trakt = traktController,
                     onNextEpisode = if (nextEpisode != null && seriesContext != null) {
                         {
                             val context = seriesContext

@@ -35,12 +35,24 @@ class TraktFailure(
     val retryAfter: Long? = null,
 ) : Exception(message)
 
-/** Verwijzing voor scrobbelen en de kijklijst: alleen TMDB-id's, net als de Apple-app voor catalogustitels. */
-data class TraktRef(val isEpisode: Boolean, val tmdbId: Long) {
-    fun json(): JSONObject = JSONObject().put(
-        if (isEpisode) "episode" else "movie",
-        JSONObject().put("ids", JSONObject().put("tmdb", tmdbId)),
-    )
+/**
+ * Verwijzing voor scrobbelen en de kijklijst: alleen TMDB-id's, net als de Apple-app voor
+ * catalogustitels. Bij een aflevering is [tmdbId] het serie-id met [season] en [number], of het
+ * afleverings-id als die twee ontbreken (de vorm die Trakt voor scrobbelen toestaat).
+ */
+data class TraktRef(
+    val isEpisode: Boolean,
+    val tmdbId: Long,
+    val season: Int? = null,
+    val number: Int? = null,
+) {
+    fun json(): JSONObject = when {
+        !isEpisode -> JSONObject().put("movie", JSONObject().put("ids", JSONObject().put("tmdb", tmdbId)))
+        season != null && number != null -> JSONObject()
+            .put("show", JSONObject().put("ids", JSONObject().put("tmdb", tmdbId)))
+            .put("episode", JSONObject().put("season", season).put("number", number))
+        else -> JSONObject().put("episode", JSONObject().put("ids", JSONObject().put("tmdb", tmdbId)))
+    }
 }
 
 /** E�n titel of aflevering zoals Trakt hem meldt. Alleen TMDB-id's worden gebruikt om te openen en te matchen. */

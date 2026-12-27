@@ -94,6 +94,9 @@ import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.data.playback.formatPlaybackTime
+import com.veyra.windows.data.trakt.TraktController
+import com.veyra.windows.data.trakt.TraktPlaybackScrobbler
+import com.veyra.windows.data.trakt.TraktRef
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvState
 import com.veyra.windows.playback.mpv.MpvTrack
@@ -128,6 +131,7 @@ fun PlayerScreen(
     introDb: IntroDbClient,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
+    trakt: TraktController? = null,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -157,6 +161,27 @@ fun PlayerScreen(
 
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
 
+    // Kijkvoortgang aan Trakt (Apple: `TraktPlaybackTracker`), alleen voor films en afleveringen
+    // met een TMDB-id en niet voor live tv. [TraktController.scrobble] bewaakt de koppeling en de
+    // schakelaar in Instellingen > Trakt.
+    val scrobbleRef = remember(request.contentId, request.tmdbId, request.isEpisode, request.season, request.episode) {
+        val tmdb = request.tmdbId
+        if (request.isLive || tmdb == null || tmdb <= 0) {
+            null
+        } else {
+            TraktRef(isEpisode = request.isEpisode, tmdbId = tmdb, season = request.season, number = request.episode)
+        }
+    }
+    val scrobbler = remember(request.contentId) {
+        val ref = scrobbleRef ?: return@remember null
+        val controller = trakt
+        TraktPlaybackScrobbler { action, progress ->
+            if (controller != null && controller.linked) {
+                scope.launch { runCatching { controller.scrobble(action, ref, request.title, progress) } }
+            }
+        }
+    }
+
     fun saveProgress() {
         if (request.isLive) return
         val current = controller?.state?.value ?: return
@@ -167,6 +192,12 @@ fun PlayerScreen(
     }
 
     val closePlayer: () -> Unit = {
+        val snapshot = controller?.state?.value
+        scrobbler?.finish(
+            samplePosition = snapshot != null,
+            time = snapshot?.positionSeconds ?: 0.0,
+            duration = snapshot?.durationSeconds ?: 0.0,
+        )
         saveProgress()
         onClose()
     }
@@ -179,6 +210,14 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() }
         }
         onDispose {
+            // Ook als de speler niet via de sluitknop weggaat (volgende aflevering), telt het
+            // kijkmoment mee en gaat er een `stop` naar Trakt.
+            val snapshot = created?.state?.value
+            scrobbler?.finish(
+                samplePosition = snapshot != null,
+                time = snapshot?.positionSeconds ?: 0.0,
+                duration = snapshot?.durationSeconds ?: 0.0,
+            )
             created?.frameListener = null
             created?.loadedListener = null
             created?.endedListener = null
@@ -199,6 +238,13 @@ fun PlayerScreen(
                     lastSavedAt = now
                     progressStore.record(request, snapshot.positionSeconds, snapshot.durationSeconds)
                     historyEventId?.let { historyStore.update(it, snapshot.positionSeconds, snapshot.durationSeconds) }
+                }
+                if (!snapshot.eofReached) {
+                    if (snapshot.paused) {
+                        scrobbler?.paused(snapshot.positionSeconds, snapshot.durationSeconds)
+                    } else if (!snapshot.buffering) {
+                        scrobbler?.playing(snapshot.positionSeconds, snapshot.durationSeconds)
+                    }
                 }
             }
         }
@@ -248,6 +294,8 @@ fun PlayerScreen(
                 when (reason) {
                     MpvEndReason.Eof -> {
                         if (!request.isLive) {
+                            val snapshot = active.state.value
+                            scrobbler?.ended(snapshot.positionSeconds, snapshot.durationSeconds)
                             progressStore.markFinished(request)
                             historyEventId?.let { id ->
                                 val duration = progressStore.entry(request.contentId)?.durationSeconds ?: state.durationSeconds
@@ -260,6 +308,8 @@ fun PlayerScreen(
                         }
                     }
                     MpvEndReason.Error -> {
+                        val snapshot = active.state.value
+                        scrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
                         errorText = error?.message ?: "De speler gaf een fout."
                         ended = true
                     }

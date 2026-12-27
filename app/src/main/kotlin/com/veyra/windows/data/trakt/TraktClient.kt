@@ -152,15 +152,46 @@ class TraktClient(
         }
     }
 
-    /** E�n titel in (of uit) de kijkgeschiedenis van het account. Voor de wachtrij en voor handmatig markeren. */
-    fun syncHistory(access: String, isEpisode: Boolean, include: Boolean, tmdbId: Long, watchedAt: Long? = null) {
+    /**
+     * Eén titel in (of uit) de kijkgeschiedenis van het account. Voor de wachtrij en voor handmatig
+     * markeren. Bij een aflevering met [season] en [number] gaat hij als serie + seizoen + nummer
+     * (hetzelfde dat Trakt bij scrobbelen aanneemt); zonder die twee als `episodes` met het TMDB-id.
+     */
+    fun syncHistory(
+        access: String,
+        isEpisode: Boolean,
+        include: Boolean,
+        tmdbId: Long,
+        watchedAt: Long? = null,
+        season: Int? = null,
+        number: Int? = null,
+    ) {
+        val path = "sync/history" + (if (include) "" else "/remove")
+        if (isEpisode && season != null && number != null) {
+            val episode = JSONObject().put("number", number)
+            if (include && watchedAt != null) episode.put("watched_at", isoInstant(watchedAt))
+            val body = JSONObject().put(
+                "shows",
+                JSONArray().put(
+                    JSONObject()
+                        .put("ids", JSONObject().put("tmdb", tmdbId))
+                        .put(
+                            "seasons",
+                            JSONArray().put(JSONObject().put("number", season).put("episodes", JSONArray().put(episode))),
+                        ),
+                ),
+            )
+            call(api, path, "POST", body, access)
+            return
+        }
         val key = if (isEpisode) "episodes" else "movies"
         val entry = JSONObject().put("ids", JSONObject().put("tmdb", tmdbId))
-        if (include && watchedAt != null) {
-            entry.put("watched_at", java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(watchedAt)))
-        }
-        call(api, "sync/history" + (if (include) "" else "/remove"), "POST", JSONObject().put(key, JSONArray().put(entry)), access)
+        if (include && watchedAt != null) entry.put("watched_at", isoInstant(watchedAt))
+        call(api, path, "POST", JSONObject().put(key, JSONArray().put(entry)), access)
     }
+
+    private fun isoInstant(ms: Long): String =
+        java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(ms))
 
     /** Voegt een film of serie toe aan (of haalt hem uit) je Trakt-favorieten. */
     fun setFavorite(access: String, isMovie: Boolean, tmdbId: Long, include: Boolean) {

@@ -46,6 +46,7 @@ fun TraktSettingsSection(
     var clientSecret by remember { mutableStateOf(controller.store.clientSecret()) }
     var uploadHistory by remember { mutableStateOf(controller.uploadHistory) }
     var importHistory by remember { mutableStateOf(controller.importHistory) }
+    var scrobbleEnabled by remember { mutableStateOf(controller.scrobbleEnabled) }
     val linkState = controller.linkState
     val message = controller.message
 
@@ -146,6 +147,26 @@ fun TraktSettingsSection(
                         importHistory = !importHistory
                         controller.setImportHistory(importHistory)
                     },
+                )
+                VeyraChip(
+                    text = if (scrobbleEnabled) "Kijkvoortgang tijdens afspelen doorgeven: aan" else "Kijkvoortgang tijdens afspelen doorgeven: uit",
+                    selected = scrobbleEnabled,
+                    onClick = {
+                        scrobbleEnabled = !scrobbleEnabled
+                        controller.setScrobbleEnabled(scrobbleEnabled)
+                    },
+                )
+            }
+            val pending = controller.pendingOutbox
+            if (pending > 0) {
+                Text(
+                    text = if (pending == 1) {
+                        "1 kijkgebeurtenis wacht nog op Trakt en wordt vanzelf verstuurd."
+                    } else {
+                        "$pending kijkgebeurtenissen wachten nog op Trakt en worden vanzelf verstuurd."
+                    },
+                    color = VeyraColors.amber,
+                    fontSize = 12.sp,
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

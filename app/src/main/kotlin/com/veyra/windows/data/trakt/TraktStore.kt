@@ -23,6 +23,8 @@ import java.nio.file.StandardCopyOption
 data class TraktPreferences(
     val uploadHistory: Boolean = true,
     val importHistory: Boolean = true,
+    /** Kijkvoortgang tijdens het afspelen aan Trakt doorgeven (Apple: `scrobblingEnabled`). */
+    val scrobbleEnabled: Boolean = true,
     val importedSince: Long = 0L,
     val linkedAt: Long = 0L,
 )
@@ -64,6 +66,8 @@ class TraktStore(
     fun setUploadHistory(enabled: Boolean) = save(load().copy(uploadHistory = enabled))
 
     fun setImportHistory(enabled: Boolean) = save(load().copy(importHistory = enabled))
+
+    fun setScrobbleEnabled(enabled: Boolean) = save(load().copy(scrobbleEnabled = enabled))
 
     fun setImportedSince(at: Long) = save(load().copy(importedSince = at))
 
