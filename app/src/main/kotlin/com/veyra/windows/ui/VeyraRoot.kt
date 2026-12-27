@@ -41,6 +41,13 @@ import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ServerStore
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
+import com.veyra.windows.data.sports.EspnSportsClient
+import com.veyra.windows.data.sports.SportsBadgeStore
+import com.veyra.windows.data.sports.SportsHighlight
+import com.veyra.windows.data.sports.SportsMatch
+import com.veyra.windows.data.sports.SportsStore
+import com.veyra.windows.data.sports.SportsTeamDirectory
+import com.veyra.windows.data.sports.TheSportsDbClient
 import com.veyra.windows.theme.VeyraBackground
 import com.veyra.windows.theme.VeyraTheme
 import com.veyra.windows.ui.screens.CatalogScreen
@@ -59,6 +66,7 @@ import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
+import com.veyra.windows.ui.screens.SportsScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
 
@@ -96,6 +104,31 @@ private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource)
     )
 }
 
+/**
+ * Een ESPN-highlight als speelbare bron: rechtstreeks het mp4-adres van ESPN, zonder voortgang of
+ * kijkgeschiedenis in `progress.json` te schrijven (Apple speelt highlights op dezelfde manier af).
+ */
+private fun buildSportsHighlightRequest(highlight: SportsHighlight, match: SportsMatch): PlaybackRequest {
+    val source = PlayableSource(
+        id = "sports:${highlight.id}",
+        serverId = "sports",
+        serverName = "ESPN",
+        name = highlight.headline,
+        description = "${match.home.name} – ${match.away.name}",
+        url = highlight.videoUrl,
+        group = "Sport",
+    )
+    return PlaybackRequest(
+        source = source,
+        title = highlight.headline,
+        subtitle = "${match.league.name} · ${match.home.name} – ${match.away.name}",
+        queryTitle = highlight.headline,
+        posterUrl = highlight.thumbnailUrl,
+        backdropUrl = highlight.thumbnailUrl,
+        contentId = "local:sports:${highlight.id}",
+    )
+}
+
 /** De eerstvolgende aflevering na [current] in de lijst van de serie, gesorteerd op seizoen en aflevering. */
 private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest): LibraryItem? {
     if (context == null || !current.isEpisode) return null
@@ -115,6 +148,11 @@ fun VeyraRoot() {
     val sourceOrderStore = remember { SourceOrderStore() }
     val sourceResolver = remember { SourceResolver() }
     val iptvStore = remember { IptvStore() }
+    val sportsStore = remember { SportsStore() }
+    val espnClient = remember { EspnSportsClient() }
+    val sportsDbClient = remember { TheSportsDbClient() }
+    val sportsBadgeStore = remember { SportsBadgeStore() }
+    val sportsTeamDirectory = remember { SportsTeamDirectory(espnClient) }
     val iptvRepository = remember { IptvRepository() }
     val playbackSettingsStore = remember { PlaybackSettingsStore() }
     val progressStore = remember { WatchProgressStore() }
@@ -413,6 +451,16 @@ fun VeyraRoot() {
                                     },
                                     onOpenSettings = openSettings,
                                 )
+                                VeyraDestination.Sports -> SportsScreen(
+                                    store = sportsStore,
+                                    client = espnClient,
+                                    sportsDb = sportsDbClient,
+                                    badgeStore = sportsBadgeStore,
+                                    onPlayHighlight = { highlight, match ->
+                                        playing = buildSportsHighlightRequest(highlight, match)
+                                    },
+                                    onOpenSettings = openSettings,
+                                )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
                                     settingsPath = settingsStore.path.toString(),
@@ -424,6 +472,9 @@ fun VeyraRoot() {
                                     sourceOrderStore = sourceOrderStore,
                                     iptvStore = iptvStore,
                                     iptvRepository = iptvRepository,
+                                    sportsStore = sportsStore,
+                                    sportsTeamDirectory = sportsTeamDirectory,
+                                    sportsDb = sportsDbClient,
                                     backupManager = backupManager,
                                     personalVersion = personalVersion,
                                     onPersonalChange = personalChanged,

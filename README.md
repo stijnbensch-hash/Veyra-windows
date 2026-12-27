@@ -4,13 +4,15 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 5** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
-mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3) en je persoonlijke lijsten,
-Veyra Now en back-up (reeks 4) brengt reeks 5 **Live tv**: M3U- en Xtream-providers, de tv-gids op
-XMLTV, categorieën en eigen mappen, favorieten en recente zenders, volgen, kijk vanaf begin en
-terugkijken, multiview en IPTV-films en -series als bron in "Selecteer bron". Trakt/Simkl/MDBList,
-synchronisatie tussen apparaten en de latere reeksen volgen apart. De volledige volgorde staat in
-[REEKSEN.md](REEKSEN.md).
+Dit is **reeks 6** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
+Veyra Now en back-up (reeks 4) en Live tv met IPTV, gids, terugkijken en multiview (reeks 5)
+brengt reeks 6 **Sport**: wedstrijden per dag uit alle ESPN-competities, favoriete teams en
+competities, competitiedetail met standen en de AP Top 25-peiling, teampagina's met seizoen,
+selectie en nieuws, wedstrijddetail met statistieken, opstellingen en highlights, en
+sportinstellingen met teamzoeker, TheSportsDB-logo's en spoilerbeveiliging. Trakt/Simkl/MDBList,
+Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De
+volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -183,6 +185,31 @@ staan.
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
+## Wat reeks 6 doet
+
+- **Sport** (`data/sports/`, `ui/screens/SportsScreen.kt`): wedstrijden per dag uit alle aangezette
+  ESPN-competities (voetbal, American football en basketbal, inclusief de college-conferenties en
+  de Top 25), met gisteren tot en met vijf dagen vooruit en Vandaag/Morgen/Gisteren als dagskeuzen.
+  Filteren op Alles, Live, Programma en Uitslagen, zoeken op team of competitie, "Alleen favorieten",
+  live-standen met situatie, time-outs en kaarten, en de Highlights-rij bovenaan.
+- **Jouw teams en competities**: favoriete teams met hun eerstvolgende wedstrijd, aangezette
+  competities met het aantal live wedstrijden, en een competitiedetailscherm met programma, stand
+  (voetbal: G/+/-/Pnt; Amerikaans: W-V/%/Reeks), de AP Top 25-peiling voor College Football en
+  het nieuws van de competitie.
+- **Teampagina en wedstrijddetail**: seizoenwedstrijden en -resultaten, selectie per positiegroep,
+  nieuws, stand en selectie, en het wedstrijddetail met statistieken naast elkaar, verloop
+  (keyEvents/scoringPlays/commentaar), opstellingen of leiders, en samenvattingen (highlights) die
+  in de libmpv-speler afspelen.
+- **TheSportsDB-aanvulling** (`TheSportsDbClient`, `SportsBadgeStore`): ontbrekende teamlogo's
+  worden naam voor naam bijgewerkt en één keer bewaard in `%APPDATA%\Veyra\sports-badges.json`.
+- **Sportinstellingen** (Instellingen → Sport): teams zoeken in ESPN's teamlijst en TheSportsDB,
+  sporten en competities aan- of uitzetten, teamlogo's aanvullen en uitslagen verbergen
+  (spoilerbeveiliging). Alles staat in `%APPDATA%\Veyra\sports.json`.
+- **Tests:** `EspnParsersTest` en `SportsLogicTest` dekken de scoreboard-, team-, stand-, nieuws-,
+  wedstrijddetail-, seizoen-, selectie- en peilinglezing, de TheSportsDB-zoekfunctie, de
+  rekenregels van het Sport-scherm (highlights, filters, ontdubbeling, badges, spoilerbeveiliging,
+  samenvoegen en dagkeuze) en de opslag van favorieten, competities, logo's en voorkeuren.
+
 ## Bouwen en draaien
 
 Vereist **JDK 21** (zelfde als Strands meegelinkte runtime). De Gradle-wrapper gebruikt Gradle
@@ -193,7 +220,7 @@ Op Windows (PowerShell of cmd), vanuit deze map:
 ```powershell
 .\gradlew.bat :app:run          # de app starten
 .\gradlew.bat :app:test         # de unit-tests
-.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.5.0.exe
+.\gradlew.bat :app:packageExe   # installateur: app\build\compose\binaries\main\exe\Veyra-0.6.0.exe
 .\gradlew.bat :app:packageMsi   # MSI: app\build\compose\binaries\main\msi\
 ```
 
@@ -233,6 +260,7 @@ app/src/main/kotlin/com/veyra/windows/
     ImageStore.kt         beelden laden en decoderen (OkHttp + Skia)
     personal/             favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis (4a), Veyra Now (4b), back-up (4c)
     iptv/                 M3U/Xtream/XMLTV, Live tv-opslag, gidsregels, mappen, multiview, foutenherstel (5)
+    sports/               ESPN-parsers, client, opslag, logica en TheSportsDB-badges (6)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia

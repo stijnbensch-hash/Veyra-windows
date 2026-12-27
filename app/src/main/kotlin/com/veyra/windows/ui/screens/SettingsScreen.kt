@@ -32,6 +32,9 @@ import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.SourceOrderStore
+import com.veyra.windows.data.sports.SportsStore
+import com.veyra.windows.data.sports.SportsTeamDirectory
+import com.veyra.windows.data.sports.TheSportsDbClient
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ScreenPadding
@@ -58,6 +61,9 @@ fun SettingsScreen(
     sourceOrderStore: SourceOrderStore,
     iptvStore: IptvStore,
     iptvRepository: IptvRepository,
+    sportsStore: SportsStore,
+    sportsTeamDirectory: SportsTeamDirectory,
+    sportsDb: TheSportsDbClient,
     backupManager: PersonalBackupManager,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
@@ -82,7 +88,7 @@ fun SettingsScreen(
             .padding(ScreenPadding),
     ) {
         Column(Modifier.widthIn(max = 760.dp)) {
-            VeyraScreenHeader("Instellingen", "Algemeen · catalogus, mediaservers en bronnen")
+            VeyraScreenHeader("Instellingen", "Algemeen · catalogus, mediaservers, bronnen en sport")
             Spacer(Modifier.height(18.dp))
 
             Column(
@@ -198,6 +204,13 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(22.dp))
             IptvSettingsSection(store = iptvStore, repository = iptvRepository)
+
+            Spacer(Modifier.height(22.dp))
+            SportsSettingsSection(
+                store = sportsStore,
+                directory = sportsTeamDirectory,
+                sportsDb = sportsDb,
+            )
 
             Spacer(Modifier.height(22.dp))
             Column(
@@ -343,7 +356,7 @@ fun SettingsScreen(
                 Text("Over deze reeks", style = MaterialTheme.typography.h4, color = Color.White)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Veyra voor Windows 0.5.0 (reeks 5). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties, Veyra Now en back-up (reeks 4), en nu Live tv: M3U- en Xtream-providers, tv-gids met XMLTV, categorieën en eigen mappen, favorieten en recente zenders, volgen, kijk vanaf begin en terugkijken, multiview en IPTV-films en -series als bron. Sport, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private modus en verpakking volgen nog.",
+                    text = "Veyra voor Windows 0.6.0 (reeks 6). Fundament en catalogus (reeks 1), eigen mediaservers en bronkeuze (reeks 2), speler op libmpv met ondertitels (reeks 3), eigen favorieten, kijklijst, geschiedenis, cijfers, collecties, Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5), en nu Sport: wedstrijden per dag uit alle ESPN-competities, live en uitslagen, favoriete teams en competities, competitiedetail met programma, standen en AP-ranglijst, teampagina met seizoen, selectie en nieuws, wedstrijddetail met statistieken, opstellingen en highlights, en sportinstellingen met teamzoeker en spoilerbescherming. Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me, private modus en verpakking volgen nog.",
                     style = MaterialTheme.typography.body2,
                     color = VeyraColors.secondary,
                 )

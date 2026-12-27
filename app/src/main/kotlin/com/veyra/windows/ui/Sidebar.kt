@@ -118,7 +118,7 @@ fun VeyraSidebar(
         }
         Column(Modifier.padding(start = 22.dp, end = 16.dp, top = 12.dp, bottom = 18.dp)) {
             Text(
-                text = "Reeks 5 · 0.5.0",
+                text = "Reeks 6 · 0.6.0",
                 color = VeyraColors.faint,
                 fontSize = 11.sp,
             )

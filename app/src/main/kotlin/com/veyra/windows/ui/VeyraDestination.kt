@@ -49,8 +49,6 @@ val VeyraDestination.placeholderMessage: String
     get() = when (this) {
         VeyraDestination.Live ->
             "Live tv staat op het scherm Live zelf."
-        VeyraDestination.Sports ->
-            "Competities, teams, wedstrijden en het sportmenu volgen in reeks 6."
         VeyraDestination.Music ->
             "Muziek en muziekvideo's volgen in reeks 6."
         VeyraDestination.Podcasts ->
