@@ -234,4 +234,7 @@ object SecretKeys {
     const val SUBSOURCE = "subtitles.subsource"
     const val INTRODB = "introdb"
     const val PRIVACY_PIN = "privacy.pin"
+    const val TRAKT_CLIENT_ID = "trakt.clientId"
+    const val TRAKT_CLIENT_SECRET = "trakt.clientSecret"
+    const val TRAKT_TOKEN = "trakt.token"
 }

@@ -35,7 +35,16 @@ data class WatchEvent(
     val positionSeconds: Double = 0.0,
     val durationSeconds: Double = 0.0,
     val completed: Boolean = false,
-)
+    /** Waar deze kijkbeurt vandaan komt: "local" (op deze pc begonnen) of "trakt" (geimporteerd). */
+    val source: String? = null,
+    /** Of deze kijkbeurt al naar Trakt geupload is (Apple: `syncedToTrakt`). */
+    val syncedToTrakt: Boolean = false,
+) {
+    companion object {
+        const val SOURCE_LOCAL = "local"
+        const val SOURCE_TRAKT = "trakt"
+    }
+}
 
 /**
  * Je eigen kijkgeschiedenis: per kijkbeurt één regel, begrensd op 1000 (Apple: `VeyraWatchHistoryEngine`).
@@ -127,6 +136,39 @@ class WatchHistoryStore(
     fun clear() {
         if (events.isEmpty()) return
         events.clear()
+        save()
+    }
+
+    /** Voltooide kijkbeurten die nog niet naar Trakt geupload zijn. */
+    @Synchronized
+    fun unsyncedCompleted(): List<WatchEvent> = events.filter { it.completed && !it.syncedToTrakt }
+
+    /** Markeert kijkbeurten als naar Trakt geupload (of overgeslagen: geen TMDB-id om te versturen). */
+    @Synchronized
+    fun markSynced(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        var changed = false
+        for (index in events.indices) {
+            val event = events[index]
+            if (event.id in ids && !event.syncedToTrakt) {
+                events[index] = event.copy(syncedToTrakt = true)
+                changed = true
+            }
+        }
+        if (changed) save()
+    }
+
+    /** Voegt kijkbeurten uit Trakt toe zonder dubbele (zelfde id of zelfde inhoud op hetzelfde moment). */
+    @Synchronized
+    fun merge(items: List<WatchEvent>) {
+        if (items.isEmpty()) return
+        val known = events.map { it.id }.toMutableSet()
+        val contentAt = events.map { "${it.contentId}@${it.startedAt}" }.toMutableSet()
+        val fresh = items.filter { it.id.isNotBlank() && it.contentId.isNotBlank() && known.add(it.id) && contentAt.add("${it.contentId}@${it.startedAt}") }
+        if (fresh.isEmpty()) return
+        events.addAll(fresh)
+        events.sortByDescending { it.startedAt }
+        while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)
         save()
     }
 

@@ -7,8 +7,8 @@ package com.veyra.windows.data
  */
 object AppInfo {
     const val NAME = "Veyra"
-    const val VERSION = "0.8.0"
-    const val SERIES = 8
+    const val VERSION = "0.9.0"
+    const val SERIES = 9
 
     /** De opslagplaats waar de Windows-uitgaven (releases) staan; ook de bron voor de updatecontrole. */
     const val REPOSITORY = "stijnbensch-hash/Veyra-windows"

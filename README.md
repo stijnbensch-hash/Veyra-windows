@@ -4,17 +4,19 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 8** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 9** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
-Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6) en privé en
+Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7)
-brengt reeks 8 **verpakking en uitgifte**: het goedgekeurde Windows-icoon in de installateur en
-het venster, het opstartscherm met het merk (VeyraDisplay/VeyraTagline, minimaal 2,6 seconden),
-de opstarthaken van Squirrel.Windows/Velopack, de updatecontrole bij GitHub Releases met
-stille bijwerk-installatie (`/qn /norestart`) en de uitgifte-workflow voor tags. Trakt/Simkl/
-MDBList, Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen
-apart. De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
+en verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8) brengt reeks 9
+**de Trakt-koppeling**: je eigen gratis Trakt-app (client-id en geheim in de Windows Credential
+Manager), koppelen met een code op auth.trakt.tv, een Trakt-scherm met je kijklijst, verder
+kijken, geschiedenis, beoordelingen en eigen lijsten, en de kijkgeschiedenis in twee richtingen
+synchroniseren (uploaden en importeren, elk aan en uit te zetten). Een hart, kijklijst-keuze of
+cijfer op de titelpagina gaat mee naar Trakt. Simkl, MDBList, scrobbelen tijdens het afspelen,
+Kronix-sociaal, muziek, podcasts, Vraag Veyra, Verras me en de latere reeksen volgen apart. De
+volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
 
@@ -188,6 +190,36 @@ staan.
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
 
+## Wat reeks 9 doet
+
+- **Koppelen** (`data/trakt/TraktStore.kt`, `TraktClient.kt`, `TraktController.kt`): Trakt is een
+  vrijwillige koppeling. Je maakt op trakt.tv/oauth/applications een gratis app aan en vult de
+  client-id en het geheim in bij Instellingen > Trakt; die staan in de Windows Credential Manager.
+  Koppelen gaat met een code op `auth.trakt.tv` (device-code-stroom); het token wordt in de kluis
+  bewaard en binnen een dag voor afloop ververst. De koppeling verbreken trekt het token bij Trakt
+  in. Trakt is ook bereikbaar op het eigen scherm **Trakt** in de zijbalk.
+- **Trakt-scherm** (`ui/screens/TraktScreen.kt`): tabs voor je kijklijst, verder kijken (afspeelpunten
+  en de volgende uitgezonden aflevering per serie, zoals Apple's `mergedWithLocalUpNext`),
+  geschiedenis, beoordelingen en eigen lijsten. Titels openen de gewone titelpagina; knoppen zetten
+  iets als gezien of ongezien, halen het van de kijklijst, wissen een afspeelpunt, halen een cijfer
+  weg, maken of verwijderen een lijst en openen een lijst.
+- **Geschiedenis synchroniseren** (`data/trakt/TraktSync.kt`, `WatchHistory.kt`): voltooide
+  kijkbeurten met een TMDB-id die nog niet naar Trakt gingen worden in batches van 100 geupload;
+  wat Trakt sinds de vorige ronde weet wordt geimporteerd en samengevoegd zonder dubbele (zelfde id
+  of zelfde inhoud op hetzelfde moment). Uploaden en importeren hebben elk een eigen schakelaar in
+  Instellingen > Trakt; bij het starten en met "Nu synchroniseren" draait een ronde. Een 429 houdt
+  alles bij wat nog niet gelukt is en wacht volgens `Retry-After`.
+- **Titelpagina** (`DetailScreen.kt`): het hart, de kijklijst-keuze en het cijfer 1–10 gaan naast
+  de eigen opslag ook naar Trakt als de koppeling er is. Lukt doorgeven niet, dan blijft de keuze
+  op deze pc staan met een melding.
+- **Openbare lijsten** (`TraktListDiscovery` in `TraktClient.kt`): lijsten van andere kijkers rond
+  een titel ophalen, met een half uur bewaard en een sortering op likes en grootte; het scherm
+  "Op Trakt-lijsten" op de titelpagina volgt in een latere reeks.
+- **Grenzen:** live scrobbelen (`start`/`pause`/`stop`) tijdens het afspelen met de wachtrij
+  daarvoor, Simkl en MDBList-scores volgen apart. De koppeling is op de Mac getest met een lokale
+  HTTP-server (apparaatcode, kijklijst, synchronisatie, foutpaden) en niet tegen het echte
+  Trakt-account.
+
 ## Wat reeks 8 doet
 
 - **Icoon** (`app/src/main/resources/icons/veyra.ico`): het goedgekeurde Windows-icoon uit de
@@ -330,6 +362,7 @@ app/src/main/kotlin/com/veyra/windows/
     sports/               ESPN-parsers, client, opslag, logica en TheSportsDB-badges (6)
     playback/             ondertitels, voortgang, skipmarkers, spelerinstellingen
     servers/              mediaservers, bibliotheek, bronnen en filters
+    trakt/                Trakt-koppeling: client, sleutels in de kluis, geschiedenissync, openbare lijsten
   playback/mpv/           libmpv C-API via JNA, gebeurtenissen en software-render naar Skia
       ServerModels.kt, ServerStore.kt, ServerHttp.kt
       JellyfinClient.kt   Jellyfin, Emby en Trellis

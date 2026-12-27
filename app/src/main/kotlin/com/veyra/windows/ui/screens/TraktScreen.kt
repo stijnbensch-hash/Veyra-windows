@@ -1,0 +1,431 @@
+package com.veyra.windows.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.trakt.TraktContinue
+import com.veyra.windows.data.trakt.TraktController
+import com.veyra.windows.data.trakt.TraktLinkState
+import com.veyra.windows.data.trakt.TraktList
+import com.veyra.windows.data.trakt.TraktTitle
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
+import com.veyra.windows.ui.VeyraEmptyState
+import com.veyra.windows.ui.VeyraLoading
+import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraTextField
+import kotlinx.coroutines.launch
+
+private enum class TraktTab(val title: String) {
+    Watchlist("Kijklijst"),
+    Continue("Verder kijken"),
+    History("Geschiedenis"),
+    Ratings("Beoordelingen"),
+    Lists("Eigen lijsten"),
+}
+
+private fun TraktTitle.toCatalogItem(): CatalogItem? {
+    val content = catalogContentId?.split(':') ?: return null
+    val id = content.lastOrNull()?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+    return CatalogItem(
+        id = id,
+        kind = if (isMovie) MediaKind.Movie else MediaKind.Series,
+        title = title,
+        overview = "",
+        posterPath = null,
+        backdropPath = null,
+        year = year?.toString(),
+        rating = null,
+    )
+}
+
+private fun TraktTitle.subtitleLine(): String {
+    val kind = when (this.kind) {
+        "movie" -> "Film"
+        "show" -> "Serie"
+        else -> "Aflevering"
+    }
+    val code = if (kind == "Aflevering") TraktContinue.episodeLine(this) else null
+    val detail = listOfNotNull(
+        code,
+        year?.toString(),
+        rating?.let { "& $it" },
+        progress?.takeIf { it > 0 }?.let { "${it.toInt()}% gezien" },
+        at?.take(10),
+    )
+    return (listOf(kind) + detail).joinToString(" � ")
+}
+
+/**
+ * Trakt (Apple: `Shared/Trakt/TraktLibraryView`, Google TV: `TraktScreens`): je eigen kijklijst,
+ * verder kijken, geschiedenis, beoordelingen en eigen lijsten uit je Trakt-account, met knoppen om
+ * iets als gezien te markeren, van de kijklijst te halen of een cijfer weg te halen. Koppelen en de
+ * geschiedenis synchroniseren gebeuren in Instellingen > Trakt.
+ */
+@Composable
+fun TraktScreen(
+    controller: TraktController,
+    historyStore: WatchHistoryStore,
+    onOpenItem: (CatalogItem) -> Unit,
+    onOpenSettings: () -> Unit,
+    onPersonalChange: () -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    val linkState = controller.linkState
+    val library = controller.library
+    var tab by remember { mutableStateOf(TraktTab.Watchlist) }
+    var newListName by remember { mutableStateOf("") }
+    var openList by remember { mutableStateOf<TraktList?>(null) }
+    var listTitles by remember { mutableStateOf<List<TraktTitle>>(emptyList()) }
+    var listLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(controller.linked) {
+        if (controller.linked && !controller.library.loaded && !controller.library.loading) controller.loadLibrary()
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+        Spacer(Modifier.height(ScreenPadding))
+        VeyraScreenHeader(
+            title = openList?.name ?: "Trakt",
+            subtitle = when {
+                !controller.configured -> "Vul eerst je eigen Trakt-app in bij Instellingen > Trakt"
+                !controller.linked -> "Koppel je Trakt-account om je lijsten en geschiedenis te zien"
+                openList != null -> "${listTitles.size} titels op deze lijst"
+                else -> "Je kijklijst, verder kijken, geschiedenis en lijsten uit Trakt"
+            },
+        )
+        Spacer(Modifier.height(14.dp))
+
+        when {
+            !controller.configured -> {
+                VeyraEmptyState(
+                    title = "Trakt is niet ingesteld",
+                    message = "Trakt is een vrijwillige koppeling met je eigen account. Maak een gratis Trakt-app aan en vul de client-id en het geheim in bij Instellingen > Trakt.",
+                    modifier = Modifier.widthIn(max = 640.dp),
+                    action = { VeyraButton(text = "Naar Instellingen > Trakt", onClick = onOpenSettings) },
+                )
+            }
+            !controller.linked && linkState !is TraktLinkState.Waiting -> {
+                VeyraEmptyState(
+                    title = "Trakt is niet gekoppeld",
+                    message = "Koppel je account met een code op auth.trakt.tv. Je kiest zelf of je kijkgeschiedenis geupload en geimporteerd wordt.",
+                    modifier = Modifier.widthIn(max = 640.dp),
+                    action = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            VeyraButton(
+                                text = if (controller.busy) "Bezig &" else "Koppelen met Trakt",
+                                enabled = !controller.busy,
+                                onClick = {
+                                    scope.launch {
+                                        controller.link()
+                                        if (controller.linked) controller.syncOnStart(historyStore)
+                                    }
+                                },
+                            )
+                            VeyraButton(text = "Naar Instellingen > Trakt", onClick = onOpenSettings)
+                        }
+                    },
+                )
+            }
+            linkState is TraktLinkState.Waiting -> {
+                val code = linkState.code
+                Column(
+                    modifier = Modifier.widthIn(max = 640.dp).clip(RoundedCornerShape(18.dp)).veyraCard(radius = 18.dp).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Koppelen met Trakt", style = androidx.compose.material.MaterialTheme.typography.h4, color = Color.White)
+                    Text(
+                        text = "Open ${code.activationUrl} en voer deze code in: ${code.userCode}",
+                        color = VeyraColors.ice,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Veyra wacht tot je de code hebt goedgekeurd. De code verloopt over ${code.expiresIn / 60} minuten.",
+                        color = VeyraColors.secondary,
+                        fontSize = 12.sp,
+                    )
+                    VeyraChip(text = "Annuleren", onClick = { controller.cancelLink() })
+                }
+            }
+            else -> {
+                if (openList != null) {
+                    val list = openList
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VeyraChip(text = "!� Terug", onClick = { openList = null; listTitles = emptyList() })
+                        if (list != null) {
+                            VeyraChip(
+                                text = "Lijst verwijderen",
+                                onClick = {
+                                    scope.launch {
+                                        if (controller.deleteList(list.id).isSuccess) {
+                                            openList = null
+                                            listTitles = emptyList()
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (listLoading) {
+                        VeyraLoading("Lijst laden &")
+                    } else if (listTitles.isEmpty()) {
+                        VeyraEmptyState(title = "De lijst is leeg", message = "Voeg titels toe aan deze lijst in Trakt; ze verschijnen hier.")
+                    } else {
+                        TraktRowsList(
+                            titles = listTitles,
+                            onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
+                            actions = { title ->
+                                VeyraChip(
+                                    text = "Uit lijst",
+                                    onClick = {
+                                        if (list != null) {
+                                            scope.launch {
+                                                if (controller.toggleListItem(list.id, title, false).isSuccess) {
+                                                    listTitles = listTitles.filterNot { it.key() == title.key() }
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        TraktTab.entries.forEach { entry ->
+                            VeyraChip(
+                                text = entry.title,
+                                selected = tab == entry,
+                                onClick = { tab = entry },
+                            )
+                        }
+                        VeyraChip(text = if (library.loading) "Verversen &" else "Verversen", onClick = {
+                            if (!library.loading) scope.launch { controller.loadLibrary() }
+                        })
+                        VeyraChip(
+                            text = if (controller.busy) "Synchroniseren &" else "Geschiedenis synchroniseren",
+                            onClick = {
+                                scope.launch {
+                                    controller.syncHistory(historyStore)
+                                    controller.loadLibrary()
+                                    onPersonalChange()
+                                }
+                            },
+                        )
+                    }
+                    if (!controller.message.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(controller.message.orEmpty(), color = VeyraColors.secondary, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (library.loading && !library.loaded) {
+                        VeyraLoading("Trakt-bibliotheek laden &")
+                    } else {
+                        library.error?.let { error ->
+                            Spacer(Modifier.height(6.dp))
+                            Text(error, color = VeyraColors.amber, fontSize = 12.sp)
+                        }
+                        when (tab) {
+                            TraktTab.Watchlist -> TraktRowsList(
+                                titles = library.watchlist,
+                                emptyTitle = "Je Trakt-kijklijst is leeg",
+                                emptyMessage = "Zet titels op je Trakt-kijklijst en ververs deze pagina.",
+                                onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
+                                actions = { title ->
+                                    VeyraChip(
+                                        text = "Gezien",
+                                        onClick = { scope.launch { controller.markWatched(title, true) } },
+                                    )
+                                    VeyraChip(
+                                        text = "Van kijklijst",
+                                        onClick = { scope.launch { controller.removeWatchlistItem(title) } },
+                                    )
+                                },
+                            )
+                            TraktTab.Continue -> TraktRowsList(
+                                titles = library.continueWatching,
+                                emptyTitle = "Niets om verder te kijken",
+                                emptyMessage = "Series en films waarmee je op Trakt bezig bent, staan hier.",
+                                onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
+                                actions = { title ->
+                                    if (title.playbackId != null) {
+                                        VeyraChip(
+                                            text = "Afspeelpunt wissen",
+                                            onClick = { scope.launch { controller.removePlaybackItem(title.playbackId) } },
+                                        )
+                                    }
+                                },
+                            )
+                            TraktTab.History -> TraktRowsList(
+                                titles = library.history,
+                                emptyTitle = "Nog geen geschiedenis op Trakt",
+                                emptyMessage = "Wat je op Trakt of in Veyra uitkeek en uploadt, komt hier te staan.",
+                                onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
+                                actions = { title ->
+                                    VeyraChip(
+                                        text = "Ongezien",
+                                        onClick = { scope.launch { controller.markWatched(title, false) } },
+                                    )
+                                },
+                            )
+                            TraktTab.Ratings -> TraktRowsList(
+                                titles = library.ratings,
+                                emptyTitle = "Nog geen beoordelingen",
+                                emptyMessage = "Geef titels een cijfer op de titelpagina of op Trakt; ze komen hier bij elkaar.",
+                                onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
+                                actions = { title ->
+                                    VeyraChip(
+                                        text = "Cijfer weg",
+                                        onClick = { scope.launch { controller.rate(title, null) } },
+                                    )
+                                },
+                            )
+                            TraktTab.Lists -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    VeyraTextField(
+                                        value = newListName,
+                                        onValueChange = { newListName = it.take(100) },
+                                        placeholder = "Nieuwe lijstnaam",
+                                        modifier = Modifier.weight(1f).widthIn(max = 360.dp),
+                                    )
+                                    VeyraButton(
+                                        text = "Lijst maken",
+                                        enabled = newListName.isNotBlank(),
+                                        onClick = {
+                                            val name = newListName.trim()
+                                            scope.launch {
+                                                if (controller.createList(name).isSuccess) newListName = ""
+                                            }
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                if (library.lists.isEmpty()) {
+                                    VeyraEmptyState(
+                                        title = "Nog geen eigen lijsten",
+                                        message = "Maak een lijst op Trakt of hierboven; je titels blijven in je Trakt-account.",
+                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        library.lists.forEach { list ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp)
+                                                    .clip(RoundedCornerShape(14.dp)).veyraCard(radius = 14.dp).padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(list.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                                    Text(
+                                                        "${list.itemCount} titels � ${if (list.privacy == "public") "openbaar" else "priv�"}",
+                                                        color = VeyraColors.faint,
+                                                        fontSize = 12.sp,
+                                                    )
+                                                }
+                                                VeyraChip(
+                                                    text = "Openen",
+                                                    onClick = {
+                                                        openList = list
+                                                        listLoading = true
+                                                        scope.launch {
+                                                            listTitles = controller.listItems(list.id).getOrDefault(emptyList())
+                                                            listLoading = false
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(ScreenPadding))
+    }
+}
+
+private fun TraktTitle.key(): String = "$kind:${tmdbId ?: title}:${season ?: 0}:${number ?: 0}:${showTmdbId ?: 0}"
+
+@Composable
+private fun TraktRowsList(
+    titles: List<TraktTitle>,
+    onOpen: (TraktTitle) -> Unit,
+    emptyTitle: String = "Niets te zien",
+    emptyMessage: String = "Deze lijst van Trakt is leeg.",
+    actions: @Composable (TraktTitle) -> Unit,
+) {
+    if (titles.isEmpty()) {
+        VeyraEmptyState(title = emptyTitle, message = emptyMessage, modifier = Modifier.widthIn(max = 640.dp))
+        return
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        titles.forEach { title ->
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title.title.ifBlank { "Zonder titel" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(title.subtitleLine(), color = VeyraColors.faint, fontSize = 12.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (title.toCatalogItem() != null) {
+                        VeyraChip(text = "Openen", onClick = { onOpen(title) })
+                    }
+                    actions(title)
+                }
+            }
+        }
+    }
+}

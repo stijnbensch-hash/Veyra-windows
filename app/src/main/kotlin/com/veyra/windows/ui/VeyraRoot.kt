@@ -68,6 +68,8 @@ import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.trakt.TraktController
+import com.veyra.windows.data.trakt.TraktStore
 import com.veyra.windows.data.updater.UpdateController
 import com.veyra.windows.data.updater.UpdateUiState
 import com.veyra.windows.theme.VeyraBackground
@@ -89,6 +91,7 @@ import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
 import com.veyra.windows.ui.screens.SportsScreen
+import com.veyra.windows.ui.screens.TraktScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
 import kotlinx.coroutines.delay
@@ -194,6 +197,8 @@ fun VeyraRoot(
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
+    val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
+    val traktController = remember { TraktController(traktStore) }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     val backupManager = remember {
         PersonalBackupManager(
@@ -290,6 +295,9 @@ fun VeyraRoot(
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     LaunchedEffect(Unit) {
         if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
+    }
+    LaunchedEffect(Unit) {
+        if (traktController.linked) runCatching { traktController.syncOnStart(historyStore) }
     }
     LaunchedEffect(settings.notificationsEnabled, settings.notifyReminders) {
         val notificationsAllowed = settings.notificationsEnabled && settings.notifyReminders
@@ -523,6 +531,7 @@ fun VeyraRoot(
                                 onSelectEpisode = { catalog, episode ->
                                     selection = PlaybackTarget.catalogEpisode(catalog, episode)
                                 },
+                                trakt = traktController,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
                                         id = "tmdb:${catalog.id}",
@@ -654,6 +663,13 @@ fun VeyraRoot(
                                     },
                                     onOpenSettings = openSettings,
                                 )
+                                VeyraDestination.Trakt -> TraktScreen(
+                                    controller = traktController,
+                                    historyStore = historyStore,
+                                    onOpenItem = openItem,
+                                    onOpenSettings = openSettings,
+                                    onPersonalChange = personalChanged,
+                                )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
                                     settingsPath = settingsStore.path.toString(),
@@ -678,6 +694,8 @@ fun VeyraRoot(
                                     openPrivacyRequest = settingsPrivacyRequest,
                                     openAboutRequest = settingsAboutRequest,
                                     updater = updateController,
+                                    trakt = traktController,
+                                    historyStore = historyStore,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess

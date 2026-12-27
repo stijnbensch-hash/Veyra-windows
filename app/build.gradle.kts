@@ -38,7 +38,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Veyra"
             // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
-            packageVersion = "0.8.0"
+            packageVersion = "0.9.0"
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {

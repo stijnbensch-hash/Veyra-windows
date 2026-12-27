@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +39,7 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
     Live("Live", Icons.Filled.LiveTv),
     Sports("Sport", Icons.Filled.EmojiEvents),
     Collections("Collecties", Icons.Filled.CollectionsBookmark),
+    Trakt("Trakt", Icons.Filled.Sync),
     Music("Muziek", Icons.Filled.MusicNote),
     Podcasts("Podcasts", Icons.Filled.Headphones),
     Ask("Vraag Veyra", Icons.Filled.Chat),
@@ -57,5 +59,7 @@ val VeyraDestination.placeholderMessage: String
             "Vraag Veyra en Verras me volgen in reeks 6, op het leermodel van je smaak."
         VeyraDestination.Surprise ->
             "Verras me volgt in reeks 6, op het leermodel van je smaak."
+        VeyraDestination.Trakt ->
+            "Trakt staat op het scherm Trakt zelf."
         else -> "Deze pagina volgt in een latere reeks."
     }

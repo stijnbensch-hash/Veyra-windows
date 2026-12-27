@@ -47,6 +47,8 @@ import com.veyra.windows.data.shortcuts.VeyraShortcut
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.updater.UpdateController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -87,6 +89,8 @@ fun SettingsScreen(
     openPrivacyRequest: Int = 0,
     openAboutRequest: Int = 0,
     updater: UpdateController,
+    trakt: TraktController,
+    historyStore: WatchHistoryStore,
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
@@ -128,7 +132,7 @@ fun SettingsScreen(
             .padding(horizontal = ScreenPadding),
     ) {
         Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé, data en updates")
+        VeyraScreenHeader("Instellingen", "Algemeen, afspelen, bronnen, live tv, sport, privé, trakt, data en updates")
         Spacer(Modifier.height(14.dp))
 
         Row(
@@ -368,6 +372,16 @@ fun SettingsScreen(
                         )
                     }
 
+                    SettingsPage.Trakt -> {
+                        Card("Trakt-koppeling") {
+                            TraktSettingsSection(
+                                controller = trakt,
+                                historyStore = historyStore,
+                                onSyncDone = onPersonalChange,
+                            )
+                        }
+                    }
+
                     SettingsPage.Data -> {
                         Card("Persoonlijk en back-up") {
                             Text(
@@ -526,7 +540,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport en Privé) brengt reeks 8 verpakking en uitgifte: het goedgekeurde Windows-icoon, het opstartscherm met het merk, de updatecontrole bij GitHub Releases, stil bijwerken van de installateur en de uitgifte-workflow voor tags.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé en verpakking en uitgifte) brengt reeks 9 de Trakt-koppeling: je eigen Trakt-app in de kluis, koppelen met een code op auth.trakt.tv, kijklijst, verder kijken, geschiedenis, beoordelingen en eigen lijsten op het Trakt-scherm, en het in twee richtingen synchroniseren van de kijkgeschiedenis.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

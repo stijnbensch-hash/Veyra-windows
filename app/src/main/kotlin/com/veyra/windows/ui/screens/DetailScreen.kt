@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
@@ -71,6 +73,7 @@ import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.formatRating
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -106,6 +109,7 @@ fun DetailScreen(
     onSelectEpisode: (CatalogItem, LibraryItem) -> Unit,
     onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
     privacy: PrivacyGate? = null,
+    trakt: TraktController? = null,
 ) {
     val shape = RoundedCornerShape(22.dp)
     val enabled = accounts.filter { it.enabled }
@@ -216,6 +220,7 @@ fun DetailScreen(
             watched = watched,
             personalVersion = personalVersion,
             onPersonalChange = onPersonalChange,
+            trakt = trakt,
         )
         Spacer(Modifier.height(20.dp))
         if (item.overview.isNotBlank()) {
@@ -486,7 +491,9 @@ private fun PersonalActionsCard(
     watched: Boolean,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
+    trakt: TraktController? = null,
 ) {
+    val scope = rememberCoroutineScope()
     val isFavorite = remember(item.key, personalVersion) { favorites.contains(item) }
     val isListed = remember(item.key, personalVersion) { watchlist.contains(item) }
     val rating = remember(item.key, personalVersion) { ratings.rating(item) }
@@ -508,7 +515,8 @@ private fun PersonalActionsCard(
                 text = if (isFavorite) "♥ In favorieten" else "♡ Favoriet",
                 selected = isFavorite,
                 onClick = {
-                    favorites.toggle(item)
+                    val nowFavorite = favorites.toggle(item)
+                    scope.launch { trakt?.mirrorFavorite(item, nowFavorite) }
                     onPersonalChange()
                 },
             )
@@ -516,7 +524,8 @@ private fun PersonalActionsCard(
                 text = if (isListed) "✓ Op kijklijst" else "＋ Kijklijst",
                 selected = isListed,
                 onClick = {
-                    watchlist.toggle(item)
+                    val nowListed = watchlist.toggle(item)
+                    scope.launch { trakt?.mirrorWatchlist(item, nowListed) }
                     onPersonalChange()
                 },
             )
@@ -533,6 +542,7 @@ private fun PersonalActionsCard(
             current = rating,
             onPick = { value ->
                 ratings.setRating(item, value)
+                scope.launch { trakt?.mirrorRating(item, value) }
                 onPersonalChange()
             },
         )

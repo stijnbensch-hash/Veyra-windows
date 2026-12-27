@@ -11,6 +11,7 @@ enum class SettingsPage(val title: String) {
     LiveTv("Live tv"),
     Sports("Sport"),
     Privacy("Privé"),
+    Trakt("Trakt"),
     Data("Data"),
     Shortcuts("Sneltoetsen"),
     About("Over"),
@@ -71,6 +72,13 @@ object SettingsSearch {
                 "Pincode", "Pincode instellen", "Ontgrendelen", "Vergrendelen", "Nu vergrendelen",
                 "Privé", "Privé-bronnen", "Privé-titels", "Mediaservers", "IPTV-providers",
                 "Categorieën", "Collecties", "Pincode vergeten", "Pincode verwijderen",
+            ),
+        )
+        page(
+            SettingsPage.Trakt,
+            listOf(
+                "Trakt", "Trakt-koppeling", "Koppelen", "Client-id", "Client-geheim", "Trakt-app",
+                "Kijkgeschiedenis synchroniseren", "Synchroniseren", "Import", "Export", "auth.trakt.tv",
             ),
         )
         page(
