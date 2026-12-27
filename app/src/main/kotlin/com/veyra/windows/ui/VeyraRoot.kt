@@ -534,6 +534,7 @@ fun VeyraRoot(
                     subtitleService = subtitleService,
                     introDb = introDb,
                     nextEpisodeLabel = nextLabel,
+                    onToggleFullscreen = onToggleFullscreen,
                     trakt = traktController,
                     simkl = simklController,
                     kronix = kronixController,

@@ -28,15 +28,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Subtitles
@@ -73,6 +80,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,6 +145,7 @@ fun PlayerScreen(
     introDb: IntroDbClient,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
+    onToggleFullscreen: (() -> Unit)? = null,
     trakt: TraktController? = null,
     simkl: SimklController? = null,
     kronix: KronixController? = null,
@@ -166,6 +175,14 @@ fun PlayerScreen(
     var lastSavedAt by remember { mutableStateOf(0L) }
     var historyEventId by remember(request.contentId) { mutableStateOf<String?>(null) }
     val muted = remember { mutableStateOf(false) }
+    // Snelheid en slaaptimer zoals Apple's spelerbalk (`VeyraVideoSleepTimer`, `VeyraNumberText`).
+    var playbackRate by remember { mutableStateOf(1f) }
+    var sleepChoice by remember { mutableStateOf(SleepChoice.Off) }
+    var sleepExpired by remember { mutableStateOf(false) }
+    var rateMenuOpen by remember { mutableStateOf(false) }
+    var sleepMenuOpen by remember { mutableStateOf(false) }
+    var moreMenuOpen by remember { mutableStateOf(false) }
+    var fullscreenToggle by remember { mutableStateOf(false) }
 
     // Philips Hue-verlichting: de speler geeft elk ruw beeld door aan de beeldbron; de lichtsessie leest daar
     // hooguit 48×27 punten uit (zie Instellingen > Verlichting). Zonder koppeling of met de functie uit gebeurt er niets.
@@ -347,6 +364,8 @@ fun PlayerScreen(
         ended = false
         countdown = null
         errorText = null
+        playbackRate = 1f
+        active.setProperty("speed", "1.0")
 
         active.loadedListener = { duration ->
             if (!prepared) {
@@ -391,7 +410,10 @@ fun PlayerScreen(
                             kronix?.onWatchStopped()
                         }
                         ended = true
-                        if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext) {
+                        // De slaaptimer blokkeert de volgende aflevering (Apple: `blocksAutoNext`).
+                        if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext &&
+                            !sleepExpired && sleepChoice != SleepChoice.EndOfEpisode
+                        ) {
                             countdown = settings.countdown
                         }
                     }
@@ -433,13 +455,31 @@ fun PlayerScreen(
         }
     }
 
-    // Bediening wegklappen na een paar seconden stilte.
-    LaunchedEffect(lastInteraction, controlsVisible, countdown, panel) {
-        if (!controlsVisible || panel != null || countdown != null) return@LaunchedEffect
-        delay(3_200)
+    // Bediening wegklappen na drie seconden spelen, zoals Apple's `scheduleMacHide`/`scheduleHideControls`:
+    // alleen terwijl het beeld echt speelt en de balk niet openstaat. Pauzeren toont hem meteen weer.
+    val menuOpen = rateMenuOpen || sleepMenuOpen || moreMenuOpen
+    LaunchedEffect(lastInteraction, controlsVisible, countdown, panel, menuOpen, state.paused, state.loaded, ended) {
+        if (!controlsVisible || panel != null || countdown != null || menuOpen) return@LaunchedEffect
+        if (!state.loaded || state.paused || ended) return@LaunchedEffect
+        delay(3_000)
         controlsVisible = false
     }
-    LaunchedEffect(countdown) { if (countdown != null) controlsVisible = true }
+    LaunchedEffect(state.paused, ended, panel, countdown) {
+        if (state.paused || ended || panel != null || countdown != null) {
+            controlsVisible = true
+            lastInteraction += 1
+        }
+    }
+
+    // Slaaptimer: na het gekozen aantal minuten pauzeert de speler (Apple: `VeyraVideoSleepTimer`).
+    LaunchedEffect(sleepChoice) {
+        val minutes = sleepChoice.minutes ?: return@LaunchedEffect
+        delay(minutes * 60_000L)
+        controller?.pause()
+        sleepExpired = true
+        sleepChoice = SleepChoice.Off
+    }
+    LaunchedEffect(state.paused) { if (!state.paused) sleepExpired = false }
 
     // Ondertitelvertraging doorgeven aan mpv zodra de instellingen veranderen.
     LaunchedEffect(settings.subtitleDelaySeconds, controller) {
@@ -597,62 +637,18 @@ fun PlayerScreen(
             }
         }
 
-        // Skipsegment-knop (intro, samenvatting, aftiteling, preview).
-        if (activeSkip != null && controlsVisible && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
-            val interaction = remember { MutableInteractionSource() }
-            val hovered by interaction.collectIsHoveredAsState()
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 28.dp, bottom = 118.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (hovered) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
-                    .border(0.5.dp, VeyraColors.cyan.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
-                    .hoverable(interaction)
-                    .clickable(interactionSource = interaction, indication = null) {
-                        val end = activeSkip.endSeconds
-                        if (end != null && end.isFinite()) {
-                            seekTo(end + 0.2)
-                        } else if (activeSkip.type == SkipSegmentType.Credits) {
-                            val duration = controller?.state?.value?.durationSeconds ?: 0.0
-                            if (duration > 0) seekTo(duration - 0.5)
-                        }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(activeSkip.type.skipLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        // Bovenbalk: titel en sluiten.
-        if (controlsVisible || panel != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)))
-                    .padding(horizontal = 22.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(request.displayTitle, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (request.isEpisode && !request.seriesTitle.isNullOrBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(request.seriesTitle, color = VeyraColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                PlayerIconButton("Sluiten", Icons.Default.Close) { closePlayer() }
-            }
-        }
-
-        // Onderaan: tijdlijn en knoppen.
+        // Onderaan: tijdlijn en knoppen, zoals Apple's spelerbalk (`MacPlayerSurface`/`VeyraPlayerChrome`):
+        // geen bovenbalk, tijdlijn met de tijd links en rechts, en de knoppen in één rij eronder op een
+        // verloop dat naar zwart loopt (zodat het beeld niet verspringt als de balk wijkt).
         if (controlsVisible || panel != null) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))))
-                    .padding(horizontal = 22.dp, vertical = 14.dp),
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f))))
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 10.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (loadedSubtitle != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -667,73 +663,247 @@ fun PlayerScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                 }
-                TimelineBar(
-                    positionSeconds = state.positionSeconds,
-                    durationSeconds = state.durationSeconds,
-                    markers = SkipSegmentLogic.markers(segments, state.durationSeconds, settings),
-                    onScrub = { fraction -> draggedFraction = fraction },
-                    onSeek = { fraction -> seekTo(fraction * state.durationSeconds) },
-                    onScrubEnd = { draggedFraction = null },
-                )
                 val displayPosition = draggedFraction?.let { it * state.durationSeconds } ?: state.positionSeconds
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (request.isLive) {
                     Text(
-                        text = "${formatPlaybackTime(displayPosition)} / ${formatPlaybackTime(state.durationSeconds)}",
-                        color = Color.White.copy(alpha = 0.86f),
-                        fontSize = 12.sp,
+                        text = "Streampositie",
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(CircleShape)
-                                .background(VeyraColors.cyan.copy(alpha = 0.22f))
-                                .clickable {
-                                    if (ended && countdown == null) {
-                                        controller?.load(request.source.url, request.source.headers, 0.0)
-                                        ended = false
-                                    } else {
-                                        controller?.togglePause()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (state.paused || ended) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                contentDescription = if (state.paused) "Afspelen" else "Pauzeren",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
+                }
+                if (state.durationSeconds > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = formatPlaybackTime(displayPosition),
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        TimelineBar(
+                            modifier = Modifier.weight(1f),
+                            positionSeconds = state.positionSeconds,
+                            durationSeconds = state.durationSeconds,
+                            markers = SkipSegmentLogic.markers(segments, state.durationSeconds, settings),
+                            onScrub = { fraction -> draggedFraction = fraction },
+                            onSeek = { fraction -> seekTo(fraction * state.durationSeconds) },
+                            onScrubEnd = { draggedFraction = null },
+                        )
+                        Text(
+                            text = formatPlaybackTime(state.durationSeconds),
+                            color = Color.White,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // Links alleen informatie (Apple: afleveringscode cyaan, LIVE in rood); rechts de ronde knoppen.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        request.episodeCode?.let { code ->
+                            Text(
+                                text = code,
+                                color = VeyraColors.cyan,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
                             )
                         }
-                        PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
-                        if (onNextEpisode != null && nextEpisodeLabel != null && ended) {
-                            PlayerIconButton("Volgende aflevering", Icons.Default.SkipNext) { onNextEpisode() }
+                        if (request.isLive) {
+                            Text(
+                                text = "LIVE",
+                                color = VeyraColors.red,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+
+                    PlayerIconButton(
+                        description = if (state.paused || ended) "Afspelen" else "Pauzeren",
+                        icon = if (state.paused || ended) Icons.Default.PlayArrow else Icons.Default.Pause,
+                    ) {
+                        if (ended && countdown == null) {
+                            controller?.load(request.source.url, request.source.headers, 0.0)
+                            ended = false
+                        } else {
+                            controller?.togglePause()
+                        }
+                        lastInteraction += 1
+                        controlsVisible = true
+                    }
+                    PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
+                    PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
+                    if (onNextEpisode != null && nextEpisodeLabel != null && ended) {
+                        PlayerIconButton("Volgende aflevering", Icons.Default.SkipNext) { onNextEpisode() }
+                    }
+
+                    // Volume: op de Mac regelt het systeem het, op Windows hoort het bij de spelerbalk.
+                    Text(
+                        text = "−",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        modifier = Modifier.clickable {
+                            controller?.setVolume((settings.volume - 5).coerceIn(0, 150))
+                            lastInteraction += 1
+                        }.padding(horizontal = 4.dp),
+                    )
+                    Text(
+                        text = "${settings.volume}%",
+                        color = Color.White.copy(alpha = 0.86f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.width(40.dp),
+                    )
+                    Text(
+                        text = "+",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        modifier = Modifier.clickable {
+                            controller?.setVolume((settings.volume + 5).coerceIn(0, 150))
+                            lastInteraction += 1
+                        }.padding(horizontal = 4.dp),
+                    )
+                    PlayerIconButton(
+                        description = if (muted.value) "Geluid aan" else "Geluid uit",
+                        icon = if (muted.value) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                    ) {
+                        muted.value = !muted.value
+                        controller?.setMuted(muted.value)
+                    }
+                    PlayerIconButton("Audiotrack kiezen", Icons.Default.VolumeUp, active = panel == PlayerPanel.Audio) {
+                        panel = if (panel == PlayerPanel.Audio) null else PlayerPanel.Audio
+                    }
+                    PlayerIconButton("Ondertitels", Icons.Default.Subtitles, active = panel == PlayerPanel.Subtitles) {
+                        panel = if (panel == PlayerPanel.Subtitles) null else PlayerPanel.Subtitles
+                    }
+                    PlayerIconButton("Spelerinstellingen", Icons.Default.Settings, active = panel == PlayerPanel.Settings) {
+                        panel = if (panel == PlayerPanel.Settings) null else PlayerPanel.Settings
+                    }
+
+                    // Afspeelsnelheid (Apple: menu 0,5×–2×, `VeyraNumberText.rate`).
+                    Box {
+                        PlayerTextButton(
+                            text = formatRate(playbackRate),
+                            description = "Afspeelsnelheid",
+                            onClick = { rateMenuOpen = true },
+                        )
+                        DropdownMenu(expanded = rateMenuOpen, onDismissRequest = { rateMenuOpen = false }) {
+                            for (rate in PLAYBACK_RATES) {
+                                DropdownMenuItem(onClick = {
+                                    rateMenuOpen = false
+                                    playbackRate = rate
+                                    controller?.setProperty("speed", rate.toString())
+                                }) {
+                                    Text(
+                                        text = formatRate(rate),
+                                        color = if (rate == playbackRate) VeyraColors.cyan else Color.White,
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Slaaptimer (Apple: `VeyraVideoSleepMenu`: uit, 15/30/60 min, na deze aflevering).
+                    Box {
+                        PlayerIconButton("Slaaptimer", Icons.Default.Bedtime, active = sleepChoice != SleepChoice.Off) {
+                            sleepMenuOpen = true
+                        }
+                        DropdownMenu(expanded = sleepMenuOpen, onDismissRequest = { sleepMenuOpen = false }) {
+                            for (choice in SleepChoice.entries.filter { it != SleepChoice.EndOfEpisode || (request.isEpisode && !request.isLive) }) {
+                                DropdownMenuItem(onClick = {
+                                    sleepMenuOpen = false
+                                    sleepExpired = false
+                                    sleepChoice = choice
+                                    controller?.play()
+                                }) {
+                                    Text(
+                                        text = if (choice == sleepChoice) "✓  ${choice.label}" else choice.label,
+                                        color = if (choice == sleepChoice) VeyraColors.cyan else Color.White,
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (onToggleFullscreen != null) {
                         PlayerIconButton(
-                            description = if (muted.value) "Geluid aan" else "Geluid uit",
-                            icon = if (muted.value) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                            description = if (fullscreenToggle) "Volledig scherm sluiten" else "Volledig scherm",
+                            icon = if (fullscreenToggle) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                         ) {
-                            muted.value = !muted.value
-                            controller?.setMuted(muted.value)
+                            fullscreenToggle = !fullscreenToggle
+                            onToggleFullscreen()
                         }
-                        Text("−", color = Color.White, fontSize = 18.sp, modifier = Modifier.clickable { controller?.setVolume(settings.volume - 5) }.padding(horizontal = 7.dp))
-                        Text("${settings.volume}%", color = Color.White.copy(alpha = 0.86f), fontSize = 12.sp, modifier = Modifier.width(40.dp))
-                        Text("+", color = Color.White, fontSize = 18.sp, modifier = Modifier.clickable { controller?.setVolume(settings.volume + 5) }.padding(horizontal = 7.dp))
-                        Spacer(Modifier.width(10.dp))
-                        PlayerIconButton("Audiotrack kiezen", Icons.Default.VolumeUp, active = panel == PlayerPanel.Audio) {
-                            panel = if (panel == PlayerPanel.Audio) null else PlayerPanel.Audio
+                    }
+
+                    Box {
+                        PlayerIconButton("Meer", Icons.Default.MoreVert) { moreMenuOpen = true }
+                        DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                            DropdownMenuItem(onClick = {
+                                moreMenuOpen = false
+                                showAttribution = true
+                            }) {
+                                Text("Over de speler (LGPL)", color = Color.White, fontSize = 14.sp)
+                            }
+                            if (onNextEpisode != null && nextEpisodeLabel != null) {
+                                DropdownMenuItem(onClick = {
+                                    moreMenuOpen = false
+                                    countdown = null
+                                    onNextEpisode()
+                                }) {
+                                    Text(
+                                        text = countdown?.let { "Volgende aflevering over ${it}s" } ?: "Volgende aflevering",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
                         }
-                        PlayerIconButton("Ondertitels", Icons.Default.Subtitles, active = panel == PlayerPanel.Subtitles) {
-                            panel = if (panel == PlayerPanel.Subtitles) null else PlayerPanel.Subtitles
-                        }
-                        PlayerIconButton("Spelerinstellingen", Icons.Default.Settings, active = panel == PlayerPanel.Settings) {
-                            panel = if (panel == PlayerPanel.Settings) null else PlayerPanel.Settings
-                        }
+                    }
+
+                    PlayerIconButton("Sluiten", Icons.Default.Close) { closePlayer() }
+                }
+
+                if (activeSkip != null && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
+                    val interaction = remember { MutableInteractionSource() }
+                    val hovered by interaction.collectIsHoveredAsState()
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (hovered) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(9.dp))
+                            .border(1.5.dp, VeyraColors.cyan.copy(alpha = 0.90f), RoundedCornerShape(9.dp))
+                            .hoverable(interaction)
+                            .clickable(interactionSource = interaction, indication = null) {
+                                val end = activeSkip.endSeconds
+                                if (end != null && end.isFinite()) {
+                                    seekTo(end + 0.2)
+                                } else if (activeSkip.type == SkipSegmentType.Credits) {
+                                    val duration = controller?.state?.value?.durationSeconds ?: 0.0
+                                    if (duration > 0) seekTo(duration - 0.5)
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(activeSkip.type.skipLabel, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -891,6 +1061,58 @@ private suspend fun applyInitialTracks(
     }
 }
 
+/** De maten en het menu van Apple's spelerbalk (`MacPlayerSurface`). */
+private val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+
+private fun formatRate(rate: Float): String {
+    val text = if (rate == rate.toInt().toFloat()) rate.toInt().toString() else rate.toString().replace('.', ',')
+    return "$text×"
+}
+
+private enum class SleepChoice(val label: String, val minutes: Int?) {
+    Off("Slaaptimer uit", null),
+    Min15("Stopt na 15 min", 15),
+    Min30("Stopt na 30 min", 30),
+    Min60("Stopt na 60 min", 60),
+    EndOfEpisode("Stopt na deze aflevering", null),
+}
+
+/**
+ * Een knop in de spelerbalk zoals Apple's `MacPlayerControlButtonStyle`: minstens 34 × 32,
+ * hoek 9, glasachtig wit (0,10; bij hover 0,22) met een dun wit kader, en bij `active`
+ * (een open paneel) een cyaan kader.
+ */
+@Composable
+private fun PlayerBarButton(
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .widthIn(min = 34.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = if (hovered) 0.22f else 0.10f), shape)
+            .border(
+                width = if (active) 1.5.dp else 1.dp,
+                color = if (active) VeyraColors.cyan.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.16f),
+                shape = shape,
+            )
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
 @Composable
 private fun PlayerIconButton(
     description: String,
@@ -898,29 +1120,25 @@ private fun PlayerIconButton(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(
-                when {
-                    active -> VeyraColors.cyan.copy(alpha = 0.24f)
-                    hovered -> Color.White.copy(alpha = 0.14f)
-                    else -> Color.Transparent
-                },
-            )
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
+    PlayerBarButton(description = description, onClick = onClick, active = active) {
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = if (active) VeyraColors.cyan else Color.White,
-            modifier = Modifier.size(21.dp),
+            tint = Color.White,
+            modifier = Modifier.size(17.dp),
         )
+    }
+}
+
+@Composable
+private fun PlayerTextButton(
+    text: String,
+    description: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    PlayerBarButton(description = description, onClick = onClick, active = active) {
+        Text(text = text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -932,11 +1150,12 @@ private fun TimelineBar(
     onScrub: (Float) -> Unit,
     onSeek: (Float) -> Unit,
     onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var widthPx by remember { mutableStateOf(1f) }
     val fraction = if (durationSeconds > 0) (positionSeconds / durationSeconds).coerceIn(0.0, 1.0).toFloat() else 0f
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(26.dp)
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1).toFloat() }
