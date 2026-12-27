@@ -1,5 +1,7 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.home.HomeLogic
+import com.veyra.windows.data.home.LogoOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -122,6 +124,17 @@ private data class TmdbItemDto(
 )
 
 @Serializable
+private data class TmdbImagesDto(val logos: List<TmdbLogoDto> = emptyList())
+
+@Serializable
+private data class TmdbLogoDto(
+    val file_path: String = "",
+    val iso_639_1: String? = null,
+    val vote_average: Double = 0.0,
+    val aspect_ratio: Double = 0.0,
+)
+
+@Serializable
 private data class TmdbPersonDto(val id: Int = 0, val name: String? = null)
 
 @Serializable
@@ -167,6 +180,9 @@ class TmdbClient(
 
     val hasToken: Boolean get() = token.isNotBlank()
 
+    /** Clearlogo's per titel; een lege tekenreeks betekent "geen logo" en voorkomt een tweede vraag. */
+    private val logoCache = HashMap<String, String>()
+
     suspend fun trending(): List<CatalogItem> =
         requestPage("trending/all/week").mapNotNull { it.toItem() }
 
@@ -175,6 +191,35 @@ class TmdbClient(
 
     suspend fun popularSeries(page: Int = 1): List<CatalogItem> =
         requestPage("tv/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Series) }
+
+    /**
+     * Het clearlogo (transparant titellogo) van een titel, zoals Apple's `ClearLogoService`: TMDB's
+     * `/images` met de hoofdtaal, het Engels en taal-loze logo's, en dezelfde keuze (`HomeLogic
+     * .chooseLogo`). Het antwoord wordt per titel onthouden, ook als er geen logo is.
+     */
+    suspend fun logoUrl(kind: MediaKind, id: Int, title: String = ""): String? {
+        if (id <= 0 || token.isBlank()) return null
+        val key = "${kind.name}-$id"
+        synchronized(logoCache) { logoCache[key] }?.let { return it.ifEmpty { null } }
+        val primary = language.substringBefore('-').lowercase().takeIf { it.length in 2..3 } ?: "nl"
+        val fallback = "en"
+        val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
+        val found = runCatching {
+            val body = get(path, mapOf("include_image_language" to "$primary,$fallback,null"))
+            val dto = json.decodeFromString<TmdbImagesDto>(body)
+            val options = dto.logos.map { logo ->
+                LogoOption(
+                    path = logo.file_path,
+                    language = logo.iso_639_1?.trim()?.takeIf { it.isNotEmpty() },
+                    voteAverage = logo.vote_average,
+                    aspectRatio = logo.aspect_ratio,
+                )
+            }
+            HomeLogic.chooseLogo(options, primary, fallback, title)?.let { "https://image.tmdb.org/t/p/w500${it.path}" }
+        }.getOrNull().orEmpty()
+        synchronized(logoCache) { logoCache[key] = found }
+        return found.ifEmpty { null }
+    }
 
     /**
      * Eén titel bij zijn TMDB-id, met poster, achtergrond, omschrijving en cijfer. Gebruikt voor

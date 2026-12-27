@@ -1,0 +1,184 @@
+package com.veyra.windows.data.home
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.NowReminder
+import com.veyra.windows.data.playback.WatchProgressEntry
+import java.time.LocalDate
+import java.time.LocalDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class HomeLogicTest {
+    private fun item(id: Int, kind: MediaKind = MediaKind.Movie, title: String = "Titel $id", backdrop: String? = "/b$id.jpg") =
+        CatalogItem(
+            id = id,
+            kind = kind,
+            title = title,
+            overview = "",
+            posterPath = null,
+            backdropPath = backdrop,
+            year = "2024",
+            rating = null,
+        )
+
+    private fun reminder(key: String, title: String, date: String?, episode: String? = null, movie: Boolean = false) =
+        NowReminder(
+            titleKey = key,
+            title = title,
+            isMovie = movie,
+            airDate = date,
+            episodeCode = episode,
+        )
+
+    @Test
+    fun spotlightSkipsTitlesWithoutBackdropAndDuplicates() {
+        val items = listOf(
+            item(1),
+            item(1, kind = MediaKind.Series, title = "Zelfde nummer, andere soort"),
+            item(2, backdrop = null),
+            item(3),
+            item(1),
+        )
+        val spotlight = HomeLogic.spotlight(items)
+        assertEquals(listOf("Movie-1", "Series-1", "Movie-3"), spotlight.map { it.key })
+    }
+
+    @Test
+    fun rotationWrapsAroundAndResumesAfterTheLastShown() {
+        assertEquals(1, HomeLogic.nextIndex(0, 3))
+        assertEquals(0, HomeLogic.nextIndex(2, 3))
+        assertEquals(0, HomeLogic.nextIndex(5, 1))
+        assertEquals(0, HomeLogic.nextIndex(3, 0))
+
+        assertEquals(1, HomeLogic.resumeIndex("a", listOf("a", "b", "c")))
+        assertEquals(2, HomeLogic.resumeIndex("b", listOf("a", "b", "c")))
+        assertEquals(0, HomeLogic.resumeIndex("c", listOf("a", "b", "c")))
+        assertEquals(0, HomeLogic.resumeIndex("onbekend", listOf("a", "b", "c")))
+        assertEquals(0, HomeLogic.resumeIndex(null, listOf("a", "b", "c")))
+        assertEquals(0, HomeLogic.resumeIndex("a", emptyList()))
+    }
+
+    @Test
+    fun genresUseDutchNamesForMoviesAndSeries() {
+        assertEquals(listOf("Actie", "Sciencefiction"), HomeLogic.genreNames(MediaKind.Movie, listOf(28, 878, 53)).take(2))
+        assertEquals("Actie, Sciencefiction", HomeLogic.genreLabel(MediaKind.Movie, listOf(28, 878)))
+        assertEquals("Actie & avontuur", HomeLogic.genreLabel(MediaKind.Series, listOf(10759)))
+        assertEquals("Sciencefiction", HomeLogic.genreLabel(MediaKind.Series, listOf(10765)))
+        assertEquals("", HomeLogic.genreLabel(MediaKind.Movie, listOf(999999)))
+    }
+
+    @Test
+    fun chooseLogoPrefersPrimaryLanguageThenFallbackThenLanguageNeutral() {
+        val primary = LogoOption("/nl.png", "nl", 5.0, 4.0)
+        val fallback = LogoOption("/en.png", "en", 8.0, 4.0)
+        val neutral = LogoOption("/neutral.png", null, 9.0, 4.0)
+        val chosen = HomeLogic.chooseLogo(listOf(fallback, neutral, primary), "nl", "en", "Gewone titel")
+        assertEquals(primary, chosen)
+        assertEquals(fallback, HomeLogic.chooseLogo(listOf(fallback, neutral), "nl", "en", "Gewone titel"))
+        assertEquals(neutral, HomeLogic.chooseLogo(listOf(neutral), "nl", "en", "Gewone titel"))
+        // Binnen dezelfde taalgroep wint de hoogste waardering.
+        val high = LogoOption("/high.png", "nl", 7.5, 4.0)
+        val higher = LogoOption("/higher.png", "nl", 8.5, 4.0)
+        assertEquals(higher, HomeLogic.chooseLogo(listOf(high, higher), "nl", "en", "Gewone titel"))
+    }
+
+    @Test
+    fun chooseLogoSkipsSvgAndPrefersWideLogoForSubtitledTitles() {
+        val svg = LogoOption("/logo.svg", "nl", 10.0, 4.0)
+        val png = LogoOption("/logo.png", "nl", 1.0, 4.0)
+        assertEquals(png, HomeLogic.chooseLogo(listOf(svg, png), "nl", "en", "Gewone titel"))
+
+        val square = LogoOption("/square.png", "nl", 9.0, 1.2)
+        val wide = LogoOption("/wide.png", "nl", 6.0, 4.2)
+        assertEquals(
+            wide,
+            HomeLogic.chooseLogo(listOf(square, wide), "nl", "en", "Monster: The Lizzie Borden Story"),
+        )
+        // Alleen een smal vierkant merk: liever geen logo dan een onleesbaar vierkant.
+        assertNull(HomeLogic.chooseLogo(listOf(square), "nl", "en", "Monster: The Lizzie Borden Story"))
+        assertFalse(HomeLogic.hasSubtitle("Gewone titel"))
+        assertTrue(HomeLogic.hasSubtitle("Monster: The Lizzie Borden Story"))
+        assertFalse(HomeLogic.hasSubtitle("Film: Deel"), "één woord na de dubbele punt is geen ondertitel")
+    }
+
+    @Test
+    fun chooseLogoReturnsNullWhenNothingUsable() {
+        assertNull(HomeLogic.chooseLogo(emptyList(), "nl", "en", "Titel"))
+        assertNull(HomeLogic.chooseLogo(listOf(LogoOption("/a.svg", "nl", 5.0, 4.0)), "nl", "en", "Titel"))
+    }
+
+    @Test
+    fun clockAndDateAreDutch() {
+        val moment = LocalDateTime.of(2026, 12, 27, 21, 5)
+        assertEquals("21:05", HomeLogic.clockText(moment))
+        assertEquals("Zondag 27 december", HomeLogic.dateText(moment))
+    }
+
+    @Test
+    fun mergeRemindersKeepsStoredAndAddsDerivedOnce() {
+        val stored = listOf(reminder("serie-1", "Mijn herinnering", "2027-01-05"))
+        val derived = listOf(
+            reminder("serie-1", "Zelfde sleutel", "2027-01-09"),
+            reminder("serie-2", "Nieuwe aflevering", "2027-01-10", episode = "S02E03"),
+        )
+        val merged = HomeLogic.mergeReminders(stored, derived)
+        assertEquals(listOf("serie-1", "serie-2"), merged.map { it.titleKey })
+        assertEquals("Mijn herinnering", merged.first().title)
+        assertEquals(stored + derived.drop(1), merged)
+    }
+
+    @Test
+    fun upcomingSkipsPastRemindersAndLabelsTheDate() {
+        val today = LocalDate.of(2026, 12, 27)
+        val items = listOf(
+            reminder("oud", "Al voorbij", "2026-12-20"),
+            reminder("vandaag", "Vandaag", "2026-12-27", episode = "S01E02"),
+            reminder("morgen", "Morgen", "2026-12-28", episode = "S01E03"),
+            reminder("zonder", "Onbekend", null, movie = true),
+            reminder("serie", "Gewoon", "2026-12-28"),
+        )
+        val upcoming = HomeLogic.upcoming(items, today)
+        assertEquals(listOf("vandaag", "morgen", "serie", "zonder"), upcoming.map { it.reminder.titleKey })
+        assertEquals("VANDAAG", upcoming[0].dateLabel.uppercase())
+        assertEquals("S01E02", upcoming[0].detail)
+        assertEquals("Film", upcoming.last().detail)
+        assertEquals("Nieuwe aflevering", upcoming.first { it.reminder.titleKey == "serie" }.detail)
+        // Het label bij "morgen" bestaat en de datum staat vóór de onbekende datum.
+        assertTrue(upcoming[1].dateLabel.isNotBlank())
+        assertEquals("Datum nog onbekend", upcoming.last().dateLabel)
+        assertEquals(2, HomeLogic.upcoming(items, today, limit = 2).size)
+    }
+
+    @Test
+    fun continueSubtitleAndCollectionCountAndRecommendationDetail() {
+        val film = WatchProgressEntry(contentId = "m1", kind = "movie", title = "Film", queryTitle = "Film")
+        assertEquals("Film", HomeLogic.continueSubtitle(film))
+
+        val aflevering = WatchProgressEntry(
+            contentId = "s1e2",
+            kind = "episode",
+            title = "De aftrap",
+            subtitle = "Pilot",
+            seriesTitle = "Serie",
+            queryTitle = "Serie",
+            season = 1,
+            episode = 2,
+        )
+        assertEquals("S01E02 · Pilot", HomeLogic.continueSubtitle(aflevering))
+        val zonderSubtitle = aflevering.copy(subtitle = null)
+        assertEquals("S01E02", HomeLogic.continueSubtitle(zonderSubtitle))
+        val zonderAflevering = aflevering.copy(season = null, episode = null, subtitle = null)
+        assertEquals("Aflevering", HomeLogic.continueSubtitle(zonderAflevering))
+
+        assertEquals("1 titel", HomeLogic.collectionCount(1))
+        assertEquals("3 titels", HomeLogic.collectionCount(3))
+
+        val withGenre = item(5).copy(year = "2024", genreIds = listOf(28, 878))
+        assertEquals("2024 · Actie, Sciencefiction", HomeLogic.recommendationDetail(withGenre))
+        assertEquals("2024", HomeLogic.recommendationDetail(item(5)))
+    }
+}

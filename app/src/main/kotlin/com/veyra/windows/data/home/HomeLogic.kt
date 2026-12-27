@@ -1,0 +1,229 @@
+package com.veyra.windows.data.home
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.NowLogic
+import com.veyra.windows.data.personal.NowReminder
+import com.veyra.windows.data.playback.WatchProgressEntry
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Eén logo-kandidaat uit TMDB's `/images` (Apple: `ClearLogoService.TMDBImage`). */
+data class LogoOption(
+    val path: String,
+    val language: String?,
+    val voteAverage: Double,
+    val aspectRatio: Double,
+)
+
+/** Eén aankomende aflevering of film voor de rij "Binnenkort" op Home. */
+data class HomeUpcoming(
+    val reminder: NowReminder,
+    val dateLabel: String,
+    val detail: String,
+)
+
+/**
+ * Het rekenwerk van Home zonder netwerk of Compose, zodat de regels te toetsen zijn. Apple's Home is
+ * sinds 6 december 2026 de Veyra Now-pagina met daaronder de eigen rijen (`VeyraHomeGroups`,
+ * `VeyraHeroSpotlightModel`, `ClearLogoService`); dit bestand bevat de regels die los van het scherm
+ * te bepalen zijn: welke titels de wissel vormen, hoe de hero draait, welk clearlogo wint, de
+ * genre-namen, de kop van "Verder kijken" en de regels van "Binnenkort".
+ */
+object HomeLogic {
+    /** Apple: `VeyraHeroRotation.intervalSeconds` — elke titel staat zes seconden. */
+    const val ROTATION_SECONDS = 6
+    /** Hoeveel titels de wissel hoogstens heeft. */
+    const val SPOTLIGHT_LIMIT = 12
+    /** Hoeveel aanbevolen titels per "Omdat je ... keek"-rij op Home. */
+    const val RAIL_LIMIT = 12
+    /** Hoeveel "Omdat je ... keek"-rijen op Home staan (de rest van de zaadjes staat op Veyra Now). */
+    const val RAIL_SEEDS = 2
+    /** Hoeveel titels "Binnenkort" op Home toont. */
+    const val UPCOMING_LIMIT = 20
+    /** Hoeveel collecties de rij "Collecties" op Home toont. */
+    const val COLLECTION_LIMIT = 12
+
+    private val nl = Locale.forLanguageTag("nl-NL")
+    private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", nl)
+    private val dateFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", nl)
+
+    private val movieGenres = mapOf(
+        28 to "Actie",
+        12 to "Avontuur",
+        16 to "Animatie",
+        35 to "Komedie",
+        80 to "Misdaad",
+        99 to "Documentaire",
+        18 to "Drama",
+        10751 to "Familie",
+        14 to "Fantasy",
+        36 to "Geschiedenis",
+        27 to "Horror",
+        10402 to "Muziek",
+        9648 to "Mysterie",
+        10749 to "Romantiek",
+        878 to "Sciencefiction",
+        10770 to "TV-film",
+        53 to "Thriller",
+        10752 to "Oorlog",
+        37 to "Western",
+    )
+
+    private val seriesGenres = mapOf(
+        10759 to "Actie & avontuur",
+        16 to "Animatie",
+        35 to "Komedie",
+        80 to "Misdaad",
+        99 to "Documentaire",
+        18 to "Drama",
+        10751 to "Familie",
+        10762 to "Kinderen",
+        9648 to "Mysterie",
+        10764 to "Reality",
+        10765 to "Sciencefiction",
+        10766 to "Soap",
+        10767 to "Talk",
+        10768 to "Oorlog & politiek",
+        37 to "Western",
+    )
+
+    /** De genres van een titel als namen in het Nederlands (twee hoogstens, voor de metaregel). */
+    fun genreNames(kind: MediaKind, genreIds: List<Int>): List<String> {
+        val table = if (kind == MediaKind.Movie) movieGenres else seriesGenres
+        return genreIds.mapNotNull { table[it] }.distinct()
+    }
+
+    fun genreLabel(kind: MediaKind, genreIds: List<Int>): String =
+        genreNames(kind, genreIds).take(2).joinToString(", ")
+
+    /**
+     * De titels voor de hero-wissel: alleen wat een achtergrondbeeld heeft (Apple:
+     * `HeroSpotlightLoader` laat titels zonder backdrop weg), zonder dubbele titels en begrensd.
+     */
+    fun spotlight(trending: List<CatalogItem>, limit: Int = SPOTLIGHT_LIMIT): List<CatalogItem> =
+        trending.filter { it.backdropUrl() != null }.distinctBy { it.key }.take(limit.coerceAtLeast(0))
+
+    /** De volgende titel in de wissel, ronddraaiend binnen de lijst. */
+    fun nextIndex(current: Int, size: Int): Int {
+        if (size <= 0) return 0
+        return (current.coerceAtLeast(0) + 1) % size
+    }
+
+    /**
+     * Waar de wissel verdergaat na een eerdere ronde (Apple: `VeyraHeroRotationCursor.resumeIndex`):
+     * één titel na de laatst getoonde, zodat de app niet elke keer met dezelfde titel begint.
+     */
+    fun resumeIndex(afterId: String?, ids: List<String>): Int {
+        if (ids.isEmpty()) return 0
+        val index = afterId?.let { ids.indexOf(it) } ?: -1
+        if (index < 0 || ids.size == 1) return 0
+        return (index + 1) % ids.size
+    }
+
+    /** Bestandsextensies die de beeldlader tekent; SVG's vallen af (Apple: `isRasterLogo`). */
+    private fun isRasterLogo(path: String): Boolean {
+        val extension = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return extension == "png" || extension == "jpg" || extension == "jpeg" || extension == "webp"
+    }
+
+    /**
+     * Heeft de titel een ondertitel na een dubbele punt ("Monster: The Lizzie Borden Story")? Dan is
+     * een breed lockup-logo de veilige keuze en telt het liggende deel van het logo mee (Apple:
+     * `MetadataTitleMatch.distinctiveQuery`).
+     */
+    fun hasSubtitle(title: String): Boolean {
+        val cleaned = title.trim()
+        val colon = cleaned.indexOf(':')
+        if (colon < 0) return false
+        val tail = cleaned.substring(colon + 1).trim().lowercase(Locale.ROOT)
+        return tail.split(' ').filter { it.isNotBlank() }.size >= 2
+    }
+
+    /**
+     * Kiest het clearlogo uit TMDB's `/images` (Apple: `ClearLogoService.chooseLogo`): eerst de
+     * hoofdtaal, dan de terugvaltaal, dan taal-loze logo's, dan de rest; binnen een groep het hoogst
+     * gewaardeerde rasterlogo. Bij een titel met ondertitel eerst een liggend logo (3:1 tot 6:1), dan
+     * een breder band, anders liever geen logo dan een smal vierkant merk.
+     */
+    fun chooseLogo(
+        logos: List<LogoOption>,
+        primaryLanguage: String,
+        fallbackLanguage: String,
+        title: String,
+    ): LogoOption? {
+        val usable = logos.filter { it.path.isNotBlank() && isRasterLogo(it.path) }
+        if (usable.isEmpty()) return null
+        fun group(language: String?): List<LogoOption> = usable.filter { it.language == language }
+        val ordered = listOf(group(primaryLanguage), group(fallbackLanguage), group(null), usable)
+        fun best(candidates: List<LogoOption>): LogoOption? =
+            candidates.maxWithOrNull(compareBy<LogoOption> { it.voteAverage }.thenBy { it.path })
+        if (hasSubtitle(title)) {
+            ordered.firstNotNullOfOrNull { group ->
+                best(group.filter { it.aspectRatio >= 3.0 && it.aspectRatio <= 6.0 })
+            }?.let { return it }
+            ordered.firstNotNullOfOrNull { group ->
+                best(group.filter { it.aspectRatio > 1.6 && it.aspectRatio <= 8.0 })
+            }?.let { return it }
+            return null
+        }
+        for (group in ordered) {
+            best(group)?.let { return it }
+        }
+        return null
+    }
+
+    /** De klok in de kop van Home: "HH:mm". */
+    fun clockText(now: LocalDateTime): String = clockFormat.format(now)
+
+    /** De datum in de kop van Home: "Zondag 27 december". */
+    fun dateText(now: LocalDateTime): String =
+        dateFormat.format(now).replaceFirstChar { if (it.isLowerCase()) it.titlecase(nl) else it.toString() }
+
+    /**
+     * Voegt herinneringen samen: wat de gebruiker zelf bewaarde blijft staan, wat uit de kijklijst
+     * volgde (de eerstvolgende aflevering van een serie) komt erbij als er nog geen herinnering is.
+     */
+    fun mergeReminders(stored: List<NowReminder>, derived: List<NowReminder>): List<NowReminder> {
+        val keys = stored.map { it.titleKey }.toSet()
+        return stored + derived.filterNot { it.titleKey in keys }
+    }
+
+    /** De rijen van "Binnenkort": herinneringen vanaf vandaag op datum, met de dag als label. */
+    fun upcoming(reminders: List<NowReminder>, today: LocalDate, limit: Int = UPCOMING_LIMIT): List<HomeUpcoming> {
+        val days = NowLogic.timeline(reminders, today)
+        return days.flatMap { day ->
+            day.entries.map { entry ->
+                val reminder = entry.reminder
+                val detail = listOfNotNull(
+                    reminder.episodeCode?.takeIf { it.isNotBlank() },
+                    reminder.episodeName?.takeIf { it.isNotBlank() },
+                ).joinToString(" · ").ifBlank {
+                    if (reminder.isMovie) "Film" else "Nieuwe aflevering"
+                }
+                HomeUpcoming(reminder = reminder, dateLabel = entry.dateLabel, detail = detail)
+            }
+        }.take(limit.coerceAtLeast(0))
+    }
+
+    /** De regel onder een titel in "Verder kijken": "Film" of het afleveringsnummer met naam. */
+    fun continueSubtitle(entry: WatchProgressEntry): String {
+        if (!entry.isEpisode) return "Film"
+        return listOfNotNull(
+            entry.episodeCode,
+            entry.subtitle?.trim()?.takeIf { it.isNotEmpty() },
+        ).joinToString(" · ").ifBlank { "Aflevering" }
+    }
+
+    /** De regel onder een aanbevolen titel: jaar en genre, zoals Apple's `recommendationCard`. */
+    fun recommendationDetail(item: CatalogItem): String =
+        listOfNotNull(
+            item.year,
+            genreLabel(item.kind, item.genreIds).takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+
+    /** Het aantal titels van een collectie als tekst. */
+    fun collectionCount(count: Int): String = if (count == 1) "1 titel" else "$count titels"
+}
