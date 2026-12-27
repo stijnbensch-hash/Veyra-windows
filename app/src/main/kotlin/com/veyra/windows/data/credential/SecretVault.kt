@@ -240,4 +240,6 @@ object SecretKeys {
     const val SIMKL_CLIENT_ID = "simkl.clientId"
     const val SIMKL_TOKEN = "simkl.token"
     const val MDBLIST_API_KEY = "mdblist.apiKey"
+    const val PODCAST_INDEX_KEY = "podcastindex.key"
+    const val PODCAST_INDEX_SECRET = "podcastindex.secret"
 }

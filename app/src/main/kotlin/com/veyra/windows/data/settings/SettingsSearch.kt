@@ -14,6 +14,7 @@ enum class SettingsPage(val title: String) {
     Trakt("Trakt"),
     Simkl("Simkl"),
     MdbList("MDBList"),
+    Podcasts("Podcasts"),
     Data("Data"),
     Shortcuts("Sneltoetsen"),
     About("Over"),
@@ -95,6 +96,13 @@ object SettingsSearch {
             listOf(
                 "MDBList", "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
                 "Populaire lijsten", "Lijst zoeken", "mdblist.com",
+            ),
+        )
+        page(
+            SettingsPage.Podcasts,
+            listOf(
+                "Podcasts", "Podcast Index", "Podcast Index API-sleutel", "Podcast Index geheim",
+                "Abonneren", "feedadres", "Verder luisteren", "slaaptimer", "wachtrij", "Videopodcasts",
             ),
         )
         page(

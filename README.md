@@ -4,18 +4,17 @@ De Windows-versie van Veyra, als eigen desktop-app op **Compose Multiplatform (d
 De Apple-app (`~/Developer/Veyra`, SwiftUI) en de Google TV-app (`Veyra-google-tv`, Kotlin/Compose)
 blijven hun eigen bron; deze map is de derde client en volgt Apple op functies en vormgeving.
 
-Dit is **reeks 11** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
+Dit is **reeks 12** van een grote reeks: na het fundament en de catalogus (reeks 1), eigen
 mediaservers en bronkeuze (reeks 2), de speler op libmpv (reeks 3), je persoonlijke lijsten,
 Veyra Now en back-up (reeks 4), Live tv met IPTV, gids, terugkijken en multiview (reeks 5),
 Sport met ESPN, competities, wedstrijden, standen, teams en highlights (reeks 6), privé en
 vergrendeling met de Windows Credential Manager, meldingen, tekstgrootte en sneltoetsen (reeks 7),
 verpakking en uitgifte met icoon, opstartscherm en updatecontrole (reeks 8), de Trakt-koppeling
-met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9) en Vraag Veyra en
-Verras me (reeks 10) brengt reeks 11 **de Simkl-koppeling en MDBList**: je Simkl-account koppelen
-met een code op simkl.com/pin, je kijklijsten en statussen op het scherm Simkl, kijkvoortgang naar
-Simkl tijdens het afspelen alleen na een expliciete keuze, en met je eigen MDBList-sleutel cijfers
-van IMDb, Rotten Tomatoes, Metacritic, Letterboxd en Trakt op titelpagina's en gekozen lijsten als
-planken op Home. Kronix-sociaal, muziek, podcasts, Philips Hue en de latere reeksen volgen apart.
+met geschiedenissynchronisatie, live scrobbelen en openbare lijsten (reeks 9), Vraag Veyra en
+Verras me (reeks 10) en de Simkl-koppeling en MDBList (reeks 11) brengt reeks 12 **podcasts**:
+abonneren met een feedadres, zoeken en aanbevelingen met je eigen Podcast Index-sleutel, de speler
+met video, snelheid, slaaptimer en wachtrij, en verder luisteren met merkteken. Kronix-sociaal,
+muziek, Philips Hue en de latere reeksen volgen apart.
 De volledige volgorde staat in [REEKSEN.md](REEKSEN.md).
 
 ## Wat de Windows-versie van Strand gebruikt
@@ -153,7 +152,7 @@ DLL daar niet, dan toont de speler een nette melding met het herstelpad.
   de nieuwste tien, het herstellen van de nieuwste en het weigeren van ongeldige bestanden.
 
 Wat nog **niet** in deze Windows-versie zit: synchronisatie tussen apparaten en de latere reeksen
-(Kronix-sociaal, muziek en muziekvideo's, podcasts, Philips Hue). De zijbalk toont "Veyra Now",
+(Kronix-sociaal, muziek en muziekvideo's, Philips Hue). De zijbalk toont "Veyra Now",
 "Collecties", "Trakt" en "Simkl" erbij; dat zijn kleine afwijkingen van Apple's iPad/Mac-zijbalk,
 waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instellingen gaan.
 
@@ -191,6 +190,51 @@ waar Veyra Now als rail op Home, Collecties via Films en Trakt/Simkl via Instell
 - **Tests:** `IptvLogicTest` dekt M3U, XMLTV (ook gzip), Xtream (zenders, films, series,
   afleveringen), de gidsregels, nummers/titels/herhalingen, terugkijken, mappen, multiview,
   loopdetectie, andere-stream-matching, de gidskoppeling, de opslag en de VOD-zoekfunctie.
+
+## Wat reeks 12 doet
+
+- **Podcasts** (`data/podcast/`, `ui/screens/PodcastsScreen.kt`): abonneren met een feedadres
+  (RSS 2.0 met `itunes:`-velden) via de pagina **Toevoegen** of de knop op een lege Home. De lezer
+  haalt titel, maker, omschrijving, omslag, onderwerpen en afleveringen (duur, datum, expliciet,
+  audio- of video-insluiting) op via SAX met externe entiteiten uit; beschrijvingen worden
+  platte tekst. Een feed met een fout halverwege levert nog de afleveringen die ervoor staan.
+- **Opslag** (`PodcastStore`): abonnementen, voortgang, wachtrij, volgorde per podcast, "tot hier
+  beluisterd", gevolgde aanbieders en afspeelsnelheid staan in `%APPDATA%\Veyra\podcasts.json`;
+  de laatst opgehaalde ruwe feed staat in `%APPDATA%\Veyra\podcasts-cache\<hash>.xml`. Wie opzegt
+  wist ook voortgang, wachtrij, merkteken, volgorde en die cache.
+- **Podcast Index** (`PodcastSearchClient`): met je eigen gratis sleutel en geheim (Instellingen >
+  Podcasts, in de Windows Credential Manager en nooit in `podcasts.json`) zoek je op naam of
+  onderwerp, krijg je aanbevelingen en "Net uitgebracht" in je taal en land, en kun je aanbieders
+  volgen voor "Nieuw van je aanbieders". De client ondertekent met SHA-1 (`X-Auth-Key`,
+  `X-Auth-Date`, `Authorization`) en vraagt voor videopodcasts per podcast de nieuwste aflevering
+  na. Zonder sleutel blijft feedadres toevoegen en alles daarna gewoon werken; de knop toont dan
+  "Zoeken niet ingesteld".
+- **Speler** (`PodcastPlayer`): gebruikt dezelfde libmpv als de videospeler, dus geluid en het beeld
+  van een videopodcast in hetzelfde venster. Terug 15 s, vooruit 30 s, snelheid (0,8× tot 2×),
+  slaaptimer (15/30/60 min of na deze aflevering), automatisch doorspelen, **Volgende** (eerst de
+  wachtrij, anders de eerstvolgende nieuwere onbeluisterde aflevering), pauzeren en stoppen.
+  Voortgang wordt elke 10 s en bij pauzeren bewaard; "Verder luisteren" toont wat je begon en niet
+  afmaakte (vanaf 10 s), "afgelopen" vanaf de laatste 60 s en 90%. De mini-speler onderaan brengt
+  je terug naar **Nu bezig**.
+- **Mijn podcasts en detail:** "Verder spelen" kiest de laatst beluisterde, de wachtrij of de eerste
+  onbeluisterde; de volgorde onder Mijn podcasts is laatst beluisterd, dan wat de laatste twee
+  weken uitkwam, dan het gehoorde deel. Op de pagina van een podcast kies je Nieuwste/Oudste/Niet
+  beluisterd, vernieuw je, volg je de maker en zeg je op; per aflevering zet je haar in de wachtrij,
+  markeer je haar als (niet) beluisterd, wis je de voortgang of zet je "Tot hier beluisterd".
+- **Instellingen > Podcasts:** sleutel en geheim invullen of wissen (met een regel over wat naar
+  Podcast Index gaat) en een telling van wat er op dit toestel staat; de zoekfunctie van
+  Instellingen vindt de pagina op "Podcast Index", "feedadres", "slaaptimer" en "wachtrij".
+- **Tests:** `PodcastFeedParserTest` (RSS, fout halverwege, duur/datum/media, platte tekst),
+  `PodcastModelsTest` (drempels, merkteken, volgorde, nieuwigheid, bibliotheekvolgorde, feedadres),
+  `PodcastStoreTest` (abonneren, bewaren, kluis, wachtrij, merkteken, nieuw ophalen, terugval,
+  opzeggen, snelheid, snel spelen) en `PodcastSearchTest` (ondertekening, talen, aanbieders,
+  resultaten, video, zoek- en afleveringsverzoeken); de volledige Windows-suite van 256 tests is op
+  de Mac groen.
+- **Grenzen en afwijkingen:** er is geen meegeleverde Podcast Index-sleutel (de gebruiker vult de
+  eigen sleutel in, net als bij MDBList); de vaste aanbiederslijst op Toevoegen is per taal en land
+  van Windows ingedeeld in plaats van Apple's lijst; video speelt in het venster (geen los
+  beeld-in-beeld). Niet op Windows gebouwd, niet in CrossOver geprobeerd en niet met een echte
+  Podcast Index-sleutel of op een telefoonachtige remote-bediening getest.
 
 ## Wat reeks 11 doet
 

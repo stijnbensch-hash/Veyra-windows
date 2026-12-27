@@ -35,6 +35,7 @@ import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -94,6 +95,7 @@ fun SettingsScreen(
     trakt: TraktController,
     simkl: SimklController,
     mdbList: MdbListController,
+    podcastStore: PodcastStore,
     historyStore: WatchHistoryStore,
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
@@ -395,6 +397,12 @@ fun SettingsScreen(
                     SettingsPage.MdbList -> {
                         Card("MDBList") {
                             MdbListSettingsSection(controller = mdbList)
+                        }
+                    }
+
+                    SettingsPage.Podcasts -> {
+                        Card("Podcasts") {
+                            PodcastSettingsSection(store = podcastStore)
                         }
                     }
 

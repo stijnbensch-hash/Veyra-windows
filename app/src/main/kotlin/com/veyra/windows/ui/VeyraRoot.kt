@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.CatalogItem
@@ -56,6 +59,9 @@ import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.PlaybackSettingsStore
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
+import com.veyra.windows.data.podcast.PodcastPlayer
+import com.veyra.windows.data.podcast.PodcastSearchClient
+import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.FormatFilters
@@ -92,6 +98,8 @@ import com.veyra.windows.ui.screens.LiveTvScreen
 import com.veyra.windows.ui.screens.MultiviewScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
 import com.veyra.windows.ui.screens.PlayerScreen
+import com.veyra.windows.ui.screens.PodcastMiniBar
+import com.veyra.windows.ui.screens.PodcastsScreen
 import com.veyra.windows.ui.screens.SearchScreen
 import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
@@ -211,6 +219,14 @@ fun VeyraRoot(
     val simklController = remember { SimklController(simklStore) }
     val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
     val mdbListController = remember { MdbListController(mdbListStore) }
+    val podcastStore = remember { PodcastStore() }
+    val podcastPlayer = remember { PodcastPlayer(podcastStore) }
+    val podcastSearch = remember {
+        PodcastSearchClient(
+            keyProvider = { podcastStore.podcastIndexKey() },
+            secretProvider = { podcastStore.podcastIndexSecret() },
+        )
+    }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val backupManager = remember {
@@ -239,6 +255,9 @@ fun VeyraRoot(
     DisposableEffect(desktopNotifier) {
         onDispose { desktopNotifier.dispose() }
     }
+    DisposableEffect(podcastPlayer) {
+        onDispose { podcastPlayer.close() }
+    }
     val focusRequester = remember { FocusRequester() }
     var showUnlock by remember { mutableStateOf(false) }
     var settingsPrivacyRequest by remember { mutableIntStateOf(0) }
@@ -251,6 +270,9 @@ fun VeyraRoot(
     var accounts by remember { mutableStateOf(serverStore.load()) }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
+    LaunchedEffect(playbackSettings.volume) {
+        podcastPlayer.setVolume(playbackSettings.volume)
+    }
     var destination by remember { mutableStateOf(VeyraDestination.Home) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
     var selection by remember { mutableStateOf<PlaybackTarget?>(null) }
@@ -679,6 +701,12 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     privacy = privacyGate,
                                 )
+                                VeyraDestination.Podcasts -> PodcastsScreen(
+                                    store = podcastStore,
+                                    player = podcastPlayer,
+                                    search = podcastSearch,
+                                    onOpenSettings = openSettings,
+                                )
                                 VeyraDestination.Sports -> SportsScreen(
                                     store = sportsStore,
                                     client = espnClient,
@@ -753,6 +781,7 @@ fun VeyraRoot(
                                     trakt = traktController,
                                     simkl = simklController,
                                     mdbList = mdbListController,
+                                    podcastStore = podcastStore,
                                     historyStore = historyStore,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
@@ -763,6 +792,20 @@ fun VeyraRoot(
                                     onBack = { destination = VeyraDestination.Home },
                                 )
                                 else -> PlaceholderScreen(destination)
+                            }
+                        }
+                        if (destination != VeyraDestination.Podcasts && podcastPlayer.now != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                PodcastMiniBar(
+                                    player = podcastPlayer,
+                                    onOpen = {
+                                        clearOverlays()
+                                        destination = VeyraDestination.Podcasts
+                                    },
+                                )
                             }
                         }
                         }

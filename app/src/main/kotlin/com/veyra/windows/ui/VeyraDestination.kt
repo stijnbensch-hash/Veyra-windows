@@ -55,8 +55,6 @@ val VeyraDestination.placeholderMessage: String
             "Live tv staat op het scherm Live zelf."
         VeyraDestination.Music ->
             "Muziek en muziekvideo's volgen in een latere reeks."
-        VeyraDestination.Podcasts ->
-            "Podcasts volgen in een latere reeks."
         VeyraDestination.Ask ->
             "Vraag Veyra staat op het scherm Vraag Veyra zelf."
         VeyraDestination.Surprise ->
