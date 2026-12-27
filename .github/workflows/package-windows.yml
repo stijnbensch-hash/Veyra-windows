@@ -29,6 +29,25 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat --no-daemon :app:test
 
+      - name: libmpv (LGPL, x64) ophalen voor de speler
+        shell: pwsh
+        run: |
+          $tag = "2026-12-26-b7b815eabe"
+          $file = "mpv-dev-lgpl-x86_64-20261226-git-b7b815eabe.7z"
+          $sha = "9919897592937602b174658177b70ed88b73a6a713ea44fcf805cb611222b18c"
+          $url = "https://github.com/zhongfly/mpv-winbuild/releases/download/$tag/$file"
+          Invoke-WebRequest -Uri $url -OutFile $file
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $sha) { throw "SHA-256 van $file klopt niet: $hash" }
+          $sevenZip = "${env:ProgramFiles}\7-Zip\7z.exe"
+          if (-not (Test-Path $sevenZip)) { $sevenZip = "7z" }
+          $out = Join-Path $env:RUNNER_TEMP "libmpv"
+          & $sevenZip x $file "-o$out" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Uitpakken van $file mislukte" }
+          New-Item -ItemType Directory -Force -Path "app/resources/windows/mpv" | Out-Null
+          Copy-Item (Join-Path $out "libmpv-2.dll") "app/resources/windows/mpv/libmpv-2.dll"
+          if (-not (Test-Path "app/resources/windows/mpv/libmpv-2.dll")) { throw "libmpv-2.dll ontbreekt na uitpakken" }
+
       - name: EXE- en MSI-installateur bouwen
         shell: pwsh
         run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi

@@ -6,3 +6,6 @@ local.properties
 *.iml
 .DS_Store
 *.log
+# libmpv-2.dll (LGPL, x64) is ~100 MB en wordt bij de Windows-uitgifte opgehaald; niet in git.
+app/resources/windows/mpv/libmpv-2.dll
+*.7z

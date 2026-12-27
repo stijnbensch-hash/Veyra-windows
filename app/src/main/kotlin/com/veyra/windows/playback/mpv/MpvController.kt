@@ -572,7 +572,8 @@ class MpvController private constructor(
         fun create(error: (String) -> Unit): MpvController? {
             val library = LibMpv.load()
             if (library == null) {
-                error("libmpv-2.dll is niet gevonden. Zet het bestand naast Veyra.exe (in de map van de app of in %APPDATA%\\Veyra).")
+                val detail = LibMpv.lastLoadFailure?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                error("libmpv-2.dll is niet gevonden of kon niet worden geladen. Zet het bestand naast Veyra.exe (in de map van de app, in app\\resources\\mpv of in %APPDATA%\\Veyra).$detail")
                 return null
             }
             val handle = library.mpv_create()

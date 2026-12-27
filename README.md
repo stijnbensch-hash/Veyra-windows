@@ -95,8 +95,11 @@ Releases en installeert de nieuwe jpackage-installateur stil.
   tijdlijn en als knop, of stil overslaan; na het einde een aftelklok naar de volgende aflevering.
 - **LGPL-vermelding**: "Over de speler" in het instellingenpaneel van de speler.
 
-Let op: `libmpv-2.dll` (met de bijbehorende licentiebestanden) moet naast de app of in de `PATH`
-staan; die DLL zit niet in de repo.
+`libmpv-2.dll` (LGPL-bouw, x64, met de licentiebestanden in `app/resources/windows/mpv`) zit niet in
+de repo maar wordt door de uitgifte-workflow opgehaald (zhongfly/mpv-winbuild, SHA-256 gecontroleerd)
+en mee in de installateur gezet onder `app\resources\mpv`. De speler zoekt de bibliotheek naast de
+app, in `resources\mpv`, `resources\lib`, `resources\bin`, `%APPDATA%\Veyra` en de `PATH`; staat de
+DLL daar niet, dan toont de speler een nette melding met het herstelpad.
 
 ## Wat reeks 4a doet
 

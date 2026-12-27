@@ -90,33 +90,55 @@ interface LibMpv : Library {
 
         const val RENDER_UPDATE_FRAME = 1L
 
-        /**
-         * Laadt libmpv uit de appmap, `%APPDATA%\Veyra`, de Windows-systeemmap of een meegegeven map.
-         * Geeft null als de bibliotheek nergens te vinden is; de app toont dan een duidelijke melding
-         * in plaats van te crashen (Apple: `MPVPlayerError.libraryMissing`).
-         */
-        fun load(extraDirs: List<String> = emptyList()): LibMpv? {
-            val dirs = LinkedHashSet<String>()
-            extraDirs.filter { it.isNotBlank() }.forEach { dirs += it }
-            System.getProperty("veyra.mpvDir")?.takeIf { it.isNotBlank() }?.let { dirs += it }
-            System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let { dirs += it }
-            // Naast de app: waar de jar/draagbare map staat, en de map van de huidige map.
+        /** De laatste laadfout van JNA, zodat de speler kan zeggen waarom de bibliotheek niet laadde. */
+        @Volatile
+        var lastLoadFailure: String? = null
+            private set
+
+        /** De mappen waarin de bibliotheek wordt gezocht (naast de app, in de uitgiftemap enzovoort). */
+        internal fun searchDirs(extraDirs: List<String> = emptyList()): List<String> {
+            val roots = LinkedHashSet<String>()
+            extraDirs.filter { it.isNotBlank() }.forEach { roots += it }
+            System.getProperty("veyra.mpvDir")?.takeIf { it.isNotBlank() }?.let { roots += it }
+            System.getProperty("compose.application.resources.dir")?.takeIf { it.isNotBlank() }?.let { roots += it }
+            // De map van Veyra.exe (jpackage) en de map van de jar of draagbare map.
+            System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }?.let { path ->
+                runCatching { File(path).parentFile?.absolutePath }.getOrNull()?.let { roots += it }
+            }
             runCatching {
                 val location = File(LibMpv::class.java.protectionDomain.codeSource.location.toURI())
                 val base = if (location.isDirectory) location else location.parentFile
                 if (base != null) {
-                    dirs += base.absolutePath
-                    base.parentFile?.let { dirs += it.absolutePath }
+                    roots += base.absolutePath
+                    base.parentFile?.let { roots += it.absolutePath }
                 }
             }
-            System.getenv("APPDATA")?.takeIf { it.isNotBlank() }?.let { dirs += File(it, "Veyra").absolutePath }
-            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { dirs += File(it, "Veyra").absolutePath }
-            System.getenv("SystemRoot")?.takeIf { it.isNotBlank() }?.let { dirs += File(it, "System32").absolutePath }
-            System.getenv("WINDIR")?.takeIf { it.isNotBlank() }?.let { dirs += File(it, "System32").absolutePath }
+            System.getProperty("user.dir")?.takeIf { it.isNotBlank() }?.let { roots += it }
+            System.getenv("APPDATA")?.takeIf { it.isNotBlank() }?.let { roots += File(it, "Veyra").absolutePath }
+            System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { roots += File(it, "Veyra").absolutePath }
+            System.getenv("SystemRoot")?.takeIf { it.isNotBlank() }?.let { roots += File(it, "System32").absolutePath }
+            System.getenv("WINDIR")?.takeIf { it.isNotBlank() }?.let { roots += File(it, "System32").absolutePath }
+            val dirs = LinkedHashSet<String>()
+            for (root in roots) {
+                dirs += root
+                // De installateur legt de bibliotheek in `app/resources/mpv`; ook `lib` en `bin` zijn
+                // gangbare plekken (Apple: dezelfde zoekvolgorde rond de app).
+                for (sub in listOf("mpv", "lib", "bin")) dirs += File(root, sub).absolutePath
+            }
             dirs += "/opt/homebrew/lib"
             dirs += "/usr/local/lib"
+            return dirs.toList()
+        }
 
-            val existing = dirs.filter { runCatching { File(it).isDirectory }.getOrDefault(false) }
+        /**
+         * Laadt libmpv uit de appmap, de uitgiftemap (`resources/mpv`), `%APPDATA%\Veyra`, de
+         * Windows-systeemmap of een meegegeven map. Geeft null als de bibliotheek nergens te vinden
+         * of niet te laden is; de app toont dan een duidelijke melding in plaats van te crashen
+         * (Apple: `MPVPlayerError.libraryMissing`).
+         */
+        fun load(extraDirs: List<String> = emptyList()): LibMpv? {
+            lastLoadFailure = null
+            val existing = searchDirs(extraDirs).filter { runCatching { File(it).isDirectory }.getOrDefault(false) }
             for (dir in existing) {
                 runCatching {
                     NativeLibrary.addSearchPath("mpv-2", dir)
@@ -126,13 +148,16 @@ interface LibMpv : Library {
             }
             // JNA leest `jna.encoding` bij het laden: mpv verwacht UTF-8 voor paden en titels, ook op Windows.
             if (System.getProperty("jna.encoding").isNullOrBlank()) System.setProperty("jna.encoding", "UTF-8")
+            var failure: Throwable? = null
             for (name in listOf("libmpv-2", "mpv-2", "mpv")) {
                 try {
                     return Native.load(name, LibMpv::class.java)
-                } catch (_: Throwable) {
+                } catch (error: Throwable) {
+                    failure = error
                     // volgende naam proberen
                 }
             }
+            lastLoadFailure = failure?.message
             return null
         }
     }

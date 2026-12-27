@@ -36,6 +36,10 @@ compose.desktop {
         mainClass = "com.veyra.windows.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            // Extra bestanden rond de app: resources/common en resources/windows komen in
+            // `app/resources` van de installatie. Daar hoort `mpv/libmpv-2.dll` bij; de
+            // uitgifte-workflow haalt de LGPL-bouw op en zet hem in resources/windows/mpv.
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             packageName = "Veyra"
             // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
             packageVersion = "0.9.0"
