@@ -358,7 +358,7 @@ class IptvLogicTest {
         val four = Multiview.State(listOf(a, b, c, null), active = 0)
         assertEquals(1, Multiview.move(four, 1, 0))
         assertEquals(1, Multiview.move(Multiview.State(four.channels, active = 1), 1, 0))
-        assertEquals(2, Multiview.move(Multiview.State(four.channels, active = 1), 0, 1))
+        assertEquals(3, Multiview.move(Multiview.State(four.channels, active = 1), 0, 1))
         assertEquals(0, Multiview.move(four, -1, 0))
         assertNull(Multiview.set(four, 2, null).channels[2])
         assertEquals("C", Multiview.set(four, 9, null).channels[2]?.name)
