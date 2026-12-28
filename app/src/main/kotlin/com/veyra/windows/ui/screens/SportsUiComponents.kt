@@ -105,17 +105,33 @@ fun SportsRankTag(rank: Int) {
     }
 }
 
-/** Een sectiekopje in het cyaan van de Sport-pagina. */
+/**
+ * De sectiekop van de Sport-pagina's, zoals Apple's `VeyraSportsTeamStrip`-kop: de titel in
+ * hoofdletters (18 heavy, getrackt 2, cyaan 85%) met rechts de lijn in ijs→cyaan→rood. Bij
+ * "Live voor jou" (`live = true`) staat er een rode stip van 7 voor en is de tekst rood, zonder lijn
+ * (Apple: `VeyraSportsLiveStage`).
+ */
 @Composable
-fun SportsSectionLabel(title: String, modifier: Modifier = Modifier) {
-    Text(
-        text = title.uppercase(),
-        color = VeyraColors.cyan.copy(alpha = 0.85f),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.4.sp,
-        modifier = modifier,
-    )
+fun SportsSectionLabel(title: String, modifier: Modifier = Modifier, live: Boolean = false) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (live) 6.dp else 12.dp),
+    ) {
+        if (live) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(VeyraColors.red))
+        }
+        Text(
+            text = title.uppercase(),
+            color = if (live) VeyraColors.red.copy(alpha = 0.85f) else VeyraColors.cyan.copy(alpha = 0.85f),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp,
+        )
+        if (!live) {
+            com.veyra.windows.ui.VeyraSectionTitleLine(Modifier.weight(1f))
+        }
+    }
 }
 
 /** De knoppenbalk van een detailscherm (Programma, Stand, Ranking, ...), zoals Apple's `VeyraSportsTabBar`. */

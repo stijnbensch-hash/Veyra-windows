@@ -441,7 +441,7 @@ fun SportsScreen(
                 }
 
                 if (live.isNotEmpty()) {
-                    SportsSectionLabel("Live")
+                    SportsSectionLabel("Live voor jou", live = true)
                     Spacer(Modifier.height(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (match in live) {
@@ -475,7 +475,7 @@ fun SportsScreen(
                 }
 
                 if (finished.isNotEmpty()) {
-                    SportsSectionLabel("Uitslagen")
+                    SportsSectionLabel("Afgelopen")
                     Spacer(Modifier.height(10.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (match in finished) {
