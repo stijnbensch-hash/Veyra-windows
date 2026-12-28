@@ -65,7 +65,6 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
@@ -128,7 +127,7 @@ fun OfficialCollectionScreen(
                 CircularProgressIndicator(color = VeyraColors.cyan, strokeWidth = 2.5.dp)
             }
             collection == null -> Column(
-                modifier = Modifier.fillMaxSize().padding(ScreenPadding),
+                modifier = Modifier.fillMaxSize().padding(16.dp),
             ) {
                 VeyraBackButton(onBack)
                 Spacer(Modifier.height(16.dp))
@@ -189,11 +188,12 @@ private fun OfficialCollectionContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = ScreenPadding),
+            // Apple's `VeyraCollectionDetailView` buiten tvOS: 16 langs de randen, 16 boven en onder.
+            .padding(bottom = 16.dp),
     ) {
         // De kop staat gecentreerd boven het beeld; het beeld vervaagt aan alle randen in de achtergrond.
         Box(
-            modifier = Modifier.fillMaxWidth().padding(top = 36.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (!logoUrl.isNullOrBlank()) {
@@ -222,7 +222,7 @@ private fun OfficialCollectionContent(
         )
 
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (collection.overview.isNotBlank()) {
@@ -288,10 +288,10 @@ private fun OfficialCollectionContent(
             )
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(20.dp))
 
         // Apple's `journey()`: "VOLGORDE" in cyaan, dan de tijdlijn op releasedatum.
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
                 text = "VOLGORDE",
                 color = VeyraColors.cyan.copy(alpha = 0.85f),

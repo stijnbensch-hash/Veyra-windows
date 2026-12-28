@@ -65,7 +65,6 @@ import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.rememberPosterTint
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
@@ -675,7 +674,7 @@ fun CollectionDetailScreen(
 ) {
     val collection = remember(version, collections, collectionId) { collections.collection(collectionId) }
     if (collection == null || privacy?.isCollectionHidden(collectionId) == true) {
-        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
             VeyraBackButton(onBack)
             Spacer(Modifier.height(16.dp))
             VeyraEmptyState(
@@ -698,8 +697,9 @@ fun CollectionDetailScreen(
     val canMove = collection.sortMode == CollectionSortMode.Manual ||
         (collection.sortMode == CollectionSortMode.Chronological && collection.hasChronology)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    // Apple's `VeyraCollectionDetailView` buiten tvOS: 16 langs de randen, 16 boven en onder.
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             VeyraBackButton(onBack)
         }
@@ -782,7 +782,7 @@ fun CollectionDetailScreen(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 148.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = ScreenPadding),
+                contentPadding = PaddingValues(bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
