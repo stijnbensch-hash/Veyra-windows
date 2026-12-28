@@ -233,7 +233,11 @@ class KronixClient(
                             val keys = source.keys()
                             while (keys.hasNext()) {
                                 val key = keys.next()
-                                value.put(key, source.get(key))
+                                // Een posteradres hoort niet op de draad (422 van de server).
+                                if (key == "poster") continue
+                                val entry = source.get(key)
+                                if (entry is String && (entry.startsWith("http://") || entry.startsWith("https://"))) continue
+                                value.put(key, entry)
                             }
                         }
                     }
