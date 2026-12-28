@@ -610,7 +610,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me, Simkl en MDBList, podcasts, muziekvideo's) brengt reeks 14 Philips Hue: de bridge zoeken op je netwerk en koppelen met de knop op de bridge, een amusementsgebied kiezen en het beeld van de speler naar je lampen streamen, met kamerbediening, sfeerprofielen, een tijdschema en een donkertest.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me, Simkl en MDBList, podcasts, muziekvideo's, Philips Hue, Kronix, sociaal, uitstraling en geschiedenis) brengt reeks 20 de app gelijk aan Apple's Mac-app op de titelpagina, de spelerbalk, de bronkeuze en Home als Now-pagina: streamingdiensten, Verder kijken, Binnenkort, Aanbevolen voor jou, Meer zoals, Nieuw op je zenders, Nieuw afgelopen 2 weken en Collecties, met poster-tint uit het beeld.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
