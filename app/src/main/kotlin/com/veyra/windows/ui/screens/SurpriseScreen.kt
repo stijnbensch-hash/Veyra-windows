@@ -61,7 +61,7 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -88,7 +88,7 @@ fun SurpriseScreen(
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
-            VeyraScreenHeader("Verras me", "Een paar titels die bij je passen, met de reden eronder")
+            VeyraSectionTitle("Verras me", subtitle = "Een paar titels die bij je passen, met de reden eronder")
             Spacer(Modifier.height(18.dp))
             VeyraEmptyState(
                 title = "Verbind TMDB",
@@ -174,9 +174,9 @@ fun SurpriseScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding, vertical = ScreenPadding)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                VeyraScreenHeader(
+                VeyraSectionTitle(
                     "Verras me",
-                    "Uit je smaak en je planken; wat je al zag of wegklikte blijft weg.",
+                    subtitle = "Uit je smaak en je planken; wat je al zag of wegklikte blijft weg.",
                 )
             }
             VeyraButton(

@@ -57,7 +57,7 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -140,8 +140,8 @@ fun LibraryScreen(
             .fillMaxSize()
             .padding(ScreenPadding),
     ) {
-        VeyraScreenHeader(
-            title = "Bibliotheek",
+        VeyraSectionTitle(
+            text = "Bibliotheek",
             subtitle = "Films, series en afleveringen van je eigen mediaservers",
         )
         Spacer(Modifier.height(16.dp))

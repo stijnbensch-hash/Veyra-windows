@@ -64,7 +64,7 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -112,9 +112,9 @@ fun CollectionsScreen(
     ) {
         Column(Modifier.widthIn(max = 860.dp)) {
             // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
-            VeyraScreenHeader(
+            VeyraSectionTitle(
                 "Collecties",
-                if (all.isEmpty()) null
+                subtitle = if (all.isEmpty()) null
                 else if (all.size == 1) "1 collectie" else "${all.size} collecties",
             )
             Spacer(Modifier.height(18.dp))
@@ -467,8 +467,8 @@ fun CollectionDetailScreen(
             VeyraBackButton(onBack)
         }
         Spacer(Modifier.height(14.dp))
-        VeyraScreenHeader(
-            title = collection.name,
+        VeyraSectionTitle(
+            text = collection.name,
             subtitle = when {
                 collection.items.isEmpty() -> "Lege collectie"
                 else -> "$movieItems films · $watched bekeken"

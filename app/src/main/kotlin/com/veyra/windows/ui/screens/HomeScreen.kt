@@ -110,7 +110,7 @@ import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.VeyraNowRailHeader
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -211,7 +211,7 @@ fun HomeScreen(
     if (!client.hasToken) {
         Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
             Column(Modifier.widthIn(max = 640.dp)) {
-                VeyraScreenHeader("Home", "Veyra voor Windows · reeks 1")
+                VeyraSectionTitle("Home", subtitle = "Veyra voor Windows")
                 Spacer(Modifier.height(18.dp))
                 VeyraEmptyState(
                     title = "Verbind TMDB",
@@ -457,7 +457,7 @@ fun HomeScreen(
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
         is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
             Column(Modifier.widthIn(max = 640.dp)) {
-                VeyraScreenHeader("Home", "Veyra voor Windows · reeks 1")
+                VeyraSectionTitle("Home", subtitle = "Veyra voor Windows")
                 Spacer(Modifier.height(18.dp))
                 VeyraEmptyState(title = "Geen verbinding", message = current.message) {
                     VeyraButton("Opnieuw proberen", { attempt += 1 })
@@ -1546,7 +1546,7 @@ private fun ContinueWatchingGridPage(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             VeyraBackButton(onClick = onBack)
-            VeyraScreenHeader(title = "Verder kijken (${items.size})")
+            VeyraSectionTitle(text = "Verder kijken (${items.size})")
         }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 300.dp),

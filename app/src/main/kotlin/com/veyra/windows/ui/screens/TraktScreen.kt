@@ -44,7 +44,7 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.launch
 
@@ -117,8 +117,8 @@ fun TraktScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
         Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader(
-            title = openList?.name ?: "Trakt",
+        VeyraSectionTitle(
+            text = openList?.name ?: "Trakt",
             subtitle = when {
                 !controller.configured -> "Vul eerst je eigen Trakt-app in bij Instellingen > Trakt"
                 !controller.linked -> "Koppel je Trakt-account om je lijsten en geschiedenis te zien"

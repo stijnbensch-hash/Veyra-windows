@@ -51,7 +51,6 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -94,7 +93,7 @@ fun VeyraNowScreen(
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
-            VeyraScreenHeader("Veyra Now", "Wat je bezig was, en wat eraan komt")
+            VeyraSectionTitle("Veyra Now", subtitle = "Wat je bezig was, en wat eraan komt")
             Spacer(Modifier.height(18.dp))
             VeyraEmptyState(
                 title = "Verbind TMDB",
@@ -167,7 +166,7 @@ fun VeyraNowScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                VeyraScreenHeader("Veyra Now", "Wat je bezig was, je smaak en wat eraan komt.")
+                VeyraSectionTitle("Veyra Now", subtitle = "Wat je bezig was, je smaak en wat eraan komt.")
             }
             VeyraChip(text = "Vernieuwen", onClick = { attempt += 1 })
         }

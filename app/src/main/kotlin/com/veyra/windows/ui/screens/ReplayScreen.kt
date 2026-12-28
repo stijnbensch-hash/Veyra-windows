@@ -51,7 +51,7 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 
 /**
@@ -79,7 +79,7 @@ fun ReplayScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             VeyraBackButton(onBack)
-            VeyraScreenHeader("Terugblik")
+            VeyraSectionTitle("Terugblik")
         }
         Spacer(Modifier.height(18.dp))
         Column(
@@ -186,7 +186,7 @@ fun JournalScreen(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             VeyraBackButton(onBack)
-            VeyraScreenHeader("Kijkdagboek")
+            VeyraSectionTitle("Kijkdagboek")
         }
         Spacer(Modifier.height(18.dp))
         Column(
@@ -271,7 +271,7 @@ private fun JournalEditorPage(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             VeyraBackButton(onBack)
-            VeyraScreenHeader(entry.title)
+            VeyraSectionTitle(entry.title)
         }
         Spacer(Modifier.height(18.dp))
         Column(

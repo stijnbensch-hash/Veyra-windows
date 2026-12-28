@@ -57,7 +57,7 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 
 private enum class HistorySubpage { Timeline, Replay, Journal }
 
@@ -142,8 +142,8 @@ private fun HistoryTimelinePage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                VeyraScreenHeader(
-                    title = "Geschiedenis",
+                VeyraSectionTitle(
+                    text = "Geschiedenis",
                     subtitle = if (count == 1) "1 kijkbeurt" else "$count kijkbeurten",
                 )
             }

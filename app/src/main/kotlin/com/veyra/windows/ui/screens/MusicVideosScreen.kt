@@ -81,7 +81,6 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.CoroutineScope
@@ -194,10 +193,10 @@ fun MusicVideosScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    VeyraScreenHeader(
-                        title = "Muziekvideo's",
+                    VeyraSectionTitle(
+                        text = "Muziekvideo's",
                         subtitle = "Clips uit je eigen bibliotheek en wat er nu populair is.",
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

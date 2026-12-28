@@ -61,7 +61,7 @@ import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -109,8 +109,8 @@ fun SociaalScreen(
             .padding(ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        VeyraScreenHeader(
-            title = "Sociaal",
+        VeyraSectionTitle(
+            text = "Sociaal",
             subtitle = "Aanbevelingen, gedeelde lijsten en smaak van je Kronix-vrienden.",
         )
         if (!kronixLinked) {

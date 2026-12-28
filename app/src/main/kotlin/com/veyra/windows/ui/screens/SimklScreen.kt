@@ -43,7 +43,7 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.launch
 
@@ -80,8 +80,8 @@ fun SimklScreen(
 
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
         Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader(
-            title = "Simkl",
+        VeyraSectionTitle(
+            text = "Simkl",
             subtitle = when {
                 !controller.configured -> "Vul eerst je eigen Simkl-app in bij Instellingen > Simkl"
                 !controller.connected -> "Koppel je Simkl-account om je kijklijsten en statussen te zien"
