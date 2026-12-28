@@ -398,11 +398,12 @@ fun VeyraRoot(
     // Een eigen sleutel in de Windows Credential Manager gaat vóór; zonder eigen sleutel gebruikt
     // de app de ingebakken TMDB-sleutel, net als Apple (`AppConfiguration.tmdbReadAccessToken`).
     val tmdbToken = settings.tmdbReadAccessToken.trim().ifBlank { TmdbBuildConfig.TOKEN }
-    val client = remember(tmdbToken, settings.language, settings.region) {
+    val client = remember(tmdbToken, settings.language, settings.region, settings.catalogLanguageFilter) {
         TmdbClient(
             token = tmdbToken,
             language = settings.language,
             region = settings.region,
+            catalogLanguages = settings.catalogLanguageFilter,
         )
     }
     // Posterverrijking (trendinglinten, bioscoop, "keert terug" en het digitale-release-teken)

@@ -249,6 +249,7 @@ private data class TmdbItemDto(
     val genre_ids: List<Int> = emptyList(),
     val runtime: Int? = null,
     val genres: List<TmdbGenreDto> = emptyList(),
+    val original_language: String? = null,
 )
 
 @Serializable
@@ -400,6 +401,7 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         genreIds = genre_ids.ifEmpty { genres.map { it.id }.filter { it > 0 } },
         runtimeMinutes = runtime?.takeIf { it > 0 },
         releaseDate = date?.trim()?.takeIf { it.isNotEmpty() },
+        originalLanguage = original_language?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -525,6 +527,8 @@ class TmdbClient(
     private val language: String = "nl-NL",
     /** De kijkregio van de catalogus (Apple's `catalog.watchRegion`), ook voor de filtersamenvatting. */
     val region: String = "NL",
+    /** "Oorspronkelijke taal" voor automatisch samengestelde lijsten (Apple: `TMDBCatalogLanguageFilter`). */
+    private val catalogLanguages: CatalogLanguageFilter = CatalogLanguageFilter.DutchEnglish,
     private val http: OkHttpClient = sharedHttp(),
 ) {
     private val json = Json {
@@ -538,8 +542,12 @@ class TmdbClient(
     /** Clearlogo's per titel; een lege tekenreeks betekent "geen logo" en voorkomt een tweede vraag. */
     private val logoCache = HashMap<String, String>()
 
+    /** De taalfilter op cataloguslijsten (Apple: `TMDBCatalogLanguageFilter.allows`). */
+    private fun List<CatalogItem>.languageFiltered(): List<CatalogItem> =
+        filter { CatalogLanguageRule.allows(it.originalLanguage, catalogLanguages) }
+
     suspend fun trending(): List<CatalogItem> =
-        requestPage("trending/all/week").mapNotNull { it.toItem() }
+        requestPage("trending/all/week").mapNotNull { it.toItem() }.languageFiltered()
 
     /**
      * De id's van TMDB's trending-lijst van vandaag (Apple: `PosterEnrichmentDataStore`, "day"),
@@ -582,10 +590,10 @@ class TmdbClient(
     }.getOrNull()
 
     suspend fun popularMovies(page: Int = 1): List<CatalogItem> =
-        requestPage("movie/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
+        requestPage("movie/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }.languageFiltered()
 
     suspend fun popularSeries(page: Int = 1): List<CatalogItem> =
-        requestPage("tv/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Series) }
+        requestPage("tv/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Series) }.languageFiltered()
 
     /**
      * Het clearlogo (transparant titellogo) van een titel, zoals Apple's `ClearLogoService`: TMDB's
@@ -747,7 +755,7 @@ class TmdbClient(
     suspend fun recommendations(kind: MediaKind, id: Int): List<CatalogItem> {
         if (id <= 0) return emptyList()
         val path = if (kind == MediaKind.Movie) "movie/$id/recommendations" else "tv/$id/recommendations"
-        return requestPage(path).mapNotNull { it.toItem(kind) }
+        return requestPage(path).mapNotNull { it.toItem(kind) }.languageFiltered()
     }
 
     /**
@@ -756,7 +764,7 @@ class TmdbClient(
      */
     suspend fun discover(kind: MediaKind, params: Map<String, String>, page: Int = 1): List<CatalogItem> {
         val path = if (kind == MediaKind.Movie) "discover/movie" else "discover/tv"
-        return requestPage(path, params + ("page" to page.toString())).mapNotNull { it.toItem(kind) }
+        return requestPage(path, params + ("page" to page.toString())).mapNotNull { it.toItem(kind) }.languageFiltered()
     }
 
     /**
@@ -773,7 +781,7 @@ class TmdbClient(
         val body = get(path, params + ("page" to page.toString()))
         val dto = json.decodeFromString<TmdbPage<TmdbItemDto>>(body)
         return CatalogPageResult(
-            items = dto.results.mapNotNull { it.toItem(kind) },
+            items = dto.results.mapNotNull { it.toItem(kind) }.languageFiltered(),
             page = dto.page.takeIf { it > 0 } ?: page,
             totalPages = dto.total_pages.takeIf { it > 0 } ?: page,
         )
@@ -783,7 +791,7 @@ class TmdbClient(
     suspend fun similar(kind: MediaKind, id: Int): List<CatalogItem> {
         if (id <= 0) return emptyList()
         val path = if (kind == MediaKind.Movie) "movie/$id/similar" else "tv/$id/similar"
-        return requestPage(path).mapNotNull { it.toItem(kind) }
+        return requestPage(path).mapNotNull { it.toItem(kind) }.languageFiltered()
     }
 
     /**
@@ -974,7 +982,7 @@ class TmdbClient(
 
     /** Films die de komende weken in de bioscoop uitkomen (per regio), voor "Binnenkort". */
     suspend fun upcomingMovies(page: Int = 1): List<CatalogItem> =
-        requestPage("movie/upcoming", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
+        requestPage("movie/upcoming", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }.languageFiltered()
 
     /** "nl-NL" → "NL": TMDB's watch_region verwacht een ISO 3166-1-code van twee letters. */
     val watchRegion: String
@@ -1105,7 +1113,7 @@ class TmdbClient(
         }
         val newest = fetch(if (isMovie) "primary_release_date.desc" else "first_air_date.desc")
         val all = newest.ifEmpty { fetch("popularity.desc") }
-        return all.sortedByDescending { it.year.orEmpty() }.take(PROVIDER_CATALOG_LIMIT)
+        return all.languageFiltered().sortedByDescending { it.year.orEmpty() }.take(PROVIDER_CATALOG_LIMIT)
     }
 
     /** Winkels (kopen/huren) en dubbele varianten vallen af (Apple: `VeyraCatalogSource.isExcluded`). */

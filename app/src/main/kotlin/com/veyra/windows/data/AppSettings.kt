@@ -27,6 +27,13 @@ enum class AppTextSize(val label: String, val scale: Float) {
     ExtraLarge("Extra groot", 1.38f),
 }
 
+/** De taalfilter voor automatisch samengestelde cataloguslijsten (Apple: `TMDBCatalogLanguageFilter`). */
+@Serializable
+enum class CatalogLanguageFilter(val label: String) {
+    DutchEnglish("Nederlands en Engels"),
+    All("Alle talen"),
+}
+
 /** Tijdnotatie in de hele app (Apple: `VeyraTimeFormat.Style`): zoals het apparaat, 24-uurs of 12-uurs. */
 @Serializable
 enum class TimeFormatStyle(val label: String) {
@@ -90,6 +97,8 @@ data class AppSettings(
     val hideEpisodeSpoilers: Boolean = false,
     /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */
     val showReviews: Boolean = true,
+    /** "Oorspronkelijke taal" (Apple: `TMDBCatalogLanguageFilter.key`, standaard Nederlands en Engels). */
+    val catalogLanguageFilter: CatalogLanguageFilter = CatalogLanguageFilter.DutchEnglish,
     /** "Tijdnotatie" (Apple: `VeyraTimeFormat.key`, standaard zoals het apparaat). */
     val timeFormat: TimeFormatStyle = TimeFormatStyle.System,
 )

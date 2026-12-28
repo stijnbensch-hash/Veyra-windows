@@ -29,6 +29,8 @@ data class CatalogItem(
     val runtimeMinutes: Int? = null,
     /** Ruwe releasedatum ("yyyy-MM-dd") zoals TMDB die meegaf, voor het "Nieuw"-lint op de poster. */
     val releaseDate: String? = null,
+    /** Oorspronkelijke taal (ISO 639-1) zoals TMDB die meegaf, voor de taalfilter op cataloguslijsten. */
+    val originalLanguage: String? = null,
 ) {
     val key: String get() = "${kind.name}-$id"
 

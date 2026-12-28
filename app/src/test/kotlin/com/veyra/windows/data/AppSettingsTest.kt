@@ -71,6 +71,7 @@ class AppSettingsTest {
         assertFalse(defaults.hideEpisodesRemaining)
         assertFalse(defaults.hideEpisodeSpoilers)
         assertTrue(defaults.showReviews)
+        assertEquals(CatalogLanguageFilter.DutchEnglish, defaults.catalogLanguageFilter)
         assertEquals(TimeFormatStyle.System, defaults.timeFormat)
         val dir = Files.createTempDirectory("veyra-settings-enrichment")
         val file = dir.resolve("settings.json")
@@ -90,6 +91,7 @@ class AppSettingsTest {
             hideEpisodesRemaining = true,
             hideEpisodeSpoilers = true,
             showReviews = false,
+            catalogLanguageFilter = CatalogLanguageFilter.All,
             timeFormat = TimeFormatStyle.Clock12,
         )
         store.save(changed)

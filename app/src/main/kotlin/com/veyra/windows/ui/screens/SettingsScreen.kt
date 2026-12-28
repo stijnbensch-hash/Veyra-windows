@@ -77,6 +77,7 @@ import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
+import com.veyra.windows.data.CatalogLanguageFilter
 import com.veyra.windows.data.PosterEnrichmentMode
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.ImageStore
@@ -358,6 +359,22 @@ fun SettingsScreen(
                                         text = option.label,
                                         selected = settings.timeFormat == option,
                                         onClick = { onSave(settings.copy(timeFormat = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Oorspronkelijke taal filtert automatisch samengestelde lijsten, ook op Home: Nederlands en Engels, of alle talen. Zoeken en eigen lijsten blijven volledig beschikbaar (Apple: Algemeen → Oorspronkelijke taal).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CatalogLanguageFilter.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.catalogLanguageFilter == option,
+                                        onClick = { onSave(settings.copy(catalogLanguageFilter = option)) },
                                     )
                                 }
                             }
