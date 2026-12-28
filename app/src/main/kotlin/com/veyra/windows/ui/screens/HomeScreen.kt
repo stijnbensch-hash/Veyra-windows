@@ -212,6 +212,8 @@ private sealed interface HomeLoad {
         val moreLikeTitle: String = "",
         /** De streamingdiensten bovenaan Home (Apple: `VeyraCatalogSource.defaultStreamingEntries`). */
         val providers: List<StreamingProvider> = emptyList(),
+        /** "Trending" (Apple: `BentoTile.trending`): TMDB's weektrend, dezelfde lijst als de hero. */
+        val trending: List<CatalogItem> = emptyList(),
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -531,6 +533,7 @@ fun HomeScreen(
                     moreLike = moreLike,
                     moreLikeTitle = moreLikeSeedTitle,
                     providers = providersTask.await(),
+                    trending = trending.distinctBy { it.key }.take(18),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1384,6 +1387,24 @@ private fun HomeContent(
         // Het blok "Eigen planken" levert geen eigen rij meer op: elke plank staat als eigen rij in
         // de volgorde (`HomeSectionEntry.Shelf`), met dit blok als plek en hoofdschakelaar.
         HomeRow.Shelves -> Unit
+        // "Trending" (Apple: `BentoTile.trending`, "Populaire titels van dit moment"): TMDB's
+        // weektrend als posters, dezelfde lijst als de hero bovenaan.
+        HomeRow.Trending -> if (state.trending.isNotEmpty()) {
+            block("trending") {
+                HomeSection(title = "Trending", count = state.trending.size) {
+                    HomeRail {
+                        itemsIndexed(items = state.trending, key = { index, item -> "trending:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         HomeRow.MusicVideos -> if (musicVideos != null) {
             block("musicvideos") {
                 MusicVideoHomeShelf(

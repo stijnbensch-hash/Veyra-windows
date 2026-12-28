@@ -48,7 +48,7 @@ object SettingsSearch {
         page(
             SettingsPage.Home,
             listOf(
-                "Indeling", "Alles", "Films en series", "Live-tv en sport", "Aanbevolen",
+                "Indeling", "Alles", "Films en series", "Live-tv en sport", "Aanbevolen", "Trending",
                 "Enkel favoriete zenders tonen", "Live-tv",
                 "Menu & effecten", "Achtergrond", "Achtergrondgloed", "Avondlicht",
                 "Gloed volgt het uur", "Egaal donkere achtergrond",
