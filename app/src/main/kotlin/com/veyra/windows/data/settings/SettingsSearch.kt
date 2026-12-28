@@ -50,6 +50,8 @@ object SettingsSearch {
             listOf(
                 "Indeling", "Alles", "Films en series", "Live-tv en sport", "Aanbevolen",
                 "Enkel favoriete zenders tonen", "Live-tv",
+                "Menu & effecten", "Achtergrond", "Achtergrondgloed", "Avondlicht",
+                "Gloed volgt het uur", "Egaal donkere achtergrond",
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
                 "Verborgen titels", "Weer tonen",

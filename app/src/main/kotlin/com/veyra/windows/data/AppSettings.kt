@@ -47,6 +47,10 @@ data class AppSettings(
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
      */
     val liveFavoritesOnly: Boolean = false,
+    /** "Achtergrondgloed" (Apple: `VeyraEffects.backgroundGlowKey`, standaard aan): uit = egaal donkere achtergrond. */
+    val backgroundGlow: Boolean = true,
+    /** "Avondlicht" (Apple: `VeyraEffects.timeOfDayKey`, standaard aan): uit = gloed altijd op de avondtint (20:00). */
+    val eveningLight: Boolean = true,
 )
 
 /**

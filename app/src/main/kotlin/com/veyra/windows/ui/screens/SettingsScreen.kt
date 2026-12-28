@@ -611,6 +611,40 @@ fun SettingsScreen(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
+                        // Apple's `VeyraAppearanceSettingsView` (Instellingen > Home > Menu & effecten):
+                        // de twee achtergrondschakelaars. De kaart- en menueffecten ervan zijn op
+                        // Windows niet van toepassing of staan al vast aan.
+                        Card("Menu & effecten") {
+                            Text(
+                                text = "Achtergrond",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Achtergrondgloed",
+                                    selected = settings.backgroundGlow,
+                                    onClick = { onSave(settings.copy(backgroundGlow = !settings.backgroundGlow)) },
+                                )
+                                VeyraChip(
+                                    text = "Avondlicht (gloed volgt het uur)",
+                                    selected = settings.eveningLight,
+                                    onClick = { onSave(settings.copy(eveningLight = !settings.eveningLight)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Achtergrondgloed uit geeft een egaal donkere achtergrond. Avondlicht uit houdt de gloed altijd op de avondtint.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         // Apple's `VeyraHomeContinueWatchingSettingsView` (Instellingen > Home > Verder
                         // kijken & Binnenkort): schakelaars, het aantal tegels en de verborgen titels met
                         // "Weer tonen". Op Windows staat het direct als kaart op de Home-pagina.

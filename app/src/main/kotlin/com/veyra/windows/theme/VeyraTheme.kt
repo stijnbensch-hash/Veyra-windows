@@ -304,41 +304,52 @@ object VeyraTimeOfDay {
  * met de uurgebonden tint ("Avondlicht") die elke drie minuten bijwerkt.
  */
 @Composable
-fun VeyraBackground(modifier: Modifier = Modifier) {
-    var glow by remember { mutableStateOf(VeyraTimeOfDay.colors(LocalTime.now())) }
-    LaunchedEffect(Unit) {
+fun VeyraBackground(
+    modifier: Modifier = Modifier,
+    /** Apple's `VeyraEffects.backgroundGlowKey`: uit tekent alleen het egale donkere vlak. */
+    backgroundGlow: Boolean = true,
+    /** Apple's `VeyraEffects.timeOfDayKey`: uit houdt de gloed op de vaste avondtint (20:00). */
+    eveningLight: Boolean = true,
+) {
+    // Avondlicht uit: altijd de avondtint (20:00), zoals Apple's `VeyraBackground.fixedEvening`.
+    fun tint() = VeyraTimeOfDay.colors(if (eveningLight) LocalTime.now() else LocalTime.of(20, 0))
+    var glow by remember { mutableStateOf(tint()) }
+    LaunchedEffect(eveningLight) {
+        glow = tint()
+        if (!eveningLight) return@LaunchedEffect
         while (true) {
             delay(180_000)
-            glow = VeyraTimeOfDay.colors(LocalTime.now())
+            glow = tint()
         }
+    }
+    val glowLayer = Modifier.drawBehind {
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(glow.blue.copy(alpha = 0.75f), Color.Transparent),
+                center = Offset(size.width * 0.08f, size.height * 0.12f),
+                radius = size.width * 0.72f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(glow.red.copy(alpha = 0.75f), Color.Transparent),
+                center = Offset(size.width * 1.02f, size.height * 0.91f),
+                radius = size.width * 0.76f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(red = 40f / 255f, green = 47f / 255f, blue = 59f / 255f).copy(alpha = 0.35f), Color.Transparent),
+                center = Offset(size.width * 0.5f, -size.height * 0.3f),
+                radius = size.width * 0.8f,
+            ),
+        )
     }
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(VeyraColors.ink)
-            .drawBehind {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glow.blue.copy(alpha = 0.75f), Color.Transparent),
-                        center = Offset(size.width * 0.08f, size.height * 0.12f),
-                        radius = size.width * 0.72f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glow.red.copy(alpha = 0.75f), Color.Transparent),
-                        center = Offset(size.width * 1.02f, size.height * 0.91f),
-                        radius = size.width * 0.76f,
-                    ),
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(red = 40f / 255f, green = 47f / 255f, blue = 59f / 255f).copy(alpha = 0.35f), Color.Transparent),
-                        center = Offset(size.width * 0.5f, -size.height * 0.3f),
-                        radius = size.width * 0.8f,
-                    ),
-                )
-            },
+            .then(if (backgroundGlow) glowLayer else Modifier),
     )
 }
 

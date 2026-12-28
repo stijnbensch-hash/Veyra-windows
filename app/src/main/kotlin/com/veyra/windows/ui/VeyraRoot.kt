@@ -651,7 +651,10 @@ fun VeyraRoot(
                 val launch = multiview
                 if (launch != null) {
                     Box(Modifier.fillMaxSize()) {
-                        VeyraBackground()
+                        VeyraBackground(
+                            backgroundGlow = settings.backgroundGlow,
+                            eveningLight = settings.eveningLight,
+                        )
                         MultiviewScreen(
                             allChannels = launch.all,
                             initial = launch.initial,
@@ -661,7 +664,10 @@ fun VeyraRoot(
                     }
                 }
             } else {
-                VeyraBackground()
+                VeyraBackground(
+                    backgroundGlow = settings.backgroundGlow,
+                    eveningLight = settings.eveningLight,
+                )
                 Column(Modifier.fillMaxSize()) {
                     VeyraChromeBar(
                         sidebarVisible = sidebarVisible,
