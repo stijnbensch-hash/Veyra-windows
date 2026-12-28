@@ -277,12 +277,13 @@ private fun SavedTitlesContent(
                 modifier = Modifier.widthIn(max = 640.dp),
             )
         } else {
+            // Apple's `VeyraPosterMetrics` (Mac: regular): poster 192, kolomafstand 26, rijafstand 22.
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 150.dp),
+                columns = GridCells.Adaptive(minSize = 192.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = ScreenPadding),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 items(
                     items = items,

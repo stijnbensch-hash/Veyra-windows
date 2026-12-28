@@ -304,12 +304,14 @@ private fun LibraryItemsPane(
                     modifier = modifier,
                 )
             } else {
+                // Apple's `JellyfinItemsView`: `GridItem(.adaptive(minimum: 200), spacing: 20)`
+                // met 28 tussen de rijen.
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 142.dp),
+                    columns = GridCells.Adaptive(minSize = 200.dp),
                     modifier = modifier,
                     contentPadding = PaddingValues(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(28.dp),
                 ) {
                     items(current.items, key = { it.id }) { item ->
                         LibraryCard(
