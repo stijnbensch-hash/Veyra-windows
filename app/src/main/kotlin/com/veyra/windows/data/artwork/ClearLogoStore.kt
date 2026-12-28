@@ -7,11 +7,12 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Clearlogo's onder posters en op Home-kaarten (Apple: `VeyraClearLogoURLCache` +
- * `VeyraPosterLogoLoader`): één adres per titel voor de hele sessie, ook als er geen logo is,
- * en hooguit drie verzoeken tegelijk zodat een raster vol posters TMDB niet overspoelt. De kaarten
- * lezen [cached] in de compositie, dus zodra een logo binnen is tekent elke kaart van die titel
- * meteen het logo in plaats van de tekst.
+ * Clearlogo's onder posters (Apple: `VeyraClearLogoURLCache` + `VeyraPosterLogoLoader`): één adres
+ * per titel voor de hele sessie, ook als er geen logo is, en hooguit drie verzoeken tegelijk zodat
+ * een raster vol posters TMDB niet overspoelt. De kaarten lezen [cached] in de compositie, dus
+ * zodra een logo binnen is tekent elke kaart van die titel meteen het logo in plaats van de tekst.
+ * De hero en de catalogus-hero halen hun logo zelf op; de tekstbalk van de Now-kaarten toont zoals
+ * op Apple de titeltekst, geen logo.
  */
 object ClearLogoStore {
     private val logos = mutableStateMapOf<String, String?>()

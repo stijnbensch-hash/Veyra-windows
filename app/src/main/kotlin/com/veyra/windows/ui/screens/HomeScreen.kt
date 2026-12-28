@@ -3,7 +3,6 @@ package com.veyra.windows.ui.screens
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -82,7 +81,6 @@ import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
-import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -149,7 +147,6 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.rememberRemoteBitmap
 import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.VeyraBackButton
@@ -1076,8 +1073,6 @@ private fun HomeContent(
                                 watchProgress = entry.fraction.coerceIn(0f, 1f),
                                 episodesLeft = episodesLeft(entry),
                                 pulseKind = if (entry.isEpisode) PulseKind.Series else PulseKind.Movie,
-                                tmdbId = entry.tmdbId?.toInt(),
-                                logoKind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie,
                                 onClick = { onContinueWatching(entry) },
                             )
                         }
@@ -1130,8 +1125,6 @@ private fun HomeContent(
                                     explicit = card.entry.reminder.seasonMark,
                                     episodeCode = card.entry.reminder.episodeCode,
                                 ),
-                                tmdbId = card.entry.reminder.tmdbId?.toInt(),
-                                logoKind = if (card.entry.reminder.isMovie) MediaKind.Movie else MediaKind.Series,
                                 onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
                             )
                         }
@@ -1172,8 +1165,6 @@ private fun HomeContent(
                                 onMoveUp = { onQueueMove(entry.id, -1) },
                                 onMoveDown = { onQueueMove(entry.id, 1) },
                                 onRemove = { onQueueRemove(entry.id) },
-                                tmdbId = entry.tmdbId?.toInt(),
-                                logoKind = if (entry.isMovie) MediaKind.Movie else MediaKind.Series,
                                 onClick = { onQueueOpen(entry) },
                             )
                         }
@@ -1193,8 +1184,6 @@ private fun HomeContent(
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
                                 pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
-                                tmdbId = item.id,
-                                logoKind = item.kind,
                             )
                         }
                     }
@@ -1213,8 +1202,6 @@ private fun HomeContent(
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
                                 pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
-                                tmdbId = item.id,
-                                logoKind = item.kind,
                             )
                         }
                     }
@@ -1976,9 +1963,6 @@ private fun WideCard(
     watched: WatchedState = WatchedState.None,
     /** Een titelkaart: de ondertitel is een Pulse-badge (Apple: `VeyraPulseBadge` op de kaart). */
     pulseKind: PulseKind? = null,
-    /** TMDB-id en soort van een titelkaart: het clearlogo komt in de tekstbalk i.p.v. de titel (Apple: `VeyraTitleLogo`). */
-    tmdbId: Int? = null,
-    logoKind: MediaKind? = null,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
     episodesLeft: Int? = null,
     onClick: () -> Unit,
@@ -1991,21 +1975,6 @@ private fun WideCard(
     // Poster-DNA (Apple: `veyraPosterTint` + `VeyraPosterTintGlow`): kader, gloed en de zachte
     // kleurgloed onderin in de hoofdkleur van het beeld zelf.
     val tint = rememberPosterTint(artUrl)
-    // Het clearlogo in de tekstbalk (Apple: `VeyraTitleLogo` in de kaartonderschrift): alleen
-    // als de kaart een achtergrondbeeld heeft -- zonder beeld is het clearlogo al het kastbeeld.
-    val titleLogoUrl = if (
-        ArtworkOverrides.hideClearLogo || artUrl == null || logoKind == null || tmdbId == null || tmdbId <= 0
-    ) {
-        null
-    } else {
-        ClearLogoStore.cached(logoKind, tmdbId)
-    }
-    LaunchedEffect(logoKind, tmdbId, ArtworkOverrides.hideClearLogo) {
-        if (!ArtworkOverrides.hideClearLogo && logoKind != null && tmdbId != null && tmdbId > 0) {
-            ClearLogoStore.load(logoKind, tmdbId, title)
-        }
-    }
-    val titleLogo = rememberRemoteBitmap(titleLogoUrl)
     Column(
         modifier = modifier
             .width(WideCardWidth)
@@ -2215,25 +2184,15 @@ private fun WideCard(
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             ) {
-                if (titleLogo != null) {
-                    Image(
-                        bitmap = titleLogo,
-                        contentDescription = title,
-                        modifier = Modifier.height(28.dp).widthIn(max = 170.dp),
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart,
-                    )
-                } else {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 val showEpisodesLeft = (episodesLeft ?: 0) > 0 && !GeneralDisplaySettings.hideEpisodesRemaining
                 if (!subtitle.isNullOrBlank() || showEpisodesLeft) {
                     Spacer(Modifier.height(3.dp))
