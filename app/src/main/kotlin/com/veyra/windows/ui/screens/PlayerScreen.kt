@@ -85,6 +85,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -711,10 +712,48 @@ fun PlayerScreen(
                 )
             }
             if (frame == null && startupError == null && errorText == null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(38.dp))
-                    Spacer(Modifier.height(12.dp))
-                    Text("Bezig met laden…", color = VeyraColors.secondary, fontSize = 14.sp)
+                if (settings.introCard && !request.isLive) {
+                    // Intro-kaart als laadscherm (Apple: `VeyraPlaybackIntroOverlay`): de regel met
+                    // aflevering of jaar, de titel en een voortgangsring tot het eerste beeld er is.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 40.dp)) {
+                        val line = when {
+                            request.isEpisode -> request.episodeCode.orEmpty()
+                            request.year != null -> "${request.year} · FILM"
+                            else -> "FILM"
+                        }
+                        Text(
+                            text = line,
+                            color = VeyraColors.cyan,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 3.sp,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = request.seriesTitle?.takeIf { it.isNotBlank() } ?: request.title,
+                            color = Color.White,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (request.isEpisode) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = request.title,
+                                color = VeyraColors.secondary,
+                                fontSize = 16.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(22.dp))
+                        CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(30.dp))
+                    }
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(38.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Text("Bezig met laden…", color = VeyraColors.secondary, fontSize = 14.sp)
+                    }
                 }
             }
             if (state.buffering && frame != null && !state.paused) {
