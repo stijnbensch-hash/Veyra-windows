@@ -58,6 +58,9 @@ interface KronixApi {
     /** De rails van de Kronix-startpagina (verder kijken en volgende aflevering). Mag ontbreken op een namaak-API. */
     suspend fun homeRails(): KronixHomeRails? = null
 
+    /** De agenda van Kronix tussen twee datums ("yyyy-MM-dd"), voor "Binnenkort". Mag ontbreken op een namaak-API. */
+    suspend fun calendar(from: String, to: String): List<KronixCalendarRow> = emptyList()
+
     /** Alle voortgangsregels (waar je gestopt bent), nieuwste eerst, hoogstens [maxRows]. */
     suspend fun progress(maxRows: Int = 200): List<KronixProgressRow>
 
@@ -270,6 +273,12 @@ class KronixClient(
         val profile = profileIDOrThrow()
         val answer = JSONObject(getText("/v1/dev/profiles/$profile/home"))
         return KronixParsers.homeRails(answer)
+    }
+
+    override suspend fun calendar(from: String, to: String): List<KronixCalendarRow> {
+        val profile = profileIDOrThrow()
+        val path = "/v1/dev/profiles/$profile/calendar?from=${kronixQueryValue(from)}&to=${kronixQueryValue(to)}"
+        return KronixParsers.calendar(JSONObject(getText(path)))
     }
 
     override suspend fun progress(maxRows: Int): List<KronixProgressRow> {

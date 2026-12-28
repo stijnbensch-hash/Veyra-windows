@@ -189,6 +189,12 @@ class KronixController(
      */
     var lists by mutableStateOf<List<KronixList>>(emptyList())
         private set
+    /**
+     * De agenda van Kronix voor de komende veertien dagen (Apple: `KronixClient.calendar`),
+     * met wat je nog niet zag. Bron voor "Binnenkort" op Home.
+     */
+    var calendar by mutableStateOf<List<KronixCalendarRow>>(emptyList())
+        private set
 
     private var listsLoaded = false
     private val rawListValues = HashMap<String, JSONObject>()
@@ -300,6 +306,7 @@ class KronixController(
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
         homeRails = KronixHomeRails()
+        calendar = emptyList()
         clearLists()
         refreshLinkState()
         social?.reset()
@@ -315,6 +322,7 @@ class KronixController(
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
         homeRails = KronixHomeRails()
+        calendar = emptyList()
         clearLists()
         refreshLinkState()
         lastSync = null
@@ -377,6 +385,7 @@ class KronixController(
         // De rails van Kronix' startpagina (seizoensmerken op de kaarten); faalt dit, dan blijft
         // de ronde gewoon slagen en blijft wat er stond staan.
         runCatching { pullHomeRails() }
+        runCatching { pullCalendar() }
         pullProgress()
         pullLibrary()
         queueLocalHistory()
@@ -396,6 +405,13 @@ class KronixController(
     private suspend fun pullHomeRails() {
         val rails = api.homeRails() ?: return
         homeRails = rails
+    }
+
+    /** De agenda van Kronix voor vandaag tot veertien dagen verder (Apple: `kronixUpcoming(days: 14)`). */
+    private suspend fun pullCalendar() {
+        val today = java.time.LocalDate.now()
+        val end = today.plusDays(14)
+        calendar = api.calendar(today.toString(), end.toString())
     }
 
     private suspend fun pullHistory(): Int {
@@ -1107,6 +1123,12 @@ class KronixController(
         for (row in progressChanges) applyProgressChange(row)
         if (libraryKinds.isNotEmpty()) {
             runCatching { withContext(Dispatchers.IO) { refreshLibraryOnly() } }
+        }
+        // Een kijkbeurt of voortgangswijziging op een ander toestel verandert ook de rails en de
+        // agenda van Home; haal ze meteen opnieuw, niet pas bij de volgende ronde van vijf minuten.
+        if (watchChanged || progressChanges.isNotEmpty() || libraryKinds.isNotEmpty()) {
+            runCatching { withContext(Dispatchers.IO) { pullHomeRails() } }
+            runCatching { withContext(Dispatchers.IO) { pullCalendar() } }
         }
     }
 

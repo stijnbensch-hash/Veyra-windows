@@ -31,6 +31,8 @@ data class WatchProgressEntry(
     val imdbId: String? = null,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
+    /** Het clearlogo dat Kronix of TMDB bij de titel gaf (Apple: `ContinueItem.logoURL`). */
+    val logoUrl: String? = null,
     val positionSeconds: Double = 0.0,
     val durationSeconds: Double = 0.0,
     val updatedAt: Long = 0L,

@@ -155,6 +155,25 @@ data class KronixHomeRails(
 }
 
 /**
+ * Eén titel in Kronix' agenda (Apple: `KronixCalendarRow`): een aankomende film of aflevering van
+ * iets wat je volgt, met de datum en de seizoensmarkering. Bron voor "Binnenkort" op Home.
+ */
+data class KronixCalendarRow(
+    val kind: String,
+    val tmdbID: Int?,
+    val title: String,
+    val season: Int,
+    val episode: Int,
+    val name: String,
+    /** "yyyy-MM-dd". */
+    val date: String,
+    val watched: Boolean,
+    val backdrop: String? = null,
+    val logo: String? = null,
+    val seasonMark: String? = null,
+)
+
+/**
  * Wat Kronix zegt over "bekeken" per titel (Apple: `KronixWatchedKeys`): films en afgekeken series,
  * begonnen series, en hoeveel afleveringen er daarvan nog open staan. Kronix rekent dat uit met de
  * uitgezonden afleveringen erbij, wat de app zelf niet weet.
@@ -482,6 +501,38 @@ object KronixParsers {
             updatedAt = KronixDates.parse(raw.optString("updatedAt")) ?: now,
             seasonMark = raw.optString("seasonMark", "").ifEmpty { null },
         )
+    }
+
+    /** Leest één regel uit `GET .../calendar` (Apple: `KronixClient.calendar`). */
+    fun calendarRow(raw: JSONObject): KronixCalendarRow? {
+        val title = raw.optString("title", "").trim()
+        val date = raw.optString("date", "").trim()
+        if (title.isEmpty() || date.length < 10) return null
+        val tmdbRaw = if (raw.has("tmdbID")) raw.opt("tmdbID")?.toString().orEmpty() else ""
+        val tmdbId = tmdbRaw.trim().toIntOrNull()?.takeIf { it > 0 }
+        return KronixCalendarRow(
+            kind = raw.optString("kind", "episode").ifEmpty { "episode" },
+            tmdbID = tmdbId,
+            title = title,
+            season = if (raw.has("season")) raw.optInt("season") else 0,
+            episode = if (raw.has("episode")) raw.optInt("episode") else 0,
+            name = raw.optString("name", ""),
+            date = date.take(10),
+            watched = raw.optBoolean("watched", false),
+            backdrop = raw.optString("backdrop", "").ifEmpty { null },
+            logo = raw.optString("logo", "").ifEmpty { null },
+            seasonMark = raw.optString("seasonMark", "").ifEmpty { null },
+        )
+    }
+
+    /** Leest `GET .../calendar` (Apple: `KronixClient.calendar`). */
+    fun calendar(body: JSONObject): List<KronixCalendarRow> {
+        val items = body.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<KronixCalendarRow>(items.length())
+        for (i in 0 until items.length()) {
+            items.optJSONObject(i)?.let { calendarRow(it) }?.let { out += it }
+        }
+        return out
     }
 
     /** Leest `GET .../home` (Apple: `KronixClient.homeRails`). */

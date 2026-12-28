@@ -45,6 +45,7 @@ import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.kronix.KronixController
+import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoPlayer
@@ -842,6 +843,8 @@ fun VeyraRoot(
                                     } else {
                                         emptyMap()
                                     },
+                                    kronixHomeRails = if (kronixController.linked) kronixController.homeRails else KronixHomeRails(),
+                                    kronixCalendar = if (kronixController.linked) kronixController.calendar else emptyList(),
                                     iptvStore = iptvStore,
                                     iptvRepository = iptvRepository,
                                     onPlayLive = { request, onFinished ->

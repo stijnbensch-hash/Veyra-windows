@@ -85,7 +85,9 @@ import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.LiveEpisodeWatch
+import com.veyra.windows.data.kronix.KronixCalendarRow
 import com.veyra.windows.data.kronix.KronixHomeRails
+import com.veyra.windows.data.kronix.KronixHomeRule
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
@@ -147,7 +149,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Een kaart in "Binnenkort": de herinnering met het achtergrondbeeld van TMDB waar dat er is. */
-private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?)
+private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?, val logoUrl: String? = null)
 
 /** Een kaart in "Collecties": de eigen of bewaarde filmreeks met zijn beeld. */
 private data class HomeCollectionCard(val id: String, val name: String, val count: Int, val artUrl: String?)
@@ -228,6 +230,10 @@ fun HomeScreen(
     kronixActive: Boolean = false,
     /** Seizoensmerken per titel ("premiere"/"finale") uit Kronix' rails (`/home`). */
     kronixSeasonMarks: Map<String, String> = emptyMap(),
+    /** Kronix' rails: verder kijken en de volgende aflevering (Apple: `KronixHomeRails`). */
+    kronixHomeRails: KronixHomeRails = KronixHomeRails(),
+    /** Kronix' agenda voor "Binnenkort" (Apple: `KronixClient.calendar`). */
+    kronixCalendar: List<KronixCalendarRow> = emptyList(),
     iptvStore: IptvStore? = null,
     iptvRepository: IptvRepository? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
@@ -252,6 +258,19 @@ fun HomeScreen(
         return
     }
 
+    // Met Kronix als bron komt "Verder kijken" uit Kronix' eigen rails, aangevuld met wat alleen
+    // deze pc als onderbroken kent (Apple: `kronixOrLocalContinue` + `withKronixResumePoints`).
+    val localContinue = continueWatching
+    val mergedContinue = remember(kronixActive, kronixHomeRails, localContinue) {
+        if (kronixActive) KronixHomeRule.continueEntries(kronixHomeRails, localContinue) else localContinue
+    }
+    // "Binnenkort" met Kronix: de agenda van Kronix voor de komende veertien dagen (Apple: `kronixUpcoming`).
+    val calendarReminders = remember(kronixActive, kronixCalendar) {
+        if (kronixActive) KronixHomeRule.reminders(kronixCalendar) else emptyList()
+    }
+    val calendarLogos = remember(kronixActive, kronixCalendar) {
+        if (kronixActive) KronixHomeRule.calendarLogos(kronixCalendar) else emptyMap()
+    }
     var attempt by remember(client) { mutableIntStateOf(0) }
     var state by remember(client) { mutableStateOf<HomeLoad>(HomeLoad.Loading) }
     // Gekozen MDBList-lijsten als planken (Apple: `MDBListShelfSection`). Alleen met een sleutel;
@@ -287,6 +306,27 @@ fun HomeScreen(
 
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
+    // Het clearlogo en de achtergrond voor "Verder kijken"-kaarten die er nog geen beeld bij hebben:
+    // van Kronix (als de rails ze gaven) of anders van TMDB (Apple: `enrichArtwork`).
+    var continueArt by remember(client) { mutableStateOf<Map<String, Pair<String?, String?>>>(emptyMap()) }
+    LaunchedEffect(client, mergedContinue, privacyLocked, privacyState) {
+        val visible = PrivacyFilter.visibleProgress(mergedContinue, privacy)
+        val missing = visible.filter { it.tmdbId != null && it.tmdbId!! > 0 && (it.backdropUrl == null || it.logoUrl == null) }
+        if (missing.isEmpty()) {
+            continueArt = emptyMap()
+            return@LaunchedEffect
+        }
+        val resolved = HashMap<String, Pair<String?, String?>>()
+        for (entry in missing) {
+            val kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie
+            val id = entry.tmdbId!!.toInt()
+            val backdrop = entry.backdropUrl ?: runCatching { client.details(kind, id)?.backdropUrl(780) }.getOrNull()
+            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, entry.title) }.getOrNull()
+            resolved[entry.contentId] = backdrop to logo
+        }
+        continueArt = resolved
+    }
+
     // "Mijn rij": de volgorde en inhoud veranderen ter plekke (omhoog, omlaag, weghalen); een
     // eigen teller laat Home opnieuw lezen zonder de rest van het scherm te herladen.
     var queueVersion by remember { mutableIntStateOf(0) }
@@ -299,7 +339,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders) {
         state = HomeLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites?.all().orEmpty(), privacy)
@@ -347,7 +387,7 @@ fun HomeScreen(
                 // bekeken titel uit "Verder kijken" met een TMDB-id; alles wat je al kent (favorieten,
                 // kijklijst, geschiedenis), nog aan het kijken bent of al bij "Aanbevolen voor jou" staat,
                 // gaat eruit.
-                val visibleContinue = PrivacyFilter.visibleProgress(continueWatching, privacy)
+                val visibleContinue = PrivacyFilter.visibleProgress(mergedContinue, privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true }
                 val moreLikeSeed = visibleContinue.filter { (it.tmdbId ?: 0) > 0 }.maxByOrNull { it.updatedAt }
                 val moreLikeSeedTitle = moreLikeSeed?.let {
@@ -384,7 +424,7 @@ fun HomeScreen(
 
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
-                val merged = HomeLogic.mergeReminders(storedReminders, derived)
+                val merged = HomeLogic.mergeReminders(storedReminders, calendarReminders + derived)
                 val upcomingEntries = HomeLogic.upcoming(merged, LocalDate.now())
                     .filterNot { hiddenTitles?.isHidden(it.reminder.tmdbId, it.reminder.isMovie) == true }
                 val upcomingCards = upcomingEntries.map { entry ->
@@ -395,7 +435,12 @@ fun HomeScreen(
                         val backdrop = tmdbId?.let { id ->
                             runCatching { client.details(kind, id) }.getOrNull()?.backdropUrl(780)
                         }
-                        HomeUpcomingCard(entry, backdrop ?: reminder.posterUrl)
+                        val art = backdrop ?: reminder.posterUrl
+                        HomeUpcomingCard(
+                            entry = entry,
+                            artUrl = art,
+                            logoUrl = if (art == null) calendarLogos[reminder.titleKey] else null,
+                        )
                     }
                 }.awaitAll()
 
@@ -564,7 +609,14 @@ fun HomeScreen(
             onNavigate = onNavigate,
             onOpenCollection = onOpenCollection,
             onRefresh = { attempt += 1 },
-            continueWatching = PrivacyFilter.visibleProgress(continueWatching, privacy)
+            continueWatching = PrivacyFilter.visibleProgress(mergedContinue, privacy)
+                .map { entry ->
+                    val art = continueArt[entry.contentId]
+                    if (art == null) entry else entry.copy(
+                        backdropUrl = entry.backdropUrl ?: art.first,
+                        logoUrl = entry.logoUrl ?: art.second,
+                    )
+                }
                 .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true },
             onContinueWatching = onContinueWatching,
             privacy = privacy,
@@ -817,7 +869,8 @@ private fun HomeContent(
                     HomeRail {
                         items(items = continueWatching, key = { it.contentId }) { entry ->
                             WideCard(
-                                artUrl = entry.backdropUrl ?: entry.posterUrl,
+                                artUrl = entry.backdropUrl,
+                                logoUrl = entry.logoUrl,
                                 title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
                                 subtitle = HomeLogic.continueSubtitle(entry),
                                 // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
@@ -847,6 +900,7 @@ private fun HomeContent(
                         ) { card ->
                             WideCard(
                                 artUrl = card.artUrl,
+                                logoUrl = card.logoUrl,
                                 title = card.entry.reminder.title,
                                 subtitle = card.entry.detail,
                                 captionTrailing = card.entry.dateLabel,
@@ -884,7 +938,8 @@ private fun HomeContent(
                         items(items = queue, key = { "queue:${it.id}" }) { entry ->
                             val index = queue.indexOf(entry)
                             WideCard(
-                                artUrl = entry.backdropUrl ?: entry.logoUrl,
+                                artUrl = entry.backdropUrl,
+                                logoUrl = entry.logoUrl,
                                 title = entry.title,
                                 subtitle = entry.detail,
                                 queueNumber = index + 1,
@@ -1486,6 +1541,8 @@ private fun WideCard(
     artUrl: String?,
     title: String,
     subtitle: String?,
+    /** Clearlogo als er geen achtergrondbeeld is (Apple: kaart met `logoURL` en `artFills: false`). */
+    logoUrl: String? = null,
     captionTag: String? = null,
     /** Lopende uitzending: het label in het rood in plaats van cyaan (Apple: `tagColor: item.isLive ? red : cyan`). */
     captionTagLive: Boolean = false,
@@ -1589,11 +1646,11 @@ private fun WideCard(
                 .clip(artShape)
                 .background(VeyraFrame.fill),
         ) {
-            if (logoFit) {
-                // Een streaminglogo is een merk op een transparante ondergrond: passend in de kaart
-                // (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
+            if (logoFit || (artUrl == null && logoUrl != null)) {
+                // Een streaminglogo of clearlogo is een merk op een transparante ondergrond: passend
+                // in de kaart (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
                 RemoteImage(
-                    url = artUrl,
+                    url = artUrl ?: logoUrl,
                     contentDescription = title,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 26.dp),
                     contentScale = ContentScale.Fit,
