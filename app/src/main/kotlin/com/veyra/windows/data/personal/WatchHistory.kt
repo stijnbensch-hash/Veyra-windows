@@ -173,6 +173,16 @@ class WatchHistoryStore(
         if (events.removeAll { it.contentId == contentId }) save()
     }
 
+    /**
+     * Haalt een titel en al zijn afleveringen uit de geschiedenis: `tmdb:movie:ID`, `tmdb:tv:ID` of
+     * alle `tmdb:tv:ID:S:E` eronder. Voor "markeer als niet bekeken" op de titelpagina.
+     */
+    @Synchronized
+    fun removeContentAndEpisodes(contentId: String) {
+        val removed = events.removeAll { it.contentId == contentId || it.contentId.startsWith("$contentId:") }
+        if (removed) save()
+    }
+
     /** Haalt alle kijkbeurten die uit Kronix kwamen weg (na een wissing van de hele geschiedenis daar). */
     @Synchronized
     fun removeKronix() {

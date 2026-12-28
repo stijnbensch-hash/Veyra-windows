@@ -186,6 +186,59 @@ class WatchProgressStore(
         )
     }
 
+    /**
+     * Zet een titel of aflevering handmatig op "gezien" (Apple: `WatchedToggleButton` in de eigen
+     * kijkstatus). Dezelfde regel als [markFinished], maar zonder afspeelverzoek: de kijker zei het
+     * zelf en er is niets afgespeeld, dus de duur blijft wat hij was (0 als de titel nooit speelde).
+     * Een titel die al gezien was houdt zijn eerste `finishedAt`.
+     */
+    @Synchronized
+    fun markWatched(
+        contentId: String,
+        kind: String,
+        title: String,
+        seriesTitle: String? = null,
+        queryTitle: String = title,
+        season: Int? = null,
+        episode: Int? = null,
+        year: Int? = null,
+        tmdbId: Long? = null,
+        imdbId: String? = null,
+        posterUrl: String? = null,
+        backdropUrl: String? = null,
+    ) {
+        val stamp = now()
+        val existing = entries.firstOrNull { it.contentId == contentId }
+        upsert(
+            WatchProgressEntry(
+                contentId = contentId,
+                kind = kind,
+                title = title,
+                subtitle = existing?.subtitle,
+                seriesTitle = seriesTitle,
+                queryTitle = queryTitle,
+                season = season,
+                episode = episode,
+                year = year,
+                tmdbId = tmdbId,
+                imdbId = imdbId,
+                posterUrl = posterUrl,
+                backdropUrl = backdropUrl,
+                positionSeconds = existing?.durationSeconds ?: 0.0,
+                durationSeconds = existing?.durationSeconds ?: 0.0,
+                updatedAt = stamp,
+                finished = true,
+                finishedAt = existing?.finishedAt ?: stamp,
+            ),
+        )
+    }
+
+    /** Haalt alle afleveringen van een serie uit de voortgang (voor "niet bekeken" op de seriepagina). */
+    @Synchronized
+    fun forgetSeriesEpisodes(tmdbId: Long) {
+        if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode }) save()
+    }
+
     @Synchronized
     fun forget(contentId: String) {
         if (entries.removeAll { it.contentId == contentId }) save()
