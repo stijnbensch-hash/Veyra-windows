@@ -1,5 +1,9 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.HeroList
+import com.veyra.windows.data.HeroSource
+import com.veyra.windows.data.HeroSourceDefaults
 import com.veyra.windows.data.TimeFormatStyle
 import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.background
@@ -965,8 +969,8 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         // Apple's "Hero tonen op Home" (`VeyraHomeHeroMetrics.showHeroKey`,
-                        // Instellingen > Home > Hero): de grote carrousel bovenaan Home. Alleen de
-                        // aan/uit-schakelaar; Apple's stijl- en bronkeuze volgt later.
+                        // Instellingen > Home > Hero): de grote carrousel bovenaan Home, met stijl en
+                        // de eerste/tweede bron (TMDB-lijsten voor films of series).
                         Card("Hero") {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1001,6 +1005,56 @@ fun SettingsScreen(
                                         text = option.label,
                                         selected = settings.heroStyle == option,
                                         onClick = { onSave(settings.copy(heroStyle = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            // Apple's Hero > Bronnen: eerste bron staat altijd in de hero, de tweede
+                            // wordt er om en om tussen gemengd (of "Uit").
+                            val heroChoices = MediaKind.entries.flatMap { kind ->
+                                HeroList.available(kind).map { list -> HeroSource(kind, list) }
+                            }
+                            Text(
+                                text = "Eerste bron: ${HeroSource.parse(settings.heroPrimarySource)?.title ?: HeroSourceDefaults.primary.title}",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                heroChoices.forEach { source ->
+                                    VeyraChip(
+                                        text = (if (source.kind == MediaKind.Movie) "Films · " else "Series · ") + source.list.label(source.kind),
+                                        selected = HeroSource.parse(settings.heroPrimarySource) == source,
+                                        onClick = { onSave(settings.copy(heroPrimarySource = source.storageKey)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Tweede bron: ${HeroSource.parse(settings.heroSecondarySource)?.title ?: "Uit"}",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            androidx.compose.foundation.layout.FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                VeyraChip(
+                                    text = "Uit",
+                                    selected = HeroSource.parse(settings.heroSecondarySource) == null,
+                                    onClick = { onSave(settings.copy(heroSecondarySource = "")) },
+                                )
+                                heroChoices.forEach { source ->
+                                    VeyraChip(
+                                        text = (if (source.kind == MediaKind.Movie) "Films · " else "Series · ") + source.list.label(source.kind),
+                                        selected = HeroSource.parse(settings.heroSecondarySource) == source,
+                                        onClick = { onSave(settings.copy(heroSecondarySource = source.storageKey)) },
                                     )
                                 }
                             }

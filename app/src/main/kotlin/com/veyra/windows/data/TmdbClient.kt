@@ -553,6 +553,22 @@ class TmdbClient(
         requestPage("trending/all/week").mapNotNull { it.toItem() }.languageFiltered()
 
     /**
+     * Eén TMDB-lijst voor de Home-hero (Apple: `ShelfSource.tmdb(list:kind:)`): films en series
+     * hebben elk hun eigen pad; "binnenkort" bestaat alleen voor films.
+     */
+    suspend fun heroSource(source: HeroSource): List<CatalogItem> {
+        val path = when (source.list) {
+            HeroList.Popular -> if (source.kind == MediaKind.Movie) "movie/popular" else "tv/popular"
+            HeroList.TopRated -> if (source.kind == MediaKind.Movie) "movie/top_rated" else "tv/top_rated"
+            HeroList.TrendingDay -> if (source.kind == MediaKind.Movie) "trending/movie/day" else "trending/tv/day"
+            HeroList.TrendingWeek -> if (source.kind == MediaKind.Movie) "trending/movie/week" else "trending/tv/week"
+            HeroList.NowPlayingOrOnTheAir -> if (source.kind == MediaKind.Movie) "movie/now_playing" else "tv/on_the_air"
+            HeroList.Upcoming -> "movie/upcoming"
+        }
+        return requestPage(path).mapNotNull { it.toItem(source.kind) }.languageFiltered()
+    }
+
+    /**
      * De id's van TMDB's trending-lijst van vandaag (Apple: `PosterEnrichmentDataStore`, "day"),
      * in TMDB's volgorde zodat de positie de rangschikking "#N Vandaag" geeft.
      */

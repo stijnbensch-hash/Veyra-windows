@@ -79,6 +79,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.HeroStyle
+import com.veyra.windows.data.HeroSource
+import com.veyra.windows.data.HeroSourceDefaults
+import com.veyra.windows.data.HeroSourceMix
 import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
@@ -325,6 +328,9 @@ fun HomeScreen(
     heroUnwatchedOnly: Boolean = false,
     /** Hero > stijl (Apple: `HeroSpotlightStyle`). */
     heroStyle: HeroStyle = HeroStyle.Fullscreen,
+    /** Hero > Bronnen (Apple: `HeroSpotlightSettings.primarySource` / `secondarySource`), als `filmsoort:lijst`. */
+    heroPrimarySource: String = HeroSourceDefaults.primary.storageKey,
+    heroSecondarySource: String = HeroSourceDefaults.secondary.storageKey,
     /** "Kaartgrootte" (Apple: `VeyraNowCardSize`): schaalt de brede kaarten op Home. */
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Home > Veyra Now > Kaarten: de schakelaars voor nieuw uitgebracht, smaak, sport en nieuwe zenders. */
@@ -464,6 +470,18 @@ fun HomeScreen(
 
             coroutineScope {
                 val trendingTask = async { client.trending() }
+                // De hero haalt zijn eerste en (eventueel) tweede lijst op uit de gekozen bronnen
+                // (Apple: `HeroSpotlightSettings.primarySource` / `secondarySource`).
+                val primarySource = HeroSource.parse(heroPrimarySource) ?: HeroSourceDefaults.primary
+                val secondarySource = HeroSource.parse(heroSecondarySource)
+                val heroPrimaryTask = async {
+                    runCatching { client.heroSource(primarySource) }.getOrDefault(emptyList())
+                }
+                val heroSecondaryTask = if (secondarySource != null && secondarySource != primarySource) {
+                    async { runCatching { client.heroSource(secondarySource) }.getOrDefault(emptyList()) }
+                } else {
+                    null
+                }
                 // "Nieuwe films" en "Nieuwe series" (Apple: `VeyraTMDBReleases`): nieuw uitgebrachte
                 // titels van de laatste 45 (film) of 60 (serie) dagen, op populariteit.
                 val newFilmsTask = async { client.newReleases(MediaKind.Movie) }
@@ -550,7 +568,10 @@ fun HomeScreen(
                 val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
                 // Hero-instellingen (Apple: `HeroSpotlightSettings`): "Alleen onbekeken" haalt
                 // bekeken titels weg, "Op je smaak" mengt elke derde titel uit de smaaklijst.
-                val heroPrimary = HomeLogic.spotlight(trending).let { items ->
+                val heroFirst = PrivacyFilter.visibleCatalog(heroPrimaryTask.await(), privacy)
+                val heroSecond = heroSecondaryTask?.let { PrivacyFilter.visibleCatalog(it.await(), privacy) }.orEmpty()
+                val heroMixed = if (heroFirst.isEmpty()) trending else HeroSourceMix.alternate(heroFirst, heroSecond)
+                val heroPrimary = HomeLogic.spotlight(heroMixed).let { items ->
                     if (heroUnwatchedOnly) items.filter { it.watchedState(watchedKeys) != WatchedState.Watched } else items
                 }
                 val heroTaste = if (heroUsesTaste) {

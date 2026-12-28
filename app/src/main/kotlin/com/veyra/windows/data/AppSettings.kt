@@ -105,6 +105,10 @@ data class AppSettings(
     val heroUnwatchedOnly: Boolean = false,
     /** Hero > stijl (Apple: `HeroSpotlightStyle`), standaard schermvullend wisselend. */
     val heroStyle: HeroStyle = HeroStyle.Fullscreen,
+    /** Hero > Bronnen (Apple: `HeroSpotlightSettings.primarySource` / `secondarySource`), als `filmsoort:lijst`. */
+    val heroPrimarySource: String = HeroSourceDefaults.primary.storageKey,
+    /** Leeg betekent "Uit": alleen de eerste bron. */
+    val heroSecondarySource: String = HeroSourceDefaults.secondary.storageKey,
     /** "Kaartgrootte" van de brede Veyra Now-kaarten op Home (Apple: `VeyraNowCardSize.storageKey`). */
     val homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Instellingen > Home > Veyra Now > Kaarten: "Nieuw uitgebracht tonen" (Apple: `showReleases`). */
