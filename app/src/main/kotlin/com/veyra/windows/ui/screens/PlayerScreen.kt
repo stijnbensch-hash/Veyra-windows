@@ -166,8 +166,11 @@ fun PlayerScreen(
     simkl: SimklController? = null,
     kronix: KronixController? = null,
     onClose: () -> Unit,
+    /** Meldt of de kijkbeurt uitgekeken is (>= 90% of het einde van het bestand), vóór `onClose`. */
+    onFinishedWatching: (completed: Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    var reachedEof by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
     var controller by remember { mutableStateOf<MpvController?>(null) }
@@ -324,6 +327,10 @@ fun PlayerScreen(
         snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
         saveProgress()
         kronix?.onWatchStopped()
+        val loaded = snapshot?.loaded == true && (snapshot.durationSeconds > 0 || reachedEof)
+        val completed = !request.isLive && loaded &&
+            (reachedEof || ResumeRule.isFinished(snapshot.positionSeconds, snapshot.durationSeconds))
+        onFinishedWatching(completed)
         onClose()
     }
 
@@ -409,6 +416,7 @@ fun PlayerScreen(
         subtitleStatus = null
         undoSeekPosition = null
         seekRunOrigin = null
+        reachedEof = false
         ended = false
         countdown = null
         errorText = null
@@ -452,6 +460,7 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 when (reason) {
                     MpvEndReason.Eof -> {
+                        reachedEof = true
                         if (!request.isLive) {
                             val snapshot = active.state.value
                             scrobbler?.ended(snapshot.positionSeconds, snapshot.durationSeconds)

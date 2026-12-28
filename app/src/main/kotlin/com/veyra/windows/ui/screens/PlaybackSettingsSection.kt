@@ -91,6 +91,11 @@ fun PlaybackSettingsSection(
                 selected = settings.skipContinueWatchingDetails,
                 onClick = { onSettingsChange(settings.copy(skipContinueWatchingDetails = !settings.skipContinueWatchingDetails)) },
             )
+            VeyraChip(
+                text = "Vergelijkbaar tonen na het kijken",
+                selected = settings.similarAfterWatch,
+                onClick = { onSettingsChange(settings.copy(similarAfterWatch = !settings.similarAfterWatch)) },
+            )
         }
 
         GroupLabel("Overslaan")

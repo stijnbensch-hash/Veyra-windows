@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -77,6 +78,8 @@ import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.buildWatchedStatus
 import com.veyra.windows.data.personal.JournalStore
+import com.veyra.windows.data.playback.AfterWatchRule
+import com.veyra.windows.data.playback.AfterWatchStore
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
@@ -123,6 +126,8 @@ import com.veyra.windows.ui.screens.HomeScreen
 import com.veyra.windows.ui.screens.LibraryScreen
 import com.veyra.windows.ui.screens.LiveTvScreen
 import com.veyra.windows.ui.screens.MultiviewScreen
+import com.veyra.windows.ui.screens.AfterWatchSuggestion
+import com.veyra.windows.ui.screens.SimilarAfterWatchOverlay
 import com.veyra.windows.ui.screens.MusicVideoPlayerOverlay
 import com.veyra.windows.ui.screens.MusicVideosScreen
 import com.veyra.windows.ui.screens.OfficialCollectionScreen
@@ -142,6 +147,7 @@ import com.veyra.windows.ui.screens.SurpriseScreen
 import com.veyra.windows.ui.screens.TraktScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
@@ -239,6 +245,7 @@ fun VeyraRoot(
     val sportsTeamDirectory = remember { SportsTeamDirectory(espnClient) }
     val iptvRepository = remember { IptvRepository() }
     val playbackSettingsStore = remember { PlaybackSettingsStore() }
+    val afterWatchStore = remember { AfterWatchStore() }
     val progressStore = remember { WatchProgressStore() }
     val dataDir = remember { AppPaths.dataDir() }
     val favoritesStore = remember { SavedTitlesStore(dataDir.resolve("favorites.json")) }
@@ -371,6 +378,8 @@ fun VeyraRoot(
     }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
+    val rootScope = rememberCoroutineScope()
+    var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
     LaunchedEffect(playbackSettings.volume) {
         podcastPlayer.setVolume(playbackSettings.volume)
     }
@@ -682,6 +691,45 @@ fun VeyraRoot(
                     trakt = traktController,
                     simkl = simklController,
                     kronix = kronixController,
+                    onFinishedWatching = { completed ->
+                        // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een
+                        // uitgekeken film of laatste aflevering, nooit als er nog een volgende is.
+                        val key = AfterWatchRule.titleKey(activeRequest)
+                        val kind = AfterWatchRule.kindOf(activeRequest)
+                        val decision = AfterWatchRule.decide(
+                            enabled = playbackSettings.similarAfterWatch,
+                            completed = completed,
+                            isLive = activeRequest.isLive,
+                            isPrivate = privacyGate.isTitleMarked(AfterWatchRule.displayTitle(activeRequest)),
+                            isAdult = false,
+                            kind = kind,
+                        )
+                        val skip = when (decision) {
+                            AfterWatchRule.Decision.Skip -> true
+                            AfterWatchRule.Decision.SuggestIfNoNextEpisode -> nextEpisode != null
+                            AfterWatchRule.Decision.Suggest -> false
+                        }
+                        if (!skip && key != null &&
+                            AfterWatchRule.mayShow(key, afterWatchStore.load(), System.currentTimeMillis())
+                        ) {
+                            rootScope.launch {
+                                val similarKind = if (activeRequest.isEpisode) MediaKind.Series else MediaKind.Movie
+                                val tmdb = activeRequest.tmdbId?.toInt()?.takeIf { it > 0 } ?: return@launch
+                                val picks = runCatching { client.similar(similarKind, tmdb) }
+                                    .getOrDefault(emptyList())
+                                    .filter { it.watchedState(watchedStatusKeys) != WatchedState.Watched }
+                                    .distinctBy { it.key }
+                                    .take(AfterWatchRule.LIMIT)
+                                if (picks.isNotEmpty()) {
+                                    afterWatchStore.markShown(key)
+                                    afterWatch = AfterWatchSuggestion(
+                                        title = AfterWatchRule.displayTitle(activeRequest),
+                                        picks = picks,
+                                    )
+                                }
+                            }
+                        }
+                    },
                     onNextEpisode = if (nextEpisode != null && seriesContext != null) {
                         {
                             val context = seriesContext
@@ -1233,6 +1281,18 @@ fun VeyraRoot(
             }
             if (musicVideoPlayer.state.open) {
                 MusicVideoPlayerOverlay(player = musicVideoPlayer)
+            }
+            afterWatch?.let { suggestion ->
+                if (playing == null) {
+                    SimilarAfterWatchOverlay(
+                        suggestion = suggestion,
+                        onOpen = { item ->
+                            afterWatch = null
+                            openItem(item)
+                        },
+                        onClose = { afterWatch = null },
+                    )
+                }
             }
             if (showUnlock) {
                 PrivacyUnlockDialog(

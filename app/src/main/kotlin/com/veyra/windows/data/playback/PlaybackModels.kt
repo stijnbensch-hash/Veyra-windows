@@ -104,6 +104,8 @@ data class PlaybackSettings(
     val nextEpisodeCountdown: Boolean = true,
     /** "Details overslaan bij verdergaan" (Apple: `playback.skipContinueWatchingDetails`): meteen spelen vanaf Home. */
     val skipContinueWatchingDetails: Boolean = false,
+    /** "Vergelijkbaar tonen na het kijken" (Apple: `playback.similarAfterWatch`): venster na een uitgekeken titel. */
+    val similarAfterWatch: Boolean = true,
     val countdownSeconds: Int = 10,
     val showSkipButtons: Boolean = true,
     /** Segmenttypes die stil worden overgeslagen: namen van [SkipSegmentType]. */
