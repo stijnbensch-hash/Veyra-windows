@@ -251,7 +251,7 @@ private fun ContinueCollectionCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(16.dp)
-    val artUrl = collection.items.firstOrNull()?.posterUrl ?: collection.artworkUrl
+    val artUrl = collection.coverUrl
     val fraction = if (total <= 0) 0f else watched.toFloat() / total.toFloat()
     Box(
         modifier = Modifier
@@ -584,7 +584,7 @@ private fun CollectionCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(16.dp)
-    val artUrl = collection.items.firstOrNull()?.posterUrl ?: collection.artworkUrl
+    val artUrl = collection.coverUrl
     val tint = rememberPosterTint(artUrl)
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(

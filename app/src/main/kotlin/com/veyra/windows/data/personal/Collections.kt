@@ -41,6 +41,8 @@ data class CollectionItem(
     val imdbId: String? = null,
     val title: String,
     val posterUrl: String? = null,
+    /** Brede afbeelding (16:9) van de titel, voor de collectiekaart en de achtergrond (Apple: backdrop). */
+    val backdropUrl: String? = null,
     val year: Int? = null,
     val addedAt: Long = 0L,
     val manualSortIndex: Int = 0,
@@ -57,6 +59,7 @@ data class CollectionItem(
         rating = null,
         imdbId = imdbId,
         posterUrlOverride = posterUrl,
+        backdropUrlOverride = backdropUrl,
     )
 
     /** Zelfde titel, ongeacht welke velden van de titel op dit moment bekend zijn (Apple: `matches`). */
@@ -87,6 +90,7 @@ data class CollectionItem(
             imdbId = item.imdbId,
             title = item.title.take(300),
             posterUrl = item.posterUrl()?.takeIf { it.startsWith("https://") },
+            backdropUrl = item.backdropUrl(780)?.takeIf { it.startsWith("https://") },
             year = item.year?.trim()?.take(4)?.toIntOrNull(),
             addedAt = now,
             manualSortIndex = index,
@@ -113,6 +117,16 @@ data class VeyraCollection(
     val updatedAt: Long = 0L,
 ) {
     val isEmpty: Boolean get() = items.isEmpty()
+
+    /**
+     * De ene artwork-identiteit van deze collectie (Apple: `VeyraCollectionArtworkResolver`): eerst een
+     * eigen gekozen afbeelding, anders de brede achtergrond van het eerste deel, en pas daarna de poster
+     * van dat deel (nooit een staande poster op een brede kaart als er een backdrop is).
+     */
+    val coverUrl: String?
+        get() = artworkUrl?.takeIf { it.isNotBlank() }
+            ?: items.firstOrNull()?.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: items.firstOrNull()?.posterUrl?.takeIf { it.isNotBlank() }
 
     val hasChronology: Boolean get() = items.isNotEmpty() && items.all { it.chronologyIndex != null }
 

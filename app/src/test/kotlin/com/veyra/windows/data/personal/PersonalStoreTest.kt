@@ -246,6 +246,31 @@ class PersonalStoreTest {
     }
 
     @Test
+    fun collectionCoverPrefersOwnArtworkThenItemBackdrop() {
+        val dir = Files.createTempDirectory("veyra-cover")
+        val store = CollectionsStore(dir.resolve("collections.json"))
+        val created = store.create("Matrix")
+        val item = CatalogItem(
+            id = 603,
+            kind = MediaKind.Movie,
+            title = "The Matrix",
+            overview = "",
+            posterPath = "/poster.jpg",
+            backdropPath = "/backdrop.jpg",
+            year = "1999",
+            rating = 8.2,
+        )
+        assertTrue(store.addItem(item, created.id))
+        val collection = store.collection(created.id)!!
+        val entry = collection.items.first()
+        assertTrue(entry.backdropUrl!!.endsWith("/w780/backdrop.jpg"))
+        assertEquals(entry.backdropUrl, collection.coverUrl)
+        assertEquals("https://example.com/eigen.jpg", collection.copy(artworkUrl = "https://example.com/eigen.jpg").coverUrl)
+        assertEquals(entry.posterUrl, collection.copy(items = listOf(entry.copy(backdropUrl = null))).coverUrl)
+        assertEquals(entry.backdropUrl, entry.toCatalogItem().backdropUrlOverride)
+    }
+
+    @Test
     fun historyRecordsSessionsAndBuildsTimeline() {
         val dir = Files.createTempDirectory("veyra-history")
         val file = dir.resolve("history.json")

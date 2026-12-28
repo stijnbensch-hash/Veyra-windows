@@ -489,7 +489,9 @@ fun HomeScreen(
                             id = collection.id,
                             name = collection.name,
                             count = collection.orderedItems.size,
-                            artUrl = collection.artworkUrl ?: derivedArt
+                            artUrl = collection.artworkUrl?.takeIf { it.isNotBlank() }
+                                ?: collection.items.firstOrNull()?.backdropUrl?.takeIf { it.isNotBlank() }
+                                ?: derivedArt
                                 ?: collection.orderedItems.firstOrNull()?.posterUrl,
                         )
                     }
