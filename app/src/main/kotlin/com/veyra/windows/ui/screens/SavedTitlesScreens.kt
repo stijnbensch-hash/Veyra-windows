@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items as railItems
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +59,6 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
-import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSearchField
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -69,6 +77,69 @@ internal fun filterSavedTitles(items: List<CatalogItem>, query: String): List<Ca
             item.year.orEmpty(),
             HomeLogic.genreLabel(item.kind, item.genreIds),
         ).any { it.lowercase().contains(q) }
+    }
+}
+
+private fun favSortIcon(option: FavoritesSort): ImageVector = when (option) {
+    FavoritesSort.Recent -> Icons.Filled.History
+    FavoritesSort.Title -> Icons.Filled.SortByAlpha
+    FavoritesSort.YearNewest -> Icons.Filled.CalendarMonth
+    FavoritesSort.YearOldest -> Icons.Filled.CalendarToday
+    FavoritesSort.Rating -> Icons.Filled.Star
+}
+
+/** Apple's `sortChip` in `VeyraFavoritesView`: 38 hoog, 14 horizontaal, icoon 12, tekst 14. */
+@Composable
+private fun FavoriteSortChip(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(50)
+    val fill: Brush = if (selected) {
+        Brush.horizontalGradient(
+            listOf(
+                VeyraColors.cyan.copy(alpha = 0.28f),
+                VeyraColors.cyan.copy(alpha = 0.10f),
+                VeyraColors.red.copy(alpha = 0.12f),
+            ),
+        )
+    } else {
+        Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+    Row(
+        modifier = Modifier
+            .height(38.dp)
+            .clip(shape)
+            .background(fill, shape)
+            .border(
+                width = 1.dp,
+                color = if (selected) VeyraColors.ice.copy(alpha = 0.40f)
+                else Color.White.copy(alpha = if (hovered) 0.32f else 0.18f),
+                shape = shape,
+            )
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (selected) 0.95f else 0.62f),
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
@@ -113,10 +184,12 @@ fun FavoritesScreen(
         },
         controls = if (entries.size > 1) {
             {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Apple's `sortChip`: losse pillen met icoon en volledige naam, 10 uit elkaar.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FavoritesSort.entries.forEach { option ->
-                        VeyraChip(
-                            text = option.label,
+                        FavoriteSortChip(
+                            label = option.label,
+                            icon = favSortIcon(option),
                             selected = option == sort,
                             onClick = { onSortChange(option) },
                         )
