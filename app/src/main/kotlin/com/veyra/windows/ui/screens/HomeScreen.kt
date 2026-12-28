@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -119,6 +120,9 @@ import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchedStatusKeys
+import com.veyra.windows.data.podcast.Podcast
+import com.veyra.windows.data.podcast.PodcastProgress
+import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsMatch
@@ -275,6 +279,9 @@ fun HomeScreen(
     sportsStore: SportsStore? = null,
     sportsClient: EspnSportsClient? = null,
     onOpenSports: () -> Unit = {},
+    /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
+    podcasts: PodcastStore? = null,
+    onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
@@ -692,6 +699,17 @@ fun HomeScreen(
         }
     }
 
+    // "Podcasts: verder luisteren" (Apple: `BentoTile.podcasts`): afleveringen waarin je nog
+    // bezig bent, uit `podcasts.json` van dit toestel; de kaart speelt de aflevering in de
+    // podcastspeler (dezelfde als op de Podcasts-pagina).
+    val podcastLibrary = podcasts?.state?.collectAsState()?.value
+    val podcastContinue = remember(podcastLibrary) {
+        val library = podcastLibrary ?: return@remember emptyList<Pair<Podcast, PodcastProgress>>()
+        library.continueListening.take(8).mapNotNull { progress ->
+            library.podcast(progress.feedId)?.let { podcast -> podcast to progress }
+        }
+    }
+
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
         is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -737,6 +755,8 @@ fun HomeScreen(
             sportEvents = sportMatches,
             sportNow = sportNow,
             onOpenSports = onOpenSports,
+            podcastContinue = podcastContinue,
+            onPlayPodcast = onPlayPodcast,
             onPlayLive = onPlayLive,
             providers = current.providers,
             streamingLogosWhite = streamingLogosWhite,
@@ -802,6 +822,8 @@ private fun HomeContent(
     sportEvents: List<SportsMatch> = emptyList(),
     sportNow: Long = 0L,
     onOpenSports: () -> Unit = {},
+    podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
+    onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
     streamingLogosWhite: Boolean = false,
@@ -1049,6 +1071,33 @@ private fun HomeContent(
                                 episodesLeft = episodesLeft(entry),
                                 pulseKind = if (entry.isEpisode) PulseKind.Series else PulseKind.Movie,
                                 onClick = { onContinueWatching(entry) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "Podcasts: verder luisteren" (Apple: `BentoTile.podcasts`): afleveringen waar je
+        // middenin zit, met de voortgang onder het beeld; een tik speelt verder.
+        HomeRow.Podcasts -> if (podcastContinue.isNotEmpty()) {
+            block("podcasts") {
+                HomeSection(
+                    title = "Podcasts: verder luisteren",
+                    count = podcastContinue.size,
+                    onAction = { onNavigate(VeyraDestination.Podcasts) },
+                ) {
+                    HomeRail {
+                        itemsIndexed(
+                            items = podcastContinue,
+                            key = { index, (podcast, progress) -> "podcast:${podcast.id}:${progress.episode.id}:$index" },
+                        ) { _, (podcast, progress) ->
+                            val remaining = ((progress.duration - progress.position).coerceAtLeast(0) / 60).toInt()
+                            WideCard(
+                                artUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
+                                title = progress.episode.title,
+                                subtitle = if (remaining > 0) "${podcast.title} · nog $remaining min" else podcast.title,
+                                progress = progress.fraction,
+                                onClick = { onPlayPodcast(podcast, progress) },
                             )
                         }
                     }

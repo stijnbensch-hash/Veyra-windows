@@ -933,6 +933,8 @@ fun VeyraRoot(
                                     sportsStore = sportsStore,
                                     sportsClient = espnClient,
                                     onOpenSports = { destination = VeyraDestination.Sports },
+                                    podcasts = podcastStore,
+                                    onPlayPodcast = { podcast, progress -> podcastPlayer.play(progress.episode, podcast) },
                                     onPlayLive = { request, onFinished ->
                                         liveOnFinished = onFinished
                                         liveStartedAt = System.currentTimeMillis()
