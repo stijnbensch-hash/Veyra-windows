@@ -123,6 +123,7 @@ import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.PlayableSource
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
@@ -191,6 +192,8 @@ private sealed interface HomeLoad {
         val spotlight: List<HomeSpotlight>,
         val upcoming: List<HomeUpcomingCard>,
         val collections: List<HomeCollectionCard>,
+        /** De rij "Kijklijst" op Home: je bewaarde titels, nieuwste bovenaan (Apple: `VeyraWatchlistSection`). */
+        val watchlist: List<CatalogItem> = emptyList(),
         val recommended: List<CatalogItem>,
         /** "Meer zoals <titel>": de laatst bekeken titel uit Verder kijken als zaad (Apple: `moreLikeItems`). */
         val moreLike: List<CatalogItem> = emptyList(),
@@ -504,6 +507,7 @@ fun HomeScreen(
                     spotlight = spotlight,
                     upcoming = upcomingCards,
                     collections = collectionCards,
+                    watchlist = watchList.take(HomeLogic.WATCHLIST_LIMIT).map { it.toCatalogItem() },
                     recommended = recommended,
                     moreLike = moreLike,
                     moreLikeTitle = moreLikeSeedTitle,
@@ -1166,6 +1170,23 @@ private fun HomeContent(
                                 title = card.name,
                                 subtitle = HomeLogic.collectionCount(card.count),
                                 onClick = { onOpenCollection(card.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        HomeRow.Watchlist -> if (state.watchlist.isNotEmpty()) {
+            block("watchlist") {
+                // Apple's `VeyraWatchlistSection`: hoogstens twintig, zonder lege kop als de lijst leeg is.
+                HomeSection(title = "Kijklijst", count = state.watchlist.size) {
+                    HomeRail {
+                        itemsIndexed(items = state.watchlist, key = { index, item -> "watchlist:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                onClick = { onOpenItem(item) },
+                                streamAvailable = ShelfSourceIndex.hasSource(item),
+                                watched = item.watchedState(watchedKeys),
                             )
                         }
                     }

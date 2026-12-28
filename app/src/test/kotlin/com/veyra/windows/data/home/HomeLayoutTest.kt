@@ -51,7 +51,7 @@ class HomeLayoutTest {
         assertEquals(
             listOf(
                 "volgende", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
-                "gedeeld", "vrienden", "shelves", "muziekvideos", "vandaag", "live", "queue",
+                "gedeeld", "vrienden", "kijklijst", "shelves", "muziekvideos", "vandaag", "live", "queue",
                 "voorJou", "meerzoals",
             ),
             normalized,

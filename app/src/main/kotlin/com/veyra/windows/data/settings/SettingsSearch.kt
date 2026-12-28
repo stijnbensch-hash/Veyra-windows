@@ -54,6 +54,7 @@ object SettingsSearch {
                 "Gloed volgt het uur", "Egaal donkere achtergrond",
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
+                "Kijklijst", "Bewaarde titels",
                 "Verborgen titels", "Weer tonen",
                 "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
                 "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",

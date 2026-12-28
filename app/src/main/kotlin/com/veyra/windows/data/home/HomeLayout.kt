@@ -27,6 +27,7 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     Collections("collecties", "Collecties", "Je eigen filmcollecties"),
     Shared("gedeeld", "Gedeeld door vrienden", "Aanbevelingen en lijsten van vrienden (Kronix)"),
     Friends("vrienden", "Wat vrienden kijken", "Per vriend wat ze keken en beoordeelden (Kronix)"),
+    Watchlist("kijklijst", "Kijklijst", "Wat je bewaart om later te kijken"),
     Shelves("shelves", "Eigen planken", "Lijsten van MDBList als plank op Home"),
     MusicVideos("muziekvideos", "Muziekvideo's", "Clips uit je eigen bibliotheek en wat populair is"),
 }
