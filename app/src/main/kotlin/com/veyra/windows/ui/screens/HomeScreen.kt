@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -79,6 +80,7 @@ import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
@@ -110,8 +112,8 @@ import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.VeyraNowRailHeader
+import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.VeyraSectionTitle
-import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -483,6 +485,7 @@ fun HomeScreen(
             onPlayLive = onPlayLive,
             providers = current.providers,
             onOpenStreaming = onOpenStreaming,
+            mdbList = mdbList,
         )
     }
 }
@@ -507,6 +510,7 @@ private fun HomeContent(
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
     onOpenStreaming: (StreamingProvider) -> Unit = {},
+    mdbList: MdbListController? = null,
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -636,14 +640,23 @@ private fun HomeContent(
         item(key = key) { content() }
         gapAboveNext = nextGap
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 60.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
+    // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 60.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
         if (state.spotlight.isNotEmpty()) {
             block("hero", nextGap = 10.dp) {
-                HomeHero(items = state.spotlight, onOpenItem = onOpenItem, now = now)
+                HomeHero(
+                    items = state.spotlight,
+                    onOpenItem = onOpenItem,
+                    now = now,
+                    mdbList = mdbList,
+                    height = heroHeight,
+                )
             }
         } else {
             block("header") {
@@ -899,6 +912,7 @@ private fun HomeContent(
                 )
             }
         }
+        }
     }
 }
 
@@ -1002,10 +1016,14 @@ private fun ClockPill(now: LocalDateTime) {
  * de klok rechtsboven en het beeld vloeit onderaan weg in de pagina. Geen kaart en geen zware
  * verduistering: het artwork houdt zijn eigen kleuren, alleen een zachte scrim onder de tekst.
  */
-private val HeroHeight = 600.dp
-
 @Composable
-private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Unit, now: LocalDateTime) {
+private fun HomeHero(
+    items: List<HomeSpotlight>,
+    onOpenItem: (CatalogItem) -> Unit,
+    now: LocalDateTime,
+    mdbList: MdbListController? = null,
+    height: Dp = 600.dp,
+) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var index by remember(items) { mutableStateOf(0) }
@@ -1022,12 +1040,17 @@ private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Un
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HeroHeight)
+            .height(height)
             .hoverable(interaction),
     ) {
         Crossfade(targetState = safeIndex, animationSpec = tween(1200)) { shown ->
             val spot = items[shown.coerceIn(0, items.lastIndex)]
-            HeroSlide(spot = spot, onOpen = { onOpenItem(spot.item) })
+            HeroSlide(
+                spot = spot,
+                onOpen = { onOpenItem(spot.item) },
+                mdbList = mdbList,
+                heroHeight = height,
+            )
         }
         if (items.size > 1) {
             HeroArrow(
@@ -1077,8 +1100,20 @@ private fun HeroArrow(symbol: String, onClick: () -> Unit, modifier: Modifier = 
  * scrim onder de tekst, zodat de kleuren van de foto zelf blijven.
  */
 @Composable
-private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
+private fun HeroSlide(
+    spot: HomeSpotlight,
+    onOpen: () -> Unit,
+    mdbList: MdbListController? = null,
+    heroHeight: Dp = 600.dp,
+) {
     val item = spot.item
+    // Apple's `heroRatings(for:)`: de scores uit MDBList waar een sleutel is, anders de TMDB-score;
+    // dezelfde rij als in de catalogus-hero en op de titelpagina (`MetadataRatingsView`, hooguit vijf).
+    var scores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
+    LaunchedEffect(item.key, mdbList) {
+        val controller = mdbList ?: return@LaunchedEffect
+        scores = runCatching { controller.scores(item.id.toLong(), item.kind == MediaKind.Movie) }.getOrNull()
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1111,7 +1146,7 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(HeroHeight * 0.42f)
+                .height(heroHeight * 0.42f)
                 .background(
                     Brush.verticalGradient(
                         listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f), VeyraColors.background),
@@ -1121,17 +1156,21 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = HomePagePadding, end = 120.dp, bottom = 24.dp)
+                // Apple's `heroTextBottom`: 12 op de Mac, zodat het logo vlak boven de eerste rij staat.
+                .padding(start = HomePagePadding, end = 120.dp, bottom = 12.dp)
                 .widthIn(max = 520.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onOpen,
-                ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onOpen,
+                    ),
             ) {
                 Text(
                     text = "Bekijken",
@@ -1142,27 +1181,27 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
                 Text(
                     text = "›",
                     color = VeyraColors.cyan,
-                    fontSize = 16.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            item.rating?.let { rating ->
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "★ ${formatRating(rating)}",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            if (scores != null || item.rating != null) {
+                MetadataRatingsRow(scores = scores, fallbackTmdbRating = item.rating, maxItems = 5)
             }
-            Spacer(Modifier.height(8.dp))
             val kind = if (item.kind == MediaKind.Movie) "Film" else "Serie"
+            val year = item.year
+            val genre = spot.genre.takeIf { it.isNotBlank() }
             Text(
                 text = buildAnnotatedString {
-                    val parts = listOfNotNull(item.year, spot.genre.takeIf { it.isNotBlank() }, kind)
+                    // Apple's `metaLine` + `accented`: jaar en "Film"/"Serie" in Veyra-cyaan, tussen
+                    // het jaar en het genre drie spaties in plaats van de punt.
+                    val parts = listOfNotNull(year, genre, kind)
                     parts.forEachIndexed { i, part ->
-                        if (i > 0) append(" · ")
-                        val accent = i == 0 || i == parts.lastIndex
+                        if (i > 0) {
+                            val previousWasYearOnly = i == 1 && year != null
+                            append(if (previousWasYearOnly) "   " else " · ")
+                        }
+                        val accent = part == year || part == kind
                         withStyle(SpanStyle(color = if (accent) VeyraColors.cyan else Color.White.copy(alpha = 0.85f))) {
                             append(part)
                         }
@@ -1174,7 +1213,6 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.overview.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
                 Text(
                     text = item.overview,
                     color = Color.White.copy(alpha = 0.80f),
@@ -1184,7 +1222,6 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(12.dp))
             val logo = spot.logoUrl
             if (logo != null) {
                 RemoteImage(
