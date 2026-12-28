@@ -310,6 +310,8 @@ fun HomeScreen(
     sportsStore: SportsStore? = null,
     sportsClient: EspnSportsClient? = null,
     onOpenSports: () -> Unit = {},
+    /** "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`). */
+    showHeroOnHome: Boolean = true,
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
@@ -871,6 +873,7 @@ fun HomeScreen(
             sportEvents = sportMatches,
             sportNow = sportNow,
             onOpenSports = onOpenSports,
+            showHeroOnHome = showHeroOnHome,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
@@ -925,6 +928,7 @@ private fun HomeContent(
     onRefresh: () -> Unit,
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
+    showHeroOnHome: Boolean = true,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
@@ -1122,7 +1126,7 @@ private fun HomeContent(
             contentPadding = PaddingValues(bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-        if (state.spotlight.isNotEmpty()) {
+        if (showHeroOnHome && state.spotlight.isNotEmpty()) {
             block("hero", nextGap = 10.dp) {
                 HomeHero(
                     items = state.spotlight,

@@ -816,6 +816,28 @@ fun SettingsScreen(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
+                        // Apple's "Hero tonen op Home" (`VeyraHomeHeroMetrics.showHeroKey`,
+                        // Instellingen > Home > Hero): de grote carrousel bovenaan Home. Alleen de
+                        // aan/uit-schakelaar; Apple's stijl- en bronkeuze volgt later.
+                        Card("Hero") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Hero tonen op Home",
+                                    selected = settings.showHeroOnHome,
+                                    onClick = { onSave(settings.copy(showHeroOnHome = !settings.showHeroOnHome)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "De hero is het grote beeld bovenaan Home. Staat hij uit, dan begint Home meteen bij de rijen.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         // Apple's `VeyraAppearanceSettingsView` (Instellingen > Home > Menu & effecten):
                         // de twee achtergrondschakelaars. De kaart- en menueffecten ervan zijn op
                         // Windows niet van toepassing of staan al vast aan.

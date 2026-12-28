@@ -65,6 +65,12 @@ data class AppSettings(
     /** "Binnenkort tonen" op Home (Apple: `showUpcomingKey`, standaard aan). */
     val showUpcoming: Boolean = true,
     /**
+     * "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`): de grote carrousel bovenaan
+     * Home. Op Windows standaard aan, zoals Stijn eerder vroeg (W1144); uit begint Home meteen bij de
+     * kop en de rijen.
+     */
+    val showHeroOnHome: Boolean = true,
+    /**
      * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
      */
