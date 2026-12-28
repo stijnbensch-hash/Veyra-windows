@@ -89,7 +89,6 @@ import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -132,7 +131,7 @@ fun CatalogScreen(
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
 
     if (!client.hasToken) {
-        Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Box(Modifier.fillMaxSize().padding(16.dp)) {
             Column(Modifier.widthIn(max = 640.dp)) {
                 VeyraSectionTitle(title)
                 Spacer(Modifier.height(12.dp))
@@ -649,7 +648,7 @@ private fun HeroBackdrop(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp)
+                .padding(start = 16.dp, end = 16.dp, bottom = 20.dp)
                 .widthIn(max = 860.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

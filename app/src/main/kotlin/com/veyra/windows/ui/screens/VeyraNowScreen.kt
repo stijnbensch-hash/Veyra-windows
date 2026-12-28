@@ -47,7 +47,6 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -93,7 +92,7 @@ fun VeyraNowScreen(
     privacy: PrivacyGate? = null,
 ) {
     if (!client.hasToken) {
-        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             VeyraSectionTitle("Veyra Now", subtitle = "Wat je bezig was, en wat eraan komt")
             Spacer(Modifier.height(18.dp))
             VeyraEmptyState(
@@ -165,8 +164,8 @@ fun VeyraNowScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -213,7 +212,7 @@ private fun NowContent(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = ScreenPadding),
+        contentPadding = PaddingValues(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(key = "taste") {
