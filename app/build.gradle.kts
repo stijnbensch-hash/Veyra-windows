@@ -68,6 +68,34 @@ tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.c
     dependsOn(generateKronixConfig)
 }
 
+// De TMDB-leessleutel staat op Apple ingebakken in de app (Secrets.xcconfig -> Info.plist
+// TMDBReadAccessToken); Windows doet hetzelfde met -PveyraTmdbToken, local.properties
+// (veyraTmdbToken=...), de omgevingsvariabele VEYRA_TMDB_TOKEN of TMDB_READ_ACCESS_TOKEN uit het
+// naastgelegen Veyra/Secrets.xcconfig. De app gebruikt deze sleutel als er geen eigen sleutel in
+// de Windows Credential Manager staat, zodat de catalogus zonder instellen werkt.
+val tmdbToken = buildSetting("veyraTmdbToken", "VEYRA_TMDB_TOKEN", "TMDB_READ_ACCESS_TOKEN")
+val tmdbConfigDir = layout.buildDirectory.dir("generated/tmdb")
+val generateTmdbConfig = tasks.register("generateTmdbConfig") {
+    inputs.property("token", tmdbToken)
+    outputs.dir(tmdbConfigDir)
+    doLast {
+        val file = tmdbConfigDir.get().file("com/veyra/windows/data/TmdbBuildConfig.kt").asFile
+        file.parentFile.mkdirs()
+        fun esc(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
+        file.writeText(
+            "package com.veyra.windows.data\n\n" +
+                "/** Gegenereerd uit de bouwinstellingen; niet met de hand aanpassen. */\n" +
+                "internal object TmdbBuildConfig {\n" +
+                "    const val TOKEN = \"${esc(tmdbToken)}\"\n" +
+                "}\n",
+        )
+    }
+}
+kotlin.sourceSets.named("main") { kotlin.srcDir(tmdbConfigDir) }
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+    dependsOn(generateTmdbConfig)
+}
+
 // Het buildnummer: elke push geeft een eigen versienummer (0.<buildnummer>.0) en reeks, zodat een
 // nieuwe installateur altijd een hogere versie heeft dan de vorige en de updatecontrole hem
 // herkent. De uitgifte-workflow berekent in een pwsh-stap `VEYRA_BUILD_NUMBER` uit

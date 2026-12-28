@@ -359,8 +359,10 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
 }
 
 /**
- * Catalogusclient voor TMDB, dezelfde bron en hetzelfde `Bearer`-token als de Apple-app en Google TV
- * (ontwikkeldeel: de sleutel komt uit Instellingen). Alleen lezen; er wordt niets naar de kijker teruggeschreven.
+ * Catalogusclient voor TMDB, dezelfde bron en hetzelfde `Bearer`-token als de Apple-app en Google TV.
+ * De sleutel zit ingebakken in de app (`TmdbBuildConfig.TOKEN`, zoals Apple's `TMDBReadAccessToken`
+ * uit Info.plist); een eigen sleutel in Instellingen gaat daarvóór. Alleen lezen; er wordt niets naar
+ * de kijker teruggeschreven.
  */
 class TmdbClient(
     private val token: String,

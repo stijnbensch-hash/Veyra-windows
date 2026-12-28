@@ -19,6 +19,9 @@ jobs:
       # toont de app alleen uitleg en kan hij niet koppelen. Stel de repository-variabele
       # VEYRA_KRONIX_CLIENT_ID in (of een secret met dezelfde naam).
       VEYRA_KRONIX_CLIENT_ID: ${{ vars.VEYRA_KRONIX_CLIENT_ID || secrets.VEYRA_KRONIX_CLIENT_ID }}
+      # TMDB-leessleutel, ingebakken in de app zoals op Apple (Secrets.xcconfig -> Info.plist).
+      # Stel de repository-variabele of secret VEYRA_TMDB_TOKEN in met dezelfde sleutel als op Apple.
+      VEYRA_TMDB_TOKEN: ${{ vars.VEYRA_TMDB_TOKEN || secrets.VEYRA_TMDB_TOKEN }}
     steps:
       - name: Bronnen ophalen
         uses: actions/checkout@v4

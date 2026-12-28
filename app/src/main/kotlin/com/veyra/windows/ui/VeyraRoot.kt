@@ -37,6 +37,7 @@ import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.StreamingProvider
+import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvChannel
@@ -367,9 +368,12 @@ fun VeyraRoot(
     }
     val subtitleService = remember { SubtitleService { playbackSettings } }
     val introDb = remember { IntroDbClient(apiKey = { playbackSettings.introDbApiKey }) }
-    val client = remember(settings.tmdbReadAccessToken, settings.language, settings.region) {
+    // Een eigen sleutel in de Windows Credential Manager gaat vóór; zonder eigen sleutel gebruikt
+    // de app de ingebakken TMDB-sleutel, net als Apple (`AppConfiguration.tmdbReadAccessToken`).
+    val tmdbToken = settings.tmdbReadAccessToken.trim().ifBlank { TmdbBuildConfig.TOKEN }
+    val client = remember(tmdbToken, settings.language, settings.region) {
         TmdbClient(
-            token = settings.tmdbReadAccessToken,
+            token = tmdbToken,
             language = settings.language,
             region = settings.region,
         )

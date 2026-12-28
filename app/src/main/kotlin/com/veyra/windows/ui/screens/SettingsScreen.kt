@@ -75,6 +75,7 @@ import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.ImageStore
+import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvRepository
@@ -479,7 +480,11 @@ fun SettingsScreen(
                     SettingsPage.Account -> {
                         Card("TMDB") {
                             Text(
-                                text = "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel staat op Windows in de Windows Credential Manager en komt niet in settings.json.",
+                                text = if (TmdbBuildConfig.TOKEN.isNotBlank()) {
+                                    "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. De leessleutel zit al ingebakken in de app, net als op Apple. Vul hier alleen een eigen sleutel in om die te overschrijven; hij gaat dan naar de Windows Credential Manager en komt niet in settings.json."
+                                } else {
+                                    "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel staat op Windows in de Windows Credential Manager en komt niet in settings.json."
+                                },
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -493,7 +498,11 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Leeg laten betekent: geen catalogus.",
+                                text = if (TmdbBuildConfig.TOKEN.isNotBlank()) {
+                                    "Leeg laten gebruikt de ingebakken sleutel."
+                                } else {
+                                    "Leeg laten betekent: geen catalogus."
+                                },
                                 color = VeyraColors.faint,
                                 fontSize = 12.sp,
                             )
