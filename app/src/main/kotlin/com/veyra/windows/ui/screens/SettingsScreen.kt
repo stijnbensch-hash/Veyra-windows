@@ -178,6 +178,7 @@ fun SettingsScreen(
     mdbList: MdbListController,
     podcastStore: PodcastStore,
     historyStore: WatchHistoryStore,
+    progressStore: com.veyra.windows.data.playback.WatchProgressStore? = null,
     /** Verborgen titels, met "Weer tonen" onder Home > Verder kijken & Binnenkort (Apple: `VeyraHiddenTitlesSection`). */
     hiddenTitles: HiddenTitlesStore? = null,
     /** De Home-indeling (Apple: `VeyraHomeLayoutStore`), aangepast onder Home > Indeling. */
@@ -1480,6 +1481,10 @@ fun SettingsScreen(
                                         text = "Ja, wissen",
                                         onClick = {
                                             historyStore.clear()
+                                            // Apple wist hier ook de bekeken-status en de hervatpunten
+                                            // (`VeyraWatchStateStore.reset()`); Windows bewaart die in
+                                            // `progress.json`.
+                                            progressStore?.clear()
                                             confirmClearHistory = false
                                             historyRevision += 1
                                             onPersonalChange()

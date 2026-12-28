@@ -1249,6 +1249,7 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     podcastStore = podcastStore,
                                     historyStore = historyStore,
+                                    progressStore = progressStore,
                                     hiddenTitles = hiddenTitlesStore,
                                     homeLayoutStore = homeLayoutStore,
                                     onQuitApplication = onQuitApplication,
