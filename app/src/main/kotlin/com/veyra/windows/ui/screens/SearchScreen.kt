@@ -49,7 +49,6 @@ import com.veyra.windows.data.search.SearchKind
 import com.veyra.windows.data.search.SearchLogic
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -147,7 +146,7 @@ fun SearchScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
         VeyraSectionTitle(text = "Zoeken")
         Spacer(Modifier.height(24.dp))

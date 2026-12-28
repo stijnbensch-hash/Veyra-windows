@@ -54,7 +54,6 @@ import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -134,8 +133,8 @@ private fun HistoryTimelinePage(
     onOpenItem: (CatalogItem) -> Unit,
     onClear: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Top,

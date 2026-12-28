@@ -203,14 +203,14 @@ fun CatalogScreen(
     val visibleHero = PrivacyFilter.visibleCatalog(heroPool, privacy)
 
     when (val current = state) {
-        CatalogLoad.Loading -> Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+        CatalogLoad.Loading -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(24.dp))
             CatalogHeader(kind = kind, filter = filter, region = client.region, onFilterChange = { filter = it }, onNavigate = onNavigate)
             Spacer(Modifier.height(24.dp))
             VeyraLoading(if (kind == MediaKind.Movie) "Films laden…" else "Series laden…")
         }
 
-        is CatalogLoad.Failed -> Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+        is CatalogLoad.Failed -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(24.dp))
             CatalogHeader(kind = kind, filter = filter, region = client.region, onFilterChange = { filter = it }, onNavigate = onNavigate)
             Spacer(Modifier.height(24.dp))
@@ -230,7 +230,7 @@ fun CatalogScreen(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 192.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 40.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
@@ -242,7 +242,7 @@ fun CatalogScreen(
                             client = client,
                             mdbList = mdbList,
                             onOpenItem = onOpenItem,
-                            modifier = Modifier.fullBleed(ScreenPadding),
+                            modifier = Modifier.fullBleed(16.dp),
                         )
                     }
                 }
