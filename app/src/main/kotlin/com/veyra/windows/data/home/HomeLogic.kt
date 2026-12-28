@@ -46,6 +46,8 @@ object HomeLogic {
     const val RAIL_SEEDS = 2
     /** Hoeveel titels "Aanbevolen voor jou" op Home toont (Apple: `voorJouItems`, één rij). */
     const val RECOMMENDED_LIMIT = 20
+    /** Hoeveel titels "Omdat je dit keek" op Home toont (Apple: `VeyraHomeTasteRail`, standaard 18). */
+    const val TASTE_LIMIT = 18
     /** Hoeveel titels "Binnenkort" op Home toont. */
     const val UPCOMING_LIMIT = 20
     /** Hoeveel collecties de rij "Collecties" op Home toont. */

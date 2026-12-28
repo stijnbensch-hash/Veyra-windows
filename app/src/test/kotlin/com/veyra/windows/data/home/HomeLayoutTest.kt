@@ -53,7 +53,7 @@ class HomeLayoutTest {
                 "volgende", "podcasts", "podcastsNieuw", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
                 "continueCollecties", "gedeeld", "vrienden", "kijklijst", "trending", "shelves", "muziekvideos",
                 "releasesFilms", "releasesSeries", "vandaag",
-                "live", "queue", "voorJou", "meerzoals", "sport", "iptvFilms", "iptvSeries",
+                "live", "queue", "voorJou", "meerzoals", "smaak", "sport", "iptvFilms", "iptvSeries",
             ),
             normalized,
         )

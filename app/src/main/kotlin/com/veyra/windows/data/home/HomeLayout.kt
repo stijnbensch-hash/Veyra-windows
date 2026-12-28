@@ -24,6 +24,7 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),
     Recommended("voorJou", "Aanbevolen voor jou", "Suggesties uit je kijklijst en smaak"),
     MoreLike("meerzoals", "Meer zoals je laatst keek", "Titels die lijken op wat je het laatst bekeek"),
+    Taste("smaak", "Omdat je dit keek", "Goed beoordeelde titels uit jouw smaak en regio"),
     Sport("sport", "Sport", "Live sport en competities"),
     IptvFilms("iptvFilms", "IPTV films", "Nieuw toegevoegde films van je IPTV-providers"),
     IptvSeries("iptvSeries", "IPTV series", "Nieuw toegevoegde series van je IPTV-providers"),

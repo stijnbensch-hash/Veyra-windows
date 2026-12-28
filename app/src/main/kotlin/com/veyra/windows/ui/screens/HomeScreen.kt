@@ -239,6 +239,10 @@ private sealed interface HomeLoad {
         val newFilms: List<CatalogItem> = emptyList(),
         /** "Nieuwe series" (Apple: `BentoTile.releasesSeries`, `VeyraTMDBReleases.series`). */
         val newSeries: List<CatalogItem> = emptyList(),
+        /** "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): goed beoordeeld uit het zaad. */
+        val taste: List<CatalogItem> = emptyList(),
+        val tasteTitle: String = "",
+        val tasteSubtitle: String = "",
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -463,7 +467,8 @@ fun HomeScreen(
 
                 // "Aanbevolen voor jou" (Apple: één rij, `voorJouItems`): de aanbevelingen van alle
                 // smaakzaden samengevoegd, dubbels eruit en beperkt tot 20.
-                val recommended = tasteTasks.awaitAll().flatten()
+                val tasteBySeed = tasteTasks.awaitAll()
+                val recommended = tasteBySeed.flatten()
                     .distinctBy { it.key }
                     .take(HomeLogic.RECOMMENDED_LIMIT)
                 val derived = airingTasks.awaitAll().filterNotNull()
@@ -491,6 +496,27 @@ fun HomeScreen(
                         .filterNot { TitleKey.of(it) in recommendedKeys }
                         .distinctBy { it.key }
                         .take(HomeLogic.RECOMMENDED_LIMIT)
+                }.orEmpty()
+
+                // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): de
+                // aanbevelingen van het zwaarste zaadje (je laatst bekeken titel), kwaliteit eerst
+                // (hoge beoordeling bovenop), zonder wat je al kent of kijkt.
+                val tasteSeed = seeds.firstOrNull()
+                val tastePool = tasteBySeed.firstOrNull().orEmpty()
+                val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
+                    tastePool
+                        .filter { (it.rating ?: 0.0) >= 6.5 }
+                        .distinctBy { it.key }
+                        .sortedWith(compareByDescending<CatalogItem> { it.rating ?: 0.0 }.thenBy { it.title })
+                        .take(HomeLogic.TASTE_LIMIT)
+                } else {
+                    emptyList()
+                }
+                val tasteTitle = tasteSeed?.title?.takeIf { it.isNotBlank() }?.let { "Omdat je $it keek" }.orEmpty()
+                val tasteTopGenre = taste.flatMap { it.genreIds }.groupingBy { it }.eachCount()
+                    .maxByOrNull { it.value }?.key
+                val tasteSubtitle = tasteSeed?.let { seed ->
+                    tasteTopGenre?.let { HomeLogic.genreLabel(seed.kind, listOf(it)) }
                 }.orEmpty()
 
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
@@ -569,6 +595,9 @@ fun HomeScreen(
                     trending = trending.distinctBy { it.key }.take(18),
                     newFilms = PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy),
                     newSeries = PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy),
+                    taste = taste,
+                    tasteTitle = tasteTitle,
+                    tasteSubtitle = tasteSubtitle,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1323,6 +1352,29 @@ private fun HomeContent(
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
                                 pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): posters van
+        // goed beoordeelde titels uit je smaak, met de kop "Omdat je <titel> keek".
+        HomeRow.Taste -> if (state.taste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
+            block("taste") {
+                HomeSection(
+                    title = state.tasteTitle,
+                    subtitle = state.tasteSubtitle.takeIf { it.isNotBlank() },
+                    count = state.taste.size,
+                ) {
+                    HomeRail {
+                        itemsIndexed(items = state.taste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                                modifier = Modifier.width(PosterCardWidth),
                             )
                         }
                     }
