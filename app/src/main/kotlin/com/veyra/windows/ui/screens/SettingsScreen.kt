@@ -819,6 +819,11 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
+                            IptvSeriesCategorySettings(
+                                store = iptvStore,
+                                chosen = settings.chosenIptvSeriesCategories,
+                                onChosenChange = { onSave(settings.copy(chosenIptvSeriesCategories = it)) },
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Indeling") {

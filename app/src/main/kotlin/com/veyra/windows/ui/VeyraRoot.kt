@@ -912,6 +912,7 @@ fun VeyraRoot(
                                     showNowSport = settings.showNowSport,
                                     showNowNewOnChannels = settings.showNowNewOnChannels,
                                     showNowQueue = settings.showNowQueue,
+                                    chosenIptvSeriesCategories = settings.chosenIptvSeriesCategories,
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,
                                     showUpcoming = settings.showUpcoming,

@@ -334,6 +334,8 @@ fun HomeScreen(
     showNowNewOnChannels: Boolean = true,
     /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
     showNowQueue: Boolean = true,
+    /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
+    chosenIptvSeriesCategories: List<String> = emptyList(),
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
@@ -847,6 +849,14 @@ fun HomeScreen(
     }
     var iptvRecentFilms by remember { mutableStateOf<List<IptvFilm>>(emptyList()) }
     var iptvRecentSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
+    // "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRow`): alleen de series uit de
+    // seriecategorieën die je onder Home > Veyra Now koos, uit de afgelopen twee weken.
+    val iptvChosenKey = remember(iptvProviders, iptvHidden, chosenIptvSeriesCategories) {
+        iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
+            "#" + iptvHidden.sorted().joinToString(",") +
+            "#" + chosenIptvSeriesCategories.orEmpty().sorted().joinToString(",")
+    }
+    var iptvChosenSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
     LaunchedEffect(iptvKey) {
         val xtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
         if (xtream.isEmpty()) {
@@ -858,6 +868,17 @@ fun HomeScreen(
         val series = runCatching { IptvVodSourceProvider.recentSeries(xtream, iptvHidden) }.getOrDefault(emptyList())
         iptvRecentFilms = films
         iptvRecentSeries = series
+    }
+    LaunchedEffect(iptvChosenKey) {
+        val xtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        val chosen = chosenIptvSeriesCategories.orEmpty().toSet()
+        iptvChosenSeries = if (xtream.isEmpty() || chosen.isEmpty()) {
+            emptyList()
+        } else {
+            runCatching {
+                IptvVodSourceProvider.newSeriesInChosenCategories(xtream, chosen, iptvHidden)
+            }.getOrDefault(emptyList())
+        }
     }
 
     when (val current = state) {
@@ -915,6 +936,7 @@ fun HomeScreen(
             showNowSport = showNowSport,
             showNowNewOnChannels = showNowNewOnChannels,
             showNowQueue = showNowQueue,
+            chosenIptvSeriesCategories = chosenIptvSeriesCategories,
             watchMemory = watchMemory,
             version = version,
             podcastContinue = podcastContinue,
@@ -922,6 +944,7 @@ fun HomeScreen(
             onPlayPodcast = onPlayPodcast,
             iptvFilms = iptvRecentFilms,
             iptvSeries = iptvRecentSeries,
+            iptvChosenSeries = iptvChosenSeries,
             onOpenIptvFilm = onOpenIptvFilm,
             onOpenIptvSeries = onOpenIptvSeries,
             onPlayLive = onPlayLive,
@@ -981,6 +1004,7 @@ private fun HomeContent(
     showNowSport: Boolean = true,
     showNowNewOnChannels: Boolean = true,
     showNowQueue: Boolean = true,
+    chosenIptvSeriesCategories: List<String> = emptyList(),
     watchMemory: WatchMemoryStore? = null,
     version: Int = 0,
     showContinueWatching: Boolean = true,
@@ -1006,6 +1030,8 @@ private fun HomeContent(
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
     iptvFilms: List<IptvFilm> = emptyList(),
     iptvSeries: List<IptvSeries> = emptyList(),
+    /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRow`). */
+    iptvChosenSeries: List<IptvSeries> = emptyList(),
     onOpenIptvFilm: (IptvFilm) -> Unit = {},
     onOpenIptvSeries: (IptvSeries) -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
@@ -1560,28 +1586,59 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.NewOnChannels -> if (showNowNewOnChannels && newOnChannelsUpcoming.isNotEmpty()) {
+        HomeRow.NewOnChannels -> if (showNowNewOnChannels && (newOnChannelsUpcoming.isNotEmpty() || iptvChosenSeries.isNotEmpty())) {
             block("newonchannels") {
-                HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
-                    HomeRail {
-                        itemsIndexed(
-                            items = newOnChannelsUpcoming,
-                            key = { index, card -> "newchan:${card.programme.id}:$index" },
-                        ) { _, card ->
-                            val live = card.programme.start <= nowMillis && nowMillis < card.programme.end
-                            WideCard(
-                                artUrl = null,
-                                title = card.programme.title,
-                                subtitle = "${card.programme.channelName} · ${card.programme.label}",
-                                // Apple kleurt het label van een lopende uitzending rood en laat
-                                // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
-                                // `trailing: item.isLive ? nil : timeText(...)`).
-                                captionTag = "Nieuw op je zenders",
-                                captionTagLive = live,
-                                captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
-                                backdropIcon = Icons.Filled.SmartDisplay,
-                                onClick = { playNewProgramme(card) },
-                            )
+                if (newOnChannelsUpcoming.isNotEmpty()) {
+                    HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
+                        HomeRail {
+                            itemsIndexed(
+                                items = newOnChannelsUpcoming,
+                                key = { index, card -> "newchan:${card.programme.id}:$index" },
+                            ) { _, card ->
+                                val live = card.programme.start <= nowMillis && nowMillis < card.programme.end
+                                WideCard(
+                                    artUrl = null,
+                                    title = card.programme.title,
+                                    subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                    // Apple kleurt het label van een lopende uitzending rood en laat
+                                    // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
+                                    // `trailing: item.isLive ? nil : timeText(...)`).
+                                    captionTag = "Nieuw op je zenders",
+                                    captionTagLive = live,
+                                    captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
+                                    backdropIcon = Icons.Filled.SmartDisplay,
+                                    onClick = { playNewProgramme(card) },
+                                )
+                            }
+                        }
+                    }
+                }
+                // "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRow`), onder de nieuwe
+                // uitzendingen: de series uit de seriecategorieën die je zelf koos.
+                if (iptvChosenSeries.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    HomeSection(title = "Nieuw in je gekozen series", count = iptvChosenSeries.size) {
+                        HomeRail {
+                            itemsIndexed(
+                                items = iptvChosenSeries,
+                                key = { index, series -> "chosenSeries:${series.id}:$index" },
+                            ) { _, series ->
+                                PosterCard(
+                                    item = CatalogItem(
+                                        id = (series.tmdbId ?: 0L).toInt(),
+                                        kind = MediaKind.Series,
+                                        title = series.title,
+                                        overview = series.plot.orEmpty(),
+                                        posterPath = null,
+                                        backdropPath = null,
+                                        posterUrlOverride = series.poster,
+                                        year = series.year?.toString(),
+                                        rating = series.rating,
+                                    ),
+                                    onClick = { onOpenIptvSeries(series) },
+                                    sourceLabel = series.providerName,
+                                )
+                            }
                         }
                     }
                 }

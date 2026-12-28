@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -368,6 +369,58 @@ fun IptvSettingsSection(
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * Instellingen > Home > Veyra Now > "Nieuwe series uit IPTV" (Apple: `VeyraNewVODSeriesStore` +
+ * de categorieën in `VeyraNowSettingsView`): kies uit welke seriecategorieën van je Xtream-
+ * providers Home "Nieuw in je gekozen series" toont. Zonder keuze toont die rij niets.
+ */
+@Composable
+fun IptvSeriesCategorySettings(
+    store: IptvStore,
+    chosen: List<String>,
+    onChosenChange: (List<String>) -> Unit,
+) {
+    val providers = store.state.providers
+    val hidden = store.state.hiddenCategories.toSet()
+    var categories by remember { mutableStateOf<List<IptvVodSourceProvider.IptvSeriesCategoryChoice>>(emptyList()) }
+    val providersKey = remember(providers, hidden) {
+        providers.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
+            "#" + hidden.sorted().joinToString(",")
+    }
+    LaunchedEffect(providersKey) {
+        categories = runCatching {
+            withContext(Dispatchers.IO) { IptvVodSourceProvider.seriesCategoryChoices(providers, hidden) }
+        }.getOrDefault(emptyList())
+    }
+    if (categories.isEmpty()) return
+    Spacer(Modifier.height(12.dp))
+    Text("Nieuwe series uit IPTV", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = "Kies uit welke zichtbare seriecategorieën Veyra toont wat de afgelopen twee weken is toegevoegd of bijgewerkt.",
+        style = MaterialTheme.typography.body2,
+        color = VeyraColors.secondary,
+    )
+    Spacer(Modifier.height(8.dp))
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        categories.forEach { category ->
+            val selected = category.key in chosen
+            VeyraChip(
+                text = category.name,
+                selected = selected,
+                onClick = {
+                    onChosenChange(
+                        if (selected) chosen.filterNot { it == category.key } else chosen + category.key,
+                    )
+                },
+            )
         }
     }
 }

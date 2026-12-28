@@ -118,6 +118,11 @@ data class AppSettings(
     /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
     val showNowQueue: Boolean = true,
     /**
+     * "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): de IPTV-seriecategorieën
+     * waarvan je nieuwe toegevoegde series op Home wilt zien, als `providerId:categoryId`.
+     */
+    val chosenIptvSeriesCategories: List<String> = emptyList(),
+    /**
      * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
      */

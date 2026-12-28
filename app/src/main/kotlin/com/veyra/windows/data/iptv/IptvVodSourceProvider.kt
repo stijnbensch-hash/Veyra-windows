@@ -161,6 +161,87 @@ object IptvVodSourceProvider {
             .take(limit)
     }
 
+    /** Een seriecategorie van een Xtream-aanbieder, voor "Nieuw in je gekozen series" en zijn instellingen. */
+    data class IptvSeriesCategoryChoice(val key: String, val providerId: String, val name: String)
+
+    /**
+     * De zichtbare seriecategorieën van de ingeschakelde Xtream-providers (Apple:
+     * `VeyraNewVODSeriesStore.loadCategories`), met de aanbieder erbij als er meer dan één is.
+     */
+    suspend fun seriesCategoryChoices(
+        providers: List<IptvProvider>,
+        hiddenCategories: Set<String> = emptySet(),
+    ): List<IptvSeriesCategoryChoice> {
+        val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) return emptyList()
+        val several = xtream.size > 1
+        val lists = coroutineScope {
+            xtream.map { provider ->
+                async(Dispatchers.IO) {
+                    val found = try {
+                        XtreamClient.seriesCategories(provider)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    found.mapNotNull { category ->
+                        val key = "${provider.id}:${category.id}"
+                        if (key in hiddenCategories) null
+                        else IptvSeriesCategoryChoice(
+                            key = key,
+                            providerId = provider.id,
+                            name = if (several) "${category.name} · ${provider.displayName}" else category.name,
+                        )
+                    }
+                }
+            }.awaitAll()
+        }
+        return lists.flatten().distinctBy { it.key }
+    }
+
+    /**
+     * De nieuw toegevoegde series uit de gekozen seriecategorieën (Apple:
+     * `VeyraNewVODSeriesRule.pick`): alleen titels uit [chosenKeys], niet ouder dan twee weken,
+     * de laatst toegevoegde eerst en hoogstens [limit].
+     */
+    suspend fun newSeriesInChosenCategories(
+        providers: List<IptvProvider>,
+        chosenKeys: Set<String>,
+        hiddenCategories: Set<String> = emptySet(),
+        limit: Int = 40,
+        now: Long = System.currentTimeMillis(),
+    ): List<IptvSeries> {
+        if (chosenKeys.isEmpty()) return emptyList()
+        val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) return emptyList()
+        val lists = coroutineScope {
+            xtream.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        seriesList(provider, force = false, now = now).filter { series ->
+                            val category = series.categoryId
+                            val key = category?.let { "${provider.id}:$it" }
+                            key != null && key in chosenKeys && key !in hiddenCategories &&
+                                series.added > 0 && now - series.added <= NEW_SERIES_LOOKBACK_MS
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        return lists.flatten()
+            .distinctBy { it.id }
+            .sortedWith(compareByDescending<IptvSeries> { it.added }.thenByDescending { it.id })
+            .take(limit)
+    }
+
+    /** Twee weken, zoals Apple's `VeyraNewOnChannelsRule.lookback`. */
+    const val NEW_SERIES_LOOKBACK_MS = 14L * 24 * 60 * 60 * 1000
+
     fun invalidate(providerId: String) {
         filmCache.keys.removeIf { it.startsWith("$providerId|") }
         seriesCache.keys.removeIf { it.startsWith("$providerId|") }

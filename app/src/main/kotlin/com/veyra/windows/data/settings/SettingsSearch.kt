@@ -57,7 +57,7 @@ object SettingsSearch {
                 "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren", "Podcasts: nieuwe afleveringen",
                 "Kaartgrootte", "Klein", "Normaal", "Groot",
                 "Nieuw uitgebracht tonen", "Aanbevelingen op basis van je kijkgeschiedenis",
-                "Sport en jouw teams", "Nieuw op je zenders",
+                "Sport en jouw teams", "Nieuw op je zenders", "Nieuw in je gekozen series", "Nieuwe series uit IPTV",
                 "Volgende uit je rij als kaart tonen", "Mijn rij", "Rij leegmaken", "Kijkgeheugen", "Kijkgeheugen wissen",
                 "Je volgt", "Volglijst", "Dupliceren",
                 "Hero tonen op Home", "Hero", "Op je smaak", "Alleen onbekeken",
