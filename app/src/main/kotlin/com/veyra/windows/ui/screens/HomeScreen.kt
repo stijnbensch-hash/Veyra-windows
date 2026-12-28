@@ -71,6 +71,7 @@ import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
 import com.veyra.windows.data.home.NewOnChannelsRule
+import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvChannel
@@ -107,6 +108,7 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -748,6 +750,8 @@ private fun HomeContent(
                                 artUrl = entry.backdropUrl ?: entry.posterUrl,
                                 title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
                                 subtitle = HomeLogic.continueSubtitle(entry),
+                                // Zonder Kronix alleen de premiere uit de afleveringscode (Apple: `resolvedSeasonMark`).
+                                seasonMark = SeasonMark.resolved(explicit = null, episodeCode = entry.episodeCode),
                                 progress = entry.fraction.coerceIn(0f, 1f),
                                 // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
                                 // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
@@ -772,6 +776,10 @@ private fun HomeContent(
                                 title = card.entry.reminder.title,
                                 subtitle = card.entry.detail,
                                 captionTrailing = card.entry.dateLabel,
+                                seasonMark = SeasonMark.resolved(
+                                    explicit = card.entry.reminder.seasonMark,
+                                    episodeCode = card.entry.reminder.episodeCode,
+                                ),
                                 onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
                             )
                         }
@@ -1382,6 +1390,8 @@ private fun WideCard(
     /** Lopende uitzending: het label in het rood in plaats van cyaan (Apple: `tagColor: item.isLive ? red : cyan`). */
     captionTagLive: Boolean = false,
     captionTrailing: String? = null,
+    /** "premiere" of "finale": de aflevering opent of sluit haar seizoen (Apple: `VeyraSeasonMarkBadge`). */
+    seasonMark: String? = null,
     progress: Float? = null,
     /** De ijsblauwe kijkbalk onderaan het beeld (Apple: `VeyraHairline` met `playProgress`). */
     watchProgress: Float? = null,
@@ -1405,11 +1415,16 @@ private fun WideCard(
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank()) {
+        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() || SeasonMark.title(seasonMark) != null) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Seizoenspremière of finale vooraan in de bijschriftrij (Apple: `cardCaption`).
+                if (SeasonMark.title(seasonMark) != null) {
+                    SeasonMarkBadge(mark = seasonMark, compact = true)
+                    Spacer(Modifier.width(8.dp))
+                }
                 if (!captionTag.isNullOrBlank()) {
                     Text(
                         text = captionTag.uppercase(),
@@ -1752,6 +1767,11 @@ private fun ContinueGridCard(
                 ),
             )
             PosterTintGlow(tint = tint, modifier = Modifier.align(Alignment.BottomCenter))
+            // Seizoenspremière of finale linksboven op het beeld (Apple: `VeyraBentoContinueWide`).
+            SeasonMarkBadge(
+                mark = SeasonMark.resolved(explicit = null, episodeCode = entry.episodeCode),
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            )
             VeyraHairline(
                 progress = entry.fraction.coerceIn(0f, 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),

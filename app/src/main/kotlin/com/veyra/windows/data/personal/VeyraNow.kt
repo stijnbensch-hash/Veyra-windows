@@ -29,6 +29,8 @@ data class NowReminder(
     val airDate: String? = null,
     val episodeCode: String? = null,
     val episodeName: String? = null,
+    /** "premiere" of "finale" van Kronix (Apple: `UpcomingItem.seasonMark`). */
+    val seasonMark: String? = null,
     val note: String? = null,
     val createdAt: Long = 0L,
 ) {
@@ -95,6 +97,7 @@ class NowRemindersStore(
         airDate = reminder.airDate?.trim()?.takeIf { NowLogic.parseDate(it) != null },
         episodeCode = reminder.episodeCode?.trim()?.takeIf { it.isNotEmpty() },
         episodeName = reminder.episodeName?.trim()?.takeIf { it.isNotEmpty() },
+        seasonMark = reminder.seasonMark?.trim()?.takeIf { it == "premiere" || it == "finale" },
         note = reminder.note?.trim()?.takeIf { it.isNotEmpty() },
         createdAt = if (reminder.createdAt > 0) reminder.createdAt else now(),
     )
