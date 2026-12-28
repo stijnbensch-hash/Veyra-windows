@@ -94,6 +94,7 @@ import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -211,6 +212,8 @@ fun HomeScreen(
     collections: CollectionsStore? = null,
     /** "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde. */
     queue: NowQueueStore? = null,
+    /** Titels die je uit Verder kijken verborgen hield (Apple: `VeyraHiddenTitles`). */
+    hiddenTitles: HiddenTitlesStore? = null,
     version: Int = 0,
     privacy: PrivacyGate? = null,
     /** Je eigen lijst streamingdiensten; zonder eigen lijst de standaardlijst van TMDB. */
@@ -293,7 +296,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles) {
         state = HomeLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites?.all().orEmpty(), privacy)
@@ -338,6 +341,7 @@ fun HomeScreen(
                 // kijklijst, geschiedenis), nog aan het kijken bent of al bij "Aanbevolen voor jou" staat,
                 // gaat eruit.
                 val visibleContinue = PrivacyFilter.visibleProgress(continueWatching, privacy)
+                    .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true }
                 val moreLikeSeed = visibleContinue.filter { (it.tmdbId ?: 0) > 0 }.maxByOrNull { it.updatedAt }
                 val moreLikeSeedTitle = moreLikeSeed?.let {
                     if (it.isEpisode) it.seriesTitle?.takeIf { name -> name.isNotBlank() } ?: it.title else it.title
@@ -372,8 +376,10 @@ fun HomeScreen(
                 }.awaitAll()
 
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
+                    .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
                 val merged = HomeLogic.mergeReminders(storedReminders, derived)
                 val upcomingEntries = HomeLogic.upcoming(merged, LocalDate.now())
+                    .filterNot { hiddenTitles?.isHidden(it.reminder.tmdbId, it.reminder.isMovie) == true }
                 val upcomingCards = upcomingEntries.map { entry ->
                     async {
                         val reminder = entry.reminder
@@ -551,7 +557,8 @@ fun HomeScreen(
             onNavigate = onNavigate,
             onOpenCollection = onOpenCollection,
             onRefresh = { attempt += 1 },
-            continueWatching = PrivacyFilter.visibleProgress(continueWatching, privacy),
+            continueWatching = PrivacyFilter.visibleProgress(continueWatching, privacy)
+                .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true },
             onContinueWatching = onContinueWatching,
             privacy = privacy,
             shelves = shelves,

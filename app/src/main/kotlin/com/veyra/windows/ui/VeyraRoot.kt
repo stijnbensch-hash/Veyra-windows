@@ -59,6 +59,7 @@ import com.veyra.windows.data.lighting.HueLightSession
 import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -278,6 +279,7 @@ fun VeyraRoot(
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     // "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde.
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
+    val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
     val backupManager = remember {
@@ -766,6 +768,7 @@ fun VeyraRoot(
                                 journal = journalStore,
                                 queue = nowQueueStore,
                                 taste = surpriseTasteStore,
+                                hiddenTitles = hiddenTitlesStore,
                                 progressStore = progressStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
@@ -814,6 +817,7 @@ fun VeyraRoot(
                                     reminders = remindersStore,
                                     collections = collectionsStore,
                                     queue = nowQueueStore,
+                                    hiddenTitles = hiddenTitlesStore,
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     streamingStore = streamingStore,

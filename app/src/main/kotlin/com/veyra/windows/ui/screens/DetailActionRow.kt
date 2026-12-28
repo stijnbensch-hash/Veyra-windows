@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ import com.veyra.windows.data.SeriesSeason
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -131,6 +133,8 @@ internal fun DetailActionRow(
     queue: NowQueueStore? = null,
     /** Smaak ("Interessant" / "Niet interessant") uit het titelmenu (Apple: `VeyraTasteProfile.recordInterest`). */
     taste: SurpriseTasteStore? = null,
+    /** Verborgen titels ("Verberg uit Verder kijken" / "Weer tonen", Apple: `VeyraHiddenTitles`). */
+    hiddenTitles: HiddenTitlesStore? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -155,6 +159,12 @@ internal fun DetailActionRow(
     var showTitleMenu by remember(item.key) { mutableStateOf(false) }
     var tasteVersion by remember(item.key) { mutableStateOf(0) }
     val tasteNow = remember(item.key, tasteVersion) { taste?.load() ?: SurpriseTaste() }
+
+    val hiddenKey = remember(item.key) { HiddenTitlesStore.key(item.id.toLong().takeIf { it > 0 }, isMovie) }
+    var hiddenVersion by remember(item.key) { mutableStateOf(0) }
+    val isHiddenNow = remember(hiddenKey, hiddenVersion, hiddenTitles) {
+        hiddenKey != null && hiddenTitles?.contains(hiddenKey) == true
+    }
     var askReset by remember(item.key) { mutableStateOf(false) }
     var journalVersion by remember(item.key) { mutableStateOf(0) }
     val noted = remember(contentId, journal, journalVersion) {
@@ -200,6 +210,20 @@ internal fun DetailActionRow(
                 ) {
                     taste.record(key, false)
                     tasteVersion++
+                },
+            )
+        }
+        // "Verberg uit Verder kijken" / "Weer tonen in Verder kijken" (Apple: `VeyraTitleMenuItems`).
+        if (hiddenTitles != null && hiddenKey != null) {
+            add(
+                TitleMenuAction(
+                    label = if (isHiddenNow) "Weer tonen in Verder kijken" else "Verberg uit Verder kijken",
+                    icon = if (isHiddenNow) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                    active = isHiddenNow,
+                ) {
+                    if (isHiddenNow) hiddenTitles.unhide(hiddenKey) else hiddenTitles.hide(hiddenKey, item.title)
+                    hiddenVersion++
+                    onPersonalChange()
                 },
             )
         }
