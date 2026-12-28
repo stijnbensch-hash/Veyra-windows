@@ -2,6 +2,7 @@ package com.veyra.windows.data.home
 
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvProgramme
+import com.veyra.windows.data.iptv.RepeatRule
 import java.util.Locale
 
 /**

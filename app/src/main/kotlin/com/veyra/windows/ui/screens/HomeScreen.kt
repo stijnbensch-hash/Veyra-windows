@@ -82,11 +82,11 @@ import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
-import com.veyra.windows.data.playback.PlayableSource
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
+import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
@@ -411,7 +411,7 @@ fun HomeScreen(
                     if (channels.isEmpty()) {
                         newOnChannels = emptyList()
                     } else {
-                        val priority = channels.flatMap { channel ->
+                        val priority = channels.flatMapTo(LinkedHashSet()) { channel ->
                             buildSet {
                                 channel.tvgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { add(it) }
                                 addAll(IptvRepository.channelGuideKeys(channel))
@@ -863,7 +863,6 @@ private fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() 
     )
 }
 
-@Composable
 /** "HH:mm" voor het tijdslot van een live-uitzending. */
 private fun clockOf(ms: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
@@ -883,6 +882,7 @@ private fun newProgrammeTime(start: Long, today: LocalDate): String {
     }
 }
 
+@Composable
 private fun rememberCurrentTime(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {

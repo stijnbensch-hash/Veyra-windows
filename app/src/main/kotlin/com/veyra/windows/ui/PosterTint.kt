@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.readPixels
+import androidx.compose.ui.graphics.toPixelMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalTime
@@ -54,9 +54,10 @@ object PosterTint {
         val width = bitmap.width
         val height = bitmap.height
         if (width <= 0 || height <= 0) return null
-        val pixels = runCatching {
-            IntArray(width * height).also { bitmap.readPixels(it) }
-        }.getOrNull() ?: return null
+        // `toPixelMap()` is de pixeltoegang die Compose Multiplatform 1.12 op desktop biedt; de buffer
+        // bevat ARGB-waarden zoals `Color.toArgb()` (voorheen `readPixels`, dat op desktop ontbreekt).
+        val pixels = runCatching { bitmap.toPixelMap().buffer }.getOrNull() ?: return null
+        if (pixels.isEmpty()) return null
         return computeVivid(pixels) ?: average(pixels)
     }
 

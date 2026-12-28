@@ -110,6 +110,7 @@ import com.veyra.windows.ui.screens.LiveTvScreen
 import com.veyra.windows.ui.screens.MultiviewScreen
 import com.veyra.windows.ui.screens.MusicVideoPlayerOverlay
 import com.veyra.windows.ui.screens.MusicVideosScreen
+import com.veyra.windows.ui.screens.OfficialCollectionScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
 import com.veyra.windows.ui.screens.SociaalScreen
 import com.veyra.windows.ui.screens.PlayerScreen
