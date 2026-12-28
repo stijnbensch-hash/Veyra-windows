@@ -70,6 +70,8 @@ fun PosterCard(
         genre?.takeIf { it.isNotBlank() },
         item.rating?.takeIf { it > 0 }?.let { "★ ${formatRating(it)}" },
     ).joinToString(" · ")
+    // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
+    val tint = rememberPosterTint(item.posterUrl())
     Column(
         modifier = modifier
             .hoverable(interaction)
@@ -83,8 +85,8 @@ fun PosterCard(
                     elevation = if (hovered) 14.dp else 0.dp,
                     shape = shape,
                     clip = false,
-                    ambientColor = VeyraColors.cyan.copy(alpha = 0.35f),
-                    spotColor = VeyraColors.red.copy(alpha = 0.22f),
+                    ambientColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.cyan.copy(alpha = 0.35f),
+                    spotColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.red.copy(alpha = 0.22f),
                 )
                 .clip(shape)
                 .background(placeholder),
@@ -127,17 +129,28 @@ fun PosterCard(
                     )
                 }
             }
-            // Kader als aparte laag over het beeld, zodat de afbeelding scherp blijft en de rand
-            // bij hover van dun wit naar het ijs→cyaan→rood verloop gaat (Apple: `VeyraFocusedPosterStroke`).
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(
-                        width = if (hovered) 2.5.dp else 1.dp,
-                        brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
-                        shape = shape,
-                    ),
-            )
+            // Kader als aparte laag over het beeld (Apple: `VeyraFocusedPosterStroke` met
+            // `veyraPosterTint`): in rust een dunne rand in de kleur van het beeld (42%), onder de
+            // muis de gradient tint→wit→tint; zonder tint het ijs→cyaan→rood-kader.
+            val strokeBrush: Brush? = when {
+                hovered && tint != null -> Brush.horizontalGradient(
+                    listOf(tint, Color.White.copy(alpha = 0.85f), tint),
+                )
+                hovered -> VeyraFrame.active
+                tint != null -> SolidColor(tint.copy(alpha = 0.42f))
+                else -> null
+            }
+            if (strokeBrush != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .border(
+                            width = if (hovered) 2.5.dp else 1.2.dp,
+                            brush = strokeBrush,
+                            shape = shape,
+                        ),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Row(

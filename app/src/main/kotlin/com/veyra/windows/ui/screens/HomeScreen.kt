@@ -78,7 +78,9 @@ import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PosterCardWidth
+import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraDestination
@@ -906,6 +908,9 @@ private fun WideCard(
     val hovered by interaction.collectIsHoveredAsState()
     val artShape = VeyraPosterShape
     val barShape = RoundedCornerShape(14.dp)
+    // Poster-DNA (Apple: `veyraPosterTint` + `VeyraPosterTintGlow`): kader, gloed en de zachte
+    // kleurgloed onderin in de hoofdkleur van het beeld zelf.
+    val tint = rememberPosterTint(artUrl)
     Column(
         modifier = modifier
             .width(WideCardWidth)
@@ -949,8 +954,8 @@ private fun WideCard(
                     elevation = if (hovered) 16.dp else 0.dp,
                     shape = artShape,
                     clip = false,
-                    ambientColor = VeyraColors.cyan.copy(alpha = 0.32f),
-                    spotColor = VeyraColors.red.copy(alpha = 0.20f),
+                    ambientColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.cyan.copy(alpha = 0.32f),
+                    spotColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.red.copy(alpha = 0.20f),
                 )
                 .clip(artShape)
                 .background(VeyraFrame.fill),
@@ -973,12 +978,22 @@ private fun WideCard(
                         ),
                     ),
             )
+            // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
+            PosterTintGlow(tint = tint, modifier = Modifier.fillMaxSize())
+            // Kader: in rust het ijs→cyaan→rood verloop, onder de muis de tint→wit→tint-gradient
+            // als het beeld een duidelijke kleur heeft (Apple: `VeyraTintedCardFrame`).
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .border(
                         width = if (hovered) 3.dp else 1.5.dp,
-                        brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                        brush = if (hovered && tint != null) {
+                            Brush.horizontalGradient(listOf(tint, Color.White.copy(alpha = 0.85f), tint))
+                        } else if (hovered) {
+                            VeyraFrame.active
+                        } else {
+                            VeyraFrame.resting
+                        },
                         shape = artShape,
                     ),
             )
