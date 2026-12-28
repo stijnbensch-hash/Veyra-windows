@@ -35,6 +35,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
+import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
@@ -99,6 +100,7 @@ import com.veyra.windows.ui.screens.CatalogScreen
 import com.veyra.windows.ui.screens.CollectionDetailScreen
 import com.veyra.windows.ui.screens.CollectionsScreen
 import com.veyra.windows.ui.screens.DetailScreen
+import com.veyra.windows.ui.screens.StreamingCatalogScreen
 import com.veyra.windows.ui.screens.FavoritesScreen
 import com.veyra.windows.ui.screens.HistoryScreen
 import com.veyra.windows.ui.screens.HomeScreen
@@ -311,6 +313,9 @@ fun VeyraRoot(
     var openCollectionId by remember { mutableStateOf<String?>(null) }
     // De officiële TMDB-filmreeks die op dat moment open staat ("Alles" in de Filmreeks-rij).
     var openOfficialCollection by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    // De pagina van een streamingdienst (vanaf de dienstenrij op Home). Blijft open onder een
+    // titelpagina, zodat Terug vanaf die titel terugkeert naar de dienst, zoals Apple's stapel.
+    var openStreamingProvider by remember { mutableStateOf<StreamingProvider?>(null) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
@@ -455,6 +460,7 @@ fun VeyraRoot(
         librarySeries = null
         openCollectionId = null
         openOfficialCollection = null
+        openStreamingProvider = null
     }
 
     fun goTo(target: VeyraDestination): Boolean {
@@ -471,6 +477,7 @@ fun VeyraRoot(
             // eronder blijft staan (zoals Apple's navigatiestapel).
             openOfficialCollection != null -> { openOfficialCollection = null; true }
             detail != null -> { detail = null; true }
+            openStreamingProvider != null -> { openStreamingProvider = null; true }
             openCollectionId != null -> { openCollectionId = null; true }
             destination != VeyraDestination.Home -> { destination = VeyraDestination.Home; true }
             else -> false
@@ -490,7 +497,8 @@ fun VeyraRoot(
     // De terugknop in de knoppenrij verschijnt zodra er iets te sluiten valt: een subscherm, een
     // collectie, een detail of een andere bestemming dan Home (Apple: `MacChromeBar.backButton`).
     val canGoBack = selection != null || librarySeries != null || detail != null ||
-        openOfficialCollection != null || openCollectionId != null || destination != VeyraDestination.Home
+        openOfficialCollection != null || openStreamingProvider != null || openCollectionId != null ||
+        destination != VeyraDestination.Home
 
     VeyraTheme(fontScale = settings.textSize.scale) {
         Box(
@@ -673,6 +681,13 @@ fun VeyraRoot(
                                     seriesContext = SeriesContext(selectedSeries.first, episodes)
                                 },
                             )
+                            openStreamingProvider != null -> StreamingCatalogScreen(
+                                provider = openStreamingProvider!!,
+                                client = client,
+                                onBack = { openStreamingProvider = null },
+                                onOpenItem = openItem,
+                                privacy = privacyGate,
+                            )
                             openOfficialCollection != null -> OfficialCollectionScreen(
                                 collectionId = openOfficialCollection!!.first,
                                 name = openOfficialCollection!!.second,
@@ -741,6 +756,10 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     onNavigate = { destination = it },
                                     onOpenCollection = { id -> openCollectionId = id },
+                                    onOpenStreaming = { provider ->
+                                        openStreamingProvider = provider
+                                        destination = VeyraDestination.Home
+                                    },
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
                                     favorites = favoritesStore,

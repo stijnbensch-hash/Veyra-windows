@@ -3,6 +3,9 @@ package com.veyra.windows.data
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -10,6 +13,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 @Serializable
@@ -78,6 +82,30 @@ private data class TmdbTitleDetailsDto(
     val status: String? = null,
     val next_episode_to_air: TmdbEpisodeAirDto? = null,
     val last_episode_to_air: TmdbEpisodeAirDto? = null,
+)
+
+/**
+ * Eén streamingdienst uit TMDB's watch-providers-lijst (Apple: `BentoStreamingEntry` in
+ * `VeyraBentoCatalog.swift`). `logoUrl` is het vierkante logo dat TMDB zelf meegeeft.
+ */
+@Serializable
+data class StreamingProvider(
+    val id: Int,
+    val name: String,
+    val logoUrl: String? = null,
+)
+
+@Serializable
+private data class TmdbWatchProviderDto(
+    val provider_id: Int = 0,
+    val provider_name: String = "",
+    val logo_path: String? = null,
+    val display_priority: Int? = null,
+)
+
+@Serializable
+private data class TmdbWatchProviderPageDto(
+    val results: List<TmdbWatchProviderDto> = emptyList(),
 )
 
 /** Eén officiële filmreeks uit TMDB als overzicht (zoekresultaat of bewaarde kopie). */
@@ -634,6 +662,103 @@ class TmdbClient(
     suspend fun upcomingMovies(page: Int = 1): List<CatalogItem> =
         requestPage("movie/upcoming", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
 
+    /**
+     * De standaardlijst streamingdiensten zoals Apple's Now-pagina die bovenaan Home toont
+     * (`VeyraCatalogSource.defaultStreamingEntries` in `VeyraBentoCatalog.swift`): eerst de vaste
+     * merken in vaste volgorde (Netflix, Prime Video, Disney+, HBO Max, Apple TV, Paramount+, Hulu,
+     * Peacock, Starz), daarna de overige abonnementen in je kijkregio op populariteit, zonder winkels
+     * en dubbele "with ads"-varianten. Per merk wint de eerste id die in de regio bestaat; als een
+     * merk hier niet te krijgen is, valt het weg. `region` is de TMDB-standaardregio (NL/BE/…).
+     */
+    suspend fun streamingProviders(region: String = normalizedRegion()): List<StreamingProvider> {
+        val body = get(
+            "watch/providers/movie",
+            mapOf("language" to "en-US", "watch_region" to region),
+        )
+        val all = json.decodeFromString<TmdbWatchProviderPageDto>(body).results
+            .sortedBy { it.display_priority ?: 999 }
+            .mapNotNull { dto ->
+                val id = dto.provider_id.takeIf { it > 0 } ?: return@mapNotNull null
+                StreamingProvider(
+                    id = id,
+                    name = dto.provider_name.trim().ifEmpty { "Streamingdienst" },
+                    logoUrl = TmdbImages.url(dto.logo_path, 154),
+                )
+            }
+        val result = LinkedHashMap<Int, StreamingProvider>()
+        for (brand in STREAMING_BRAND_IDS) {
+            val hit = brand.firstNotNullOfOrNull { id -> all.firstOrNull { it.id == id } } ?: continue
+            if (hit.id !in result) result[hit.id] = hit
+        }
+        for (entry in all) {
+            if (result.size >= STREAMING_LIMIT) break
+            if (isExcludedProvider(entry.name)) continue
+            if (entry.id !in result) result[entry.id] = entry
+        }
+        return result.values.toList()
+    }
+
+    /** "nl-NL" → "NL": TMDB's watch_region verwacht een ISO 3166-1-code van twee letters. */
+    private fun normalizedRegion(): String =
+        region.substringBefore('-').trim().uppercase().takeIf { it.length == 2 } ?: "NL"
+
+    /**
+     * De overzichtspagina van één streamingdienst (Apple: `VeyraCatalogSource.discover` in
+     * `VeyraBentoCatalog.swift`): films of series bij die dienst in de kijkregio, nieuwste eerst
+     * (of op populariteit als de datum-sortering leeg blijft, want sommige regionale aanbieders
+     * geven daar niets voor), zonder titels zonder poster, tot [PROVIDER_CATALOG_LIMIT] titels.
+     * Apple haalt 15 pagina's op (300 titels); hier zijn het er [PROVIDER_CATALOG_PAGES] (100),
+     * parallel opgehaald.
+     */
+    suspend fun providerTitles(
+        kind: MediaKind,
+        providerId: Int,
+        pages: Int = PROVIDER_CATALOG_PAGES,
+    ): List<CatalogItem> {
+        val isMovie = kind == MediaKind.Movie
+        val path = if (isMovie) "discover/movie" else "discover/tv"
+        val today = LocalDate.now().toString()
+        suspend fun fetch(sortBy: String): List<CatalogItem> {
+            val dateKey = if (isMovie) "primary_release_date.lte" else "first_air_date.lte"
+            val base = mapOf(
+                "with_watch_providers" to providerId.toString(),
+                "watch_region" to normalizedRegion(),
+                "with_watch_monetization_types" to "flatrate|free|ads",
+                "sort_by" to sortBy,
+                dateKey to today,
+                "include_adult" to "false",
+            )
+            val perPage = coroutineScope {
+                (1..pages.coerceAtLeast(1)).map { page ->
+                    async {
+                        runCatching { requestPage(path, base + ("page" to page.toString())) }.getOrDefault(emptyList())
+                    }
+                }.awaitAll()
+            }
+            val result = ArrayList<CatalogItem>()
+            val seen = HashSet<Int>()
+            for (items in perPage) {
+                for (dto in items) {
+                    if (dto.poster_path.isNullOrBlank()) continue
+                    if (!seen.add(dto.id)) continue
+                    result += dto.toItem(kind) ?: continue
+                }
+                if (items.size < 20) break
+            }
+            return result
+        }
+        val newest = fetch(if (isMovie) "primary_release_date.desc" else "first_air_date.desc")
+        val all = newest.ifEmpty { fetch("popularity.desc") }
+        return all.sortedByDescending { it.year.orEmpty() }.take(PROVIDER_CATALOG_LIMIT)
+    }
+
+    /** Winkels (kopen/huren) en dubbele varianten vallen af (Apple: `VeyraCatalogSource.isExcluded`). */
+    private fun isExcludedProvider(name: String): Boolean {
+        val lower = name.lowercase()
+        return listOf("amazon video", "google play", "itunes", "youtube", "channel", "with ads", "microsoft store", "rakuten")
+            .any { lower.contains(it) }
+    }
+
     private suspend fun requestPage(path: String, query: Map<String, String> = emptyMap()): List<TmdbItemDto> {
         val params = if ("page" in query) query else query + ("page" to "1")
         val body = get(path, params)
@@ -667,6 +792,30 @@ class TmdbClient(
     }
 
     companion object {
+        /** Apple's `VeyraCatalogSource.brands`: per merk de TMDB-provider-id's in voorrang. */
+        private val STREAMING_BRAND_IDS: List<List<Int>> = listOf(
+            listOf(8),
+            listOf(9, 119),
+            listOf(337, 122),
+            listOf(1899),
+            listOf(350),
+            listOf(531),
+            listOf(15),
+            listOf(386, 387),
+            listOf(99),
+            listOf(524, 510, 520),
+            listOf(43),
+            listOf(34),
+            listOf(526),
+        )
+
+        /** Apple's `VeyraCatalogSource.maxProviders`. */
+        private const val STREAMING_LIMIT = 36
+
+        /** Pagina's (20 titels elk) en maximum per soort op de overzichtspagina van een dienst. */
+        const val PROVIDER_CATALOG_PAGES = 5
+        const val PROVIDER_CATALOG_LIMIT = 100
+
         fun sharedHttp(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)

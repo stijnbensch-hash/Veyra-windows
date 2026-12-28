@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
@@ -151,6 +152,8 @@ private sealed interface HomeLoad {
         /** "Meer zoals <titel>": de laatst bekeken titel uit Verder kijken als zaad (Apple: `moreLikeItems`). */
         val moreLike: List<CatalogItem> = emptyList(),
         val moreLikeTitle: String = "",
+        /** De streamingdiensten bovenaan Home (Apple: `VeyraCatalogSource.defaultStreamingEntries`). */
+        val providers: List<StreamingProvider> = emptyList(),
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -164,6 +167,7 @@ fun HomeScreen(
     onOpenItem: (CatalogItem) -> Unit,
     onNavigate: (VeyraDestination) -> Unit = {},
     onOpenCollection: (String) -> Unit = {},
+    onOpenStreaming: (StreamingProvider) -> Unit = {},
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
     favorites: SavedTitlesStore? = null,
@@ -250,6 +254,9 @@ fun HomeScreen(
 
             coroutineScope {
                 val trendingTask = async { client.trending() }
+                val providersTask = async {
+                    runCatching { client.streamingProviders() }.getOrDefault(emptyList())
+                }
                 val tasteTasks = seeds.map { seed ->
                     async {
                         val items = runCatching {
@@ -358,6 +365,7 @@ fun HomeScreen(
                     recommended = recommended,
                     moreLike = moreLike,
                     moreLikeTitle = moreLikeSeedTitle,
+                    providers = providersTask.await(),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -452,6 +460,8 @@ fun HomeScreen(
             newOnChannels = newOnChannels,
             iptvStore = iptvStore,
             onPlayLive = onPlayLive,
+            providers = current.providers,
+            onOpenStreaming = onOpenStreaming,
         )
     }
 }
@@ -474,6 +484,8 @@ private fun HomeContent(
     newOnChannels: List<HomeNewOnChannelsCard> = emptyList(),
     iptvStore: IptvStore? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
+    providers: List<StreamingProvider> = emptyList(),
+    onOpenStreaming: (StreamingProvider) -> Unit = {},
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -657,6 +669,26 @@ private fun HomeContent(
                                 title = item.title,
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Streamingdiensten (Apple: `nowScreenHomeGroups` groep `home-streaming`, op Home na de
+        // aanbevelingen en vóór "Nieuw op je zenders"): het TMDB-logo past in de kaart, geen label
+        // boven de kaart en de dienstnaam in de tekstbalk.
+        if (providers.isNotEmpty()) {
+            item(key = "streaming") {
+                HomeSection(title = "Streamingdiensten", count = providers.size) {
+                    HomeRail {
+                        items(items = providers, key = { "stream:${it.id}" }) { provider ->
+                            WideCard(
+                                artUrl = provider.logoUrl,
+                                title = provider.name,
+                                subtitle = null,
+                                onClick = { onOpenStreaming(provider) },
+                                logoFit = true,
                             )
                         }
                     }
@@ -1183,6 +1215,8 @@ private fun WideCard(
     captionTag: String? = null,
     captionTrailing: String? = null,
     progress: Float? = null,
+    /** Streamingdienst: het logo past in de kaart in plaats van het beeld te vullen (Apple: `artFills: false`). */
+    logoFit: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1242,24 +1276,35 @@ private fun WideCard(
                 .clip(artShape)
                 .background(VeyraFrame.fill),
         ) {
-            RemoteImage(
-                url = artUrl,
-                contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-            // Donker verloop onderin (Apple: 44 punten hoog, zwart 55%) zodat een label op het beeld leesbaar blijft.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+            if (logoFit) {
+                // Een streaminglogo is een merk op een transparante ondergrond: passend in de kaart
+                // (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
+                RemoteImage(
+                    url = artUrl,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 26.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                RemoteImage(
+                    url = artUrl,
+                    contentDescription = title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                // Donker verloop onderin (Apple: 44 punten hoog, zwart 55%) zodat een label op het beeld leesbaar blijft.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+                            ),
                         ),
-                    ),
-            )
+                )
+            }
             // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
             PosterTintGlow(tint = tint, modifier = Modifier.fillMaxSize())
             // Kader: in rust het ijs→cyaan→rood verloop, onder de muis de tint→wit→tint-gradient
