@@ -95,6 +95,7 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
 import com.veyra.windows.data.personal.HiddenTitlesStore
+import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -214,6 +215,8 @@ fun HomeScreen(
     queue: NowQueueStore? = null,
     /** Titels die je uit Verder kijken verborgen hield (Apple: `VeyraHiddenTitles`). */
     hiddenTitles: HiddenTitlesStore? = null,
+    /** Kijkgeheugen: gevolgde series leveren "Binnenkort"-herinneringen (Apple: `VeyraWatchMemory`). */
+    watchMemory: WatchMemoryStore? = null,
     version: Int = 0,
     privacy: PrivacyGate? = null,
     /** Je eigen lijst streamingdiensten; zonder eigen lijst de standaardlijst van TMDB. */
@@ -296,7 +299,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory) {
         state = HomeLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites?.all().orEmpty(), privacy)
@@ -322,7 +325,11 @@ fun HomeScreen(
                             .let { NowLogic.filterUnseen(it, seen) }
                     }
                 }
-                val airingTasks = watchSeries.map { saved ->
+                // Gevolgde series uit het kijkgeheugen die niet al in de kijklijst staan, doen mee aan Binnenkort.
+                val followedSeries = watchMemory?.pinnedSeries().orEmpty()
+                    .filter { entry -> watchList.none { it.tmdbId == entry.tmdbId } }
+                    .map { it.toSavedTitle() }
+                val airingTasks = (watchSeries + followedSeries).map { saved ->
                     async {
                         val airing = runCatching { client.seriesAiring(saved.tmdbId!!.toInt()) }.getOrNull()
                         NowLogic.reminderFromAiring(saved, airing, stamp)

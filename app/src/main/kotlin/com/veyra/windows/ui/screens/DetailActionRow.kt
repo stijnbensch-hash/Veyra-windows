@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -78,6 +80,7 @@ import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
+import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -135,6 +138,8 @@ internal fun DetailActionRow(
     taste: SurpriseTasteStore? = null,
     /** Verborgen titels ("Verberg uit Verder kijken" / "Weer tonen", Apple: `VeyraHiddenTitles`). */
     hiddenTitles: HiddenTitlesStore? = null,
+    /** Kijkgeheugen ("Volg deze film"/"Volg deze serie", Apple: `VeyraWatchMemory`). */
+    watchMemory: WatchMemoryStore? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -164,6 +169,10 @@ internal fun DetailActionRow(
     var hiddenVersion by remember(item.key) { mutableStateOf(0) }
     val isHiddenNow = remember(hiddenKey, hiddenVersion, hiddenTitles) {
         hiddenKey != null && hiddenTitles?.contains(hiddenKey) == true
+    }
+    var followVersion by remember(item.key) { mutableStateOf(0) }
+    val isFollowingNow = remember(item.key, followVersion, watchMemory) {
+        watchMemory?.isFollowing(item.title) == true
     }
     var askReset by remember(item.key) { mutableStateOf(false) }
     var journalVersion by remember(item.key) { mutableStateOf(0) }
@@ -223,6 +232,28 @@ internal fun DetailActionRow(
                 ) {
                     if (isHiddenNow) hiddenTitles.unhide(hiddenKey) else hiddenTitles.hide(hiddenKey, item.title)
                     hiddenVersion++
+                    onPersonalChange()
+                },
+            )
+        }
+        // "Volg deze film"/"Volg deze serie" / "Niet meer volgen" (Apple: `VeyraTitleMenuItems`).
+        if (watchMemory != null && item.title.isNotBlank()) {
+            add(
+                TitleMenuAction(
+                    label = if (isFollowingNow) "Niet meer volgen" else if (isMovie) "Volg deze film" else "Volg deze serie",
+                    icon = if (isFollowingNow) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+                    active = isFollowingNow,
+                ) {
+                    if (isFollowingNow) {
+                        watchMemory.unfollow(item.title)
+                    } else {
+                        watchMemory.follow(
+                            title = item.title,
+                            kind = if (isMovie) "movie" else "series",
+                            tmdbId = item.id.toLong().takeIf { it > 0 },
+                        )
+                    }
+                    followVersion++
                     onPersonalChange()
                 },
             )
