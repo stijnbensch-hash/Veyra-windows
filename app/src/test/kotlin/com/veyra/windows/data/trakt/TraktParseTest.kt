@@ -24,7 +24,7 @@ class TraktParseTest {
         assertEquals("tmdb:tv:5", ep.catalogContentId)
         assertEquals("S02E03", ep.code)
         assertEquals(99L, ep.showTraktId)
-        assertEquals("S02E03 � De aflevering", TraktContinue.episodeLine(ep))
+        assertEquals("S02E03 · De aflevering", TraktContinue.episodeLine(ep))
     }
 
     @Test
@@ -118,7 +118,7 @@ class TraktParseTest {
               {"name":"Klein","item_count":3,"likes":99,"privacy":"public","ids":{"trakt":1}},
               {"name":"Groot","item_count":25,"likes":5,"privacy":"public","ids":{"trakt":2}},
               {"name":"Beter","description":"Een mooie lijst","item_count":20,"likes":50,"privacy":"public","ids":{"trakt":3}},
-              {"name":"Priv�","item_count":40,"likes":90,"privacy":"private","ids":{"trakt":4}},
+              {"name":"Privé","item_count":40,"likes":90,"privacy":"private","ids":{"trakt":4}},
               {"name":"Zonder id","item_count":20,"likes":80,"privacy":"public"}
             ]""",
         )

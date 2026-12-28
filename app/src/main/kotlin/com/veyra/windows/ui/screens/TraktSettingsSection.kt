@@ -171,7 +171,7 @@ fun TraktSettingsSection(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 VeyraButton(
-                    text = if (controller.busy) "Bezig &" else "Nu synchroniseren",
+                    text = if (controller.busy) "Bezig…" else "Nu synchroniseren",
                     enabled = !controller.busy,
                     onClick = {
                         scope.launch {

@@ -55,7 +55,7 @@ data class TraktRef(
     }
 }
 
-/** E�n titel of aflevering zoals Trakt hem meldt. Alleen TMDB-id's worden gebruikt om te openen en te matchen. */
+/** Eén titel of aflevering zoals Trakt hem meldt. Alleen TMDB-id's worden gebruikt om te openen en te matchen. */
 data class TraktTitle(
     /** movie | show | episode */
     val kind: String,
@@ -100,7 +100,7 @@ data class TraktList(
     val privacy: String,
 )
 
-/** E�n aflevering die als gezien staat (Apple: `WatchedEpisode`). */
+/** Eén aflevering die als gezien staat (Apple: `WatchedEpisode`). */
 data class WatchedEpisode(val show: Long, val season: Int, val number: Int)
 
 data class WatchedShowDetails(
@@ -154,7 +154,7 @@ data class TraktPublicList(
     val itemsPath: String? get() = traktId?.let { "lists/$it/items" } ?: slug?.takeIf { it.isNotEmpty() }?.let { "lists/$it/items" }
     val isPublic: Boolean get() = privacy.isNullOrEmpty() || privacy.equals("public", ignoreCase = true)
 
-    /** De omschrijving zoals de maker hem schreef, op ��n regel; null als er geen is. */
+    /** De omschrijving zoals de maker hem schreef, op één regel; null als er geen is. */
     val summary: String?
         get() = description?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }?.joinToString(" ")?.takeIf { it.isNotEmpty() }
 }
@@ -360,8 +360,8 @@ object TraktContinue {
     private fun time(iso: String?): Long? = iso?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
 
     /**
-     * Afspeelpunten (��n per serie) van een serie die niet al helemaal gezien is, plus de volgende
-     * uitgezonden aflevering van series zonder afspeelpunt, op ��n tijdlijn op laatst gezien of uitgezonden.
+     * Afspeelpunten (één per serie) van een serie die niet al helemaal gezien is, plus de volgende
+     * uitgezonden aflevering van series zonder afspeelpunt, op één tijdlijn op laatst gezien of uitgezonden.
      */
     fun merge(
         playback: List<TraktTitle>,
@@ -401,11 +401,11 @@ object TraktContinue {
             .take(limit)
     }
 
-    /** "S02E04 � afleveringstitel", of alleen de code als de titel-generiek "Episode 4" is. */
+    /** "S02E04 · afleveringstitel", of alleen de code als de titel-generiek "Episode 4" is. */
     fun episodeLine(t: TraktTitle): String? {
         val code = t.code ?: return null
         val title = t.episodeTitle?.trim()
         val generic = title == null || Regex("^(Episode|Aflevering)\\s*0*${t.number ?: ""}$", RegexOption.IGNORE_CASE).matches(title)
-        return if (generic) code else "$code � $title"
+        return if (generic) code else "$code · $title"
     }
 }

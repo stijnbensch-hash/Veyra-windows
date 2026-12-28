@@ -126,9 +126,9 @@ object TraktSync {
     )
 
     /**
-     * E�n ronde: upload nog niet gesynchroniseerde voltooide kijkbeurten (alleen als [upload] aan staat,
+     * Eén ronde: upload nog niet gesynchroniseerde voltooide kijkbeurten (alleen als [upload] aan staat,
      * de keuze van de kijker), importeer daarna wat Trakt sinds [importedSince] weet. Een fout bewaart
-     * wat daarv��r al gelukt is.
+     * wat daarvóór al gelukt is.
      */
     fun run(
         client: TraktClient,

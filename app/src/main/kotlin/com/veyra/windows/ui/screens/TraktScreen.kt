@@ -85,7 +85,7 @@ private fun TraktTitle.subtitleLine(): String {
         progress?.takeIf { it > 0 }?.let { "${it.toInt()}% gezien" },
         at?.take(10),
     )
-    return (listOf(kind) + detail).joinToString(" � ")
+    return (listOf(kind) + detail).joinToString(" · ")
 }
 
 /**
@@ -145,7 +145,7 @@ fun TraktScreen(
                     action = {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             VeyraButton(
-                                text = if (controller.busy) "Bezig &" else "Koppelen met Trakt",
+                                text = if (controller.busy) "Bezig…" else "Koppelen met Trakt",
                                 enabled = !controller.busy,
                                 onClick = {
                                     scope.launch {
@@ -184,7 +184,7 @@ fun TraktScreen(
                 if (openList != null) {
                     val list = openList
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        VeyraChip(text = "!� Terug", onClick = { openList = null; listTitles = emptyList() })
+                        VeyraChip(text = "‹ Terug", onClick = { openList = null; listTitles = emptyList() })
                         if (list != null) {
                             VeyraChip(
                                 text = "Lijst verwijderen",
@@ -201,7 +201,7 @@ fun TraktScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     if (listLoading) {
-                        VeyraLoading("Lijst laden &")
+                        VeyraLoading("Lijst laden…")
                     } else if (listTitles.isEmpty()) {
                         VeyraEmptyState(title = "De lijst is leeg", message = "Voeg titels toe aan deze lijst in Trakt; ze verschijnen hier.")
                     } else {
@@ -237,11 +237,11 @@ fun TraktScreen(
                                 onClick = { tab = entry },
                             )
                         }
-                        VeyraChip(text = if (library.loading) "Verversen &" else "Verversen", onClick = {
+                        VeyraChip(text = if (library.loading) "Verversen…" else "Verversen", onClick = {
                             if (!library.loading) scope.launch { controller.loadLibrary() }
                         })
                         VeyraChip(
-                            text = if (controller.busy) "Synchroniseren &" else "Geschiedenis synchroniseren",
+                            text = if (controller.busy) "Synchroniseren…" else "Geschiedenis synchroniseren",
                             onClick = {
                                 scope.launch {
                                     controller.syncHistory(historyStore)
@@ -257,7 +257,7 @@ fun TraktScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     if (library.loading && !library.loaded) {
-                        VeyraLoading("Trakt-bibliotheek laden &")
+                        VeyraLoading("Trakt-bibliotheek laden…")
                     } else {
                         library.error?.let { error ->
                             Spacer(Modifier.height(6.dp))
@@ -358,7 +358,7 @@ fun TraktScreen(
                                                 Column(Modifier.weight(1f)) {
                                                     Text(list.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                                     Text(
-                                                        "${list.itemCount} titels � ${if (list.privacy == "public") "openbaar" else "priv�"}",
+                                                        "${list.itemCount} titels · ${if (list.privacy == "public") "openbaar" else "privé"}",
                                                         color = VeyraColors.faint,
                                                         fontSize = 12.sp,
                                                     )

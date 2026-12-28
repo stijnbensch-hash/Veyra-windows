@@ -330,7 +330,7 @@ class TraktLibrary(private val client: TraktClient) {
 
 /**
  * De openbare Trakt-lijsten van andere kijkers die een titel bevatten (Apple: `TraktListDiscovery.swift`).
- * E�n verzoek per titel per half uur; een fout wacht vijf minuten en wordt nooit als "geen lijsten" bewaard.
+ * Eén verzoek per titel per half uur; een fout wacht vijf minuten en wordt nooit als "geen lijsten" bewaard.
  */
 class TraktListDiscovery(
     private val client: TraktClient,

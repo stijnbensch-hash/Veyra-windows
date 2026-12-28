@@ -42,7 +42,7 @@ data class TraktLibraryState(
     val error: String? = null,
 )
 
-/** Uitkomst van ��n synchronisatieronde, zoals het scherm die toont. */
+/** Uitkomst van één synchronisatieronde, zoals het scherm die toont. */
 data class TraktSyncSummary(
     val uploaded: Int = 0,
     val imported: Int = 0,
