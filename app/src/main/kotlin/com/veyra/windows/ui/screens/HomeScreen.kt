@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
@@ -100,6 +102,7 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
+import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.VeyraNowRailHeader
@@ -160,6 +163,14 @@ private sealed interface HomeLoad {
 }
 
 private val WideCardWidth = 230.dp
+
+/**
+ * De zijmarge van Home zoals Apple's Now-pagina op de Mac (`VeyraNowScreen.horizontalPadding` +
+ * `VeyraHomeDensity.metric(24, regular: 14, compact: 10)`): 14 punten, niet de 36 van de andere
+ * pagina's (`VeyraSpacing.page`). De rijtitels, kaarten en herotekst staan daardoor dichter tegen
+ * de rand, net als op de Mac.
+ */
+private val HomePagePadding = 14.dp
 
 @Composable
 fun HomeScreen(
@@ -597,22 +608,37 @@ private fun HomeContent(
         }.take(KronixSocialRule.FRIENDS_CARDS_LIMIT)
     }
 
+    // De blokafstanden van Apple's Now-pagina (`VeyraNowScreen`): 38 punten tussen twee rijen
+    // (`VStack(spacing: 38)`), onder de hero 10 (`padding(.top, hero == nil ? 38 : 10)`) en
+    // onderaan 60 (`padding(.bottom, 60)`). Een blok dat niet getoond wordt laat geen gat achter.
+    var gapAboveNext: Dp = 0.dp
+    fun LazyListScope.block(key: String, nextGap: Dp = 38.dp, content: @Composable () -> Unit) {
+        // De afstand direct vastleggen: de inhoud van een item wordt pas getekend als de hele lijst
+        // is opgebouwd, dus een rechtstreekse lezing van `gapAboveNext` zou de laatste waarde zien.
+        val gap = gapAboveNext
+        if (gap > 0.dp) item(key = "gap:$key") { Spacer(Modifier.height(gap)) }
+        item(key = key) { content() }
+        gapAboveNext = nextGap
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(32.dp),
+        contentPadding = PaddingValues(bottom = 60.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         if (state.spotlight.isNotEmpty()) {
-            item(key = "hero") {
+            block("hero", nextGap = 10.dp) {
                 HomeHero(items = state.spotlight, onOpenItem = onOpenItem, now = now)
             }
         } else {
-            item(key = "header") {
-                HomeHeader(now = now, modifier = Modifier.padding(horizontal = ScreenPadding))
+            block("header") {
+                HomeHeader(
+                    now = now,
+                    modifier = Modifier.padding(start = HomePagePadding, end = HomePagePadding, top = 18.dp),
+                )
             }
         }
         if (continueWatching.isNotEmpty()) {
-            item(key = "continue") {
+            block("continue") {
                 HomeSection(title = "Verder kijken", count = continueWatching.size) {
                     HomeRail {
                         items(items = continueWatching, key = { it.contentId }) { entry ->
@@ -621,6 +647,9 @@ private fun HomeContent(
                                 title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
                                 subtitle = HomeLogic.continueSubtitle(entry),
                                 progress = entry.fraction.coerceIn(0f, 1f),
+                                // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
+                                // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
+                                watchProgress = entry.fraction.coerceIn(0f, 1f),
                                 onClick = { onContinueWatching(entry) },
                             )
                         }
@@ -629,7 +658,7 @@ private fun HomeContent(
             }
         }
         if (state.upcoming.isNotEmpty()) {
-            item(key = "upcoming") {
+            block("upcoming") {
                 HomeSection(title = "Binnenkort", count = state.upcoming.size) {
                     HomeRail {
                         items(
@@ -649,7 +678,7 @@ private fun HomeContent(
             }
         }
         if (state.recommended.isNotEmpty()) {
-            item(key = "recommended") {
+            block("recommended") {
                 HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
                     HomeRail {
                         items(items = state.recommended, key = { "recommended:${it.key}" }) { item ->
@@ -665,7 +694,7 @@ private fun HomeContent(
             }
         }
         if (state.moreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
-            item(key = "morelike") {
+            block("morelike") {
                 HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = state.moreLike.size) {
                     HomeRail {
                         items(items = state.moreLike, key = { "morelike:${it.key}" }) { item ->
@@ -684,7 +713,7 @@ private fun HomeContent(
         // aanbevelingen en vóór "Nieuw op je zenders"): het TMDB-logo past in de kaart, geen label
         // boven de kaart en de dienstnaam in de tekstbalk.
         if (providers.isNotEmpty()) {
-            item(key = "streaming") {
+            block("streaming") {
                 HomeSection(title = "Streamingdiensten", count = providers.size) {
                     HomeRail {
                         items(items = providers, key = { "stream:${it.id}" }) { provider ->
@@ -701,7 +730,7 @@ private fun HomeContent(
             }
         }
         if (newOnChannelsUpcoming.isNotEmpty()) {
-            item(key = "newonchannels") {
+            block("newonchannels") {
                 HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
                     HomeRail {
                         items(
@@ -713,8 +742,12 @@ private fun HomeContent(
                                 artUrl = null,
                                 title = card.programme.title,
                                 subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                // Apple kleurt het label van een lopende uitzending rood en laat
+                                // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
+                                // `trailing: item.isLive ? nil : timeText(...)`).
                                 captionTag = "Nieuw op je zenders",
-                                captionTrailing = if (live) "Nu" else newProgrammeTime(card.programme.start, now.toLocalDate()),
+                                captionTagLive = live,
+                                captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
                                 onClick = { playNewProgramme(card) },
                             )
                         }
@@ -723,7 +756,7 @@ private fun HomeContent(
             }
         }
         if (newOnChannelsPast.isNotEmpty()) {
-            item(key = "newonchannelspast") {
+            block("newonchannelspast") {
                 HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
                     HomeRail {
                         items(
@@ -735,7 +768,7 @@ private fun HomeContent(
                                 title = card.programme.title,
                                 subtitle = "${card.programme.channelName} · ${card.programme.label}",
                                 captionTag = "Nieuw afgelopen 2 weken",
-                                captionTrailing = newProgrammeTime(card.programme.start, now.toLocalDate()),
+                                captionTrailing = HomeLogic.airingTime(card.programme.start, now),
                                 onClick = { playNewProgramme(card) },
                             )
                         }
@@ -744,19 +777,17 @@ private fun HomeContent(
             }
         }
         if (state.collections.isNotEmpty()) {
-            item(key = "collections") {
-                HomeSection(
-                    title = "Collecties",
-                    count = state.collections.size,
-                    onAction = { onNavigate(VeyraDestination.Collections) },
-                ) {
+            block("collections") {
+                // Apple's Now-pagina zet boven een collectiekaart geen label (`hidesTag` voor
+                // `home-collection-`) en heeft bij "COLLECTIES" geen "Alles"-knop: het volledige
+                // overzicht staat in de zijbalk.
+                HomeSection(title = "Collecties", count = state.collections.size) {
                     HomeRail {
                         items(items = state.collections, key = { "collection:${it.id}" }) { card ->
                             WideCard(
                                 artUrl = card.artUrl,
                                 title = card.name,
                                 subtitle = HomeLogic.collectionCount(card.count),
-                                captionTag = "Collectie",
                                 onClick = { onOpenCollection(card.id) },
                             )
                         }
@@ -765,7 +796,7 @@ private fun HomeContent(
             }
         }
         if (kronixActive && sharedItems.isNotEmpty()) {
-            item(key = "shared") {
+            block("shared") {
                 val unread = social?.unreadCount ?: 0
                 HomeSection(
                     title = "Gedeeld door vrienden",
@@ -798,7 +829,7 @@ private fun HomeContent(
             }
         }
         if (kronixActive && friendsCards.isNotEmpty()) {
-            item(key = "friends") {
+            block("friends") {
                 HomeSection(title = "Wat vrienden kijken", count = friendsCards.size) {
                     HomeRail {
                         items(
@@ -820,9 +851,10 @@ private fun HomeContent(
                 }
             }
         }
-        items(items = shelves, key = { "mdb:${it.id}" }) { shelf ->
-            val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
-            if (visible.isNotEmpty()) {
+        val visibleShelves = shelves.map { shelf -> shelf to PrivacyFilter.visibleCatalog(shelf.items, privacy) }
+            .filter { it.second.isNotEmpty() }
+        visibleShelves.forEach { (shelf, visible) ->
+            block("mdb:${shelf.id}") {
                 HomeSection(title = shelf.name, count = visible.size) {
                     HomeRail {
                         items(items = visible, key = { "mdb:${shelf.id}:${it.key}" }) { item ->
@@ -838,11 +870,11 @@ private fun HomeContent(
             }
         }
         if (musicVideos != null) {
-            item(key = "musicvideos") {
+            block("musicvideos") {
                 MusicVideoHomeShelf(
                     store = musicVideos,
                     onOpen = onOpenMusic,
-                    modifier = Modifier.padding(horizontal = ScreenPadding),
+                    modifier = Modifier.padding(horizontal = HomePagePadding),
                 )
             }
         }
@@ -866,21 +898,6 @@ private fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() 
 /** "HH:mm" voor het tijdslot van een live-uitzending. */
 private fun clockOf(ms: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
-
-/**
- * Wanneer een nieuwe uitzending begint, zoals Apple's kaart bovenaan rechts toont: "Vandaag 20:30",
- * "Morgen 20:30" of anders "di 5 jan 20:30".
- */
-private fun newProgrammeTime(start: Long, today: LocalDate): String {
-    val at = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault())
-    val date = at.toLocalDate()
-    val clock = DateTimeFormatter.ofPattern("HH:mm").format(at)
-    return when (date) {
-        today -> "Vandaag $clock"
-        today.plusDays(1) -> "Morgen $clock"
-        else -> DateTimeFormatter.ofPattern("EEE d MMM", Locale("nl", "NL")).format(at) + " $clock"
-    }
-}
 
 @Composable
 private fun rememberCurrentTime(): LocalDateTime {
@@ -1004,7 +1021,7 @@ private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Un
             )
         }
         // De klok rechtsboven op het beeld (Apple: `controls()` over de volscherm-hero).
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = ScreenPadding)) {
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding)) {
             ClockPill(now = now)
         }
     }
@@ -1083,7 +1100,7 @@ private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = ScreenPadding, end = 120.dp, bottom = 24.dp)
+                .padding(start = HomePagePadding, end = 120.dp, bottom = 24.dp)
                 .widthIn(max = 520.dp),
         ) {
             Row(
@@ -1183,7 +1200,7 @@ private fun HomeSection(
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = ScreenPadding)) {
+    Column(Modifier.padding(horizontal = HomePagePadding)) {
         VeyraNowRailHeader(
             title = title,
             count = count,
@@ -1218,8 +1235,12 @@ private fun WideCard(
     title: String,
     subtitle: String?,
     captionTag: String? = null,
+    /** Lopende uitzending: het label in het rood in plaats van cyaan (Apple: `tagColor: item.isLive ? red : cyan`). */
+    captionTagLive: Boolean = false,
     captionTrailing: String? = null,
     progress: Float? = null,
+    /** De ijsblauwe kijkbalk onderaan het beeld (Apple: `VeyraHairline` met `playProgress`). */
+    watchProgress: Float? = null,
     /** Streamingdienst: het logo past in de kaart in plaats van het beeld te vullen (Apple: `artFills: false`). */
     logoFit: Boolean = false,
     onClick: () -> Unit,
@@ -1246,7 +1267,7 @@ private fun WideCard(
                 if (!captionTag.isNullOrBlank()) {
                     Text(
                         text = captionTag.uppercase(),
-                        color = VeyraColors.cyan,
+                        color = if (captionTagLive) VeyraColors.red else VeyraColors.cyan,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.2.sp,
@@ -1312,6 +1333,12 @@ private fun WideCard(
             }
             // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
             PosterTintGlow(tint = tint, modifier = Modifier.fillMaxSize())
+            if (watchProgress != null && watchProgress > 0f) {
+                VeyraHairline(
+                    progress = watchProgress,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
             // Kader: in rust het ijs→cyaan→rood verloop, onder de muis de tint→wit→tint-gradient
             // als het beeld een duidelijke kleur heeft (Apple: `VeyraTintedCardFrame`).
             Box(

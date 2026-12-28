@@ -6,6 +6,7 @@ import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.playback.WatchProgressEntry
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -151,6 +152,32 @@ class HomeLogicTest {
         assertTrue(upcoming[1].dateLabel.isNotBlank())
         assertEquals("Datum nog onbekend", upcoming.last().dateLabel)
         assertEquals(2, HomeLogic.upcoming(items, today, limit = 2).size)
+    }
+
+    @Test
+    fun airingTimeFollowsApplesTimeText() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.of(2026, 12, 28)
+        val now = LocalDateTime.of(2026, 12, 28, 12, 0)
+        fun at(date: LocalDate, hour: Int, minute: Int): Long =
+            date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals("20:30", HomeLogic.airingTime(at(today, 20, 30), now))
+        assertEquals("Morgen 20:30", HomeLogic.airingTime(at(today.plusDays(1), 20, 30), now))
+        // Verder vooruit alleen de korte dag en maand, zonder uur.
+        assertEquals("di 5 jan", HomeLogic.airingTime(at(LocalDate.of(2027, 1, 5), 20, 30), now))
+        // Een datum zonder uur (middernacht) is geen tijdstip.
+        assertEquals("Vandaag", HomeLogic.airingTime(at(today, 0, 0), now))
+        assertEquals("Morgen", HomeLogic.airingTime(at(today.plusDays(1), 0, 0), now))
+    }
+
+    @Test
+    fun upcomingDateLabelsAreShortLikeApple() {
+        val today = LocalDate.of(2026, 12, 28)
+        assertEquals("Vandaag", HomeLogic.upcomingDateLabel(today, today))
+        assertEquals("Morgen", HomeLogic.upcomingDateLabel(today.plusDays(1), today))
+        assertEquals("di 5 jan", HomeLogic.upcomingDateLabel(LocalDate.of(2027, 1, 5), today))
+        assertEquals("Datum nog onbekend", HomeLogic.upcomingDateLabel(null, today))
     }
 
     @Test

@@ -5,8 +5,10 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.playback.WatchProgressEntry
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -51,6 +53,7 @@ object HomeLogic {
     private val nl = Locale.forLanguageTag("nl-NL")
     private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", nl)
     private val dateFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", nl)
+    private val dayMonthFormat = DateTimeFormatter.ofPattern("EEE d MMM", nl)
 
     private val movieGenres = mapOf(
         28 to "Actie",
@@ -197,6 +200,33 @@ object HomeLogic {
         dateFormat.format(now).replaceFirstChar { if (it.isLowerCase()) it.titlecase(nl) else it.toString() }
 
     /**
+     * De tijd rechtsboven een kaart, zoals Apple's `VeyraNowScreen.timeText`: vandaag alleen het
+     * uur ("20:30"), morgen "Morgen 20:30", verder vooruit de korte dag en maand ("di 5 jan",
+     * zonder uur). Een uitzending die in de gids op middernacht staat (een datum zonder tijdstip)
+     * is geen tijdstip: dan "Vandaag", "Morgen" of "di 5 jan".
+     */
+    fun airingTime(epochMs: Long, now: LocalDateTime): String {
+        val at = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+        val today = now.toLocalDate()
+        val dateOnly = at.hour == 0 && at.minute == 0 && at.second == 0
+        return when {
+            dateOnly && at.toLocalDate() == today -> "Vandaag"
+            dateOnly && at.toLocalDate() == today.plusDays(1) -> "Morgen"
+            at.toLocalDate() == today -> clockFormat.format(at)
+            at.toLocalDate() == today.plusDays(1) -> "Morgen ${clockFormat.format(at)}"
+            else -> dayMonthFormat.format(at)
+        }
+    }
+
+    /** De dag boven een kaart in "Binnenkort", zoals Apple's `timeText` bij een datum zonder uur. */
+    fun upcomingDateLabel(date: LocalDate?, today: LocalDate): String = when {
+        date == null -> "Datum nog onbekend"
+        date == today -> "Vandaag"
+        date == today.plusDays(1) -> "Morgen"
+        else -> dayMonthFormat.format(date)
+    }
+
+    /**
      * Voegt herinneringen samen: wat de gebruiker zelf bewaarde blijft staan, wat uit de kijklijst
      * volgde (de eerstvolgende aflevering van een serie) komt erbij als er nog geen herinnering is.
      */
@@ -217,7 +247,7 @@ object HomeLogic {
                 ).joinToString(" · ").ifBlank {
                     if (reminder.isMovie) "Film" else "Nieuwe aflevering"
                 }
-                HomeUpcoming(reminder = reminder, dateLabel = entry.dateLabel, detail = detail)
+                HomeUpcoming(reminder = reminder, dateLabel = upcomingDateLabel(reminder.date, today), detail = detail)
             }
         }.take(limit.coerceAtLeast(0))
     }
