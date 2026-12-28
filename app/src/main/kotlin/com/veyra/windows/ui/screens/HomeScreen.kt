@@ -712,6 +712,30 @@ fun HomeScreen(
             library.podcast(progress.feedId)?.let { podcast -> podcast to progress }
         }
     }
+    // "Podcasts: nieuwe afleveringen" (Apple: `BentoTile.podcastsNieuw`, `VeyraPodcastsHomeRow(showsNew:)`):
+    // wat de laatste twee weken bij je podcasts verscheen en je nog niet beluisterde. De feeds worden
+    // bijgewerkt zoals Apple's `startRefreshNew`, zonder instellen: één keer per ronde, de winkel
+    // onthoudt hoe lang dat geleden is.
+    LaunchedEffect(podcasts, podcastLibrary?.podcasts?.size) {
+        if (podcasts != null && !podcastLibrary?.podcasts.isNullOrEmpty()) {
+            runCatching { podcasts.refreshNew() }
+        }
+    }
+    val podcastNew = remember(podcastLibrary) {
+        val library = podcastLibrary ?: return@remember emptyList<Pair<Podcast, PodcastProgress>>()
+        library.fresh.take(12).mapNotNull { entry ->
+            val podcast = library.podcast(entry.feedId) ?: return@mapNotNull null
+            val progress = library.progress(entry.feedId, entry.episode.id) ?: PodcastProgress(
+                feedId = entry.feedId,
+                episode = entry.episode,
+                position = 0,
+                duration = entry.episode.duration ?: 0,
+                completed = false,
+                updatedAt = entry.episode.published ?: System.currentTimeMillis(),
+            )
+            podcast to progress
+        }
+    }
 
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
@@ -759,6 +783,7 @@ fun HomeScreen(
             sportNow = sportNow,
             onOpenSports = onOpenSports,
             podcastContinue = podcastContinue,
+            podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
             onPlayLive = onPlayLive,
             providers = current.providers,
@@ -826,6 +851,7 @@ private fun HomeContent(
     sportNow: Long = 0L,
     onOpenSports: () -> Unit = {},
     podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
+    podcastNew: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
@@ -1100,6 +1126,33 @@ private fun HomeContent(
                                 title = progress.episode.title,
                                 subtitle = if (remaining > 0) "${podcast.title} · nog $remaining min" else podcast.title,
                                 progress = progress.fraction,
+                                onClick = { onPlayPodcast(podcast, progress) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "Podcasts: nieuwe afleveringen" (Apple: `BentoTile.podcastsNieuw`): de nieuwste
+        // afleveringen van je podcasts van de laatste twee weken, met de voortgang als je al
+        // begonnen was; een tik start de aflevering in de podcastspeler.
+        HomeRow.PodcastsNew -> if (podcastNew.isNotEmpty()) {
+            block("podcastsNew") {
+                HomeSection(
+                    title = "Podcasts: nieuwe afleveringen",
+                    count = podcastNew.size,
+                    onAction = { onNavigate(VeyraDestination.Podcasts) },
+                ) {
+                    HomeRail {
+                        itemsIndexed(
+                            items = podcastNew,
+                            key = { index, (podcast, progress) -> "podcast-new:${podcast.id}:${progress.episode.id}:$index" },
+                        ) { _, (podcast, progress) ->
+                            WideCard(
+                                artUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
+                                title = progress.episode.title,
+                                subtitle = podcast.title,
+                                progress = progress.fraction.takeIf { it > 0f },
                                 onClick = { onPlayPodcast(podcast, progress) },
                             )
                         }

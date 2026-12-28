@@ -50,7 +50,7 @@ class HomeLayoutTest {
         // Streaming schuiven daarlangs en de rest volgt na Binnenkort.
         assertEquals(
             listOf(
-                "volgende", "podcasts", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
+                "volgende", "podcasts", "podcastsNieuw", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
                 "gedeeld", "vrienden", "kijklijst", "trending", "shelves", "muziekvideos", "vandaag", "live", "queue",
                 "voorJou", "meerzoals", "sport",
             ),

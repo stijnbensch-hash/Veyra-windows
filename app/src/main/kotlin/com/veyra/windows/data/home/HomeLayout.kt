@@ -18,6 +18,7 @@ import java.nio.file.Path
 enum class HomeRow(val key: String, val title: String, val detail: String) {
     Continue("volgende", "Verder kijken", "Titels die je nog aan het kijken bent"),
     Podcasts("podcasts", "Podcasts: verder luisteren", "Afleveringen waar je middenin zit"),
+    PodcastsNew("podcastsNieuw", "Podcasts: nieuwe afleveringen", "Wat de laatste twee weken bij je podcasts verscheen"),
     Upcoming("vandaag", "Binnenkort", "Aankomende afleveringen en films"),
     Guide("live", "TV-gids", "Wat er nu op je favoriete zenders loopt"),
     Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),

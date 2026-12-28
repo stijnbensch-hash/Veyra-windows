@@ -54,7 +54,7 @@ object SettingsSearch {
                 "Gloed volgt het uur", "Egaal donkere achtergrond",
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
-                "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren",
+                "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren", "Podcasts: nieuwe afleveringen",
                 "Kijklijst", "Bewaarde titels",
                 "Verborgen titels", "Weer tonen",
                 "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
