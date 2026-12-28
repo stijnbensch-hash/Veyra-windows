@@ -75,21 +75,19 @@ private fun TraktTitle.toCatalogItem(): CatalogItem? {
     )
 }
 
+/**
+ * Apple's `TraktEntryLabel`: één onderregel -- percent bij een afspeelpunt, anders het cijfer,
+ * anders de datum ("Bekeken op ..."); bij een aflevering staat de code ervoor.
+ */
 private fun TraktTitle.subtitleLine(): String {
-    val kind = when (this.kind) {
-        "movie" -> "Film"
-        "show" -> "Serie"
-        else -> "Aflevering"
+    val code = if (kind == "episode") TraktContinue.episodeLine(this) else null
+    val detail = when {
+        progress != null && progress.isFinite() -> "${progress.toInt()}% bekeken"
+        rating != null -> "$rating/10"
+        !at.isNullOrBlank() -> "Bekeken op ${at.take(10)}"
+        else -> null
     }
-    val code = if (kind == "Aflevering") TraktContinue.episodeLine(this) else null
-    val detail = listOfNotNull(
-        code,
-        year?.toString(),
-        rating?.let { "$it/10" },
-        progress?.takeIf { it > 0 }?.let { "${it.toInt()}% gezien" },
-        at?.take(10),
-    )
-    return (listOf(kind) + detail).joinToString(" · ")
+    return listOfNotNull(code, detail).joinToString(" · ")
 }
 
 /**

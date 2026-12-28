@@ -56,12 +56,6 @@ private enum class SimklTab(val title: String) {
     PlanToWatch("Wil ik kijken"),
 }
 
-private fun simklDetailLine(entry: SimklEntry, tab: SimklTab): String = listOfNotNull(
-    entry.media?.year?.toString(),
-    if (entry.isMovie) "Film" else "Serie",
-    entry.nextToWatch?.takeIf { tab == SimklTab.Watching }?.let { "Volgende: $it" },
-).joinToString(" · ")
-
 /**
  * Simkl (Apple: `SimklLibraryView`, Google TV: `SimklListScreen`): je kijklijsten en statussen uit
  * Simkl als gewone titels. Een titel opent de gewone detailpagina; bronnen komen uit je eigen
@@ -221,9 +215,16 @@ private fun SimklRowsList(
                     tint = VeyraColors.secondary,
                     modifier = Modifier.size(20.dp),
                 )
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(entry.displayTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(simklDetailLine(entry, tab), color = VeyraColors.faint, fontSize = 12.sp)
+                    // Apple's `SimklEntryLabel`: jaar als grijze onderregel, en bij "Aan het kijken" daaronder
+                    // in cyaan "Volgende: <aflevering>".
+                    entry.media?.year?.let { year ->
+                        Text(year.toString(), color = VeyraColors.secondary, fontSize = 12.sp)
+                    }
+                    entry.nextToWatch?.takeIf { entry.status == "watching" && tab == SimklTab.Watching }?.let { next ->
+                        Text("Volgende: $next", color = VeyraColors.cyan, fontSize = 12.sp)
+                    }
                 }
                 if (item != null) {
                     VeyraChip(text = "Openen", onClick = { onOpenItem(item) })
