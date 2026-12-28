@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -250,7 +251,7 @@ private fun NowContent(
                         items = rail.items,
                         key = { item -> "now:${rail.seedTitle}:${item.key}:${item.title}" },
                     ) { item ->
-                        PosterCard(item = item, onClick = { onOpenItem(item) }, watched = item.watchedState(watchedKeys))
+                        PosterCard(item = item, onClick = { onOpenItem(item) }, streamAvailable = ShelfSourceIndex.hasSource(item), watched = item.watchedState(watchedKeys))
                     }
                 }
             }

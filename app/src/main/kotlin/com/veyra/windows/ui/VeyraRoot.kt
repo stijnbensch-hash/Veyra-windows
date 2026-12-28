@@ -84,6 +84,7 @@ import com.veyra.windows.data.servers.FormatFiltersStore
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.PlayableSource
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import com.veyra.windows.data.servers.ServerStore
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
@@ -345,6 +346,11 @@ fun VeyraRoot(
     var openStreamingProvider by remember { mutableStateOf<StreamingProvider?>(null) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
+    // Bronindex (Apple: `VeyraShelfSourceIndex`): welke titels op een gekoppelde mediaserver staan,
+    // zodat posters en kaarten het streamsymbool tonen. Eén ronde per paar uur, op de achtergrond.
+    LaunchedEffect(accounts) {
+        runCatching { ShelfSourceIndex.refresh(accounts) }
+    }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     LaunchedEffect(playbackSettings.volume) {

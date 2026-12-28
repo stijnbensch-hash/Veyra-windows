@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -370,6 +371,7 @@ private fun ListRecommendationsRow(
                 PosterCard(
                     item = item,
                     onClick = { onOpenItem(item) },
+                    streamAvailable = ShelfSourceIndex.hasSource(item),
                     genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                     modifier = Modifier.width(150.dp),
                 )
@@ -499,6 +501,7 @@ private fun SavedTitlesContent(
                     PosterCard(
                         item = item,
                         onClick = { onOpenItem(item) },
+                        streamAvailable = ShelfSourceIndex.hasSource(item),
                         genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                         watched = item.watchedState(watchedKeys),
                     )

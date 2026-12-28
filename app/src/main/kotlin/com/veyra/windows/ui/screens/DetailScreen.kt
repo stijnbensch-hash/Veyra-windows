@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1624,6 +1625,7 @@ private fun SimilarTitlesRow(
             PosterCard(
                 item = similar,
                 onClick = { onOpenItem(similar) },
+                streamAvailable = ShelfSourceIndex.hasSource(similar),
                 modifier = Modifier.width(130.dp),
                 genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
                 watched = similar.watchedState(watchedKeys),
@@ -1872,6 +1874,7 @@ private fun FranchiseRow(
                 PosterCard(
                     item = film,
                     onClick = { onOpenItem(film) },
+                    streamAvailable = ShelfSourceIndex.hasSource(film),
                     modifier = Modifier.width(130.dp),
                     genre = HomeLogic.genreLabel(film.kind, film.genreIds),
                     watched = film.watchedState(watchedKeys),

@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -269,6 +270,7 @@ fun CatalogScreen(
                         PosterCard(
                             item = item,
                             onClick = { onOpenItem(item) },
+                            streamAvailable = ShelfSourceIndex.hasSource(item),
                             genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                             watched = item.watchedState(watchedKeys),
                         )
