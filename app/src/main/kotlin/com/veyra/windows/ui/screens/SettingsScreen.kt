@@ -457,6 +457,22 @@ fun SettingsScreen(
                             homeLayoutStore?.save(next)
                             onPersonalChange()
                         }
+                        // Eigen planken (MDBList) hebben net als in Apple's indeling elk hun eigen rij
+                        // (`shelf:<id>`), zodat je één plank verplaatst of uitzet zonder de andere te
+                        // raken. Een plank die nog geen plek had, krijgt die direct onder "Eigen planken";
+                        // een plank die niet meer bestaat verdwijnt uit de volgorde (`adoptRows`/`pruneShelves`).
+                        val shelfLists = mdbList.lists
+                        val shelfKeys = remember(shelfLists) { shelfLists.map { HomeLayout.shelfEntry(it.id) } }
+                        val shelfNames = remember(shelfLists) {
+                            shelfLists.associate { HomeLayout.shelfEntry(it.id) to it.name }
+                        }
+                        LaunchedEffect(shelfKeys, homeLayoutStore) {
+                            val migrated = layout.adoptShelves(shelfKeys).pruneShelves(shelfKeys)
+                            if (migrated != layout) {
+                                layout = migrated
+                                homeLayoutStore?.save(migrated)
+                            }
+                        }
                         Card("Indeling") {
                             Text(
                                 text = "Start met",
@@ -493,8 +509,15 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(6.dp))
-                            val rows = layout.orderedRows
-                            rows.forEachIndexed { index, row ->
+                            val entries = layout.orderedKeys.filter { key ->
+                                HomeRow.entries.any { it.key == key } ||
+                                    (HomeLayout.isShelfEntry(key) && key in shelfNames)
+                            }
+                            entries.forEachIndexed { index, key ->
+                                val row = HomeRow.entries.firstOrNull { it.key == key }
+                                val title = row?.title ?: shelfNames[key] ?: return@forEachIndexed
+                                val detail = row?.detail ?: "MDBList-plank"
+                                val visible = if (row != null) layout.isVisible(row) else layout.isShelfVisible(key)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -502,33 +525,38 @@ fun SettingsScreen(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            text = row.title,
+                                            text = title,
                                             color = Color.White,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = row.detail,
+                                            text = detail,
                                             style = MaterialTheme.typography.body2,
                                             color = VeyraColors.secondary,
                                         )
                                     }
                                     VeyraChip(
-                                        text = if (layout.isVisible(row)) "Aan" else "Uit",
-                                        selected = layout.isVisible(row),
-                                        onClick = { saveLayout(layout.setVisible(row, !layout.isVisible(row))) },
+                                        text = if (visible) "Aan" else "Uit",
+                                        selected = visible,
+                                        onClick = {
+                                            saveLayout(
+                                                if (row != null) layout.setVisible(row, !visible)
+                                                else layout.setShelfVisible(key, !visible),
+                                            )
+                                        },
                                     )
                                     VeyraButton(
                                         text = "↑",
                                         enabled = index > 0,
                                         prominent = false,
-                                        onClick = { saveLayout(layout.move(row, -1)) },
+                                        onClick = { saveLayout(layout.moveEntry(key, -1, shelfKeys)) },
                                     )
                                     VeyraButton(
                                         text = "↓",
-                                        enabled = index < rows.lastIndex,
+                                        enabled = index < entries.lastIndex,
                                         prominent = false,
-                                        onClick = { saveLayout(layout.move(row, 1)) },
+                                        onClick = { saveLayout(layout.moveEntry(key, 1, shelfKeys)) },
                                     )
                                 }
                             }

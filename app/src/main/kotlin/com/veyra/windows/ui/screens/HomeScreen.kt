@@ -81,6 +81,7 @@ import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
+import com.veyra.windows.data.home.HomeSectionEntry
 import com.veyra.windows.data.home.HomeGuideLogic
 import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLogic
@@ -885,6 +886,9 @@ private fun HomeContent(
         item(key = key) { content() }
         gapAboveNext = nextGap
     }
+    // De Home-rijen in volgorde, met elke eigen plank (`shelf:<id>`) op zijn eigen plek.
+    val shelfKeys = remember(shelves) { shelves.map { HomeLayout.shelfEntry(it.id) } }
+    val homeEntries = remember(homeLayout, shelfKeys) { homeLayout.visibleSections(shelfKeys) }
     // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
@@ -911,10 +915,33 @@ private fun HomeContent(
                 )
             }
         }
-        // Home-indeling (Apple: `VeyraHomeLayoutStore`): alleen zichtbare rijen, in de gekozen volgorde.
-        val orderedRows = homeLayout.orderedRows.filter { homeLayout.isVisible(it) }
-        orderedRows.forEach { row ->
-        when (row) {
+        // Home-indeling (Apple: `VeyraHomeLayoutStore` + `sections(rowKeys:)`): alleen zichtbare
+        // rijen, in de gekozen volgorde, met elke eigen plank (`shelf:<id>`) als eigen rij.
+        homeEntries.forEach { entry ->
+        when (entry) {
+        is HomeSectionEntry.Shelf -> {
+            val shelfId = HomeLayout.shelfId(entry.key) ?: return@forEach
+            val shelf = shelves.firstOrNull { it.id == shelfId } ?: return@forEach
+            val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
+            if (visible.isNotEmpty()) {
+                block("mdb:${shelf.id}") {
+                    // Apple's `VeyraBentoShelf`: een geplankt kader met de gekleurde titellijn, de bron
+                    // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
+                    // van een plank is `posters`, niet `wide`).
+                    BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
+                        itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        is HomeSectionEntry.Row -> when (entry.row) {
         HomeRow.Continue -> if (showContinueWatching && continueWatching.isNotEmpty()) {
             // Apple: `continueWatchingLimitKey` begrenst de rij op Home; "Alles" opent nog altijd het raster.
             val continueRow = continueWatching.take(continueWatchingLimit.coerceIn(1, 100))
@@ -1195,27 +1222,9 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.Shelves -> {
-        val visibleShelves = shelves.map { shelf -> shelf to PrivacyFilter.visibleCatalog(shelf.items, privacy) }
-            .filter { it.second.isNotEmpty() }
-        visibleShelves.forEach { (shelf, visible) ->
-            block("mdb:${shelf.id}") {
-                // Apple's `VeyraBentoShelf`: een geplankt kader met de gekleurde titellijn, de bron
-                // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
-                // van een plank is `posters`, niet `wide`).
-                BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
-                    itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
-                        PosterCard(
-                            item = item,
-                            watched = item.watchedState(watchedKeys),
-                            onClick = { onOpenItem(item) },
-                            modifier = Modifier.width(PosterCardWidth),
-                        )
-                    }
-                }
-            }
-        }
-        }
+        // Het blok "Eigen planken" levert geen eigen rij meer op: elke plank staat als eigen rij in
+        // de volgorde (`HomeSectionEntry.Shelf`), met dit blok als plek en hoofdschakelaar.
+        HomeRow.Shelves -> Unit
         HomeRow.MusicVideos -> if (musicVideos != null) {
             block("musicvideos") {
                 MusicVideoHomeShelf(
@@ -1224,6 +1233,7 @@ private fun HomeContent(
                     modifier = Modifier.padding(horizontal = HomePagePadding),
                 )
             }
+        }
         }
         }
         }

@@ -68,6 +68,53 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun eachShelfGetsItsOwnEntryUnderShelvesAndKeepsItsPlace() {
+        val first = HomeLayout.shelfEntry(12)
+        val second = HomeLayout.shelfEntry(34)
+        val adopted = HomeLayout.standard.adoptShelves(listOf(first, second))
+        assertEquals("alles", adopted.preset)
+        val keys = adopted.orderedKeys
+        assertEquals(first, keys[keys.indexOf(HomeRow.Shelves.key) + 1])
+        assertEquals(second, keys[keys.indexOf(HomeRow.Shelves.key) + 2])
+        val moved = adopted.moveEntry(first, -1, listOf(first, second))
+        assertEquals(HomeRow.Shelves.key, moved.orderedKeys[moved.orderedKeys.indexOf(first) + 1])
+        assertNull(moved.preset)
+        // Een plank zonder eigen plek staat direct onder "Eigen planken" in `visibleSections`.
+        val sections = HomeLayout.standard.visibleSections(listOf(first, second))
+        val shelfSections = sections.filterIsInstance<HomeSectionEntry.Shelf>().map { it.key }
+        assertEquals(listOf(first, second), shelfSections)
+        val shelvesIndex = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.Shelves }
+        assertEquals(-1, shelvesIndex)
+        val idx = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.MusicVideos }
+        assertEquals(second, (sections[idx - 1] as HomeSectionEntry.Shelf).key)
+    }
+
+    @Test
+    fun hidingShelfOrShelvesBlockRemovesTheShelfRow() {
+        val key = HomeLayout.shelfEntry(7)
+        val adopted = HomeLayout.standard.adoptShelves(listOf(key))
+        assertTrue(adopted.isShelfVisible(key))
+        assertFalse(adopted.setShelfVisible(key, false).isShelfVisible(key))
+        assertTrue(adopted.setShelfVisible(key, false).visibleSections(listOf(key)).none { it is HomeSectionEntry.Shelf })
+        val blockOff = adopted.setVisible(HomeRow.Shelves, false)
+        assertFalse(blockOff.isShelfVisible(key))
+        assertTrue(blockOff.visibleSections(listOf(key)).none { it is HomeSectionEntry.Shelf })
+    }
+
+    @Test
+    fun shelvesThatNoLongerExistArePruned() {
+        val keep = HomeLayout.shelfEntry(1)
+        val gone = HomeLayout.shelfEntry(2)
+        val layout = HomeLayout.standard
+            .adoptShelves(listOf(keep, gone))
+            .setShelfVisible(gone, false)
+            .pruneShelves(listOf(keep))
+        assertTrue(keep in layout.orderedKeys)
+        assertFalse(gone in layout.orderedKeys)
+        assertFalse(gone in layout.hidden)
+    }
+
+    @Test
     fun storeRoundTrips() {
         val file = Files.createTempFile("home-layout", ".json")
         Files.delete(file)

@@ -48,17 +48,29 @@ data class HomeLayout(
 
         val standard: HomeLayout = HomeLayout(preset = "alles")
 
-        /** Alle bekende sleutels, zonder onbekende en zonder dubbels, aangevuld met nieuwe rijen op hun standaardplek. */
+        /** De sleutel waaronder een eigen plank (MDBList-lijst) in de volgorde staat (Apple: `shelf:<uuid>`). */
+        const val SHELF_PREFIX = "shelf:"
+
+        fun shelfEntry(id: Int): String = SHELF_PREFIX + id
+
+        fun isShelfEntry(key: String): Boolean = key.startsWith(SHELF_PREFIX)
+
+        fun shelfId(key: String): Int? = key.removePrefix(SHELF_PREFIX).takeIf { isShelfEntry(key) }?.toIntOrNull()
+
+        /**
+         * Alle bekende sleutels, zonder onbekende en zonder dubbels, aangevuld met nieuwe rijen op hun
+         * standaardplek. Eigen planken (`shelf:<id>`) blijven op hun plek staan; alleen de blokken
+         * worden aangevuld (Apple's `orderedEntries`).
+         */
         fun normalized(order: List<String>): List<String> {
-            val known = HomeRow.entries.map { it.key }
+            val known = HomeRow.entries.map { it.key }.toSet()
             val result = LinkedHashSet<String>()
-            for (key in order) if (key in known) result.add(key)
+            for (key in order) if (key in known || isShelfEntry(key)) result.add(key)
             // Een nieuwe rij komt op zijn standaardplek (na zijn voorganger in de standaardsleutels),
-            // niet achteraan, net als Apple's `orderedEntries`.
+            // niet achteraan, net als Apple's `orderedEntries`. Planken tellen niet mee als plek.
             for (row in HomeRow.entries) {
                 if (row.key in result) continue
                 val defaultIndex = defaultOrder.indexOf(row.key)
-                // Zonder een voorganger die er al staat, vooraan (Apple's `insertionIndex`).
                 var insertAt = 0
                 for (predecessor in defaultOrder.subList(0, defaultIndex).reversed()) {
                     val index = result.indexOf(predecessor)
@@ -77,7 +89,7 @@ data class HomeLayout(
 
         /** Een preset verzet alleen de volgorde: alle rijen blijven aan (Apple: `VeyraHomePreset`). */
         fun preset(id: String, order: List<String>): HomeLayout {
-            val known = HomeRow.entries.map { it.key }
+            val known = HomeRow.entries.map { it.key }.toSet()
             val head = order.filter { it in known }.distinct()
             val rest = defaultOrder.filter { it !in head }
             return HomeLayout(order = head + rest, hidden = emptyList(), preset = id)
@@ -95,20 +107,102 @@ data class HomeLayout(
     fun setVisible(row: HomeRow, visible: Boolean): HomeLayout {
         val nextHidden = hidden.filterNot { it == row.key }.toMutableList()
         if (!visible) nextHidden.add(row.key)
-        return copy(hidden = nextHidden.sortedBy { defaultOrder.indexOf(it) }, preset = null)
+        return copy(hidden = nextHidden.sortedBy { defaultOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, preset = null)
     }
 
-    /** Eén plek omhoog (-1) of omlaag (+1) in de volgorde. */
-    fun move(row: HomeRow, offset: Int): HomeLayout {
-        val keys = orderedKeys.toMutableList()
-        val index = keys.indexOf(row.key)
+    /** Is deze eigen plank op Home te zien? Het blok "Eigen planken" is de hoofdschakelaar. */
+    fun isShelfVisible(key: String): Boolean = isVisible(HomeRow.Shelves) && key !in hidden
+
+    /** Verbergt één eigen plank of zet hem terug; de plank houdt zijn plek in de volgorde. */
+    fun setShelfVisible(key: String, visible: Boolean): HomeLayout {
+        val nextHidden = hidden.filterNot { it == key }.toMutableList()
+        if (!visible) nextHidden.add(key)
+        return copy(hidden = nextHidden, preset = null)
+    }
+
+    /**
+     * Geeft elke bestaande eigen plank die nog geen eigen plek heeft er één, direct onder "Eigen
+     * planken" -- in de volgorde waarin hij nu op Home staat (Apple's `adoptRows`). De preset-keuze
+     * blijft staan: dit is geen keuze van de gebruiker, alleen het vastleggen van de plek die de
+     * plank toch al had.
+     */
+    fun adoptShelves(shelfKeys: List<String>): HomeLayout {
+        val entries = orderedKeys.toMutableList()
+        val anchor = entries.indexOf(HomeRow.Shelves.key)
+        if (anchor < 0) return this
+        val missing = shelfKeys.distinct().filter { it !in entries }
+        if (missing.isEmpty()) return this
+        entries.addAll(anchor + 1, missing)
+        return copy(order = entries)
+    }
+
+    /** Ruimt sleutels op van planken die niet meer bestaan (Apple's `pruneShelves`). */
+    fun pruneShelves(validKeys: Collection<String>): HomeLayout {
+        val valid = validKeys.toSet()
+        val nextOrder = order.filterNot { isShelfEntry(it) && it !in valid }
+        val nextHidden = hidden.filterNot { isShelfEntry(it) && it !in valid }
+        if (nextOrder == order && nextHidden == hidden) return this
+        return copy(order = nextOrder, hidden = nextHidden)
+    }
+
+    /** Eén plek omhoog (-1) of omlaag (+1) in de volgorde voor een blok. */
+    fun move(row: HomeRow, offset: Int): HomeLayout = moveEntry(row.key, offset)
+
+    /**
+     * Verplaatst één rij (een blok of één eigen plank) in de volgorde (Apple's `moveEntry`). Een
+     * plank die nog geen eigen plek had, krijgt die eerst direct onder "Eigen planken", zodat
+     * "omhoog" hem niet per ongeluk naar voren duwt.
+     */
+    fun moveEntry(entry: String, offset: Int, shelfKeys: List<String> = emptyList()): HomeLayout {
+        val entries = orderedKeys.toMutableList()
+        if (isShelfEntry(entry) && entry !in entries) {
+            val anchor = entries.indexOf(HomeRow.Shelves.key)
+            if (anchor >= 0) {
+                val missing = shelfKeys.distinct().filter { it !in entries }
+                entries.addAll(anchor + 1, missing)
+            }
+        }
+        val index = entries.indexOf(entry)
         if (index < 0) return this
         val target = index + offset
-        if (target !in keys.indices) return this
-        val moved = keys.removeAt(index)
-        keys.add(target, moved)
-        return copy(order = keys, preset = null)
+        if (target !in entries.indices) return if (entries == orderedKeys) this else copy(order = entries)
+        val moved = entries.removeAt(index)
+        entries.add(target, moved)
+        return copy(order = entries, preset = null)
     }
+
+    /**
+     * De volgorde zoals Home hem toont (Apple's `sections(rowKeys:)`): elk blok op zijn plek, en elke
+     * eigen plank (`shelf:<id>`) als eigen rij tussen de blokken door. Een plank die nog geen eigen
+     * sleutel in de volgorde heeft, staat direct onder het blok "Eigen planken". Het blok "Eigen
+     * planken" zelf levert geen rij meer op; het is de plek en de hoofdschakelaar van de planken.
+     */
+    fun visibleSections(shelfKeys: List<String>): List<HomeSectionEntry> {
+        val entries = orderedKeys
+        val knownShelves = shelfKeys.toSet()
+        val result = ArrayList<HomeSectionEntry>()
+        for (entry in entries) {
+            if (isShelfEntry(entry)) {
+                if (entry in knownShelves && isShelfVisible(entry)) result.add(HomeSectionEntry.Shelf(entry))
+                continue
+            }
+            val row = HomeRow.entries.firstOrNull { it.key == entry } ?: continue
+            if (row == HomeRow.Shelves) {
+                if (!isVisible(row)) continue
+                val implicit = shelfKeys.filter { it !in entries && isShelfVisible(it) }
+                for (key in implicit) result.add(HomeSectionEntry.Shelf(key))
+                continue
+            }
+            if (isVisible(row)) result.add(HomeSectionEntry.Row(row))
+        }
+        return result
+    }
+}
+
+/** Eén rij in de Home-volgorde: een blok (`HomeRow`) of één eigen plank (`shelf:<id>`). */
+sealed interface HomeSectionEntry {
+    data class Row(val row: HomeRow) : HomeSectionEntry
+    data class Shelf(val key: String) : HomeSectionEntry
 }
 
 /** Een startpunt voor de indeling, te kiezen bij de eerste start en later in Instellingen > Home > Indeling. */
