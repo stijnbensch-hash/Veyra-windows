@@ -93,10 +93,49 @@ data class KronixProgressRow(
     /** Poster en achtergrond die Kronix meestuurt (`/art/...` paden), zodat "Verder kijken" beeld heeft. */
     val poster: String? = null,
     val backdrop: String? = null,
+    /** Een gewiste voortgangsregel: de tussenstand is op een ander toestel gereset. */
+    val deleted: Boolean = false,
 )
 
 /** Een uitkomst van een kijkbeurten-verzending. */
 data class KronixPushResult(val accepted: Int, val duplicates: Int)
+
+/**
+ * Wat Kronix zegt over "bekeken" per titel (Apple: `KronixWatchedKeys`): films en afgekeken series,
+ * begonnen series, en hoeveel afleveringen er daarvan nog open staan. Kronix rekent dat uit met de
+ * uitgezonden afleveringen erbij, wat de app zelf niet weet.
+ */
+data class KronixWatchedKeys(
+    val titles: Set<String> = emptySet(),
+    val started: Set<String> = emptySet(),
+    val left: Map<String, Int> = emptyMap(),
+)
+
+/** Leest het antwoord van `/v1/dev/profiles/<id>/watched-keys` (Apple: `KronixClient.watchedKeys`). */
+internal fun parseKronixWatchedKeys(raw: JSONObject): KronixWatchedKeys {
+    fun contentId(value: String): String = KronixContentIds.toLocal(value.trim())
+    val titles = HashSet<String>()
+    val started = HashSet<String>()
+    val left = HashMap<String, Int>()
+    raw.optJSONArray("titles")?.let { array ->
+        for (i in 0 until array.length()) {
+            array.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { titles += contentId(it) }
+        }
+    }
+    raw.optJSONArray("started")?.let { array ->
+        for (i in 0 until array.length()) {
+            array.optString(i, "").trim().takeIf { it.isNotEmpty() }?.let { started += contentId(it) }
+        }
+    }
+    raw.optJSONObject("left")?.let { map ->
+        for (key in map.keys()) {
+            val id = contentId(key).takeIf { it.isNotEmpty() } ?: continue
+            val count = map.optInt(key, -1)
+            if (count >= 0) left[id] = count
+        }
+    }
+    return KronixWatchedKeys(titles = titles, started = started, left = left)
+}
 
 /** Een wijziging in favorieten, kijklijst of cijfers, onderweg naar Kronix. De laatste per sleutel wint. */
 @Serializable
@@ -299,16 +338,27 @@ object KronixParsers {
     }
 
     fun progressRow(item: JSONObject): KronixProgressRow? {
-        if (item.optBoolean("deleted", false)) return null
         val contentID = item.optString("contentID", "").ifEmpty { item.optString("key", "") }
+        if (contentID.isEmpty()) return null
+        val updatedAt = KronixDates.parse(item.optString("updatedAt")) ?: System.currentTimeMillis()
+        if (item.optBoolean("deleted", false)) {
+            return KronixProgressRow(
+                contentID = contentID,
+                title = "",
+                percent = 0.0,
+                completed = false,
+                updatedAt = updatedAt,
+                deleted = true,
+            )
+        }
         val value = item.optJSONObject("value") ?: return null
-        if (contentID.isEmpty() || !value.has("percent")) return null
+        if (!value.has("percent")) return null
         return KronixProgressRow(
             contentID = contentID,
             title = value.optString("title", ""),
             percent = value.optDouble("percent"),
             completed = value.optBoolean("completed", false),
-            updatedAt = KronixDates.parse(item.optString("updatedAt")) ?: System.currentTimeMillis(),
+            updatedAt = updatedAt,
             audioLanguage = value.optString("audioLanguage", "").ifEmpty { null },
             subtitleLanguage = value.optString("subtitleLanguage", "").ifEmpty { null },
             poster = item.optString("poster", "").ifEmpty { null },

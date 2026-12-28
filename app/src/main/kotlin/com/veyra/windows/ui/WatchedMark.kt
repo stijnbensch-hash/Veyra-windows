@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.TitleKey
+import com.veyra.windows.data.personal.WatchedStatusKeys
 import com.veyra.windows.theme.VeyraColors
 
 /**
@@ -36,16 +37,27 @@ import com.veyra.windows.theme.VeyraColors
 sealed interface WatchedState {
     data object None : WatchedState
     data object Watched : WatchedState
-    data class Partial(val remaining: Int) : WatchedState
+    /** [remaining] is `null` als het aantal openstaande afleveringen onbekend is (dan alleen ◐). */
+    data class Partial(val remaining: Int?) : WatchedState
 }
 
 /**
- * De kijkstand van een titel in een raster, uit de bekeken sleutels van de eigen kijkgeschiedenis
- * (`WatchHistoryStore.watchedKeys()`: "tmdb:movie:123"). Alleen films: de geschiedenis merkt een
- * serie al na één aflevering als "gezien", dus een vinkje op een serie zou onwaar zijn zolang
- * Windows geen afleveringstelling per serie heeft (Apple haalt die uit Trakt of de seizoenen).
+ * De kijkstand van een titel in een raster. Met een [WatchedStatusKeys] (uit geschiedenis, Trakt en
+ * Kronix, zie `buildWatchedStatus`) krijgen ook series hun ✓ of "N te gaan"; een losse set
+ * ("tmdb:movie:123") herkent alleen bekeken films, zoals voorheen.
  */
 fun CatalogItem.watchedState(watchedKeys: Set<String>): WatchedState {
+    val contentId = TitleKey.contentId(TitleKey.of(this))
+    if (watchedKeys is WatchedStatusKeys) {
+        if (contentId != null) {
+            if (watchedKeys.isWatchedKey(contentId)) return WatchedState.Watched
+            if (watchedKeys.hasPartialKey(contentId)) {
+                val left = watchedKeys.partialRemaining(contentId)
+                return if (left != null && left <= 0) WatchedState.Watched else WatchedState.Partial(left)
+            }
+        }
+        return WatchedState.None
+    }
     if (watchHistoryWatched(watchedKeys)) return WatchedState.Watched
     return WatchedState.None
 }
@@ -125,12 +137,47 @@ fun RemainingBadge(remaining: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** Apple's `VeyraWatchedCheckmark.Mark` in amber: het halve cirkeltje voor een begonnen serie. */
+@Composable
+fun StartedMark(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(VeyraColors.background.copy(alpha = 0.92f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(VeyraColors.surface)
+                .border(1.5.dp, VeyraColors.amber, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Contrast,
+                contentDescription = "Gestart",
+                tint = VeyraColors.amber,
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
+}
+
 /** Zet de kijkstand van [state] rechtsboven op een poster (Apple: `traktWatchedCheckmark`, marge 7). */
 @Composable
 fun PosterWatchedMark(state: WatchedState, modifier: Modifier = Modifier) {
     when (state) {
         WatchedState.None -> Unit
         WatchedState.Watched -> WatchedCheckMark(modifier = modifier)
-        is WatchedState.Partial -> RemainingBadge(remaining = state.remaining, modifier = modifier)
+        is WatchedState.Partial -> {
+            val remaining = state.remaining
+            if (remaining != null && remaining > 0) {
+                RemainingBadge(remaining = remaining, modifier = modifier)
+            } else {
+                StartedMark(modifier = modifier)
+            }
+        }
     }
 }

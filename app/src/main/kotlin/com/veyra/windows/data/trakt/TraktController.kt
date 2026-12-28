@@ -39,6 +39,12 @@ data class TraktLibraryState(
     val lists: List<TraktList> = emptyList(),
     val watchedMovies: Set<Long> = emptySet(),
     val watchedShows: Set<Long> = emptySet(),
+    /**
+     * Per serie hoeveel afleveringen je gezien hebt tegenover hoeveel er zijn uitgezonden
+     * (Apple: `TraktStore.watchedShows` → `airedEpisodes`). Nodig voor het verschil tussen
+     * "Bekeken" en "N te gaan" op posters en de titelpagina.
+     */
+    val watchedDetails: WatchedShowDetails = WatchedShowDetails(emptyMap(), emptySet(), emptyMap()),
     val error: String? = null,
 )
 
@@ -290,6 +296,8 @@ class TraktController(
                     lists = lib.lists(access),
                     watchedMovies = runCatching { lib.watchedMovies(access) }.getOrDefault(emptySet()),
                     watchedShows = runCatching { lib.watchedShows(access) }.getOrDefault(emptySet()),
+                    watchedDetails = runCatching { lib.watchedDetails(access) }
+                        .getOrDefault(WatchedShowDetails(emptyMap(), emptySet(), emptyMap())),
                 )
             }
             library = loaded

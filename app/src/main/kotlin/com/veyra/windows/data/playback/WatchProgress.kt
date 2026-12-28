@@ -281,17 +281,29 @@ class WatchProgressStore(
             backdropUrl = entry.backdropUrl ?: backdropUrl,
         )
         if (completed) {
-            if (existing != null && !existing.finished) {
-                entries[index] = withArt(existing).copy(
-                    finished = true,
-                    finishedAt = existing.finishedAt ?: updatedAt,
-                    remotePercent = null,
-                    updatedAt = maxOf(existing.updatedAt, updatedAt),
-                )
-                save()
-            } else if (existing != null && withArt(existing) != existing) {
-                entries[index] = withArt(existing)
-                save()
+            when {
+                // Een titel die op een ander toestel werd afgekeken en hier nog niet bekend was,
+                // krijgt een eigen afgekeken regel. Zonder deze stond een via Kronix bekeken film of
+                // aflevering nergens als "gezien" (geen vink in de afleveringenlijst, geen seizoenstelling).
+                existing == null -> {
+                    val created = remoteEntry(contentId, title, updatedAt, posterUrl, backdropUrl, finished = true) ?: return
+                    entries.add(created)
+                    trim()
+                    save()
+                }
+                !existing.finished -> {
+                    entries[index] = withArt(existing).copy(
+                        finished = true,
+                        finishedAt = existing.finishedAt ?: updatedAt,
+                        remotePercent = null,
+                        updatedAt = maxOf(existing.updatedAt, updatedAt),
+                    )
+                    save()
+                }
+                withArt(existing) != existing -> {
+                    entries[index] = withArt(existing)
+                    save()
+                }
             }
             return
         }
@@ -345,11 +357,102 @@ class WatchProgressStore(
                 remotePercent = p,
             ),
         )
+        trim()
+        save()
+    }
+
+    /**
+     * Een reeks afgekeken kijkbeurten uit Kronix in één keer in de voortgang zetten (één schrijfactie
+     * in plaats van per aflevering). Bestaande afgekeken regels blijven staan; een regel die hier al
+     * stond en nog niet afgekeken was, krijgt de vink "gezien".
+     */
+    @Synchronized
+    fun applyRemoteCompleted(rows: List<RemoteCompletion>) {
+        if (rows.isEmpty()) return
+        val byId = HashMap<String, Int>()
+        entries.forEachIndexed { index, entry -> byId[entry.contentId] = index }
+        var changed = false
+        for (row in rows) {
+            val index = byId[row.contentId]
+            if (index != null) {
+                val existing = entries[index]
+                if (!existing.finished) {
+                    entries[index] = existing.copy(
+                        finished = true,
+                        finishedAt = existing.finishedAt ?: row.updatedAt,
+                        remotePercent = null,
+                        updatedAt = maxOf(existing.updatedAt, row.updatedAt),
+                        posterUrl = existing.posterUrl ?: row.posterUrl,
+                        backdropUrl = existing.backdropUrl ?: row.backdropUrl,
+                    )
+                    changed = true
+                }
+                continue
+            }
+            val created = remoteEntry(
+                contentId = row.contentId,
+                title = row.title,
+                updatedAt = row.updatedAt,
+                posterUrl = row.posterUrl,
+                backdropUrl = row.backdropUrl,
+                finished = true,
+            ) ?: continue
+            byId[row.contentId] = entries.size
+            entries.add(created)
+            changed = true
+        }
+        if (changed) {
+            trim()
+            save()
+        }
+    }
+
+    /** Een regel voor een titel of aflevering die alleen via Kronix binnenkwam. `null` bij een onbekende vorm. */
+    private fun remoteEntry(
+        contentId: String,
+        title: String,
+        updatedAt: Long,
+        posterUrl: String?,
+        backdropUrl: String?,
+        finished: Boolean,
+    ): WatchProgressEntry? {
+        val parts = contentId.split(':')
+        if (parts.size < 3 || parts[0] != "tmdb") return null
+        val tmdbId = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val isMovie = parts[1] == "movie" && parts.size == 3
+        val isEpisode = parts[1] == "tv" && parts.size >= 5
+        if (!isMovie && !isEpisode) return null
+        val season = if (isEpisode) parts[3].toIntOrNull() else null
+        val episode = if (isEpisode) parts[4].toIntOrNull() else null
+        if (isEpisode && (season == null || episode == null)) return null
+        val cleanTitle = title.trim().take(300).ifEmpty { contentId }
+        return WatchProgressEntry(
+            contentId = contentId,
+            kind = if (isEpisode) "episode" else "movie",
+            title = cleanTitle,
+            seriesTitle = if (isEpisode) cleanTitle else null,
+            queryTitle = cleanTitle,
+            season = season,
+            episode = episode,
+            tmdbId = tmdbId,
+            posterUrl = posterUrl,
+            backdropUrl = backdropUrl,
+            positionSeconds = 0.0,
+            durationSeconds = 0.0,
+            updatedAt = updatedAt,
+            finished = finished,
+            finishedAt = if (finished) updatedAt else null,
+            // Afgekeken van elders: herkenbaar als externe regel, zodat een wissing bij Kronix haar
+            // weer wegneemt en een eigen afspeelbeurt of handmatige vink haar overneemt.
+            remotePercent = if (finished) 100.0 else null,
+        )
+    }
+
+    private fun trim() {
         while (entries.size > MAX_ENTRIES) {
             val oldest = entries.minByOrNull { it.updatedAt } ?: break
             entries.remove(oldest)
         }
-        save()
     }
 
     /**
@@ -400,10 +503,7 @@ class WatchProgressStore(
         val index = entries.indexOfFirst { it.contentId == entry.contentId }
         if (index >= 0) entries[index] = entry else entries.add(entry)
         // Begrensd houden, zoals Apple's begrensde geschiedenis: de oudste regels vallen weg.
-        while (entries.size > MAX_ENTRIES) {
-            val oldest = entries.minByOrNull { it.updatedAt } ?: break
-            entries.remove(oldest)
-        }
+        trim()
         save()
     }
 
@@ -417,7 +517,9 @@ class WatchProgressStore(
     val path: Path get() = file
 
     companion object {
-        private const val MAX_ENTRIES = 250
+        // Ruim genoeg voor een hele Kronix-geschiedenis aan afgekeken afleveringen, zodat
+        // seizoenstellingen en vinkjes niet wegvallen zodra je veel hebt gekeken.
+        private const val MAX_ENTRIES = 2_000
         fun formatId(seriesTmdbId: Long?, season: Int?, episode: Int?): String =
             if (seriesTmdbId != null && season != null && episode != null) {
                 "tmdb:tv:$seriesTmdbId:$season:$episode".lowercase(Locale.ROOT)
@@ -426,3 +528,12 @@ class WatchProgressStore(
             }
     }
 }
+
+/** Eén afgekeken titel of aflevering van elders (Kronix-geschiedenis) om in de voortgang te zetten. */
+data class RemoteCompletion(
+    val contentId: String,
+    val title: String,
+    val updatedAt: Long,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+)

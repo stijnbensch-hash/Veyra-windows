@@ -12,6 +12,7 @@ import com.veyra.windows.data.personal.TitleRating
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchEvent
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.playback.RemoteCompletion
 import com.veyra.windows.data.playback.WatchProgressStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -165,6 +166,14 @@ class KronixController(
     var pendingOutbox by mutableStateOf(outbox.pendingCount())
         private set
 
+    /**
+     * Wat Kronix zegt over "bekeken": films en afgekeken series, begonnen series en hoeveel
+     * afleveringen er nog open staan (Apple: `KronixWatchedMirror.keys`). Bron voor de
+     * kijkstand op posters en afleveringen naast de eigen geschiedenis en Trakt.
+     */
+    var watchedKeys by mutableStateOf(KronixWatchedKeys())
+        private set
+
     /** Roept de app aan als er van buitenaf iets in de geschiedenis of lijsten veranderde (voor hertekenen). */
     var onDataChanged: () -> Unit = {}
 
@@ -269,6 +278,7 @@ class KronixController(
         pendingOutbox = 0
         lastSync = null
         lastPositionSent.clear()
+        watchedKeys = KronixWatchedKeys()
         refreshLinkState()
         social?.reset()
         message = "Kronix is ontkoppeld."
@@ -281,6 +291,7 @@ class KronixController(
         store.saveCursor(null)
         store.saveLastSync(0L)
         lastPositionSent.clear()
+        watchedKeys = KronixWatchedKeys()
         refreshLinkState()
         lastSync = null
         social?.reset()
@@ -335,6 +346,10 @@ class KronixController(
             head = latest?.nextCursor
         }
         pullHistory()
+        // Meteen na de geschiedenis: wat Kronix als "bekeken" rekent, met de uitgezonden
+        // afleveringen erbij (Apple: `KronixHistorySync.cycle` → `client.watchedKeys()`).
+        // Faalt dit, dan blijft de ronde gewoon slagen en telt wat de geschiedenis al weet.
+        runCatching { pullWatchedKeys() }
         pullProgress()
         pullLibrary()
         queueLocalHistory()
@@ -346,19 +361,32 @@ class KronixController(
 
     // MARK: - Lezen
 
+    private suspend fun pullWatchedKeys() {
+        val keys = api.watchedKeys()
+        watchedKeys = keys
+    }
+
     private suspend fun pullHistory(): Int {
         var before: String? = null
         var added = 0
-        val known = historyStore.all().mapTo(HashSet()) { it.id }
+        val existing = historyStore.all()
+        val known = existing.mapTo(HashSet()) { it.id }
+        // Een eigen kijkbeurt gaat met een vaste UUID naar Kronix (`KronixEventRules.serverId`);
+        // komt hij via de geschiedenis terug, dan is dat dezelfde beurt en geen tweede regel.
+        val knownServerIds = existing.mapTo(HashSet()) { KronixEventRules.serverId(it.id) }
         for (page in 0 until MAX_HISTORY_PAGES) {
             val (items, next) = api.history(before, 500)
             val events = items.mapNotNull { kronixEventFromHistory(it) }
-            val fresh = events.filter { it.id !in known }
+            val fresh = events.filter { it.id !in known && it.id !in knownServerIds }
             if (fresh.isNotEmpty()) {
                 historyStore.merge(fresh)
                 known += fresh.map { it.id }
+                knownServerIds += fresh.map { KronixEventRules.serverId(it.id) }
                 added += fresh.size
             }
+            // Niet alleen de nieuwe regels: ook wat al in de geschiedenis stond van een andere
+            // versie (vóór de voortgangsregistratie) geeft zijn afleveringen en films hun vink.
+            markCompletedInProgress(events)
             before = next ?: break
             if (page > 0 && fresh.isEmpty()) break
             if (events.isEmpty()) break
@@ -366,9 +394,36 @@ class KronixController(
         return added
     }
 
+    /** Voltooide kijkbeurten uit Kronix geven de afleveringen en films ook hun vink in de voortgang. */
+    private fun markCompletedInProgress(events: List<WatchEvent>) {
+        val rows = events.filter { it.completed }.mapNotNull { event ->
+            event.contentId.takeIf { it.startsWith("tmdb:") }?.let { id ->
+                RemoteCompletion(
+                    contentId = id,
+                    title = event.title,
+                    updatedAt = event.startedAt,
+                )
+            }
+        }
+        progressStore.applyRemoteCompleted(rows)
+    }
+
     private suspend fun pullProgress() {
         val rows = api.progress(200)
         for (row in rows) {
+            if (row.deleted) {
+                // Een gewiste voortgangsregel ("Voortgang resetten" op een ander toestel) haalt de
+                // tussenstand weg die Kronix hier eerder neerzette.
+                progressStore.applyRemote(
+                    contentId = row.contentID,
+                    title = row.title,
+                    percent = null,
+                    completed = false,
+                    updatedAt = row.updatedAt,
+                    deleted = true,
+                )
+                continue
+            }
             progressStore.applyRemote(
                 contentId = row.contentID,
                 title = row.title,
@@ -797,18 +852,38 @@ class KronixController(
         if (changes.isEmpty()) return
         val progressChanges = ArrayList<KronixLibraryChangedRow>()
         val libraryKinds = HashSet<String>()
+        var watchChanged = false
+        val existing = historyStore.all()
+        val knownIds = existing.mapTo(HashSet()) { it.id }
+        val knownServerIds = existing.mapTo(HashSet()) { KronixEventRules.serverId(it.id) }
         for (change in changes) {
             val event = change.event
             if (event != null) {
+                watchChanged = true
                 if (change.hidden) {
                     historyStore.remove(event.id)
+                    existing.firstOrNull { KronixEventRules.serverId(it.id) == event.id }?.let {
+                        historyStore.remove(it.id)
+                        knownIds.remove(it.id)
+                    }
+                    knownIds.remove(event.id)
                 } else {
                     val mapped = kronixEventFromFeed(event)
-                    if (mapped != null) historyStore.merge(listOf(mapped))
+                    if (mapped != null) {
+                        // Eigen kijkbeurt die via de live feed terugkomt: al in de geschiedenis
+                        // onder de lokale id, niet nogmaals toevoegen.
+                        if (mapped.id !in knownIds && mapped.id !in knownServerIds) {
+                            historyStore.merge(listOf(mapped))
+                            knownIds += mapped.id
+                            knownServerIds += KronixEventRules.serverId(mapped.id)
+                            markCompletedInProgress(listOf(mapped))
+                        }
+                    }
                 }
             }
             val removal = change.removalContentID
             if (removal != null) {
+                watchChanged = true
                 if (removal == "*") {
                     historyStore.removeKronix()
                 } else {
@@ -822,6 +897,7 @@ class KronixController(
                 else if (library.kind in LIBRARY_KINDS) libraryKinds += library.kind
             }
         }
+        if (watchChanged) runCatching { pullWatchedKeys() }
         for (row in progressChanges) applyProgressChange(row)
         if (libraryKinds.isNotEmpty()) {
             runCatching { withContext(Dispatchers.IO) { refreshLibraryOnly() } }
@@ -831,10 +907,15 @@ class KronixController(
     private fun applyProgressChange(row: KronixLibraryChangedRow) {
         val contentId = row.contentID.ifEmpty { row.key }
         if (contentId.isEmpty()) return
-        if (row.deleted || row.percent == null || row.percent <= 0.0) {
+        if (row.deleted) {
+            progressStore.applyRemote(contentId, row.title, null, false, row.updatedAt, deleted = true)
+        } else if (row.completed) {
+            // Een afgekeken rij heeft niet altijd een percentage: "gezien" wint van het percentage.
+            progressStore.applyRemote(contentId, row.title, row.percent ?: 100.0, true, row.updatedAt)
+        } else if (row.percent == null || row.percent <= 0.0) {
             progressStore.applyRemote(contentId, row.title, null, false, row.updatedAt, deleted = true)
         } else {
-            progressStore.applyRemote(contentId, row.title, row.percent, row.completed, row.updatedAt)
+            progressStore.applyRemote(contentId, row.title, row.percent, false, row.updatedAt)
         }
     }
 
@@ -844,7 +925,8 @@ class KronixController(
     }
 
     companion object {
-        private const val MAX_HISTORY_PAGES = 5
+        // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
+        private const val MAX_HISTORY_PAGES = 250
         private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating")
     }
 }

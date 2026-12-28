@@ -99,6 +99,9 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.PosterWatchedMark
+import com.veyra.windows.ui.WatchedState
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
@@ -207,6 +210,8 @@ fun HomeScreen(
     iptvRepository: IptvRepository? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
+    /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
+    watchedKeys: Set<String> = emptySet(),
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
     if (!client.hasToken) {
@@ -485,6 +490,7 @@ fun HomeScreen(
             providers = current.providers,
             onOpenStreaming = onOpenStreaming,
             mdbList = mdbList,
+            watchedKeys = watchedKeys,
         )
     }
 }
@@ -510,6 +516,7 @@ private fun HomeContent(
     providers: List<StreamingProvider> = emptyList(),
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     mdbList: MdbListController? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -720,6 +727,7 @@ private fun HomeContent(
                                 title = item.title,
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
+                                watched = item.watchedState(watchedKeys),
                             )
                         }
                     }
@@ -736,6 +744,7 @@ private fun HomeContent(
                                 title = item.title,
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
+                                watched = item.watchedState(watchedKeys),
                             )
                         }
                     }
@@ -844,6 +853,7 @@ private fun HomeContent(
                                     item = item,
                                     label = shared.from,
                                     isNew = shared.isNew,
+                                    watched = item.watchedState(watchedKeys),
                                     onClick = {
                                         val controller = social
                                         if (controller != null) {
@@ -875,6 +885,7 @@ private fun HomeContent(
                                 item = item,
                                 label = if (episodes > 1) "${friend.displayName} · $episodes afleveringen" else friend.displayName,
                                 isNew = false,
+                                watched = item.watchedState(watchedKeys),
                                 onClick = { onOpenItem(item) },
                                 onRemove = null,
                                 modifier = Modifier.width(PosterCardWidth),
@@ -896,6 +907,7 @@ private fun HomeContent(
                                 title = item.title,
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
+                                watched = item.watchedState(watchedKeys),
                             )
                         }
                     }
@@ -1300,6 +1312,8 @@ private fun WideCard(
     watchProgress: Float? = null,
     /** Streamingdienst: het logo past in de kaart in plaats van het beeld te vullen (Apple: `artFills: false`). */
     logoFit: Boolean = false,
+    /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
+    watched: WatchedState = WatchedState.None,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1386,6 +1400,12 @@ private fun WideCard(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
                             ),
                         ),
+                )
+            }
+            if (watched != WatchedState.None) {
+                PosterWatchedMark(
+                    state = watched,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                 )
             }
             // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
@@ -1482,6 +1502,7 @@ private fun SocialPosterCard(
     item: CatalogItem,
     label: String,
     isNew: Boolean,
+    watched: WatchedState = WatchedState.None,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -1519,6 +1540,12 @@ private fun SocialPosterCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            if (watched != WatchedState.None) {
+                PosterWatchedMark(
+                    state = watched,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+                )
+            }
             if (isNew) {
                 Box(
                     modifier = Modifier

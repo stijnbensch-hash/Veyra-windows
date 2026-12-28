@@ -63,6 +63,7 @@ import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.buildWatchedStatus
 import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.PlaybackRequest
@@ -315,6 +316,21 @@ fun VeyraRoot(
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
     kronixController.onDataChanged = personalChanged
+    // De kijkstand voor alle posters en titelpagina's: eigen geschiedenis, Trakt en Kronix samen
+    // (Apple: `VeyraWatchedCheckmark` leest `TraktStore`, dat door Kronix' spiegel wordt gevuld).
+    val watchedStatusKeys = remember(
+        personalVersion,
+        historyStore,
+        traktController.library,
+        kronixController.watchedKeys,
+    ) {
+        buildWatchedStatus(
+            events = historyStore.all(),
+            traktMovies = traktController.library.watchedMovies,
+            traktShows = traktController.library.watchedDetails,
+            kronix = kronixController.watchedKeys,
+        )
+    }
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
     var openCollectionId by remember { mutableStateOf<String?>(null) }
     // De officiële TMDB-filmreeks die op dat moment open staat ("Alles" in de Filmreeks-rij).
@@ -693,14 +709,14 @@ fun VeyraRoot(
                                 onBack = { openStreamingProvider = null },
                                 onOpenItem = openItem,
                                 privacy = privacyGate,
-                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                watchedKeys = watchedStatusKeys,
                             )
                             openOfficialCollection != null -> OfficialCollectionScreen(
                                 collectionId = openOfficialCollection!!.first,
                                 name = openOfficialCollection!!.second,
                                 client = client,
                                 collections = collectionsStore,
-                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                watchedKeys = watchedStatusKeys,
                                 version = personalVersion,
                                 onBack = { openOfficialCollection = null },
                                 onOpenItem = openItem,
@@ -745,11 +761,12 @@ fun VeyraRoot(
                                 },
                                 onOpenOfficialCollection = { id, name -> openOfficialCollection = id to name },
                                 privacy = privacyGate,
+                                watchedStatusKeys = watchedStatusKeys,
                             )
                             openCollectionId != null -> CollectionDetailScreen(
                                 collectionId = openCollectionId!!,
                                 collections = collectionsStore,
-                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                watchedKeys = watchedStatusKeys,
                                 version = personalVersion,
                                 onBack = { openCollectionId = null },
                                 onOpenItem = openItem,
@@ -781,6 +798,7 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
+                                    watchedKeys = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
                                     iptvStore = iptvStore,
@@ -804,6 +822,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     onOpenSettings = openSettings,
                                     privacy = privacyGate,
+                                    watchedStatusKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Movies -> CatalogScreen(
                                     kind = MediaKind.Movie,
@@ -813,7 +832,7 @@ fun VeyraRoot(
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
@@ -823,7 +842,7 @@ fun VeyraRoot(
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
                                     accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
@@ -841,7 +860,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     version = personalVersion,
                                     privacy = privacyGate,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
@@ -849,7 +868,7 @@ fun VeyraRoot(
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     client = client,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,
@@ -868,7 +887,7 @@ fun VeyraRoot(
                                     onOpen = { id -> openCollectionId = id },
                                     onPersonalChange = personalChanged,
                                     privacy = privacyGate,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Search -> SearchScreen(
                                     client = client,
@@ -876,7 +895,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     privacy = privacyGate,
                                     history = searchHistoryStore,
-                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                    watchedKeys = watchedStatusKeys,
                                 )
                                 VeyraDestination.Live -> LiveTvScreen(
                                     store = iptvStore,

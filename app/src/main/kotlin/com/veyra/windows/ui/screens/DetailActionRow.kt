@@ -411,11 +411,13 @@ private fun WatchedToggleButton(
             } else if (seriesId != null) {
                 if (mark) {
                     // Apple's "bekeken" voor een serie is de hele serie: alle uitgezonden afleveringen.
+                    val events = ArrayList<WatchEvent>()
                     progressStore?.let { store ->
                         for (season in seasons.filter { it.number > 0 && it.episodeCount > 0 }) {
                             for (number in 1..season.episodeCount) {
+                                val episodeId = PlaybackRequest.contentId(seriesId, true, season.number, number, null)
                                 store.markWatched(
-                                    contentId = PlaybackRequest.contentId(seriesId, true, season.number, number, null),
+                                    contentId = episodeId,
                                     kind = "episode",
                                     title = "Aflevering $number",
                                     seriesTitle = item.title,
@@ -427,16 +429,33 @@ private fun WatchedToggleButton(
                                     posterUrl = item.posterUrl(),
                                     backdropUrl = item.backdropUrl(),
                                 )
+                                // Ook als kijkbeurt in de geschiedenis, zodat Kronix (en Trakt) de
+                                // gemarkeerde afleveringen van deze pc meekrijgen.
+                                events += WatchEvent(
+                                    id = "watched:$episodeId:$stamp",
+                                    contentId = episodeId,
+                                    title = "Aflevering $number",
+                                    kind = "episode",
+                                    seriesTitle = item.title,
+                                    season = season.number,
+                                    episode = number,
+                                    startedAt = stamp,
+                                    completed = true,
+                                    source = WatchEvent.SOURCE_LOCAL,
+                                )
                             }
                         }
                     }
+                    if (events.isNotEmpty()) history.merge(events)
                 } else {
                     progressStore?.forgetSeriesEpisodes(seriesId)
                     if (seriesContentId != null) history.removeContentAndEpisodes(seriesContentId)
                 }
             }
             onPersonalChange()
-            if (mark && isMovie) kronix?.syncNow()
+            // Wat je net als bekeken markeerde gaat als kijkbeurt(en) de wachtrij in; een ronde
+            // stuurt ze door (Apple: de kijkbeurt in `VeyraWatchHistory` met Kronix aan).
+            if (mark && kronix?.linked == true) kronix.onWatchStopped()
             updating = false
             if (trakt?.linked == true && trakt.configured && tmdbId != null) {
                 val title = TraktTitle(

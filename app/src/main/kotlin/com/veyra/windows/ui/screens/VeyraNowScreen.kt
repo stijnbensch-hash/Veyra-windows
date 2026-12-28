@@ -90,6 +90,8 @@ fun VeyraNowScreen(
     onOpenItem: (CatalogItem) -> Unit,
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
+    /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); null valt terug op de geschiedenis. */
+    watchedStatusKeys: Set<String>? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -112,9 +114,8 @@ fun VeyraNowScreen(
     val privacyState = privacy?.store?.state
     // De kijkstand op de posters (Apple: het ✓-merkteken via `traktWatchedCheckmark`); vergrendeld
     // met de privacykluis toont de pagina geen kijkgeschiedenis, dus dan geen merktekens.
-    val watchedKeys = remember(version, history, privacyLocked) {
-        if (privacyLocked == true) emptySet() else history.watchedKeys()
-    }
+    val fallbackWatchedKeys = remember(version, history) { history.watchedKeys() }
+    val watchedKeys = if (privacyLocked == true) emptySet() else watchedStatusKeys ?: fallbackWatchedKeys
 
     LaunchedEffect(client, attempt, version, privacyLocked, privacyState) {
         state = NowLoad.Loading

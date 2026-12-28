@@ -91,6 +91,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraBackButton
@@ -142,6 +143,8 @@ fun DetailScreen(
     mdbList: MdbListController? = null,
     journal: JournalStore? = null,
     progressStore: WatchProgressStore? = null,
+    /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); leeg of null valt terug op de geschiedenis. */
+    watchedStatusKeys: Set<String>? = null,
 ) {
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
@@ -154,10 +157,15 @@ fun DetailScreen(
     var similarTitles by remember(item.key) { mutableStateOf<List<CatalogItem>>(emptyList()) }
     var cast by remember(item.key) { mutableStateOf<List<CastPerson>>(emptyList()) }
     var reviews by remember(item.key) { mutableStateOf<List<Review>>(emptyList()) }
-    val watched = remember(item.key, personalVersion, history) {
-        TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
+    val watchedState = remember(item.key, personalVersion, history, watchedStatusKeys) {
+        watchedStatusKeys?.let { item.watchedState(it) }
+            ?: TitleKey.contentId(TitleKey.of(item))
+                ?.let { if (history.isWatched(it)) WatchedState.Watched else WatchedState.None }
+            ?: WatchedState.None
     }
-    val watchedKeys = remember(personalVersion, history) { history.watchedKeys() }
+    val watched = watchedState == WatchedState.Watched
+    val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
+    val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
 
     // Clearlogo boven de titel, zoals Apple's titelpagina (`VeyraTitleLogo`); valt terug op tekst.
     LaunchedEffect(item.key, client) {
@@ -320,6 +328,7 @@ fun DetailScreen(
             kronix = kronix,
             journal = journal,
             history = history,
+            watchedStatusKeys = watchedStatusKeys,
             randomEpisode = { seasons -> pickRandomEpisode(client, item.id, seasons) },
             logoUrl = logoUrl,
             mdbScores = mdbScores,
@@ -777,6 +786,7 @@ private fun SeriesDetailPage(
     kronix: KronixController?,
     journal: JournalStore?,
     history: WatchHistoryStore,
+    watchedStatusKeys: Set<String>?,
     randomEpisode: suspend (List<SeriesSeason>) -> SeriesEpisode?,
     logoUrl: String?,
     mdbScores: MdbScores?,
@@ -798,7 +808,8 @@ private fun SeriesDetailPage(
     onRetryEpisodes: () -> Unit,
     progressStore: WatchProgressStore?,
 ) {
-    val watchedKeys = remember(personalVersion, history) { history.watchedKeys() }
+    val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
+    val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (wide) {
@@ -836,6 +847,7 @@ private fun SeriesDetailPage(
                             seasons = seasons.orEmpty(),
                             progressStore = progressStore,
                             personalVersion = personalVersion,
+                            watchedStatusKeys = watchedStatusKeys,
                         )
                         continueTarget?.let { target ->
                             VeyraButton(
@@ -1051,6 +1063,7 @@ private fun SeriesHeader(
     seasons: List<SeriesSeason>,
     progressStore: WatchProgressStore?,
     personalVersion: Int,
+    watchedStatusKeys: Set<String>? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1114,7 +1127,18 @@ private fun SeriesHeader(
                         fontSize = 15.sp,
                     )
                 }
-                val badge = remember(item.key, seasons, personalVersion, progressStore) {
+                val statusLabel = remember(item.key, watchedStatusKeys) {
+                    watchedStatusKeys?.let { keys ->
+                        when (val status = item.watchedState(keys)) {
+                            WatchedState.Watched -> "Bekeken"
+                            is WatchedState.Partial -> status.remaining?.let { left ->
+                                if (left == 1) "1 te gaan" else "$left te gaan"
+                            } ?: "Gestart"
+                            WatchedState.None -> null
+                        }
+                    }
+                }
+                val badge = statusLabel ?: remember(item.key, seasons, personalVersion, progressStore) {
                     seriesWatchedBadgeText(item.id, seasons, progressStore)
                 }
                 if (badge != null) {

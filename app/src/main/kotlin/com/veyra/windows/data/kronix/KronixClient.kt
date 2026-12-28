@@ -49,6 +49,12 @@ interface KronixApi {
     /** De geschiedenis van Kronix, nieuwste pagina eerst; `next` is de cursor voor de volgende pagina. */
     suspend fun history(before: String? = null, limit: Int = 500): Pair<List<KronixHistoryItem>, String?>
 
+    /**
+     * Welke films en series bekeken zijn, welke series begonnen zijn en hoeveel afleveringen daarvan
+     * nog open staan. Mag ontbreken op een namaak-API; de standaard is dan "niets bekend".
+     */
+    suspend fun watchedKeys(): KronixWatchedKeys = KronixWatchedKeys()
+
     /** Alle voortgangsregels (waar je gestopt bent), nieuwste eerst, hoogstens [maxRows]. */
     suspend fun progress(maxRows: Int = 200): List<KronixProgressRow>
 
@@ -192,6 +198,12 @@ class KronixClient(
             after = answer.optString("next", "").ifEmpty { null }
         } while (after != null && rows.size < 5_000)
         return rows
+    }
+
+    override suspend fun watchedKeys(): KronixWatchedKeys {
+        val profile = profileIDOrThrow()
+        val answer = JSONObject(getText("/v1/dev/profiles/$profile/watched-keys"))
+        return parseKronixWatchedKeys(answer)
     }
 
     override suspend fun pushLibrary(changes: List<KronixLibraryChange>) {
