@@ -59,7 +59,7 @@ object SettingsSearch {
                 "Nieuw uitgebracht tonen", "Aanbevelingen op basis van je kijkgeschiedenis",
                 "Sport en jouw teams", "Nieuw op je zenders",
                 "Volgende uit je rij als kaart tonen", "Mijn rij", "Rij leegmaken", "Kijkgeheugen", "Kijkgeheugen wissen",
-                "Je volgt", "Volglijst",
+                "Je volgt", "Volglijst", "Dupliceren",
                 "Hero tonen op Home", "Hero", "Op je smaak", "Alleen onbekeken",
                 "Kaartcarrousel", "Schermvullend, wisselt", "Vast schermvullend",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",

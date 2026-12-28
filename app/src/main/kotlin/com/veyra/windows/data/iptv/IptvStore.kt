@@ -31,6 +31,60 @@ data class IptvPersistedState(
     val multiviewChannelIds: List<String> = emptyList(),
 )
 
+/** Zuivere regels voor een koperende IPTV-aanbieder (Apple: `IPTVProviderSettingsCopy`). */
+object IptvProviderCopy {
+    /**
+     * "Naam" wordt "Naam2", en als die er al is "Naam3". Een kopie van "Naam2" heet "Naam3", niet
+     * "Naam22" (Apple's `suggestedName`).
+     */
+    fun suggestedName(name: String, existing: Set<String>): String {
+        val base = name.replace(Regex("\\d+$"), "").ifBlank { name }
+        val taken = existing.map { it.lowercase() }.toSet()
+        var n = 2
+        while ("${base}${n}".lowercase() in taken) n += 1
+        return "$base$n"
+    }
+
+    /**
+     * De nieuwe staat na het dupliceren van [sourceId] als [newId]: de provider erbij, en de
+     * favorieten, recente zenders, multiview, mappen en verborgen categorieën van de bron ook
+     * onder het nieuwe id (de zender-id's zijn `xt-<provider>-…` of `m3u-<provider>-…`).
+     */
+    fun duplicate(
+        current: IptvPersistedState,
+        sourceId: String,
+        newId: String = UUID.randomUUID().toString(),
+    ): IptvPersistedState? {
+        val original = current.providers.firstOrNull { it.id == sourceId } ?: return null
+        if (current.providers.size >= IptvStore.MAX_PROVIDERS) return null
+        val existing = current.providers.map { it.name.ifBlank { it.displayName } }.toSet()
+        val copy = original.copy(
+            id = newId,
+            name = suggestedName(original.name.ifBlank { original.displayName }, existing),
+        )
+        fun mapId(channelId: String): String? = when {
+            channelId.startsWith("xt-$sourceId-") -> "xt-$newId-" + channelId.removePrefix("xt-$sourceId-")
+            channelId.startsWith("m3u-$sourceId-") -> "m3u-$newId-" + channelId.removePrefix("m3u-$sourceId-")
+            else -> null
+        }
+        fun mapped(list: List<String>): List<String> = list + list.mapNotNull { mapId(it) }
+        val copiedFolders = current.folders.mapNotNull { folder ->
+            val ids = folder.channelIds.mapNotNull { mapId(it) }
+            if (ids.isEmpty()) null else folder.copy(id = UUID.randomUUID().toString(), channelIds = ids)
+        }
+        return current.copy(
+            providers = current.providers + copy,
+            favoriteChannelIds = mapped(current.favoriteChannelIds),
+            recentChannelIds = mapped(current.recentChannelIds).distinct().take(IptvStore.MAX_RECENT),
+            multiviewChannelIds = mapped(current.multiviewChannelIds).distinct().take(IptvStore.MAX_MULTIVIEW),
+            folders = (current.folders + copiedFolders).take(LiveFolders.MAX_FOLDERS),
+            hiddenCategories = current.hiddenCategories +
+                current.hiddenCategories.filter { it.startsWith("$sourceId:") }
+                    .map { "$newId:${it.removePrefix("$sourceId:")}" },
+        )
+    }
+}
+
 /**
  * Bewaart IPTV-providers, favorieten, recente zenders, mappen, gevolgde titels en bekeken uitzendingen
  * in `%APPDATA%\Veyra\iptv.json`. Het wachtwoord van een Xtream-provider staat in de [SecretVault]
@@ -163,6 +217,23 @@ class IptvStore(
             hiddenCategories = current.hiddenCategories.filterNot { it.startsWith("$id:") },
             lastChannelId = current.lastChannelId?.takeUnless { it.isChannelOf(id) },
         )
+    }
+
+    /**
+     * Maakt een tweede aanbieder met dezelfde gegevens en alles wat bij de eerste is ingesteld:
+     * favorieten, recente zenders, mappen, verborgen categorieën en de laatst bekeken zender
+     * (Apple: `IPTVConfigurationStore.duplicateProvider`). De kopie krijgt een nieuw id en een
+     * naam als "Naam2". Geeft de nieuwe aanbieder terug, of null als de bron niet bestaat of
+     * het maximum aan aanbieders is bereikt.
+     */
+    fun duplicateProvider(id: String): IptvProvider? {
+        var copy: IptvProvider? = null
+        update { current ->
+            val next = IptvProviderCopy.duplicate(current, id) ?: return@update current
+            copy = next.providers.lastOrNull()
+            next
+        }
+        return copy
     }
 
     fun setProviderEnabled(id: String, enabled: Boolean) = update { current ->

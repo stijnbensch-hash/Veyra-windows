@@ -303,6 +303,17 @@ fun IptvSettingsSection(
                                 )
                                 VeyraButton(text = "Annuleren", onClick = { confirmRemove = null })
                             } else {
+                                VeyraButton(
+                                    text = "Dupliceren",
+                                    onClick = {
+                                        val copy = runCatching { store.duplicateProvider(provider.id) }.getOrNull()
+                                        if (copy == null) {
+                                            message = "Dupliceren lukte niet." to false
+                                        } else {
+                                            message = "Kopie toegevoegd: ${copy.displayName}" to true
+                                        }
+                                    },
+                                )
                                 VeyraButton(text = "Verwijderen", onClick = { confirmRemove = provider.id })
                             }
                         }
