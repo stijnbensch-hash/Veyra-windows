@@ -52,7 +52,7 @@ class HomeLayoutTest {
             listOf(
                 "volgende", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
                 "gedeeld", "vrienden", "kijklijst", "shelves", "muziekvideos", "vandaag", "live", "queue",
-                "voorJou", "meerzoals",
+                "voorJou", "meerzoals", "sport",
             ),
             normalized,
         )

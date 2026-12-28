@@ -928,6 +928,9 @@ fun VeyraRoot(
                                     kronixCalendar = if (kronixController.linked) kronixController.calendar else emptyList(),
                                     iptvStore = iptvStore,
                                     iptvRepository = iptvRepository,
+                                    sportsStore = sportsStore,
+                                    sportsClient = espnClient,
+                                    onOpenSports = { destination = VeyraDestination.Sports },
                                     onPlayLive = { request, onFinished ->
                                         liveOnFinished = onFinished
                                         liveStartedAt = System.currentTimeMillis()

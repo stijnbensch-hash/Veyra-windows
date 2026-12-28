@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,6 +120,9 @@ import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchedStatusKeys
 import com.veyra.windows.data.settings.GeneralDisplaySettings
+import com.veyra.windows.data.sports.EspnSportsClient
+import com.veyra.windows.data.sports.SportsMatch
+import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -265,6 +269,10 @@ fun HomeScreen(
     kronixCalendar: List<KronixCalendarRow> = emptyList(),
     iptvStore: IptvStore? = null,
     iptvRepository: IptvRepository? = null,
+    /** Sport op Home (Apple: `SportSection`): de aangezette competities van ESPN. */
+    sportsStore: SportsStore? = null,
+    sportsClient: EspnSportsClient? = null,
+    onOpenSports: () -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
@@ -636,6 +644,52 @@ fun HomeScreen(
         }
     }
 
+    // Sport op Home (Apple: `SportSection`): de wedstrijden van de aangezette competities uit
+    // hetzelfde venster als de Sport-pagina (vier uur terug tot 21 dagen vooruit), elke vijf
+    // minuten bijgewerkt en de klok elke minuut.
+    var sportMatches by remember { mutableStateOf<List<SportsMatch>>(emptyList()) }
+    var sportNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val sportsState = sportsStore?.state
+    val sportsEnabledLeagues = remember(sportsState?.enabledCategories, sportsState?.enabledLeagueIds) {
+        sportsStore?.enabledLeagues().orEmpty()
+    }
+    val sportsEnabledKey = remember(sportsEnabledLeagues) { sportsEnabledLeagues.joinToString(",") { it.id } }
+    LaunchedEffect(sportsStore, sportsClient, sportsEnabledKey) {
+        val store = sportsStore
+        val client = sportsClient
+        val leagues = sportsEnabledLeagues
+        if (store == null || client == null || leagues.isEmpty()) {
+            sportMatches = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val from = System.currentTimeMillis() - 4 * 3600_000L
+            val to = System.currentTimeMillis() + 21 * 24 * 3600_000L
+            val results = coroutineScope {
+                leagues.map { league ->
+                    async { league.id to runCatching { client.scoreboardRange(league, from, to) }.getOrNull() }
+                }.awaitAll()
+            }
+            var next = sportMatches.filter { match -> leagues.any { it.id == match.league.id } }
+            for ((leagueId, fresh) in results) {
+                val kept = sportMatches.filter { it.league.id == leagueId }
+                val replacement = fresh ?: kept
+                next = next.filterNot { it.league.id == leagueId } + replacement
+            }
+            sportMatches = next
+                .filter { store.isLeagueEnabled(it.league.id) }
+                .distinctBy { it.id }
+                .sortedWith(compareBy<SportsMatch> { it.date }.thenBy { it.id })
+            delay(300_000L)
+        }
+    }
+    LaunchedEffect(sportsStore) {
+        while (true) {
+            delay(60_000L)
+            sportNow = System.currentTimeMillis()
+        }
+    }
+
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
         is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -677,6 +731,10 @@ fun HomeScreen(
             newOnChannels = newOnChannels,
             guideRows = guideRows,
             iptvStore = iptvStore,
+            sportsStore = sportsStore,
+            sportEvents = sportMatches,
+            sportNow = sportNow,
+            onOpenSports = onOpenSports,
             onPlayLive = onPlayLive,
             providers = current.providers,
             streamingLogosWhite = streamingLogosWhite,
@@ -738,6 +796,10 @@ private fun HomeContent(
     newOnChannels: List<HomeNewOnChannelsCard> = emptyList(),
     guideRows: List<HomeGuideRow> = emptyList(),
     iptvStore: IptvStore? = null,
+    sportsStore: SportsStore? = null,
+    sportEvents: List<SportsMatch> = emptyList(),
+    sportNow: Long = 0L,
+    onOpenSports: () -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
     streamingLogosWhite: Boolean = false,
@@ -1087,6 +1149,18 @@ private fun HomeContent(
                         }
                     }
                 }
+            }
+        }
+        // Sport (Apple: `BentoTile.sport`, "Live sport en competities"): "Favorieten" en per
+        // aangezette sport de wedstrijdkaarten, met de kop "Sport" en de tellers live/komende.
+        HomeRow.Sport -> if (sportsStore != null && sportEvents.isNotEmpty()) {
+            block("sport") {
+                HomeSportRow(
+                    events = sportEvents,
+                    now = sportNow,
+                    store = sportsStore,
+                    onOpenSports = onOpenSports,
+                )
             }
         }
         // Streamingdiensten (Apple: `nowScreenHomeGroups` groep `home-streaming`, op Home na de

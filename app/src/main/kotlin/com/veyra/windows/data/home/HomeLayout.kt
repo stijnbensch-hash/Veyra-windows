@@ -12,7 +12,8 @@ import java.nio.file.Path
  * De sleutels volgen Apple waar de rij hetzelfde is (`volgende`, `vandaag`, `streaming`,
  * `voorJou`, `nieuwOpZenders`, `collecties`, `gedeeld`, `vrienden`, `shelves`, `muziekvideos`);
  * `live`, `queue`, `meerzoals` en `nieuwAfgelopen` zijn de rijen die Apple's Now-pagina op de
- * Mac kent maar die in `BentoTile` geen eigen tegel hebben.
+ * Mac kent maar die in `BentoTile` geen eigen tegel hebben. `sport` volgt Apple's
+ * `BentoTile.sport` ("Live sport en competities").
  */
 enum class HomeRow(val key: String, val title: String, val detail: String) {
     Continue("volgende", "Verder kijken", "Titels die je nog aan het kijken bent"),
@@ -21,6 +22,7 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),
     Recommended("voorJou", "Aanbevolen voor jou", "Suggesties uit je kijklijst en smaak"),
     MoreLike("meerzoals", "Meer zoals je laatst keek", "Titels die lijken op wat je het laatst bekeek"),
+    Sport("sport", "Sport", "Live sport en competities"),
     Streaming("streaming", "Streamingdiensten", "Netflix, Disney+ en andere diensten"),
     NewOnChannels("nieuwOpZenders", "Nieuw op je zenders", "Nieuwe series en seizoenen op je favoriete live-zenders"),
     NewOnChannelsPast("nieuwAfgelopen", "Nieuw afgelopen 2 weken", "Wat de afgelopen twee weken nieuw op je zenders stond"),
@@ -238,7 +240,7 @@ object HomePresets {
             detail = "Je tv-gids en wat er nieuw op je zenders staat bovenaan. Alle blokken staan aan.",
             layout = HomeLayout.preset(
                 "liveSport",
-                listOf("live", "nieuwOpZenders", "nieuwAfgelopen", "vandaag", "volgende"),
+                listOf("sport", "live", "nieuwOpZenders", "nieuwAfgelopen", "vandaag", "volgende"),
             ),
         ),
         HomePreset(
