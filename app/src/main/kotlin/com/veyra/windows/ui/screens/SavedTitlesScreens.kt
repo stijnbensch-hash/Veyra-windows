@@ -15,13 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as railItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.FavoritesSort
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
@@ -47,6 +53,10 @@ import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSearchField
 import com.veyra.windows.ui.VeyraSectionTitle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** De zoekregel binnen je eigen lijsten (Apple: `VeyraListSearch.fields` op titel, jaar en genre). */
 internal fun filterSavedTitles(items: List<CatalogItem>, query: String): List<CatalogItem> {
@@ -128,6 +138,7 @@ fun WatchlistScreen(
     onOpenItem: (CatalogItem) -> Unit,
     version: Int,
     privacy: PrivacyGate? = null,
+    client: TmdbClient? = null,
 ) {
     val entries = remember(version, watchlist, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(watchlist.all(), privacy)
@@ -171,9 +182,122 @@ fun WatchlistScreen(
                 }
             }
         } else null,
+        // Apple's `WatchlistView`: onder de keuze "Films"/"Series" staat "Hier past dit bij", een rij
+        // voorstellen op basis van de titels op de kijklijst zelf (`VeyraListRecommendationsRow`).
+        recommendations = if (entries.isNotEmpty() && client != null) {
+            {
+                ListRecommendationsRow(
+                    items = items.filter { it.kind == resolvedKind },
+                    allItems = items,
+                    client = client,
+                    onOpenItem = onOpenItem,
+                )
+            }
+        } else null,
         onOpenItem = onOpenItem,
         keyPrefix = "watch",
     )
+}
+
+/**
+ * "Hier past dit bij" (Apple: `VeyraListRecommendationsRow` + `VeyraRecommendationService.recommendations(forList:)`):
+ * voorstellen op basis van de titels in de lijst zelf, niet je hele geschiedenis. De zaadjes zijn
+ * de titels met de meest voorkomende genres (maximaal vier), de voorstellen komen uit TMDB's
+ * `recommendations` van die zaadjes, zonder wat al op de lijst staat. De ondertitel noemt de twee
+ * genres waar de lijst het meest op leunt ("Actie en Drama"), zoals Apple's `VeyraTasteRail.railReason`.
+ */
+@Composable
+private fun ListRecommendationsRow(
+    items: List<CatalogItem>,
+    allItems: List<CatalogItem>,
+    client: TmdbClient,
+    onOpenItem: (CatalogItem) -> Unit,
+) {
+    val key = remember(items) { items.map { it.key }.sorted().joinToString(",") }
+    var suggestions by remember(key) { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var reason by remember(key) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(key, client.hasToken) {
+        suggestions = emptyList()
+        reason = null
+        if (!client.hasToken) return@LaunchedEffect
+        val seedsList = items.filter { it.id > 0 }
+        if (seedsList.isEmpty()) return@LaunchedEffect
+        val frequency = HashMap<Int, Int>()
+        seedsList.forEach { item -> item.genreIds.forEach { genre -> frequency[genre] = (frequency[genre] ?: 0) + 1 } }
+        val seeds = seedsList
+            .sortedByDescending { item -> item.genreIds.sumOf { frequency[it] ?: 0 } }
+            .take(4)
+        val topGenres = frequency.entries
+            .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+            .take(2)
+            .mapNotNull { (genreId, _) ->
+                val kind = seeds.firstOrNull { genreId in it.genreIds }?.kind ?: items.first().kind
+                HomeLogic.genreName(kind, genreId)
+            }
+        reason = topGenres.takeIf { it.isNotEmpty() }?.joinToString(" en ")
+
+        val pool = try {
+            coroutineScope {
+                seeds.map { seed ->
+                    async {
+                        runCatching { client.recommendations(seed.kind, seed.id) }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val known = allItems.map { TitleKey.of(it) }.toSet()
+        val maxFrequency = frequency.values.maxOrNull() ?: 1
+        val scored = pool
+            .filterNot { TitleKey.of(it) in known }
+            .filter { it.title.isNotBlank() }
+            .distinctBy { it.key }
+            .map { item ->
+                val overlap = item.genreIds.sumOf { genre -> frequency[genre] ?: 0 }.toDouble() / maxFrequency
+                item to overlap + (item.rating ?: 0.0) / 10.0
+            }
+            .sortedWith(compareByDescending<Pair<CatalogItem, Double>> { it.second }.thenBy { it.first.id })
+        // Spreiding per genre, zoals Apple's `perGenreLimit` van vier: één genre vult niet de hele rij.
+        val perGenre = HashMap<Int, Int>()
+        val head = ArrayList<CatalogItem>()
+        val tail = ArrayList<CatalogItem>()
+        scored.forEach { (item, _) ->
+            val genre = item.genreIds.firstOrNull()
+            val count = if (genre == null) 0 else perGenre[genre] ?: 0
+            if (genre == null || count < 4) {
+                if (genre != null) perGenre[genre] = count + 1
+                head.add(item)
+            } else {
+                tail.add(item)
+            }
+        }
+        suggestions = (head + tail).take(18)
+    }
+
+    if (suggestions.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        VeyraSectionTitle("Hier past dit bij", subtitle = reason)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            railItems(
+                items = suggestions,
+                key = { item -> "rec:${item.key}" },
+            ) { item ->
+                PosterCard(
+                    item = item,
+                    onClick = { onOpenItem(item) },
+                    genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                    modifier = Modifier.width(150.dp),
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -249,6 +373,7 @@ private fun SavedTitlesContent(
     emptyTitle: String,
     emptyMessage: String,
     controls: (@Composable () -> Unit)?,
+    recommendations: (@Composable () -> Unit)? = null,
     onOpenItem: (CatalogItem) -> Unit,
     keyPrefix: String,
 ) {
@@ -267,6 +392,10 @@ private fun SavedTitlesContent(
         if (controls != null) {
             Spacer(Modifier.height(12.dp))
             controls()
+        }
+        if (recommendations != null) {
+            Spacer(Modifier.height(16.dp))
+            recommendations()
         }
         Spacer(Modifier.height(18.dp))
         if (items.isEmpty()) {

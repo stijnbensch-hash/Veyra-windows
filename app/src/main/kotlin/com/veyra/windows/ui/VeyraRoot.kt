@@ -842,6 +842,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     version = personalVersion,
                                     privacy = privacyGate,
+                                    client = client,
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,
