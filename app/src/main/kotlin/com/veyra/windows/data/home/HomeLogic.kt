@@ -195,9 +195,12 @@ object HomeLogic {
     /** De klok in de kop van Home: "HH:mm". */
     fun clockText(now: LocalDateTime): String = clockFormat.format(now)
 
-    /** De datum in de kop van Home: "Zondag 27 december". */
-    fun dateText(now: LocalDateTime): String =
-        dateFormat.format(now).replaceFirstChar { if (it.isLowerCase()) it.titlecase(nl) else it.toString() }
+    /**
+     * De datum in de kop van Home: "zondag 27 december". Zonder hoofdletter, zoals Apple's
+     * `.dateTime.weekday(.wide).day().month(.wide)` in de Nederlandse taal (de weekdag is daar
+     * klein geschreven; Windows zette er eerder "Zondag" van, wat afweek van Apple).
+     */
+    fun dateText(now: LocalDateTime): String = dateFormat.format(now)
 
     /**
      * De tijd rechtsboven een kaart, zoals Apple's `VeyraNowScreen.timeText`: vandaag alleen het

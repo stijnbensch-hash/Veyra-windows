@@ -116,7 +116,7 @@ class HomeLogicTest {
     fun clockAndDateAreDutch() {
         val moment = LocalDateTime.of(2026, 12, 27, 21, 5)
         assertEquals("21:05", HomeLogic.clockText(moment))
-        assertEquals("Zondag 27 december", HomeLogic.dateText(moment))
+        assertEquals("zondag 27 december", HomeLogic.dateText(moment))
     }
 
     @Test
