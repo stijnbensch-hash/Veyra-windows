@@ -88,6 +88,7 @@ fun main(args: Array<String>) {
                             WindowPlacement.Maximized
                         }
                     },
+                    windowMaximized = windowState.placement == WindowPlacement.Maximized,
                     onQuitApplication = quit,
                     onHomeReady = { homeReady = true },
                 )

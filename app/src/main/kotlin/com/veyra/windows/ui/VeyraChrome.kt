@@ -9,6 +9,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -40,25 +43,28 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 
 /**
- * De maten van Apple's vaste knoppenrij bovenaan het macOS-venster (`MacChromeMetrics` in
- * Shared/Components/VeyraNavigationChrome.swift): een rij van 52 punten met 36-punts ronde
- * knoppen en een tussenruimte van 10.
+ * De maten van de knoppenrij bovenaan het venster. De zijbalk- en terugknop houden Apple's ronde
+ * vorm (36 punten, 10 tussenruimte); de vensterknoppen zijn de rechthoekige knoppen van Windows 11
+ * (46 × 32, geen tussenruimte, tegen de rechterrand) in plaats van de macOS-verkeerslichten.
  */
 private object VeyraChromeMetrics {
     val barHeight = 52.dp
     val buttonSize = 36.dp
     val gap = 10.dp
+    val captionWidth = 46.dp
+    val captionHeight = 32.dp
+    val captionGlyph = 10.dp
 }
 
 /**
- * De knoppenrij bovenaan het venster, net als Apple's `MacChromeBar` (Veyra-macOS/MacChromeBar.swift).
- * Van links naar rechts: de drie vensterknoppen (sluiten, minimaliseren, beeldschermvullend), de
- * menuknop die de zijbalk toont of verbergt en, zolang een subscherm openstaat, de terugknop. De
- * rest van de rij is het sleepvlak van het venster (dubbelklik: vergroten of herstellen).
+ * De knoppenrij bovenaan het venster. Links de menuknop die de zijbalk toont of verbergt en, zolang
+ * een subscherm openstaat, de terugknop; in het midden het sleepvlak van het venster (dubbelklik:
+ * vergroten of herstellen); rechts de vensterknoppen zoals Windows ze tekent: minimaliseren,
+ * maximaliseren/herstellen en sluiten (sluitknop rood bij hover, 46 × 32, zonder ronde hoeken).
  *
- * Het venster heeft geen systeemwerkbalk meer (`undecorated = true` in `Main.kt`), zodat deze rij
- * de bovenrand van het venster is zoals op de Mac. Compose 1.12 geeft zo'n venster zelf de
- * randgrepen om het vanaf de randen te verslepen (`UndecoratedWindowResizer` in `ComposeWindow`).
+ * Het venster heeft geen systeemwerkbalk (`undecorated = true` in `Main.kt`), zodat deze rij de
+ * bovenrand van het venster is. Compose 1.12 geeft zo'n venster zelf de randgrepen om het vanaf de
+ * randen te verslepen (`UndecoratedWindowResizer` in `ComposeWindow`).
  */
 @Composable
 fun VeyraChromeBar(
@@ -67,9 +73,9 @@ fun VeyraChromeBar(
     onBack: (() -> Unit)?,
     onClose: () -> Unit,
     onMinimize: () -> Unit,
-    onToggleFullscreen: () -> Unit,
     onMoveWindow: (Float, Float) -> Unit,
     onToggleMaximize: () -> Unit = {},
+    isMaximized: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -78,27 +84,22 @@ fun VeyraChromeBar(
             .height(VeyraChromeMetrics.barHeight)
             .background(VeyraColors.surface)
             .drawBehind {
-                // Dezelfde dunne scheidslijn onder de rij als Apple's `MacChromeBar` (wit, 8%).
+                // Dunne scheidslijn onder de rij (wit, 8%), net als elders in het venster.
                 drawRect(
                     color = Color.White.copy(alpha = 0.08f),
                     topLeft = Offset(0f, size.height - 1.dp.toPx()),
                     size = Size(size.width, 1.dp.toPx()),
                 )
             }
-            .padding(start = 8.dp, end = 12.dp),
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VeyraChromeMetrics.gap),
     ) {
-        VeyraWindowButtons(
-            onClose = onClose,
-            onMinimize = onMinimize,
-            onToggleFullscreen = onToggleFullscreen,
-        )
         SidebarToggleButton(visible = sidebarVisible, onClick = onToggleSidebar)
         if (onBack != null) {
             VeyraBackButton(onClick = onBack)
         }
-        // De rest van de rij is titelbalk: slepen verplaatst het venster (Apple: `WindowDragArea`).
+        // De rest van de rij is titelbalk: slepen verplaatst het venster.
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -113,73 +114,122 @@ fun VeyraChromeBar(
                     detectTapGestures(onDoubleTap = { onToggleMaximize() })
                 },
         )
+        WindowsCaptionButtons(
+            isMaximized = isMaximized,
+            onMinimize = onMinimize,
+            onToggleMaximize = onToggleMaximize,
+            onClose = onClose,
+        )
     }
 }
 
-private enum class WindowGlyph { Close, Minimize, Fullscreen }
+private enum class CaptionGlyph { Minimize, Maximize, Restore, Close }
 
 /**
- * De drie eigen vensterknoppen linksboven (Apple: `MacWindowButtons` in Veyra-macOS/MacWindowButtons.swift):
- * rode sluitknop, gele minimaliseerknop en groene knop voor beeldschermvullend, elk 13 punten in een
- * cirkel, 8 punten uit elkaar. De symbolen (x, -, +) verschijnen zodra de muis boven de groep hangt.
+ * De vensterknoppen rechtsboven, zoals Windows 11 ze tekent: minimaliseren, maximaliseren of
+ * herstellen, en sluiten als laatste tegen de rand. De sluitknop kleurt rood (#C42B1C) bij hover;
+ * de andere twee krijgen een lichte witte waas. De symbolen zijn getekend (--, vierkant, kruis),
+ * zodat ze er op elke DPI hetzelfde uitzien als de systeemknoppen van Windows.
  */
 @Composable
-private fun VeyraWindowButtons(
-    onClose: () -> Unit,
+private fun WindowsCaptionButtons(
+    isMaximized: Boolean,
     onMinimize: () -> Unit,
-    onToggleFullscreen: () -> Unit,
+    onToggleMaximize: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovering by interaction.collectIsHoveredAsState()
-    Row(
-        modifier = Modifier
-            .hoverable(interaction)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        WindowButton(Color(red = 1.0f, green = 0.37f, blue = 0.34f), "Sluiten", hovering, WindowGlyph.Close, onClose)
-        WindowButton(Color(red = 1.0f, green = 0.74f, blue = 0.18f), "Minimaliseren", hovering, WindowGlyph.Minimize, onMinimize)
-        WindowButton(Color(red = 0.16f, green = 0.78f, blue = 0.25f), "Beeldschermvullend", hovering, WindowGlyph.Fullscreen, onToggleFullscreen)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CaptionButton(CaptionGlyph.Minimize, "Minimaliseren", onClick = onMinimize)
+        CaptionButton(
+            glyph = if (isMaximized) CaptionGlyph.Restore else CaptionGlyph.Maximize,
+            label = if (isMaximized) "Herstellen" else "Maximaliseren",
+            onClick = onToggleMaximize,
+        )
+        CaptionButton(CaptionGlyph.Close, "Sluiten", isClose = true, onClick = onClose)
     }
 }
 
-/** Eén gekleurde vensterknop met een getekend symbool (x, -, +) dat verschijnt bij hover. */
 @Composable
-private fun WindowButton(
-    color: Color,
+private fun CaptionButton(
+    glyph: CaptionGlyph,
     label: String,
-    showGlyph: Boolean,
-    glyph: WindowGlyph,
+    isClose: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val background = when {
+        isClose && pressed -> Color(0xFF9E2216)
+        isClose && hovered -> Color(0xFFC42B1C)
+        pressed -> Color.White.copy(alpha = 0.08f)
+        hovered -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Transparent
+    }
+    val tint = if (isClose && (hovered || pressed)) Color.White else Color.White.copy(alpha = 0.90f)
     Box(
         modifier = Modifier
-            .size(13.dp)
-            .clip(CircleShape)
-            .background(color)
+            .size(VeyraChromeMetrics.captionWidth, VeyraChromeMetrics.captionHeight)
+            .hoverable(interaction)
+            .background(background)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { contentDescription = label }
-            .drawBehind {
-                if (!showGlyph) return@drawBehind
-                val g = 7.dp.toPx()
-                val left = (size.width - g) / 2f
-                val top = (size.height - g) / 2f
-                val stroke = 1.4.dp.toPx()
-                val ink = Color.Black.copy(alpha = 0.55f)
-                if (glyph == WindowGlyph.Close || glyph == WindowGlyph.Fullscreen) {
-                    drawLine(ink, Offset(left + g * 0.12f, top + g * 0.12f), Offset(left + g * 0.88f, top + g * 0.88f), stroke, StrokeCap.Round)
-                    drawLine(ink, Offset(left + g * 0.88f, top + g * 0.12f), Offset(left + g * 0.12f, top + g * 0.88f), stroke, StrokeCap.Round)
-                }
-                if (glyph == WindowGlyph.Minimize || glyph == WindowGlyph.Fullscreen) {
-                    drawLine(ink, Offset(left + g * 0.06f, top + g * 0.5f), Offset(left + g * 0.94f, top + g * 0.5f), stroke, StrokeCap.Round)
-                }
-                if (glyph == WindowGlyph.Fullscreen) {
-                    drawLine(ink, Offset(left + g * 0.5f, top + g * 0.06f), Offset(left + g * 0.5f, top + g * 0.94f), stroke, StrokeCap.Round)
-                }
-            },
+            .drawBehind { drawCaptionGlyph(glyph, tint) },
     )
+}
+
+private fun DrawScope.drawCaptionGlyph(glyph: CaptionGlyph, color: Color) {
+    val g = VeyraChromeMetrics.captionGlyph.toPx()
+    val left = (size.width - g) / 2f
+    val top = (size.height - g) / 2f
+    val stroke = 1.dp.toPx()
+    when (glyph) {
+        CaptionGlyph.Minimize -> drawLine(
+            color = color,
+            start = Offset(left, top + g / 2f),
+            end = Offset(left + g, top + g / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt,
+        )
+        CaptionGlyph.Maximize -> drawRect(
+            color = color,
+            topLeft = Offset(left + stroke / 2f, top + stroke / 2f),
+            size = Size(g - stroke, g - stroke),
+            style = Stroke(width = stroke),
+        )
+        CaptionGlyph.Restore -> {
+            // Twee overlappende vierkantjes, zoals het herstel-icoon van Windows.
+            val small = g * 0.72f
+            drawRect(
+                color = color,
+                topLeft = Offset(left + g - small + stroke / 2f, top + stroke / 2f),
+                size = Size(small - stroke, small - stroke),
+                style = Stroke(width = stroke),
+            )
+            drawRect(
+                color = color,
+                topLeft = Offset(left + stroke / 2f, top + g - small + stroke / 2f),
+                size = Size(small - stroke, small - stroke),
+                style = Stroke(width = stroke),
+            )
+        }
+        CaptionGlyph.Close -> {
+            drawLine(
+                color = color,
+                start = Offset(left, top),
+                end = Offset(left + g, top + g),
+                strokeWidth = stroke,
+                cap = StrokeCap.Butt,
+            )
+            drawLine(
+                color = color,
+                start = Offset(left + g, top),
+                end = Offset(left, top + g),
+                strokeWidth = stroke,
+                cap = StrokeCap.Butt,
+            )
+        }
+    }
 }
 
 /**

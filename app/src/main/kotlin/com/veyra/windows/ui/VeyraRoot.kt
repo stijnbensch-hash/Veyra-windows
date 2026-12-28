@@ -205,6 +205,7 @@ fun VeyraRoot(
     onMoveWindow: (Float, Float) -> Unit = { _, _ -> },
     onMinimizeWindow: () -> Unit = {},
     onToggleMaximizeWindow: () -> Unit = {},
+    windowMaximized: Boolean = false,
     onQuitApplication: () -> Unit = {},
     onHomeReady: () -> Unit = {},
 ) {
@@ -619,9 +620,9 @@ fun VeyraRoot(
                         onBack = if (canGoBack) ({ goBack() }) else null,
                         onClose = onQuitApplication,
                         onMinimize = onMinimizeWindow,
-                        onToggleFullscreen = onToggleFullscreen,
                         onMoveWindow = onMoveWindow,
                         onToggleMaximize = onToggleMaximizeWindow,
+                        isMaximized = windowMaximized,
                     )
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                     if (sidebarVisible) {
