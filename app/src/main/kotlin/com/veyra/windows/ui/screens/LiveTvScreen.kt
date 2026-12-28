@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +73,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -444,7 +444,9 @@ fun LiveTvScreen(
                 }
             }
         }
-        Column(Modifier.widthIn(max = 1500.dp).fillMaxWidth().padding(horizontal = ScreenPadding)) {
+        // Apple: de inhoud van Live TV loopt tot 16 van de rand (`channelGrid` 16 horizontaal,
+        // 24 onderaan; de gids heeft dezelfde zijmarge).
+        Column(Modifier.widthIn(max = 1500.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
             if (providers.isEmpty() && !loadingChannels) {
                 VeyraEmptyState(
                     title = "Nog geen IPTV-provider",
@@ -452,13 +454,13 @@ fun LiveTvScreen(
                 ) {
                     VeyraButton("Providers beheren", onOpenSettings)
                 }
-                Spacer(Modifier.height(ScreenPadding))
+                Spacer(Modifier.height(24.dp))
                 return@Column
             }
 
             if (loadingChannels && channels.isEmpty()) {
                 VeyraLoading("Zenders laden…", Modifier.fillMaxWidth().height(160.dp))
-                Spacer(Modifier.height(ScreenPadding))
+                Spacer(Modifier.height(24.dp))
                 return@Column
             }
 
@@ -474,7 +476,7 @@ fun LiveTvScreen(
                     Spacer(Modifier.height(8.dp))
                     VeyraButton("Providers beheren", onOpenSettings)
                 }
-                Spacer(Modifier.height(ScreenPadding))
+                Spacer(Modifier.height(24.dp))
                 return@Column
             }
 
@@ -608,20 +610,24 @@ fun LiveTvScreen(
                         }
                     }
                 } else {
-                    val columns = 3
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        visibleChannels.chunked(columns).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                row.forEach { channel ->
-                                    ChannelGridCard(
-                                        channel = channel,
-                                        favorite = channel.id in favoriteSet,
-                                        onClick = { openLive(channel) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(columns - row.size) {
-                                    Spacer(Modifier.weight(1f))
+                    // Apple's `channelGrid`: `LazyVGrid(adaptive(minimum: 320), spacing: 14)`.
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val gap = 14.dp
+                        val columns = ((maxWidth + gap) / (320.dp + gap)).toInt().coerceAtLeast(1)
+                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                            visibleChannels.chunked(columns).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                    row.forEach { channel ->
+                                        ChannelGridCard(
+                                            channel = channel,
+                                            favorite = channel.id in favoriteSet,
+                                            onClick = { openLive(channel) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    repeat(columns - row.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -740,7 +746,7 @@ fun LiveTvScreen(
                 }
             }
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
