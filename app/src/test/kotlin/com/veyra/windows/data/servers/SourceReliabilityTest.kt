@@ -1,5 +1,6 @@
 package com.veyra.windows.data.servers
 
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,5 +42,50 @@ class SourceReliabilityTest {
         val clean = StreamQuality.rank(signal, likelyMismatch = false, useReliability = true)
         val mismatch = StreamQuality.rank(signal, likelyMismatch = true, useReliability = true)
         assertTrue(clean.order < mismatch.order)
+    }
+
+    @Test
+    fun `repeated failures give the often fails badge`() {
+        val now = 1_800_000_000.0
+        val outcomes = listOf(
+            StreamOutcome(now - 300, ok = false),
+            StreamOutcome(now - 200, ok = false),
+            StreamOutcome(now - 100, ok = false),
+        )
+        val assessment = SourceBadges.assess(outcomes, totalPlays = 0, nowSeconds = now)
+        assertEquals(SourceBadges.Kind.OftenFails, assessment.kind)
+    }
+
+    @Test
+    fun `frequent healthy plays give the often used badge`() {
+        val now = 1_800_000_000.0
+        val outcomes = List(4) { StreamOutcome(now - 100.0 - it * 60, ok = true, startSeconds = 2.0, playedSeconds = 600.0) }
+        // Vier van de tien kijkbeurten: precies een vijfde, boven de drempel en zonder problemen.
+        val assessment = SourceBadges.assess(outcomes, totalPlays = 10, nowSeconds = now)
+        assertEquals(SourceBadges.Kind.OftenUsed, assessment.kind)
+    }
+
+    @Test
+    fun `a quick failure streak never gives the used badge`() {
+        val now = 1_800_000_000.0
+        val outcomes = List(4) { StreamOutcome(now - 100.0 - it * 60, ok = false) }
+        val assessment = SourceBadges.assess(outcomes, totalPlays = 10, nowSeconds = now)
+        assertEquals(SourceBadges.Kind.OftenFails, assessment.kind)
+    }
+
+    @Test
+    fun `store remembers outcomes for the badge`() {
+        val dir = Files.createTempDirectory("veyra-reliability-")
+        val file = dir.resolve("source-reliability.json")
+        try {
+            val nowMs = 1_800_000_000_000L
+            val store = SourceReliabilityStore(file, now = { nowMs })
+            repeat(4) { store.record("Usenet", ok = true, startSeconds = 3.0, playedSeconds = 600.0) }
+            assertEquals(SourceBadges.Kind.OftenUsed, store.badge("usenet"))
+            assertEquals(4, store.outcomes("Usenet").size)
+        } finally {
+            Files.deleteIfExists(file)
+            Files.deleteIfExists(dir)
+        }
     }
 }

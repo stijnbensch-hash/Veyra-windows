@@ -72,7 +72,10 @@ import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceDiagnostic
 import com.veyra.windows.data.servers.SourceLookupResult
+import com.veyra.windows.data.servers.SourceBadges
 import com.veyra.windows.data.servers.SourceOrderStore
+import com.veyra.windows.data.servers.SourceReliability
+import com.veyra.windows.data.servers.SourceTitleMatch
 import com.veyra.windows.data.servers.SourceResolver
 import com.veyra.windows.data.servers.formatSizeBytes
 import com.veyra.windows.theme.VeyraColors
@@ -213,6 +216,10 @@ fun SourceSelectionScreen(
     val hiddenSources = allSources.filter { FormatFilterRules.hiddenBy(it, formatFilters) }
     val originNames = visibleSources.filterNot(::isIptvSource).map { it.originLabel }.distinct()
     val origins = remember(originNames) { sourceOrderStore.sortOrigins(originNames) }
+    val originBadges = remember(originNames, sourceReliability) {
+        if (!sourceReliability) emptyMap()
+        else originNames.associateWith { origin -> SourceReliability.badge(origin) }
+    }
     LaunchedEffect(allSources.map { it.originLabel }.distinct()) {
         sourceOrderStore.register(allSources.map { it.originLabel })
     }
@@ -402,7 +409,14 @@ fun SourceSelectionScreen(
 
                     else -> {
                         shownSources.forEach { source ->
-                            SourceRow(source = source, wide = wide, footerLabel = sourceOrderStore.displayName(source.originLabel), onClick = { choose(source) })
+                            SourceRow(
+                                source = source,
+                                wide = wide,
+                                footerLabel = sourceOrderStore.displayName(source.originLabel),
+                                badge = originBadges[source.originLabel],
+                                titleMismatch = sourceTitleCheck && SourceTitleMatch.isLikelyMismatch(source, target.query),
+                                onClick = { choose(source) },
+                            )
                         }
                         FormatFilterNotice(hiddenSources = hiddenSources, formatFilters = formatFilters)
                         DiagnosticsFooter(
@@ -696,7 +710,14 @@ private fun PillChip(
 
 /** Eén bron als kaart in `VeyraRadius.posterShape`; een klik speelt meteen af (Apple: `sourceRow`). */
 @Composable
-private fun SourceRow(source: PlayableSource, wide: Boolean, footerLabel: String, onClick: () -> Unit) {
+private fun SourceRow(
+    source: PlayableSource,
+    wide: Boolean,
+    footerLabel: String,
+    badge: SourceBadges.Kind?,
+    titleMismatch: Boolean,
+    onClick: () -> Unit,
+) {
     val shape = VeyraPosterShape
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -748,11 +769,15 @@ private fun SourceRow(source: PlayableSource, wide: Boolean, footerLabel: String
                 fontSize = if (wide) 13.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (tags.isNotEmpty()) {
+            if (badge != null || titleMismatch || tags.isNotEmpty()) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(if (wide) 9.dp else 6.dp),
                 ) {
+                    if (titleMismatch) {
+                        SourceStatusBadge(text = "Mogelijk andere titel", tone = BadgeTone.Warning, wide = wide)
+                    }
+                    badge?.let { kind -> SourceStatusBadge(text = kind.label, tone = badgeTone(kind), wide = wide) }
                     tags.forEach { tag -> FormatBadge(text = tag, wide = wide) }
                 }
             }
@@ -784,6 +809,39 @@ private fun sourceFooter(source: PlayableSource, displayName: String): String {
         return if (source.serverName.isNotBlank()) "IPTV VOD · ${source.serverName}" else "IPTV VOD"
     }
     return displayName
+}
+
+private enum class BadgeTone { Good, Warning, Danger }
+
+private fun badgeTone(kind: SourceBadges.Kind): BadgeTone = when (kind) {
+    SourceBadges.Kind.OftenUsed -> BadgeTone.Good
+    SourceBadges.Kind.OftenFails, SourceBadges.Kind.OftenDrops -> BadgeTone.Danger
+    SourceBadges.Kind.OftenStalls, SourceBadges.Kind.SlowStart -> BadgeTone.Warning
+}
+
+/** Een oordeelsbadge bij een bron (Apple: `reliabilityBadge`/`title-mismatch` uit `SourceSelectionView`). */
+@Composable
+private fun SourceStatusBadge(text: String, tone: BadgeTone, wide: Boolean) {
+    val (fill, border, ink) = when (tone) {
+        BadgeTone.Good -> Triple(Color(0xFF0F3A24), Color(0xFF3DDC84), Color(0xFFB6F5CF))
+        BadgeTone.Warning -> Triple(Color(0xFF4A3200), Color(0xFFFFB020), Color(0xFFFFD27A))
+        BadgeTone.Danger -> Triple(Color(0xFF4A1010), Color(0xFFFF5A5A), Color(0xFFFFB0B0))
+    }
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(fill, shape)
+            .border(1.3.dp, border, shape)
+            .padding(horizontal = if (wide) 11.dp else 8.dp, vertical = if (wide) 5.dp else 4.dp),
+    ) {
+        Text(
+            text = text,
+            color = ink,
+            fontSize = if (wide) 15.sp else 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 /** Een formaatbadge in de kleuren van Apple's waarschuwingsbadge (#4A3200 / #FFB020 / #FFD27A). */

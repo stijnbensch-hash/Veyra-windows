@@ -20,6 +20,12 @@ data class StreamOutcome(
     val date: Double,
     val ok: Boolean,
     val startSeconds: Double? = null,
+    /** De stroom viel onderweg weg (Apple: `VeyraStreamOutcome.dropped`). */
+    val dropped: Boolean? = null,
+    /** Hoe vaak het beeld stilviel (Apple: `stalls`). */
+    val stalls: Int? = null,
+    /** Hoeveel seconden er echt gekeken is (Apple: `playedSeconds`). */
+    val playedSeconds: Double? = null,
 )
 
 /**
@@ -142,14 +148,27 @@ class SourceReliabilityStore(
     }.getOrDefault(emptyMap())
 
     @Synchronized
-    fun record(origin: String, ok: Boolean, startSeconds: Double? = null) {
+    fun record(
+        origin: String,
+        ok: Boolean,
+        startSeconds: Double? = null,
+        dropped: Boolean? = null,
+        stalls: Int? = null,
+        playedSeconds: Double? = null,
+    ) {
         val name = key(origin)
         if (name.isEmpty()) return
         val stamp = now() / 1000.0
         val cutoff = stamp - MAX_AGE_SECONDS
         val next = load().toMutableMap()
-        val list = (next[name].orEmpty().filter { it.date >= cutoff } + StreamOutcome(stamp, ok, startSeconds?.takeIf { ok && it.isFinite() && it >= 0.0 }))
-            .takeLast(MAX_STORED_PER_ORIGIN)
+        val list = (next[name].orEmpty().filter { it.date >= cutoff } + StreamOutcome(
+            date = stamp,
+            ok = ok,
+            startSeconds = startSeconds?.takeIf { ok && it.isFinite() && it >= 0.0 },
+            dropped = dropped,
+            stalls = stalls,
+            playedSeconds = playedSeconds?.takeIf { it.isFinite() && it >= 0.0 },
+        )).takeLast(MAX_STORED_PER_ORIGIN)
         next[name] = list
         runCatching {
             file.parent?.let { Files.createDirectories(it) }
@@ -168,6 +187,17 @@ class SourceReliabilityStore(
     fun rank(origin: String, likelyMismatch: Boolean, useReliability: Boolean): StreamQuality.Rank =
         StreamQuality.rank(signal(origin), likelyMismatch, useReliability)
 
+    /** Het badge-oordeel voor een herkomst ("Vaak gebruikt" of een waarschuwing); `null` bij te weinig data. */
+    fun badge(origin: String): SourceBadges.Kind? {
+        val nowSeconds = now() / 1000.0
+        val cutoff = nowSeconds - SourceBadges.WINDOW_DAYS * 86_400.0
+        val all = load()
+        val totalPlays = all.values.sumOf { list ->
+            list.filter { it.date >= cutoff }.count(SourceBadges::isRealPlay)
+        }
+        return SourceBadges.assess(all[key(origin)].orEmpty(), totalPlays, nowSeconds).kind
+    }
+
     @Synchronized
     fun reset() {
         runCatching { if (Files.exists(file)) Files.writeString(file, "{}") }
@@ -184,11 +214,19 @@ object SourceReliability {
     @Volatile
     var store: SourceReliabilityStore = SourceReliabilityStore()
 
-    fun record(origin: String, ok: Boolean, startSeconds: Double? = null) =
-        runCatching { store.record(origin, ok, startSeconds) }
+    fun record(
+        origin: String,
+        ok: Boolean,
+        startSeconds: Double? = null,
+        dropped: Boolean? = null,
+        stalls: Int? = null,
+        playedSeconds: Double? = null,
+    ) = runCatching { store.record(origin, ok, startSeconds, dropped, stalls, playedSeconds) }
 
     fun rank(origin: String, likelyMismatch: Boolean, useReliability: Boolean): StreamQuality.Rank =
         runCatching { store.rank(origin, likelyMismatch, useReliability) }.getOrDefault(StreamQuality.Rank.Normal)
+
+    fun badge(origin: String): SourceBadges.Kind? = runCatching { store.badge(origin) }.getOrNull()
 
     fun reset() = runCatching { store.reset() }
 }
