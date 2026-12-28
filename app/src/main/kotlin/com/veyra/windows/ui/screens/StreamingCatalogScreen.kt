@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +56,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
@@ -60,12 +63,16 @@ import com.veyra.windows.ui.VeyraLoading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 
 /**
  * De overzichtspagina van één streamingdienst, zoals Apple's `VeyraBentoCatalogView` voor een
- * dienst (`Shared/Bento/VeyraBentoCatalog.swift`): bovenaan het logo en de naam van de dienst,
- * daaronder de tabbladen Films/Series (als beide iets hebben) en het posterraster van wat de
- * dienst in je kijkregio aanbiedt, nieuwste eerst. Een titel openen gaat naar de titelpagina.
+ * dienst (`Shared/Bento/VeyraBentoCatalog.swift`): bovenaan een doorlopend beeld van de dienst
+ * (360 hoog op de Mac, van rand tot rand) dat in de pagina wegdooft en elke acht seconden naar de
+ * volgende titel van het tabblad wisselt (`VeyraHeroRotation.catalogSeconds`), daarop het logo en
+ * de naam van de dienst, daaronder de tabbladen Films/Series als pillen en het posterraster van
+ * wat de dienst in je kijkregio aanbiedt, nieuwste eerst. Een titel openen gaat naar de
+ * titelpagina.
  */
 @Composable
 fun StreamingCatalogScreen(
@@ -112,146 +119,186 @@ fun StreamingCatalogScreen(
     }
 
     val selected = if (selectedKind == MediaKind.Movie) movies else series
+    // Apple's `heroPool`: de eerste tien titels van het huidige tabblad met een backdrop.
+    val heroPool = remember(selectedKind, movies, series) {
+        selected.filter { it.backdropUrl() != null }.take(10)
+    }
+    val heroPoolKey = remember(heroPool) { heroPool.map { it.key } }
+    var heroIndex by remember(heroPoolKey) { mutableStateOf(0) }
+    LaunchedEffect(heroPoolKey) {
+        heroIndex = 0
+        if (heroPool.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(HERO_ROTATION_SECONDS * 1000L)
+            heroIndex = (heroIndex + 1) % heroPool.size
+        }
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = ScreenPadding),
-    ) {
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            VeyraBackButton(onClick = onBack)
-            Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(VeyraFrame.fill)
-                    .border(1.5.dp, VeyraColors.cyan.copy(alpha = 0.42f), RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                RemoteImage(
-                    url = provider.artUrl,
-                    contentDescription = provider.name,
-                    modifier = Modifier.fillMaxSize().padding(9.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            }
-            Column {
-                Text(
-                    text = provider.name,
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Films en series bij deze dienst",
-                    color = VeyraColors.ice.copy(alpha = 0.62f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
+    Box(Modifier.fillMaxSize()) {
+        if (heroPool.isNotEmpty()) {
+            val safeHero = heroIndex.coerceIn(0, heroPool.lastIndex)
+            Crossfade(
+                targetState = safeHero,
+                animationSpec = tween(900),
+                modifier = Modifier.fillMaxWidth().height(STREAMING_HERO_HEIGHT),
+            ) { shown ->
+                val spot = heroPool[shown.coerceIn(0, heroPool.lastIndex)]
+                Box(Modifier.fillMaxSize()) {
+                    RemoteImage(
+                        url = spot.backdropUrl(1280),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    // Apple's `VeyraHeroArtworkBackground`: het beeld dooft onderaan weg in de pagina.
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.45f to Color.Transparent,
+                                0.75f to VeyraColors.background.copy(alpha = 0.55f),
+                                1.0f to VeyraColors.background,
+                            ),
+                        ),
+                    )
+                }
             }
         }
-        Spacer(Modifier.height(22.dp))
-        when {
-            loading -> VeyraLoading("Catalogus laden…")
-            error != null -> Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                VeyraEmptyState(
-                    title = "Geen verbinding",
-                    message = error ?: "De catalogus van deze dienst kon niet worden geladen.",
-                    modifier = Modifier.widthIn(max = 640.dp),
-                ) {
-                    VeyraButton("Opnieuw proberen", { attempt += 1 })
-                }
-            }
-            movies.isEmpty() && series.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                VeyraEmptyState(
-                    title = "Geen titels gevonden",
-                    message = "Er staan geen films of series van ${provider.name} in je kijkregio.",
-                    modifier = Modifier.widthIn(max = 640.dp),
-                )
-            }
-            else -> {
-                val both = movies.isNotEmpty() && series.isNotEmpty()
-                if (both) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ServiceTab("Films", movies.size, selectedKind == MediaKind.Movie) { selectedKind = MediaKind.Movie }
-                        ServiceTab("Series", series.size, selectedKind == MediaKind.Series) { selectedKind = MediaKind.Series }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-                if (selected.isEmpty()) {
-                    VeyraEmptyState(
-                        title = "Geen titels gevonden",
-                        message = "Er staan geen titels in dit tabblad.",
-                        modifier = Modifier.widthIn(max = 640.dp),
-                    )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 150.dp),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = ScreenPadding),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 192.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(items = selected, key = { it.key }) { item ->
-                            PosterCard(
-                                item = item,
-                                onClick = { onOpenItem(item) },
-                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                        VeyraBackButton(onClick = onBack)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(VeyraFrame.fill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RemoteImage(
+                                url = provider.artUrl,
+                                contentDescription = provider.name,
+                                modifier = Modifier.fillMaxSize().padding(8.dp),
+                                contentScale = ContentScale.Fit,
                             )
                         }
+                        Text(
+                            text = provider.name,
+                            color = Color.White,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    val both = movies.isNotEmpty() && series.isNotEmpty()
+                    if (both) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ServiceTab("Films", selectedKind == MediaKind.Movie) { selectedKind = MediaKind.Movie }
+                            ServiceTab("Series", selectedKind == MediaKind.Series) { selectedKind = MediaKind.Series }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            when {
+                loading -> item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+                        VeyraLoading("Catalogus laden…")
+                    }
+                }
+                error != null -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        VeyraEmptyState(
+                            title = "Geen verbinding",
+                            message = error ?: "De catalogus van deze dienst kon niet worden geladen.",
+                            modifier = Modifier.widthIn(max = 640.dp),
+                        ) {
+                            VeyraButton("Opnieuw proberen", { attempt += 1 })
+                        }
+                    }
+                }
+                movies.isEmpty() && series.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        VeyraEmptyState(
+                            title = "Geen titels gevonden",
+                            message = "Er staan geen films of series van ${provider.name} in je kijkregio.",
+                            modifier = Modifier.widthIn(max = 640.dp),
+                        )
+                    }
+                }
+                selected.isEmpty() -> item(key = "empty-tab", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        VeyraEmptyState(
+                            title = "Geen titels gevonden",
+                            message = "Er staan geen titels in dit tabblad.",
+                            modifier = Modifier.widthIn(max = 640.dp),
+                        )
+                    }
+                }
+                else -> items(items = selected, key = { it.key }) { item ->
+                    PosterCard(
+                        item = item,
+                        onClick = { onOpenItem(item) },
+                        genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                        // Apple's rasterrijafstand is 28 (`gridRowSpacing`); het raster zelf zet
+                        // geen tussenruimte, zodat de kop en de tabbladen er 12 boven staan.
+                        modifier = Modifier.padding(bottom = 28.dp),
+                    )
                 }
             }
         }
     }
 }
 
-/** Eén tabblad op de dienstpagina ("Films" / "Series"), in dezelfde cyaan capsule als Apple's tab. */
+/** Apple's `serviceArtworkHeight` op de Mac (compact, breed scherm): 360. */
+private val STREAMING_HERO_HEIGHT = 360.dp
+
+/** Apple's `VeyraHeroRotation.catalogSeconds`: elke acht seconden een andere titel. */
+private const val HERO_ROTATION_SECONDS = 8L
+
+/**
+ * Eén tabblad op de dienstpagina ("Films" / "Series"), zoals Apple's `tab(_ section)` in
+ * `VeyraBentoCatalogView`: tekst in 16 semivetzwart, 14×7 marge, in een capsule; gekozen met
+ * `VeyraFrame.fill` en een kader van 2, anders geen vulling en een kader van 1,5.
+ */
 @Composable
-private fun ServiceTab(title: String, count: Int, selected: Boolean, onClick: () -> Unit) {
+private fun ServiceTab(title: String, selected: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val active = hovered || focused
-    val shape = RoundedCornerShape(50)
-    Row(
+    val shape = CircleShape
+    Box(
         modifier = Modifier
             .hoverable(interaction)
             .clip(shape)
-            .background(
-                VeyraColors.cyan.copy(alpha = if (selected) 0.26f else if (active) 0.16f else 0.06f),
-                shape,
-            )
+            .background(if (selected) VeyraFrame.fill else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent)), shape)
             .border(
-                1.dp,
-                if (selected) VeyraColors.cyan else VeyraColors.cyan.copy(alpha = if (active) 0.7f else 0.3f),
-                shape,
+                width = if (selected) 2.dp else 1.5.dp,
+                brush = if (selected || active) VeyraFrame.active else VeyraFrame.resting,
+                shape = shape,
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = title,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.86f),
-            fontSize = 14.sp,
+            color = Color.White,
+            fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        Text(
-            text = count.toString(),
-            color = VeyraColors.cyan,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
     }
