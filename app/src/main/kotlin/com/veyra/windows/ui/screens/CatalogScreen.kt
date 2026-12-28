@@ -87,6 +87,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
@@ -126,6 +127,7 @@ fun CatalogScreen(
     onNavigate: (VeyraDestination) -> Unit = {},
     privacy: PrivacyGate? = null,
     mdbList: MdbListController? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
 
@@ -269,6 +271,7 @@ fun CatalogScreen(
                             item = item,
                             onClick = { onOpenItem(item) },
                             genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                            watched = item.watchedState(watchedKeys),
                         )
                     }
                 }

@@ -58,6 +58,7 @@ fun PosterCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     genre: String? = null,
+    watched: WatchedState = WatchedState.None,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -96,6 +97,13 @@ fun PosterCard(
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+            )
+            // Kijkstand rechtsboven (Apple: `traktWatchedCheckmark`, marge 7): ✓ cyaan als bekeken.
+            PosterWatchedMark(
+                state = watched,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.TopEnd)
+                    .padding(7.dp),
             )
             // Zachte donkere voet onder de poster, zodat de pil op lichte beelden leesbaar blijft.
             Box(

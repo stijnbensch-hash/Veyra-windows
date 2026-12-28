@@ -45,6 +45,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
@@ -110,6 +111,11 @@ fun VeyraNowScreen(
     var state by remember(client) { mutableStateOf<NowLoad>(NowLoad.Loading) }
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
+    // De kijkstand op de posters (Apple: het ✓-merkteken via `traktWatchedCheckmark`); vergrendeld
+    // met de privacykluis toont de pagina geen kijkgeschiedenis, dus dan geen merktekens.
+    val watchedKeys = remember(version, history, privacyLocked) {
+        if (privacyLocked == true) emptySet() else history.watchedKeys()
+    }
 
     LaunchedEffect(client, attempt, version, privacyLocked, privacyState) {
         state = NowLoad.Loading
@@ -182,6 +188,7 @@ fun VeyraNowScreen(
             }
             is NowLoad.Ready -> NowContent(
                 state = current,
+                watchedKeys = watchedKeys,
                 onOpenItem = onOpenItem,
                 onToggleReminder = { entry ->
                     val key = entry.titleKey
@@ -200,6 +207,7 @@ fun VeyraNowScreen(
 @Composable
 private fun NowContent(
     state: NowLoad.Ready,
+    watchedKeys: Set<String>,
     onOpenItem: (CatalogItem) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
 ) {
@@ -239,7 +247,7 @@ private fun NowContent(
                         items = rail.items,
                         key = { item -> "now:${rail.seedTitle}:${item.key}:${item.title}" },
                     ) { item ->
-                        PosterCard(item = item, onClick = { onOpenItem(item) })
+                        PosterCard(item = item, onClick = { onOpenItem(item) }, watched = item.watchedState(watchedKeys))
                     }
                 }
             }

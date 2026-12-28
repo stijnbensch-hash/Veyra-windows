@@ -91,6 +91,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
@@ -157,6 +158,7 @@ fun DetailScreen(
     val watched = remember(item.key, personalVersion, history) {
         TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
     }
+    val watchedKeys = remember(personalVersion, history) { history.watchedKeys() }
 
     // Clearlogo boven de titel, zoals Apple's titelpagina (`VeyraTitleLogo`); valt terug op tekst.
     LaunchedEffect(item.key, client) {
@@ -520,6 +522,7 @@ fun DetailScreen(
                     onOpenItem = onOpenItem,
                     onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
                     privacy = privacy,
+                    watchedKeys = watchedKeys,
                 )
                 Spacer(Modifier.height(22.dp))
             }
@@ -537,6 +540,7 @@ fun DetailScreen(
             titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
             onOpenItem = onOpenItem,
             topSpacing = 28.dp,
+            watchedKeys = watchedKeys,
         )
         TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
         Spacer(Modifier.height(ScreenPadding))
@@ -795,6 +799,7 @@ private fun SeriesDetailPage(
     onRetryEpisodes: () -> Unit,
     progressStore: WatchProgressStore?,
 ) {
+    val watchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (wide) {
@@ -904,6 +909,7 @@ private fun SeriesDetailPage(
                             onOpenItem = onOpenItem,
                             onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
                             privacy = privacy,
+                            watchedKeys = watchedKeys,
                         )
                     }
                     CastRowSection(cast = cast)
@@ -915,6 +921,7 @@ private fun SeriesDetailPage(
                         titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
                         onOpenItem = onOpenItem,
                         topSpacing = 4.dp,
+                        watchedKeys = watchedKeys,
                     )
                     TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
                 }
@@ -1575,6 +1582,7 @@ private fun SimilarTitlesRow(
     titles: List<CatalogItem>,
     onOpenItem: (CatalogItem) -> Unit,
     topSpacing: androidx.compose.ui.unit.Dp,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     if (titles.isEmpty()) return
     Spacer(Modifier.height(topSpacing))
@@ -1590,6 +1598,7 @@ private fun SimilarTitlesRow(
                 onClick = { onOpenItem(similar) },
                 modifier = Modifier.width(130.dp),
                 genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
+                watched = similar.watchedState(watchedKeys),
             )
         }
     }
@@ -1782,6 +1791,7 @@ private fun FranchiseRow(
     onOpenItem: (CatalogItem) -> Unit,
     onOpenAll: () -> Unit,
     privacy: PrivacyGate? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val visibleItems = remember(collection.items, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleCatalog(collection.items, privacy)
@@ -1836,6 +1846,7 @@ private fun FranchiseRow(
                     onClick = { onOpenItem(film) },
                     modifier = Modifier.width(130.dp),
                     genre = HomeLogic.genreLabel(film.kind, film.genreIds),
+                    watched = film.watchedState(watchedKeys),
                 )
             }
         }

@@ -49,6 +49,7 @@ import com.veyra.windows.data.search.SearchKind
 import com.veyra.windows.data.search.SearchLogic
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -86,6 +87,7 @@ fun SearchScreen(
     onOpenItem: (CatalogItem) -> Unit,
     privacy: PrivacyGate? = null,
     history: SearchHistoryStore? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     var query by remember { mutableStateOf("") }
     var state by remember(client) { mutableStateOf<SearchLoad>(SearchLoad.Idle) }
@@ -245,6 +247,7 @@ fun SearchScreen(
                                 item = item,
                                 onClick = { onOpenItem(item) },
                                 genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                watched = item.watchedState(watchedKeys),
                             )
                         }
                         if (current.page < current.totalPages) {

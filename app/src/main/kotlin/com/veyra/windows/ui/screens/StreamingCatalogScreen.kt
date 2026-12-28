@@ -55,6 +55,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -81,6 +82,7 @@ fun StreamingCatalogScreen(
     onBack: () -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     privacy: PrivacyGate? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val key = "${provider.id}|${provider.watchRegion.orEmpty()}"
     var movies by remember(key, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
@@ -252,6 +254,7 @@ fun StreamingCatalogScreen(
                         item = item,
                         onClick = { onOpenItem(item) },
                         genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                        watched = item.watchedState(watchedKeys),
                         // Apple's rasterrijafstand is 28 (`gridRowSpacing`); het raster zelf zet
                         // geen tussenruimte, zodat de kop en de tabbladen er 12 boven staan.
                         modifier = Modifier.padding(bottom = 28.dp),

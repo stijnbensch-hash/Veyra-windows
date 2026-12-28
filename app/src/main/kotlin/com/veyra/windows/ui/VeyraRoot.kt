@@ -691,6 +691,7 @@ fun VeyraRoot(
                                 onBack = { openStreamingProvider = null },
                                 onOpenItem = openItem,
                                 privacy = privacyGate,
+                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                             )
                             openOfficialCollection != null -> OfficialCollectionScreen(
                                 collectionId = openOfficialCollection!!.first,
@@ -810,6 +811,7 @@ fun VeyraRoot(
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
@@ -819,6 +821,7 @@ fun VeyraRoot(
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
                                     accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
@@ -836,6 +839,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     version = personalVersion,
                                     privacy = privacyGate,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
@@ -843,6 +847,7 @@ fun VeyraRoot(
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     client = client,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,
@@ -861,6 +866,7 @@ fun VeyraRoot(
                                     onOpen = { id -> openCollectionId = id },
                                     onPersonalChange = personalChanged,
                                     privacy = privacyGate,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.Search -> SearchScreen(
                                     client = client,
@@ -868,6 +874,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     privacy = privacyGate,
                                     history = searchHistoryStore,
+                                    watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
                                 )
                                 VeyraDestination.Live -> LiveTvScreen(
                                     store = iptvStore,

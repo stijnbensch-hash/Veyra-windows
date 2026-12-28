@@ -56,6 +56,9 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PosterTintGlow
+import com.veyra.windows.ui.PosterWatchedMark
+import com.veyra.windows.ui.WatchedState
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.ScreenPadding
@@ -70,6 +73,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Telt de bekeken films van een collectie op `watchedKeys` (gelijk aan `CollectionsStore.watchedCount`). */
+private fun collectionsWatchedCount(collection: VeyraCollection, watchedKeys: Set<String>): Int =
+    collection.items.count { item ->
+        item.kind == MediaKind.Movie && item.tmdbId != null && "tmdb:movie:${item.tmdbId}" in watchedKeys
+    }
 
 private sealed interface CollectionSearchState {
     object Idle : CollectionSearchState
@@ -91,6 +100,7 @@ fun CollectionsScreen(
     onOpen: (String) -> Unit,
     onPersonalChange: () -> Unit,
     privacy: PrivacyGate? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val all = remember(version, collections, privacy?.isLocked, privacy?.store?.state) {
         val list = collections.all()
@@ -269,6 +279,7 @@ fun CollectionsScreen(
                                 rowItems.forEach { collection ->
                                     CollectionCard(
                                         collection = collection,
+                                        watchedKeys = watchedKeys,
                                         pendingDelete = pendingDelete == collection.id,
                                         onOpen = { onOpen(collection.id) },
                                         onAskDelete = { pendingDelete = collection.id },
@@ -346,6 +357,7 @@ private fun CollectionSearchRow(
 @Composable
 private fun CollectionCard(
     collection: VeyraCollection,
+    watchedKeys: Set<String>,
     pendingDelete: Boolean,
     onOpen: () -> Unit,
     onAskDelete: () -> Unit,
@@ -376,6 +388,20 @@ private fun CollectionCard(
                 contentScale = ContentScale.Crop,
             )
             PosterTintGlow(tint = tint, modifier = Modifier.align(Alignment.BottomCenter))
+            // Kijkstand linksboven (Apple: `VeyraCollectionCard.watchedMark`, `.topLeading`, marge 8,
+            // met `VeyraWatchedCheckmark.Mark` en `VeyraRemainingBadge`): ✓ als alles bekeken is,
+            // anders "N te gaan" in amber.
+            val totalItems = collection.items.size
+            val watchedItems = collectionsWatchedCount(collection, watchedKeys)
+            val markState = when {
+                totalItems == 0 || watchedItems == 0 -> WatchedState.None
+                watchedItems >= totalItems -> WatchedState.Watched
+                else -> WatchedState.Partial(totalItems - watchedItems)
+            }
+            PosterWatchedMark(
+                state = markState,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+            )
             if (pendingDelete) {
                 Row(
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
@@ -552,6 +578,7 @@ fun CollectionDetailScreen(
                 items(ordered, key = { it.id }) { entry ->
                     CollectionEntryCell(
                         entry = entry,
+                        watched = entry.toCatalogItem().watchedState(watchedKeys),
                         canMove = canMove,
                         pendingDelete = pendingDelete == entry.id,
                         onOpen = { onOpenItem(entry.toCatalogItem()) },
@@ -588,6 +615,7 @@ fun CollectionDetailScreen(
 @Composable
 private fun CollectionEntryCell(
     entry: CollectionItem,
+    watched: WatchedState,
     canMove: Boolean,
     pendingDelete: Boolean,
     onOpen: () -> Unit,
@@ -598,7 +626,7 @@ private fun CollectionEntryCell(
     onConfirmDelete: () -> Unit,
 ) {
     Column {
-        PosterCard(item = entry.toCatalogItem(), onClick = onOpen)
+        PosterCard(item = entry.toCatalogItem(), onClick = onOpen, watched = watched)
         Spacer(Modifier.height(6.dp))
         if (pendingDelete) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {

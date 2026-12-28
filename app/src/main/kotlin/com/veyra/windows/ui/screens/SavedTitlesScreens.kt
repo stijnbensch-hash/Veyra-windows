@@ -49,6 +49,7 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSearchField
@@ -84,6 +85,7 @@ fun FavoritesScreen(
     onOpenItem: (CatalogItem) -> Unit,
     version: Int,
     privacy: PrivacyGate? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val entries = remember(version, favorites, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -124,6 +126,7 @@ fun FavoritesScreen(
         } else null,
         onOpenItem = onOpenItem,
         keyPrefix = "fav",
+        watchedKeys = watchedKeys,
     )
 }
 
@@ -139,6 +142,7 @@ fun WatchlistScreen(
     version: Int,
     privacy: PrivacyGate? = null,
     client: TmdbClient? = null,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     val entries = remember(version, watchlist, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(watchlist.all(), privacy)
@@ -196,6 +200,7 @@ fun WatchlistScreen(
         } else null,
         onOpenItem = onOpenItem,
         keyPrefix = "watch",
+        watchedKeys = watchedKeys,
     )
 }
 
@@ -376,6 +381,7 @@ private fun SavedTitlesContent(
     recommendations: (@Composable () -> Unit)? = null,
     onOpenItem: (CatalogItem) -> Unit,
     keyPrefix: String,
+    watchedKeys: Set<String> = emptySet(),
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -421,6 +427,7 @@ private fun SavedTitlesContent(
                         item = item,
                         onClick = { onOpenItem(item) },
                         genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                        watched = item.watchedState(watchedKeys),
                     )
                 }
             }
