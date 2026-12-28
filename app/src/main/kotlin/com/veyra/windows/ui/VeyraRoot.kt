@@ -667,7 +667,6 @@ fun VeyraRoot(
                             selectedItem != null -> DetailScreen(
                                 item = selectedItem,
                                 accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
-                                resolver = sourceResolver,
                                 client = client,
                                 favorites = favoritesStore,
                                 watchlist = watchlistStore,
@@ -687,6 +686,7 @@ fun VeyraRoot(
                                 kronix = kronixController,
                                 mdbList = mdbListController,
                                 journal = journalStore,
+                                progressStore = progressStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
                                         id = "tmdb:${catalog.id}",

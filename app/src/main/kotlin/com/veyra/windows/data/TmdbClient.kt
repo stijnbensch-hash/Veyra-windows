@@ -121,6 +121,61 @@ data class SeriesAiring(
     val lastEpisode: UpcomingEpisode?,
 )
 
+/** Eén seizoen van een serie uit TMDB (Apple: `TMDBSeason`), voor de seizoenkaarten op de seriepagina. */
+data class SeriesSeason(
+    val number: Int,
+    val name: String,
+    val episodeCount: Int,
+    val posterUrl: String?,
+    val airDate: String?,
+)
+
+/** Eén aflevering van een seizoen uit TMDB (Apple: `TMDBEpisode`), voor de afleveringsrijen. */
+data class SeriesEpisode(
+    val id: Int,
+    val season: Int,
+    val number: Int,
+    val name: String,
+    val overview: String,
+    val airDate: String?,
+    val stillUrl: String?,
+    val runtime: Int?,
+    val rating: Double?,
+)
+
+@Serializable
+private data class TmdbSeasonDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val poster_path: String? = null,
+    val season_number: Int = 0,
+    val episode_count: Int = 0,
+    val air_date: String? = null,
+)
+
+@Serializable
+private data class TmdbSeriesDetailsDto(
+    val id: Int = 0,
+    val number_of_seasons: Int? = null,
+    val seasons: List<TmdbSeasonDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbEpisodeDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val overview: String? = null,
+    val season_number: Int = 0,
+    val episode_number: Int = 0,
+    val air_date: String? = null,
+    val still_path: String? = null,
+    val runtime: Int? = null,
+    val vote_average: Double? = null,
+)
+
+@Serializable
+private data class TmdbSeasonEpisodesDto(val episodes: List<TmdbEpisodeDto> = emptyList())
+
 @Serializable
 private data class TmdbItemDto(
     val id: Int = 0,
@@ -488,6 +543,51 @@ class TmdbClient(
             nextEpisode = dto.next_episode_to_air?.toUpcoming(),
             lastEpisode = dto.last_episode_to_air?.toUpcoming(),
         )
+    }
+
+    /**
+     * De seizoenen van een serie (Apple: `SeriesService.seriesDetails`), voor de seizoenkaarten op de
+     * seriepagina. Specials (seizoen 0) horen erbij; de kaartrij toont ze vooraan, net als Apple en Kronix.
+     */
+    suspend fun seriesSeasons(seriesId: Int): List<SeriesSeason> {
+        if (seriesId <= 0) return emptyList()
+        val body = get("tv/$seriesId", emptyMap())
+        val dto = json.decodeFromString<TmdbSeriesDetailsDto>(body)
+        return dto.seasons
+            .filter { it.episode_count > 0 }
+            .sortedBy { it.season_number }
+            .map { season ->
+                SeriesSeason(
+                    number = season.season_number,
+                    name = season.name?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: if (season.season_number > 0) "Seizoen ${season.season_number}" else "Specials",
+                    episodeCount = season.episode_count,
+                    posterUrl = TmdbImages.url(season.poster_path, 342),
+                    airDate = season.air_date?.trim()?.takeIf { it.isNotEmpty() },
+                )
+            }
+    }
+
+    /** De afleveringen van één seizoen (Apple: `SeriesService.season`), op afleveringsnummer. */
+    suspend fun seasonEpisodes(seriesId: Int, seasonNumber: Int): List<SeriesEpisode> {
+        if (seriesId <= 0) return emptyList()
+        val body = get("tv/$seriesId/season/$seasonNumber", emptyMap())
+        val dto = json.decodeFromString<TmdbSeasonEpisodesDto>(body)
+        return dto.episodes
+            .sortedBy { it.episode_number }
+            .map { episode ->
+                SeriesEpisode(
+                    id = episode.id,
+                    season = episode.season_number.takeIf { it > 0 || seasonNumber == 0 } ?: seasonNumber,
+                    number = episode.episode_number,
+                    name = episode.name?.trim().orEmpty(),
+                    overview = episode.overview?.trim().orEmpty(),
+                    airDate = episode.air_date?.trim()?.takeIf { it.isNotEmpty() },
+                    stillUrl = TmdbImages.url(episode.still_path, 780),
+                    runtime = episode.runtime?.takeIf { it > 0 },
+                    rating = episode.vote_average?.takeIf { it > 0.0 },
+                )
+            }
     }
 
     /** Films die de komende weken in de bioscoop uitkomen (per regio), voor "Binnenkort". */
