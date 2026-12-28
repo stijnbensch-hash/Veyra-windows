@@ -816,6 +816,11 @@ fun VeyraRoot(
                                     watchedKeys = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
+                                    kronixSeasonMarks = if (kronixController.linked) {
+                                        kronixController.homeRails.seasonMarks()
+                                    } else {
+                                        emptyMap()
+                                    },
                                     iptvStore = iptvStore,
                                     iptvRepository = iptvRepository,
                                     onPlayLive = { request, onFinished ->

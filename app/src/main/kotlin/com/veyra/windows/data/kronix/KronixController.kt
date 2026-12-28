@@ -174,6 +174,13 @@ class KronixController(
     var watchedKeys by mutableStateOf(KronixWatchedKeys())
         private set
 
+    /**
+     * De rails van Kronix' startpagina (Apple: `KronixHomeRails`): verder kijken en volgende
+     * aflevering, met het seizoensmerkteken ("premiere"/"finale") per titel.
+     */
+    var homeRails by mutableStateOf(KronixHomeRails())
+        private set
+
     /** Roept de app aan als er van buitenaf iets in de geschiedenis of lijsten veranderde (voor hertekenen). */
     var onDataChanged: () -> Unit = {}
 
@@ -279,6 +286,7 @@ class KronixController(
         lastSync = null
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
+        homeRails = KronixHomeRails()
         refreshLinkState()
         social?.reset()
         message = "Kronix is ontkoppeld."
@@ -292,6 +300,7 @@ class KronixController(
         store.saveLastSync(0L)
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
+        homeRails = KronixHomeRails()
         refreshLinkState()
         lastSync = null
         social?.reset()
@@ -350,6 +359,9 @@ class KronixController(
         // afleveringen erbij (Apple: `KronixHistorySync.cycle` → `client.watchedKeys()`).
         // Faalt dit, dan blijft de ronde gewoon slagen en telt wat de geschiedenis al weet.
         runCatching { pullWatchedKeys() }
+        // De rails van Kronix' startpagina (seizoensmerken op de kaarten); faalt dit, dan blijft
+        // de ronde gewoon slagen en blijft wat er stond staan.
+        runCatching { pullHomeRails() }
         pullProgress()
         pullLibrary()
         queueLocalHistory()
@@ -364,6 +376,11 @@ class KronixController(
     private suspend fun pullWatchedKeys() {
         val keys = api.watchedKeys()
         watchedKeys = keys
+    }
+
+    private suspend fun pullHomeRails() {
+        val rails = api.homeRails() ?: return
+        homeRails = rails
     }
 
     private suspend fun pullHistory(): Int {

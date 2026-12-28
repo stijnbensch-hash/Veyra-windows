@@ -85,6 +85,7 @@ import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.LiveEpisodeWatch
+import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
@@ -219,6 +220,8 @@ fun HomeScreen(
     onOpenMusic: () -> Unit = {},
     social: KronixSocialController? = null,
     kronixActive: Boolean = false,
+    /** Seizoensmerken per titel ("premiere"/"finale") uit Kronix' rails (`/home`). */
+    kronixSeasonMarks: Map<String, String> = emptyMap(),
     iptvStore: IptvStore? = null,
     iptvRepository: IptvRepository? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
@@ -556,6 +559,7 @@ fun HomeScreen(
             onOpenMusic = onOpenMusic,
             social = social,
             kronixActive = kronixActive,
+            kronixSeasonMarks = kronixSeasonMarks,
             newOnChannels = newOnChannels,
             guideRows = guideRows,
             iptvStore = iptvStore,
@@ -610,6 +614,7 @@ private fun HomeContent(
     onOpenMusic: () -> Unit = {},
     social: KronixSocialController? = null,
     kronixActive: Boolean = false,
+    kronixSeasonMarks: Map<String, String> = emptyMap(),
     newOnChannels: List<HomeNewOnChannelsCard> = emptyList(),
     guideRows: List<HomeGuideRow> = emptyList(),
     iptvStore: IptvStore? = null,
@@ -742,6 +747,7 @@ private fun HomeContent(
     if (showAllContinue) {
         ContinueWatchingGridPage(
             items = continueWatching,
+            kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
             onBack = { showAllContinue = false },
         )
@@ -800,8 +806,12 @@ private fun HomeContent(
                                 artUrl = entry.backdropUrl ?: entry.posterUrl,
                                 title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
                                 subtitle = HomeLogic.continueSubtitle(entry),
-                                // Zonder Kronix alleen de premiere uit de afleveringscode (Apple: `resolvedSeasonMark`).
-                                seasonMark = SeasonMark.resolved(explicit = null, episodeCode = entry.episodeCode),
+                                // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
+                                // (Apple: `resolvedSeasonMark`).
+                                seasonMark = SeasonMark.resolved(
+                                    explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                                    episodeCode = entry.episodeCode,
+                                ),
                                 progress = entry.fraction.coerceIn(0f, 1f),
                                 // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
                                 // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
@@ -1854,6 +1864,7 @@ private fun SocialPosterCard(
 @Composable
 private fun ContinueWatchingGridPage(
     items: List<WatchProgressEntry>,
+    kronixSeasonMarks: Map<String, String> = emptyMap(),
     onPlay: (WatchProgressEntry) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -1874,7 +1885,14 @@ private fun ContinueWatchingGridPage(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             gridItems(items = items, key = { it.contentId }) { entry ->
-                ContinueGridCard(entry = entry, onClick = { onPlay(entry) })
+                ContinueGridCard(
+                    entry = entry,
+                    seasonMark = SeasonMark.resolved(
+                        explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                        episodeCode = entry.episodeCode,
+                    ),
+                    onClick = { onPlay(entry) },
+                )
             }
         }
     }
@@ -1888,6 +1906,7 @@ private fun ContinueWatchingGridPage(
 @Composable
 private fun ContinueGridCard(
     entry: WatchProgressEntry,
+    seasonMark: String? = null,
     onClick: () -> Unit,
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
@@ -1934,7 +1953,7 @@ private fun ContinueGridCard(
             PosterTintGlow(tint = tint, modifier = Modifier.align(Alignment.BottomCenter))
             // Seizoenspremière of finale linksboven op het beeld (Apple: `VeyraBentoContinueWide`).
             SeasonMarkBadge(
-                mark = SeasonMark.resolved(explicit = null, episodeCode = entry.episodeCode),
+                mark = seasonMark,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
             VeyraHairline(

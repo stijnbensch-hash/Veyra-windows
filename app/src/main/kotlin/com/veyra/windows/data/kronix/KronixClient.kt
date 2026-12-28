@@ -55,6 +55,9 @@ interface KronixApi {
      */
     suspend fun watchedKeys(): KronixWatchedKeys = KronixWatchedKeys()
 
+    /** De rails van de Kronix-startpagina (verder kijken en volgende aflevering). Mag ontbreken op een namaak-API. */
+    suspend fun homeRails(): KronixHomeRails? = null
+
     /** Alle voortgangsregels (waar je gestopt bent), nieuwste eerst, hoogstens [maxRows]. */
     suspend fun progress(maxRows: Int = 200): List<KronixProgressRow>
 
@@ -250,6 +253,12 @@ class KronixClient(
             KronixParsers.historyItem(item)?.let { result += it }
         }
         return result to answer.optString("next", "").ifEmpty { null }
+    }
+
+    override suspend fun homeRails(): KronixHomeRails {
+        val profile = profileIDOrThrow()
+        val answer = JSONObject(getText("/v1/dev/profiles/$profile/home"))
+        return KronixParsers.homeRails(answer)
     }
 
     override suspend fun progress(maxRows: Int): List<KronixProgressRow> {

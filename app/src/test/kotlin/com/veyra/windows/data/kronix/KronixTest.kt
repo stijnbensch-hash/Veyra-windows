@@ -131,6 +131,34 @@ class KronixRulesTest {
     }
 
     @Test
+    fun lezerMaaktHomeRailsMetSeizoensmerken() {
+        val body = JSONObject(
+            """{"continue":[{"contentID":"tmdb:tv:1399:2:1","title":"House of the Dragon","kind":"episode","season":2,"episode":1,"episodeTitle":"A Son for a Son","percent":42.5,"remainingSeconds":3120,"episodesLeft":7,"seasonMark":"finale","updatedAt":"2026-12-27T18:00:00Z"}],"next":[{"contentID":"tmdb:movie:603","title":"The Matrix","kind":"movie","seasonMark":"premiere"}]}""",
+        )
+        val rails = KronixParsers.homeRails(body, 5_000L)
+        val item = rails.continueItems.single()
+        assertEquals("tmdb:tv:1399:2:1", item.contentID)
+        assertEquals("House of the Dragon", item.title)
+        assertEquals(2, item.season)
+        assertEquals(1, item.episode)
+        assertEquals("A Son for a Son", item.episodeTitle)
+        assertEquals(42.5, item.percent)
+        assertEquals(3120.0, item.remainingSeconds)
+        assertEquals(7, item.episodesLeft)
+        assertEquals("finale", item.seasonMark)
+        assertEquals(KronixDates.parse("2026-12-27T18:00:00Z"), item.updatedAt)
+        assertEquals("premiere", rails.next.single().seasonMark)
+        // Het merkteken hangt aan de titel, niet aan de aflevering: een episode-id valt op "tmdb:tv:1399".
+        assertEquals(
+            mapOf("tmdb:tv:1399" to "finale", "tmdb:movie:603" to "premiere"),
+            rails.seasonMarks(),
+        )
+        assertNull(KronixHomeRails.titleKey("local:abc"))
+        assertNull(KronixHomeRails.titleKey("tmdb:person:5"))
+        assertTrue(KronixParsers.homeRails(JSONObject("{}"), 1_000L).continueItems.isEmpty())
+    }
+
+    @Test
     fun toestelIdBlijftGelijkNaHerstart() {
         val dir = Files.createTempDirectory("veyra-kronix-device")
         try {

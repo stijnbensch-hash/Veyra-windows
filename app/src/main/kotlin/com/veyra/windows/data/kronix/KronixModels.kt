@@ -101,6 +101,60 @@ data class KronixProgressRow(
 data class KronixPushResult(val accepted: Int, val duplicates: Int)
 
 /**
+ * Een kaart van de startpagina van Kronix (Apple: `KronixHomeItem`): verder kijken of volgende
+ * aflevering, met waar je gebleven bent, hoeveel afleveringen er nog open staan en het
+ * seizoensmerkteken ("premiere"/"finale").
+ */
+data class KronixHomeItem(
+    val contentID: String,
+    val title: String,
+    /** "movie" of "episode". */
+    val kind: String,
+    val season: Int? = null,
+    val episode: Int? = null,
+    val episodeTitle: String? = null,
+    val percent: Double? = null,
+    val remainingSeconds: Double? = null,
+    val episodesLeft: Int? = null,
+    val backdrop: String? = null,
+    val logo: String? = null,
+    val updatedAt: Long = 0L,
+    val seasonMark: String? = null,
+)
+
+/** De rails van de Kronix-startpagina: verder kijken en de volgende aflevering (Apple: `KronixHomeRails`). */
+data class KronixHomeRails(
+    val continueItems: List<KronixHomeItem> = emptyList(),
+    val next: List<KronixHomeItem> = emptyList(),
+) {
+    /** Het seizoensmerkteken per titel ("tmdb:movie:123"/"tmdb:tv:123"), uit Kronix' eigen rails. */
+    fun seasonMarks(): Map<String, String> {
+        val marks = HashMap<String, String>()
+        for (item in continueItems + next) {
+            val mark = item.seasonMark?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            val key = titleKey(item.contentID) ?: continue
+            // Het eerste merkteken wint: "continue" gaat vóór "next" en Kronix zet de nieuwste eerst.
+            marks.putIfAbsent(key, mark)
+        }
+        return marks
+    }
+
+    companion object {
+        /** De titelsleutel ("tmdb:movie:123"/"tmdb:tv:123") uit een Kronix-content-id, of null. */
+        fun titleKey(contentID: String): String? {
+            val parts = contentID.split(":")
+            if (parts.size < 3 || parts[0] != "tmdb") return null
+            val id = parts[2].toLongOrNull() ?: return null
+            return when (parts[1]) {
+                "movie" -> "tmdb:movie:$id"
+                "tv" -> "tmdb:tv:$id"
+                else -> null
+            }
+        }
+    }
+}
+
+/**
  * Wat Kronix zegt over "bekeken" per titel (Apple: `KronixWatchedKeys`): films en afgekeken series,
  * begonnen series, en hoeveel afleveringen er daarvan nog open staan. Kronix rekent dat uit met de
  * uitgezonden afleveringen erbij, wat de app zelf niet weet.
@@ -407,6 +461,40 @@ object KronixParsers {
             durationSeconds = raw.optDouble("durationSeconds", 0.0),
             completed = raw.optBoolean("completed", true),
         )
+    }
+
+    fun homeItem(raw: JSONObject, now: Long = System.currentTimeMillis()): KronixHomeItem? {
+        val contentID = raw.optString("contentID", "")
+        val title = raw.optString("title", "")
+        if (contentID.isEmpty() || title.isEmpty()) return null
+        return KronixHomeItem(
+            contentID = contentID,
+            title = title,
+            kind = raw.optString("kind", ""),
+            season = if (raw.has("season")) raw.optInt("season") else null,
+            episode = if (raw.has("episode")) raw.optInt("episode") else null,
+            episodeTitle = raw.optString("episodeTitle", "").ifEmpty { null },
+            percent = if (raw.has("percent")) raw.optDouble("percent") else null,
+            remainingSeconds = if (raw.has("remainingSeconds")) raw.optDouble("remainingSeconds") else null,
+            episodesLeft = if (raw.has("episodesLeft")) raw.optInt("episodesLeft") else null,
+            backdrop = raw.optString("backdrop", "").ifEmpty { null },
+            logo = raw.optString("logo", "").ifEmpty { null },
+            updatedAt = KronixDates.parse(raw.optString("updatedAt")) ?: now,
+            seasonMark = raw.optString("seasonMark", "").ifEmpty { null },
+        )
+    }
+
+    /** Leest `GET .../home` (Apple: `KronixClient.homeRails`). */
+    fun homeRails(body: JSONObject, now: Long = System.currentTimeMillis()): KronixHomeRails {
+        fun items(key: String): List<KronixHomeItem> {
+            val array = body.optJSONArray(key) ?: return emptyList()
+            val out = ArrayList<KronixHomeItem>(array.length())
+            for (i in 0 until array.length()) {
+                array.optJSONObject(i)?.let { raw -> homeItem(raw, now)?.let { out += it } }
+            }
+            return out
+        }
+        return KronixHomeRails(continueItems = items("continue"), next = items("next"))
     }
 
     /** Leest één wijziging uit de live feed (Apple: `KronixChange`). */
