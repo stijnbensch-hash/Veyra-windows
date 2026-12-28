@@ -836,6 +836,7 @@ fun VeyraRoot(
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
                                     watchedKeys = watchedStatusKeys,
+                                    watchedStatus = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
                                     kronixSeasonMarks = if (kronixController.linked) {

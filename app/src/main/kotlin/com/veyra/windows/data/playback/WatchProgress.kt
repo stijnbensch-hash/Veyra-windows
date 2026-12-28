@@ -33,6 +33,8 @@ data class WatchProgressEntry(
     val backdropUrl: String? = null,
     /** Het clearlogo dat Kronix of TMDB bij de titel gaf (Apple: `ContinueItem.logoURL`). */
     val logoUrl: String? = null,
+    /** Hoeveel afleveringen er van de serie nog open staan, als de bron dat weet (Apple: `ContinueItem.episodesLeft`). */
+    val episodesLeft: Int? = null,
     val positionSeconds: Double = 0.0,
     val durationSeconds: Double = 0.0,
     val updatedAt: Long = 0L,

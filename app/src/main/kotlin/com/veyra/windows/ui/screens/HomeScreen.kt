@@ -2,6 +2,7 @@ package com.veyra.windows.ui.screens
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,6 +105,7 @@ import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.WatchedStatusKeys
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -240,6 +242,8 @@ fun HomeScreen(
     onReady: () -> Unit = {},
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
     watchedKeys: Set<String> = emptySet(),
+    /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
+    watchedStatus: WatchedStatusKeys? = null,
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
     if (!client.hasToken) {
@@ -634,6 +638,7 @@ fun HomeScreen(
             onOpenStreaming = onOpenStreaming,
             mdbList = mdbList,
             watchedKeys = watchedKeys,
+            watchedStatus = watchedStatus,
             queue = queueEntries,
             onQueueOpen = { entry ->
                 val tmdbId = entry.tmdbId
@@ -689,6 +694,7 @@ private fun HomeContent(
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     mdbList: MdbListController? = null,
     watchedKeys: Set<String> = emptySet(),
+    watchedStatus: WatchedStatusKeys? = null,
     queue: List<NowQueueEntry> = emptyList(),
     onQueueOpen: (NowQueueEntry) -> Unit = {},
     onQueueRemove: (String) -> Unit = {},
@@ -698,6 +704,14 @@ private fun HomeContent(
     val scope = rememberCoroutineScope()
     // "Alles" bij Verder kijken: Apple's volledige raster (`VeyraContinueWatchingGridView`).
     var showAllContinue by remember { mutableStateOf(false) }
+    // Het aantal openstaande afleveringen van een serie in Verder kijken: van Kronix' rail zelf,
+    // anders uit de kijkstand (Apple: `ContinueItem.episodesLeft`, `VeyraWatchStack`).
+    fun episodesLeft(entry: WatchProgressEntry): Int? {
+        entry.episodesLeft?.let { return it }
+        if (!entry.isEpisode) return null
+        val tmdb = entry.tmdbId?.takeIf { it > 0 } ?: return null
+        return watchedStatus?.partialRemaining("tmdb:tv:$tmdb")?.takeIf { it > 0 }
+    }
     val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
@@ -812,7 +826,10 @@ private fun HomeContent(
 
     if (showAllContinue) {
         ContinueWatchingGridPage(
-            items = continueWatching,
+            items = continueWatching.map { entry ->
+                val left = episodesLeft(entry)
+                if (left == null || left == entry.episodesLeft) entry else entry.copy(episodesLeft = left)
+            },
             kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
             onBack = { showAllContinue = false },
@@ -883,6 +900,7 @@ private fun HomeContent(
                                 // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
                                 // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
                                 watchProgress = entry.fraction.coerceIn(0f, 1f),
+                                episodesLeft = episodesLeft(entry),
                                 onClick = { onContinueWatching(entry) },
                             )
                         }
@@ -1563,6 +1581,8 @@ private fun WideCard(
     logoFit: Boolean = false,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
+    /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
+    episodesLeft: Int? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1769,16 +1789,31 @@ private fun WideCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!subtitle.isNullOrBlank()) {
+                if (!subtitle.isNullOrBlank() || (episodesLeft ?: 0) > 0) {
                     Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = subtitle,
-                        color = Color.White.copy(alpha = 0.60f),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = subtitle.orEmpty(),
+                            color = Color.White.copy(alpha = 0.60f),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // Apple's `cardBar`: het aantal resterende afleveringen in rood, achter de
+                        // ondertitel op dezelfde regel.
+                        if ((episodesLeft ?: 0) > 0) {
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "$episodesLeft",
+                                color = VeyraColors.red,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
             }
             if (progress != null) {
@@ -1982,6 +2017,8 @@ private fun ContinueGridCard(
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
     val title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title
+    val logoUrl = entry.logoUrl
+    val left = entry.episodesLeft?.takeIf { it > 0 }
     val tint = rememberPosterTint(artUrl)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -2027,6 +2064,48 @@ private fun ContinueGridCard(
                 mark = seasonMark,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
+            // "N te gaan": rechtsboven op het beeld, het halve merkteken met het aantal erachter
+            // (Apple: `VeyraBentoContinueMiniContent`, `.overlay(alignment: .topTrailing)`).
+            if (left != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(VeyraColors.surface)
+                        .border(1.dp, VeyraColors.amber.copy(alpha = 0.9f), CircleShape)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    // Het halve merkteken (Apple: `circle.lefthalf.filled`): een cirkel met de
+                    // linkerhelft gevuld in amber.
+                    Canvas(modifier = Modifier.size(13.dp)) {
+                        val stroke = 1.4.dp.toPx()
+                        drawCircle(
+                            color = VeyraColors.amber,
+                            radius = (size.minDimension - stroke) / 2f,
+                            center = center,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                        )
+                        drawArc(
+                            color = VeyraColors.amber,
+                            startAngle = 90f,
+                            sweepAngle = 180f,
+                            useCenter = true,
+                            topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
+                            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                        )
+                    }
+                    Text(
+                        text = "$left te gaan",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
             VeyraHairline(
                 progress = entry.fraction.coerceIn(0f, 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
@@ -2038,19 +2117,32 @@ private fun ContinueGridCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+            // Clearlogo links, cyaan meta-tekst rechts -- buiten het kader, eronder
+            // (Apple: `VeyraTitleLogo` naast `captionMetaText` in `VeyraBentoContinueMiniContent`).
+            if (!logoUrl.isNullOrBlank()) {
+                RemoteImage(
+                    url = logoUrl,
+                    contentDescription = title,
+                    modifier = Modifier.height(34.dp).widthIn(max = 170.dp),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.CenterStart,
+                )
+            } else {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            Spacer(Modifier.weight(1f))
             Text(
                 text = continueMetaText(entry),
                 color = VeyraColors.cyan,
-                fontSize = 17.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2068,6 +2160,8 @@ private fun continueMetaText(entry: WatchProgressEntry): String {
     } else if (entry.fraction > 0f) {
         parts += "${(entry.fraction * 100).roundToInt()}%"
     }
+    val left = entry.episodesLeft?.takeIf { it > 0 }
+    if (left != null) parts += "$left te gaan"
     return parts.joinToString(" · ")
 }
 

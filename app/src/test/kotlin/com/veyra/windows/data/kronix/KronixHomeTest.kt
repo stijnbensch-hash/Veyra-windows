@@ -11,7 +11,7 @@ class KronixHomeTest {
     private fun rail(contentID: String, title: String, kind: String, season: Int? = null, episode: Int? = null,
                      percent: Double? = null, updatedAt: Long = 1_000L) = KronixHomeItem(
         contentID = contentID, title = title, kind = kind, season = season, episode = episode,
-        episodeTitle = if (kind == "episode") "Pilot" else null, percent = percent,
+        episodeTitle = if (kind == "episode") "Pilot" else null, percent = percent, episodesLeft = if (kind == "episode") 5 else null,
         backdrop = "/art/w780/back.jpg", logo = "/art/w500/logo.png", updatedAt = updatedAt,
     )
 
@@ -40,6 +40,7 @@ class KronixHomeTest {
         assertEquals(2, show.season)
         assertEquals(1, show.episode)
         assertEquals("Pilot", show.subtitle)
+        assertEquals(5, show.episodesLeft)
         assertEquals(KronixConfiguration.baseURL.trimEnd('/') + "/art/w780/back.jpg", show.backdropUrl)
         assertTrue(show.logoUrl?.endsWith("/art/w500/logo.png") == true)
         // "next" is een volgende aflevering: geen voortgangsbalk.

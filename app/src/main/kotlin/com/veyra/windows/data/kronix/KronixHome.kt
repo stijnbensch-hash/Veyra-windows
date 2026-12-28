@@ -80,6 +80,7 @@ object KronixHomeRule {
             tmdbId = tmdbId,
             backdropUrl = backdrop,
             logoUrl = logo,
+            episodesLeft = raw.episodesLeft?.takeIf { it > 0 },
             positionSeconds = 0.0,
             durationSeconds = 0.0,
             updatedAt = raw.updatedAt,
