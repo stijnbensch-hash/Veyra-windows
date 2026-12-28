@@ -43,7 +43,6 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSearchField
@@ -253,7 +252,7 @@ private fun SavedTitlesContent(
     onOpenItem: (CatalogItem) -> Unit,
     keyPrefix: String,
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
         VeyraSectionTitle(title, subtitle = subtitle)
         if (total > 0) {
@@ -281,7 +280,7 @@ private fun SavedTitlesContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 192.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = ScreenPadding),
+                contentPadding = PaddingValues(bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(26.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {

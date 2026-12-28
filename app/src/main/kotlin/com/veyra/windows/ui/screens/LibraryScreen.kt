@@ -138,7 +138,7 @@ fun LibraryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(ScreenPadding),
+            .padding(horizontal = 16.dp, vertical = ScreenPadding),
     ) {
         VeyraSectionTitle(
             text = "Bibliotheek",
