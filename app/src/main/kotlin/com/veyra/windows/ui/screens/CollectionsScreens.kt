@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,7 +55,9 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -108,9 +111,10 @@ fun CollectionsScreen(
             .padding(ScreenPadding),
     ) {
         Column(Modifier.widthIn(max = 860.dp)) {
+            // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
             VeyraScreenHeader(
                 "Collecties",
-                if (all.isEmpty()) "Eigen collecties en officiële filmreeksen"
+                if (all.isEmpty()) null
                 else if (all.size == 1) "1 collectie" else "${all.size} collecties",
             )
             Spacer(Modifier.height(18.dp))
@@ -254,20 +258,34 @@ fun CollectionsScreen(
                     message = "Maak hierboven een eigen collectie of bewaar een officiële filmreeks. Op de titelpagina kies je in welke collecties een film of serie hoort.",
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    all.forEach { collection ->
-                        CollectionCard(
-                            collection = collection,
-                            pendingDelete = pendingDelete == collection.id,
-                            onOpen = { onOpen(collection.id) },
-                            onAskDelete = { pendingDelete = collection.id },
-                            onCancelDelete = { pendingDelete = null },
-                            onConfirmDelete = {
-                                collections.delete(collection.id)
-                                pendingDelete = null
-                                onPersonalChange()
-                            },
-                        )
+                // Apple's rasterscherm (`VeyraCollectionsBrowserView`): `adaptive(minimum: 210,
+                // maximum: 260)`, 20 uit elkaar en 16 tussen de rijen.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 20.dp
+                    val columns = ((maxWidth + gap) / (210.dp + gap)).toInt().coerceAtLeast(1)
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        all.chunked(columns).forEach { rowItems ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                rowItems.forEach { collection ->
+                                    CollectionCard(
+                                        collection = collection,
+                                        pendingDelete = pendingDelete == collection.id,
+                                        onOpen = { onOpen(collection.id) },
+                                        onAskDelete = { pendingDelete = collection.id },
+                                        onCancelDelete = { pendingDelete = null },
+                                        onConfirmDelete = {
+                                            collections.delete(collection.id)
+                                            pendingDelete = null
+                                            onPersonalChange()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(columns - rowItems.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -319,6 +337,12 @@ private fun CollectionSearchRow(
     }
 }
 
+/**
+ * Eén collectiekaart zoals Apple's `VeyraCollectionCard`: een kaart van 140 hoog (230 op iPad/Mac,
+ * hoek 16) met het artwork, de postertintgloed onderin en een dun kader, en daaronder de titel
+ * (19 vet, wit) met rechts de telling in cyaan (15 medium). De verwijderactie staat op Apple in het
+ * contextmenu; op Windows verschijnt hij als chip in de hoek van het beeld onder de muis.
+ */
 @Composable
 private fun CollectionCard(
     collection: VeyraCollection,
@@ -327,74 +351,71 @@ private fun CollectionCard(
     onAskDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .veyraCard(active = hovered, radius = 16.dp)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val artUrl = collection.items.firstOrNull()?.posterUrl ?: collection.artworkUrl
+    val tint = rememberPosterTint(artUrl)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             modifier = Modifier
-                .height(84.dp)
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.White.copy(alpha = 0.05f))
-                .border(0.5.dp, VeyraFrame.resting, RoundedCornerShape(8.dp)),
+                .fillMaxWidth()
+                .height(140.dp)
+                .clip(shape)
+                .background(VeyraColors.surface)
+                .border(1.dp, VeyraFrame.quiet, shape)
+                .hoverable(interaction)
+                .clickable(interactionSource = interaction, indication = null, onClick = onOpen),
         ) {
             RemoteImage(
-                url = collection.items.firstOrNull()?.posterUrl ?: collection.artworkUrl,
+                url = artUrl,
                 contentDescription = collection.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = collection.name,
-                color = Color.White,
-                style = MaterialTheme.typography.h4,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-            val count = collection.items.size
-            Text(
-                text = when {
-                    count == 0 -> "Nog geen titels"
-                    count == 1 -> "1 titel"
-                    else -> "$count titels"
-                } + if (collection.copiedFromTmdbCollectionId != null) " · officiële filmreeks" else "",
-                color = VeyraColors.secondary,
-                fontSize = 12.sp,
-            )
-            collection.description?.let { text ->
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = text,
-                    color = VeyraColors.faint,
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+            PosterTintGlow(tint = tint, modifier = Modifier.align(Alignment.BottomCenter))
+            if (pendingDelete) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Verwijderen?", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    VeyraChip(text = "Ja", selected = true, onClick = onConfirmDelete)
+                    VeyraChip(text = "Nee", onClick = onCancelDelete)
+                }
+            } else if (hovered) {
+                VeyraChip(
+                    text = "Verwijderen",
+                    onClick = onAskDelete,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                 )
             }
         }
-        if (pendingDelete) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Verwijderen?", color = VeyraColors.secondary, fontSize = 12.sp)
-                VeyraChip(text = "Ja", selected = true, onClick = onConfirmDelete)
-                VeyraChip(text = "Nee", onClick = onCancelDelete)
-            }
-        } else {
-            VeyraChip(text = "Verwijderen", onClick = onAskDelete)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = collection.name,
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            val count = collection.items.size
+            Text(
+                text = if (count == 1) "1 film" else "$count films",
+                color = VeyraColors.cyan,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }
