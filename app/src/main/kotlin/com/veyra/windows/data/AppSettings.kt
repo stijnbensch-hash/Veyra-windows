@@ -42,6 +42,11 @@ data class AppSettings(
     val continueWatchingLimit: Int = 20,
     /** "Binnenkort tonen" op Home (Apple: `showUpcomingKey`, standaard aan). */
     val showUpcoming: Boolean = true,
+    /**
+     * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
+     * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
+     */
+    val liveFavoritesOnly: Boolean = false,
 )
 
 /**

@@ -221,6 +221,8 @@ fun HomeScreen(
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
+    /** "Enkel favoriete zenders tonen" voor de TV-gids op Home (Apple: `liveFavoritesOnly`). */
+    liveFavoritesOnly: Boolean = false,
     /** De Home-indeling (Apple: `VeyraHomeLayoutStore`): volgorde en zichtbaarheid van de rijen. */
     homeLayout: HomeLayout = HomeLayout(),
     favorites: SavedTitlesStore? = null,
@@ -568,7 +570,14 @@ fun HomeScreen(
     // huidige programma en de rest van de uitzenddag (tot 06:00 de volgende ochtend). Alleen
     // met recente zenders en ingeschakelde IPTV-providers; de volgorde is die van het laatst
     // gekeken en de eerste vier blijven staan.
-    val recentChannels = iptvStore?.state?.recentChannelIds.orEmpty().take(HomeGuideLogic.CHANNEL_LIMIT)
+    // "Enkel favoriete zenders tonen" (Apple's Live TV-instelling in Indeling): dan telt alleen een
+    // favoriete zender mee; zonder favorieten blijft de rij leeg zoals Apple's "Live nu".
+    val allRecentChannels = iptvStore?.state?.recentChannelIds.orEmpty()
+    val recentChannels = remember(allRecentChannels, favoriteChannels, liveFavoritesOnly) {
+        allRecentChannels
+            .filter { !liveFavoritesOnly || it in favoriteChannels }
+            .take(HomeGuideLogic.CHANNEL_LIMIT)
+    }
     var guideRows by remember { mutableStateOf<List<HomeGuideRow>>(emptyList()) }
     LaunchedEffect(iptvStore, iptvRepository, recentChannels, iptvProvidersKey, privacyLocked, privacyState) {
         val store = iptvStore

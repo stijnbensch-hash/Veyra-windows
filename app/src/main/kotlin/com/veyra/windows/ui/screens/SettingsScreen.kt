@@ -539,6 +539,26 @@ fun SettingsScreen(
                                 color = VeyraColors.secondary,
                             )
                             Spacer(Modifier.height(10.dp))
+                            // Apple's aparte sectie "Live TV" in `VeyraHomeLayoutSettingsView`.
+                            Text(
+                                text = "Live-tv",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            VeyraChip(
+                                text = "Enkel favoriete zenders tonen",
+                                selected = settings.liveFavoritesOnly,
+                                onClick = { onSave(settings.copy(liveFavoritesOnly = !settings.liveFavoritesOnly)) },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Geldt voor de TV-gids op Home en Veyra Now. Zonder favoriete zenders blijft dit blok leeg.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

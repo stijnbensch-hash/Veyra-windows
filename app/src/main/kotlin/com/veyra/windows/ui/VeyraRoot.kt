@@ -825,6 +825,7 @@ fun VeyraRoot(
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,
                                     showUpcoming = settings.showUpcoming,
+                                    liveFavoritesOnly = settings.liveFavoritesOnly,
                                     homeLayout = remember(personalVersion) { homeLayoutStore.load() },
                                     favorites = favoritesStore,
                                     watchlist = watchlistStore,

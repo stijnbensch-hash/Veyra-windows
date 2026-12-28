@@ -49,6 +49,7 @@ object SettingsSearch {
             SettingsPage.Home,
             listOf(
                 "Indeling", "Alles", "Films en series", "Live-tv en sport", "Aanbevolen",
+                "Enkel favoriete zenders tonen", "Live-tv",
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
                 "Verborgen titels", "Weer tonen",
