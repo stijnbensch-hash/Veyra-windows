@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -146,6 +147,8 @@ fun DetailScreen(
     journal: JournalStore? = null,
     /** "Mijn rij" (Apple: `VeyraNowQueue`) voor "Zet in mijn rij" in het titelmenu. */
     queue: NowQueueStore? = null,
+    /** Smaak ("Interessant" / "Niet interessant") voor het titelmenu. */
+    taste: SurpriseTasteStore? = null,
     progressStore: WatchProgressStore? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); leeg of null valt terug op de geschiedenis. */
     watchedStatusKeys: Set<String>? = null,
@@ -521,6 +524,7 @@ fun DetailScreen(
                 kronix = kronix,
                 journal = journal,
                 queue = queue,
+                taste = taste,
                 privacy = privacy,
             )
             TraktErrorBanner(trakt = trakt, history = history)
@@ -876,6 +880,7 @@ private fun SeriesDetailPage(
                             kronix = kronix,
                             journal = journal,
                             queue = queue,
+                            taste = taste,
                             privacy = privacy,
                             seasons = seasons.orEmpty(),
                             randomEpisode = randomEpisode,

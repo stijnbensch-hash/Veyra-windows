@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.ask.SurpriseTaste
+import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesEpisode
 import com.veyra.windows.data.SeriesSeason
@@ -92,7 +96,12 @@ import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.launch
 
 /** Eén keuze in het titelmenu (Apple: `VeyraTitleMenuItems`). */
-private class TitleMenuAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+private class TitleMenuAction(
+    val label: String,
+    val icon: ImageVector,
+    val active: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 /**
  * De ronde actieknoppen onder de brede knop van de titelpagina, in de volgorde van Apple's
@@ -120,6 +129,8 @@ internal fun DetailActionRow(
     journal: JournalStore? = null,
     /** "Mijn rij" (Apple: `VeyraNowQueue`): "Zet in mijn rij" / "Haal uit mijn rij" in het titelmenu. */
     queue: NowQueueStore? = null,
+    /** Smaak ("Interessant" / "Niet interessant") uit het titelmenu (Apple: `VeyraTasteProfile.recordInterest`). */
+    taste: SurpriseTasteStore? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -142,6 +153,8 @@ internal fun DetailActionRow(
     var showCollections by remember(item.key) { mutableStateOf(false) }
     var showTraktLists by remember(item.key) { mutableStateOf(false) }
     var showTitleMenu by remember(item.key) { mutableStateOf(false) }
+    var tasteVersion by remember(item.key) { mutableStateOf(0) }
+    val tasteNow = remember(item.key, tasteVersion) { taste?.load() ?: SurpriseTaste() }
     var askReset by remember(item.key) { mutableStateOf(false) }
     var journalVersion by remember(item.key) { mutableStateOf(0) }
     val noted = remember(contentId, journal, journalVersion) {
@@ -163,6 +176,33 @@ internal fun DetailActionRow(
 
     val privacyMarked = privacy?.hasPIN == true && item.title.isNotBlank() && privacy.isTitleMarked(item.title)
     val titleMenuActions = buildList {
+        // "Interessant" / "Niet interessant": hetzelfde oordeel als bij "Verras me", zodat een titel
+        // die je afwijst daar niet meer terugkomt en een duim omhoog telt als genoteerd.
+        if (taste != null && item.title.isNotBlank()) {
+            val key = item.key
+            val liked = key in tasteNow.liked
+            val disliked = key in tasteNow.disliked
+            add(
+                TitleMenuAction(
+                    label = "Interessant",
+                    icon = Icons.Filled.ThumbUp,
+                    active = liked,
+                ) {
+                    taste.record(key, true)
+                    tasteVersion++
+                },
+            )
+            add(
+                TitleMenuAction(
+                    label = "Niet interessant",
+                    icon = Icons.Filled.ThumbDown,
+                    active = disliked,
+                ) {
+                    taste.record(key, false)
+                    tasteVersion++
+                },
+            )
+        }
         // "Zet in mijn rij" / "Haal uit mijn rij" (Apple: `VeyraTitleMenuItems`).
         val queueStore = queue
         if (queueStore != null && item.title.isNotBlank()) {
@@ -830,7 +870,7 @@ private fun TitleMenuDialog(title: String, actions: List<TitleMenuAction>, onDis
             )
             Spacer(Modifier.height(4.dp))
             actions.forEach { action ->
-                MenuActionRow(label = action.label, icon = action.icon) {
+                MenuActionRow(label = action.label, icon = action.icon, active = action.active) {
                     action.onClick()
                     onDismiss()
                 }
@@ -842,7 +882,7 @@ private fun TitleMenuDialog(title: String, actions: List<TitleMenuAction>, onDis
 
 /** Eén lange knop in het titelmenu: icoon links, label ernaast, zelfde kader als [VeyraButton]. */
 @Composable
-private fun MenuActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun MenuActionRow(label: String, icon: ImageVector, active: Boolean = false, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(14.dp)
@@ -865,7 +905,7 @@ private fun MenuActionRow(label: String, icon: ImageVector, onClick: () -> Unit)
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
+            tint = if (active) VeyraColors.cyan else Color.White,
             modifier = Modifier.size(17.dp),
         )
         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

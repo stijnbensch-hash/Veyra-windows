@@ -765,6 +765,7 @@ fun VeyraRoot(
                                 mdbList = mdbListController,
                                 journal = journalStore,
                                 queue = nowQueueStore,
+                                taste = surpriseTasteStore,
                                 progressStore = progressStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
