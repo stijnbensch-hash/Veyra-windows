@@ -36,6 +36,12 @@ data class AppSettings(
     val notifyReminders: Boolean = true,
     /** De openingsanimatie bij een koude start (Apple: `general.startupAnimation`, standaard aan). */
     val startupAnimation: Boolean = true,
+    /** "Verder kijken tonen" op Home (Apple: `showContinueWatchingKey`, standaard aan). */
+    val showContinueWatching: Boolean = true,
+    /** Hoeveel tegels "Verder kijken" op Home toont (Apple: `continueWatchingLimitKey`, standaard 20). */
+    val continueWatchingLimit: Int = 20,
+    /** "Binnenkort tonen" op Home (Apple: `showUpcomingKey`, standaard aan). */
+    val showUpcoming: Boolean = true,
 )
 
 /**

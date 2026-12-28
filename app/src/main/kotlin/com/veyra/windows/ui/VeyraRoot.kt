@@ -820,6 +820,9 @@ fun VeyraRoot(
                                     },
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
+                                    showContinueWatching = settings.showContinueWatching,
+                                    continueWatchingLimit = settings.continueWatchingLimit,
+                                    showUpcoming = settings.showUpcoming,
                                     favorites = favoritesStore,
                                     watchlist = watchlistStore,
                                     ratings = ratingsStore,
@@ -1059,6 +1062,7 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     podcastStore = podcastStore,
                                     historyStore = historyStore,
+                                    hiddenTitles = hiddenTitlesStore,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess

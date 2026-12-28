@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.privacy.PrivacyGate
@@ -154,6 +156,8 @@ fun SettingsScreen(
     mdbList: MdbListController,
     podcastStore: PodcastStore,
     historyStore: WatchHistoryStore,
+    /** Verborgen titels, met "Weer tonen" onder Home > Verder kijken & Binnenkort (Apple: `VeyraHiddenTitlesSection`). */
+    hiddenTitles: HiddenTitlesStore? = null,
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
@@ -195,7 +199,7 @@ fun SettingsScreen(
     val personalSummary = remember(backupTick, personalVersion, backupManager) { backupManager.snapshot().summary }
 
     val saveSettings: () -> Unit = {
-        val cleaned = AppSettings(
+        val cleaned = settings.copy(
             tmdbReadAccessToken = token.trim(),
             language = language.trim().ifEmpty { "nl-NL" },
             region = region.trim().uppercase().ifEmpty { "NL" },
@@ -435,6 +439,102 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.Home -> {
+                        // Apple's `VeyraHomeContinueWatchingSettingsView` (Instellingen > Home > Verder
+                        // kijken & Binnenkort): schakelaars, het aantal tegels en de verborgen titels met
+                        // "Weer tonen". Op Windows staat het direct als kaart op de Home-pagina.
+                        var hiddenTick by remember { mutableIntStateOf(0) }
+                        val homeContinueEnabled = settings.showContinueWatching
+                        val homeLimit = settings.continueWatchingLimit.coerceIn(1, 100)
+                        Card("Verder kijken & Binnenkort") {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Verder kijken tonen",
+                                    selected = homeContinueEnabled,
+                                    onClick = {
+                                        onSave(settings.copy(showContinueWatching = !homeContinueEnabled))
+                                    },
+                                )
+                                VeyraChip(
+                                    text = "Binnenkort tonen",
+                                    selected = settings.showUpcoming,
+                                    onClick = {
+                                        onSave(settings.copy(showUpcoming = !settings.showUpcoming))
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Aantal tegels: $homeLimit",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                VeyraButton(
+                                    text = "−",
+                                    enabled = homeContinueEnabled && homeLimit > 1,
+                                    prominent = false,
+                                    onClick = { onSave(settings.copy(continueWatchingLimit = homeLimit - 1)) },
+                                )
+                                VeyraButton(
+                                    text = "+",
+                                    enabled = homeContinueEnabled && homeLimit < 100,
+                                    prominent = false,
+                                    onClick = { onSave(settings.copy(continueWatchingLimit = homeLimit + 1)) },
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Verder kijken toont titels die je begonnen bent; Aantal tegels begrenst hoeveel er verschijnen (meest recente behouden). Binnenkort toont de volgende aflevering — en de uitzenddatum — voor series waar je bij bent.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            val hidden = remember(hiddenTick, personalVersion, hiddenTitles) {
+                                hiddenTitles?.hiddenTitles().orEmpty()
+                            }
+                            if (hidden.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "Verborgen titels",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                hidden.forEach { entry ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(
+                                            text = entry.title,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        VeyraButton(
+                                            text = "Weer tonen",
+                                            prominent = false,
+                                            onClick = {
+                                                hiddenTitles?.unhide(entry.key)
+                                                hiddenTick++
+                                                onPersonalChange()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Streamingdiensten") {
                             StreamingSettingsSection(
                                 store = streamingStore,

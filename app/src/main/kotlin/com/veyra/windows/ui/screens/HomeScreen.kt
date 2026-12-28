@@ -209,6 +209,10 @@ fun HomeScreen(
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     continueWatching: List<WatchProgressEntry> = emptyList(),
     onContinueWatching: (WatchProgressEntry) -> Unit = {},
+    /** Home-instellingen (Apple: Instellingen > Home > Verder kijken & Binnenkort). */
+    showContinueWatching: Boolean = true,
+    continueWatchingLimit: Int = 20,
+    showUpcoming: Boolean = true,
     favorites: SavedTitlesStore? = null,
     watchlist: SavedTitlesStore? = null,
     ratings: TitleRatingsStore? = null,
@@ -626,6 +630,9 @@ fun HomeScreen(
                 }
                 .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true },
             onContinueWatching = onContinueWatching,
+            showContinueWatching = showContinueWatching,
+            continueWatchingLimit = continueWatchingLimit,
+            showUpcoming = showUpcoming,
             privacy = privacy,
             shelves = shelves,
             musicVideos = musicVideos,
@@ -682,6 +689,9 @@ private fun HomeContent(
     onRefresh: () -> Unit,
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
+    showContinueWatching: Boolean = true,
+    continueWatchingLimit: Int = 20,
+    showUpcoming: Boolean = true,
     privacy: PrivacyGate?,
     shelves: List<HomeShelf>,
     musicVideos: MusicVideoStore? = null,
@@ -878,16 +888,18 @@ private fun HomeContent(
                 )
             }
         }
-        if (continueWatching.isNotEmpty()) {
+        if (showContinueWatching && continueWatching.isNotEmpty()) {
+            // Apple: `continueWatchingLimitKey` begrenst de rij op Home; "Alles" opent nog altijd het raster.
+            val continueRow = continueWatching.take(continueWatchingLimit.coerceIn(1, 100))
             block("continue") {
                 // Apple: `onAll: { showAllContinue = true }` — de "Alles"-knop opent het volledige raster.
                 HomeSection(
                     title = "Verder kijken",
-                    count = continueWatching.size,
+                    count = continueRow.size,
                     onAction = { showAllContinue = true },
                 ) {
                     HomeRail {
-                        items(items = continueWatching, key = { it.contentId }) { entry ->
+                        items(items = continueRow, key = { it.contentId }) { entry ->
                             WideCard(
                                 artUrl = entry.backdropUrl,
                                 logoUrl = entry.logoUrl,
@@ -911,7 +923,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (state.upcoming.isNotEmpty()) {
+        if (showUpcoming && state.upcoming.isNotEmpty()) {
             block("upcoming") {
                 HomeSection(title = "Binnenkort", count = state.upcoming.size) {
                     HomeRail {
