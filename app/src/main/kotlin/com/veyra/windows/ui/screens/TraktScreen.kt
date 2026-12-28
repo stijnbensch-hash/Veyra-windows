@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,6 +116,11 @@ fun TraktScreen(
     var listName by remember { mutableStateOf("") }
     var listFilter by remember { mutableStateOf("") }
     var listSaving by remember { mutableStateOf(false) }
+    // Apple's `TraktLibraryView`: "Oudere kijkgeschiedenis laden" onder de geschiedenis.
+    var extraHistory by remember { mutableStateOf<List<TraktTitle>>(emptyList()) }
+    var historyPage by remember { mutableIntStateOf(1) }
+    var historyHasMore by remember { mutableStateOf(true) }
+    var historyLoading by remember { mutableStateOf(false) }
 
     LaunchedEffect(controller.linked) {
         if (controller.linked && !controller.library.loaded && !controller.library.loading) controller.loadLibrary()
@@ -372,7 +378,7 @@ fun TraktScreen(
                                 },
                             )
                             TraktTab.History -> TraktRowsList(
-                                titles = library.history,
+                                titles = library.history + extraHistory,
                                 emptyTitle = "Nog geen geschiedenis op Trakt",
                                 emptyMessage = "Wat je op Trakt of in Veyra uitkeek en uploadt, komt hier te staan.",
                                 onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
@@ -382,6 +388,27 @@ fun TraktScreen(
                                         onClick = { scope.launch { controller.markWatched(title, false) } },
                                     )
                                 },
+                                footer = if (historyHasMore && library.history.size >= 100) {
+                                    {
+                                        VeyraChip(
+                                            text = if (historyLoading) "Laden…" else "Oudere kijkgeschiedenis laden",
+                                            enabled = !historyLoading,
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            onClick = {
+                                                historyLoading = true
+                                                scope.launch {
+                                                    controller.historyPage(historyPage + 1).onSuccess { (next, more) ->
+                                                        val existing = (library.history + extraHistory).map { it.key() }.toSet()
+                                                        extraHistory = extraHistory + next.filterNot { it.key() in existing }
+                                                        historyPage += 1
+                                                        historyHasMore = more
+                                                    }
+                                                    historyLoading = false
+                                                }
+                                            },
+                                        )
+                                    }
+                                } else null,
                             )
                             TraktTab.Ratings -> TraktRowsList(
                                 titles = library.ratings,
@@ -476,6 +503,7 @@ private fun TraktRowsList(
     emptyTitle: String = "Niets te zien",
     emptyMessage: String = "Deze lijst van Trakt is leeg.",
     actions: @Composable (TraktTitle) -> Unit,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     if (titles.isEmpty()) {
         VeyraEmptyState(title = emptyTitle, message = emptyMessage, modifier = Modifier.widthIn(max = 640.dp))
@@ -517,5 +545,6 @@ private fun TraktRowsList(
                 }
             }
         }
+        footer?.invoke()
     }
 }

@@ -360,6 +360,23 @@ class TraktController(
         }
     }
 
+    /** Een volgende pagina kijkgeschiedenis (Apple: `TraktStore.historyPage`). */
+    suspend fun historyPage(page: Int): Result<Pair<List<TraktTitle>, Boolean>> {
+        if (!linked) return Result.failure(TraktFailure("Trakt is niet gekoppeld."))
+        return try {
+            val result = withContext(Dispatchers.IO) {
+                val access = access() ?: throw TraktFailure("De koppeling met Trakt is verlopen.")
+                TraktLibrary(client()).historyPage(access, page)
+            }
+            Result.success(result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            message = failureText(error)
+            Result.failure(error)
+        }
+    }
+
     // Kijkvoortgang (scrobbelen), de uitgaande wachtrij en de openbare lijsten.
 
     private fun outboxEntry(ref: TraktRef, title: String, at: Long): TraktOutboxItem = TraktOutboxItem(
