@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.mdblist.MdbScores
+import com.veyra.windows.data.settings.RatingSource
+import com.veyra.windows.data.settings.RatingVisibility
 import com.veyra.windows.theme.VeyraColors
 
 /**
@@ -38,14 +40,30 @@ fun MetadataRatingsRow(
 ) {
     data class Entry(val monogram: String, val color: Color, val value: String)
     val all = buildList {
-        scores?.imdb?.let { add(Entry("IM", Color(0xFFF5C518), MdbScores.rating(it))) }
-        (scores?.tmdb ?: fallbackTmdbRating)?.let { add(Entry("TM", Color(0xFF01B4E4), MdbScores.rating(it))) }
-        scores?.tomatometer?.let { add(Entry("RT", Color(0xFFFA320A), "$it%")) }
-        scores?.metacritic?.let { add(Entry("MC", Color.White, "$it")) }
-        scores?.trakt?.let { add(Entry("TR", Color(0xFFED1C24), MdbScores.rating(it))) }
-        scores?.popcornmeter?.let { add(Entry("PM", Color(0xFFFF8A00), "$it%")) }
-        scores?.letterboxd?.let { add(Entry("LB", Color(0xFF00E054), MdbScores.rating(it))) }
-        scores?.mal?.let { add(Entry("MA", Color(0xFF2E51A2), MdbScores.rating(it))) }
+        if (RatingVisibility.shows(RatingSource.IMDb)) {
+            scores?.imdb?.let { add(Entry("IM", Color(0xFFF5C518), MdbScores.rating(it))) }
+        }
+        if (RatingVisibility.shows(RatingSource.TMDB)) {
+            (scores?.tmdb ?: fallbackTmdbRating)?.let { add(Entry("TM", Color(0xFF01B4E4), MdbScores.rating(it))) }
+        }
+        if (RatingVisibility.shows(RatingSource.Tomatometer)) {
+            scores?.tomatometer?.let { add(Entry("RT", Color(0xFFFA320A), "$it%")) }
+        }
+        if (RatingVisibility.shows(RatingSource.Metacritic)) {
+            scores?.metacritic?.let { add(Entry("MC", Color.White, "$it")) }
+        }
+        if (RatingVisibility.shows(RatingSource.Trakt)) {
+            scores?.trakt?.let { add(Entry("TR", Color(0xFFED1C24), MdbScores.rating(it))) }
+        }
+        if (RatingVisibility.shows(RatingSource.Popcornmeter)) {
+            scores?.popcornmeter?.let { add(Entry("PM", Color(0xFFFF8A00), "$it%")) }
+        }
+        if (RatingVisibility.shows(RatingSource.Letterboxd)) {
+            scores?.letterboxd?.let { add(Entry("LB", Color(0xFF00E054), MdbScores.rating(it))) }
+        }
+        if (RatingVisibility.shows(RatingSource.Mal)) {
+            scores?.mal?.let { add(Entry("MA", Color(0xFF2E51A2), MdbScores.rating(it))) }
+        }
     }
     val entries = if (maxItems != null) all.take(maxItems) else all
     if (entries.isEmpty()) return

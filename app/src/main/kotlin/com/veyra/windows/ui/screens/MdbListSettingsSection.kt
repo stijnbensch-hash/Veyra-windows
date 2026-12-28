@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
+import com.veyra.windows.data.settings.RatingSource
+import com.veyra.windows.data.settings.RatingVisibility
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
@@ -46,8 +48,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun MdbScoresRow(scores: MdbScores, fallbackTmdbRating: Double? = null) {
     val chips = buildList {
-        addAll(scores.chips)
-        if (scores.tmdb == null && fallbackTmdbRating != null) add("TMDB ${formatRating(fallbackTmdbRating)}")
+        if (RatingVisibility.shows(RatingSource.IMDb)) scores.imdb?.let { add("IMDb ${MdbScores.rating(it)}") }
+        if (RatingVisibility.shows(RatingSource.Tomatometer)) scores.tomatometer?.let { add("RT $it%") }
+        if (RatingVisibility.shows(RatingSource.Popcornmeter)) scores.popcornmeter?.let { add("Popcorn $it%") }
+        if (RatingVisibility.shows(RatingSource.Metacritic)) scores.metacritic?.let { add("Metacritic $it") }
+        if (RatingVisibility.shows(RatingSource.Letterboxd)) scores.letterboxd?.let { add("Letterboxd ${MdbScores.rating(it)}") }
+        if (RatingVisibility.shows(RatingSource.Trakt)) scores.trakt?.let { add("Trakt ${MdbScores.rating(it)}") }
+        if (RatingVisibility.shows(RatingSource.TMDB)) {
+            scores.tmdb?.let { add("TMDB ${MdbScores.rating(it)}") }
+            if (scores.tmdb == null && fallbackTmdbRating != null) add("TMDB ${formatRating(fallbackTmdbRating)}")
+        }
+        if (RatingVisibility.shows(RatingSource.Mal)) scores.mal?.let { add("MAL ${MdbScores.rating(it)}") }
     }
     if (chips.isEmpty()) return
     FlowRow(

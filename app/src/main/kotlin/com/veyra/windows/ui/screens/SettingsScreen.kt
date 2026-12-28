@@ -113,6 +113,7 @@ import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.settings.SettingsPage
+import com.veyra.windows.data.settings.RatingSource
 import com.veyra.windows.data.settings.SettingsSearch
 import com.veyra.windows.data.settings.SettingsSearchEntry
 import com.veyra.windows.data.shortcuts.VeyraShortcut
@@ -725,6 +726,33 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Ratings") {
+                            Text(
+                                text = "Zichtbare beoordelingen",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RatingSource.entries.forEach { source ->
+                                    VeyraChip(
+                                        text = source.label,
+                                        selected = source.key in settings.shownRatings,
+                                        onClick = {
+                                            val next = settings.shownRatings.toMutableSet()
+                                            if (!next.add(source.key)) next.remove(source.key)
+                                            onSave(settings.copy(shownRatings = next))
+                                        },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Cijfers van uitgezette bronnen verdwijnen uit de rij onder de clearlogo en van de titelpagina (Apple: Instellingen > Metadata > Ratings).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(12.dp))
                             MdbListSettingsSection(controller = mdbList)
                         }
                     }

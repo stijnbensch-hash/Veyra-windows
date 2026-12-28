@@ -42,6 +42,7 @@ import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.settings.GeneralDisplaySettings
+import com.veyra.windows.data.settings.RatingVisibility
 import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLayoutStore
@@ -460,6 +461,9 @@ fun VeyraRoot(
     // Instellingen > Algemeen > Tijdnotatie (Apple: `VeyraTimeFormat`): 24-uurs, 12-uurs of het apparaat.
     LaunchedEffect(settings.timeFormat) {
         VeyraClock.configure(settings.timeFormat)
+    }
+    LaunchedEffect(settings.shownRatings) {
+        RatingVisibility.configure(settings.shownRatings)
     }
     // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.
     LaunchedEffect(settings.hideClearLogo) {

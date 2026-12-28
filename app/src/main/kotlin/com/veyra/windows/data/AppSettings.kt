@@ -3,6 +3,7 @@ package com.veyra.windows.data
 import com.veyra.windows.data.artwork.ArtworkLanguage
 import com.veyra.windows.data.artwork.ArtworkTitleDisplay
 import com.veyra.windows.data.credential.SecretKeys
+import com.veyra.windows.data.settings.RatingSource
 import com.veyra.windows.data.credential.SecretVault
 import com.veyra.windows.data.credential.SecretVaults
 import kotlinx.serialization.Serializable
@@ -179,6 +180,8 @@ data class AppSettings(
     val catalogLanguageFilter: CatalogLanguageFilter = CatalogLanguageFilter.DutchEnglish,
     /** "Tijdnotatie" (Apple: `VeyraTimeFormat.key`, standaard zoals het apparaat). */
     val timeFormat: TimeFormatStyle = TimeFormatStyle.System,
+    /** Zichtbare beoordelingsbronnen (Apple: Instellingen > Metadata > Ratings). */
+    val shownRatings: Set<String> = RatingSource.allKeys,
 )
 
 /**
