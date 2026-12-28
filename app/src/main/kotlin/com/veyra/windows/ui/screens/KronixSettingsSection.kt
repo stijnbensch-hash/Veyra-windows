@@ -282,6 +282,14 @@ private fun KronixCodeCard(code: KronixDeviceCode, onCancel: () -> Unit) {
             text = code.addressWithCode(),
             color = VeyraColors.cyan,
             fontSize = 12.sp,
+            modifier = Modifier.clickable { openExternal(code.addressWithCode()) },
+        )
+        Text(
+            text = "Open de koppelpagina in de browser",
+            color = VeyraColors.cyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { openExternal(code.addressWithCode()) },
         )
         Text(
             text = "Wachten op jouw toestemming… De code verloopt over ${(code.expiresIn / 60).coerceAtLeast(1)} minuten. " +
