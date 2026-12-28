@@ -177,6 +177,15 @@ class MpvController private constructor(
         refreshTracks()
     }
 
+    /**
+     * Kiest de tweede ondertitel naast de gewone (Apple: `selectSecondSubtitle`). mpv toont beide sporen
+     * tegelijk; `id == null` zet de tweede uit ("no"). De gekozen id staat in [MpvState.secondarySubtitleId].
+     */
+    fun selectSecondSubtitle(id: Int?) {
+        setProperty("secondary-sid", id?.toString() ?: "no")
+        refreshTracks()
+    }
+
     /** Voegt een los ondertitelbestand toe; met `select = true` wordt het meteen de zichtbare ondertitel. */
     fun addSubtitle(filePath: String, select: Boolean = true) {
         command("sub-add", filePath, if (select) "select" else "auto")
@@ -195,6 +204,15 @@ class MpvController private constructor(
     }
 
     fun setAudioDelay(seconds: Double) = setProperty("audio-delay", format(seconds))
+
+    /**
+     * Zet de audioketen van mpv (`af`), bijvoorbeeld `lavfi=[pan=...]` of `lavfi=[acompressor=...]`
+     * voor nachtmodus en dialoog versterken; een lege string haalt alle filters weg.
+     */
+    fun setAudioFilters(af: String) = setProperty("af", af)
+
+    /** Het aantal kanalen van de gekozen audiotrack, of `null` als mpv het (nog) niet weet. */
+    fun audioChannelCount(): Int? = getInt64("audio-params/channel-count")?.toInt()?.takeIf { it > 0 }
 
     /** De volledige index van de speler (alleen voor het instellingenscherm, niet in de gewone UI). */
     fun setProperty(name: String, value: String) {
@@ -286,15 +304,33 @@ class MpvController private constructor(
         }
         val audioId = audio.firstOrNull { it.selected }?.id
         val subId = subs.firstOrNull { it.selected }?.id
+        val secondaryId = getInt64("secondary-sid")?.toInt()
         _state.update {
             it.copy(
                 audioTracks = audio,
                 subtitleTracks = subs,
                 selectedAudioId = audioId,
                 selectedSubtitleId = subId,
+                secondarySubtitleId = secondaryId,
                 subtitlesDisabled = subId == null,
             )
         }
+    }
+
+    /**
+     * Leest mpv's `chapter-list` (Apple: `VeyraPlaybackModel.chapters`). Eén hoofdstuk over de hele film
+     * is geen indeling, dus die blijft leeg; een hoofdstuk zonder titel heet "Hoofdstuk N".
+     */
+    private fun refreshChapters() {
+        val count = getInt64("chapter-list/count")?.toInt()?.coerceIn(0, 256) ?: 0
+        val found = mutableListOf<MpvChapter>()
+        for (index in 0 until count) {
+            val start = getDouble("chapter-list/$index/time") ?: break
+            if (!start.isFinite()) continue
+            val title = getString("chapter-list/$index/title")?.trim().orEmpty()
+            found += MpvChapter(title.ifEmpty { "Hoofdstuk ${index + 1}" }, start.coerceAtLeast(0.0))
+        }
+        _state.update { it.copy(chapters = if (found.size > 1) found else emptyList()) }
     }
 
     // MARK: - Gebeurtenissen
@@ -356,6 +392,7 @@ class MpvController private constructor(
             )
         }
         refreshTracks()
+        refreshChapters()
         loadedListener?.invoke(duration)
     }
 

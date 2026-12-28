@@ -31,6 +31,12 @@ data class MpvTrack(
     fun toDescriptor(): TrackDescriptor = TrackDescriptor(language = language, title = title, forced = forced)
 }
 
+/** Eén hoofdstuk uit mpv's `chapter-list` (Apple: `VeyraChapter`). */
+data class MpvChapter(
+    val title: String,
+    val startSeconds: Double,
+)
+
 /** Waarom mpv het bestand heeft gestopt. */
 enum class MpvEndReason {
     Eof, Stopped, Error, Redirect, Unknown;
@@ -58,6 +64,10 @@ data class MpvState(
     val subtitleTracks: List<MpvTrack> = emptyList(),
     val selectedAudioId: Int? = null,
     val selectedSubtitleId: Int? = null,
+    /** Tweede ondertitel naast de gewone (mpv: `secondary-sid`; Apple: `selectSecondSubtitle`). */
+    val secondarySubtitleId: Int? = null,
+    /** Hoofdstukken van de bron; leeg als de bron er geen heeft of er maar één is (Apple: `chapters`). */
+    val chapters: List<MpvChapter> = emptyList(),
     val subtitlesDisabled: Boolean = false,
     val volume: Int = 100,
     val loadError: String? = null,

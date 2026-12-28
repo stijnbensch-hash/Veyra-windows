@@ -93,6 +93,13 @@ data class PlaybackSettings(
     val subSourceKey: String = "",
     val introDbApiKey: String = "",
     val volume: Int = 100,
+    /** Audiovertraging in milliseconden; positief = het geluid komt later (Apple: `VeyraAudioDelay`). */
+    val audioDelayMs: Int = 0,
+    /** Geluidsvorming in het Audiomenu (Apple: `VeyraSoundShapingSettings`). */
+    val nightMode: Boolean = false,
+    val dialogueLift: Boolean = false,
+    val downmixStereo: Boolean = false,
+    val downmixLtRt: Boolean = false,
 ) {
     val countdown: Int get() = if (countdownSeconds in COUNTDOWNS) countdownSeconds else 10
 

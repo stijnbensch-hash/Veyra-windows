@@ -40,6 +40,12 @@ interface VeyraLightCoordinating {
 
     /** Een zenderwissel binnen dezelfde kijkbeurt: de verlichting blijft staan; alleen bij een echte stop gaat hij terug. */
     fun beginChannelHandoff()
+
+    /**
+     * De kijker zette de verlichting tijdens het kijken zelf uit ("Lampen loslaten") en nu weer aan
+     * ("Lampen volgen") in dezelfde kijkbeurt (Apple: `VeyraLights.resumeAfterForeground`).
+     */
+    fun resumePlayback(frameSourceProvider: () -> HueFrameSource?, isPlaying: () -> Boolean) {}
 }
 
 object VeyraLights {
@@ -57,5 +63,10 @@ object VeyraLights {
 
     fun beginChannelHandoff() {
         coordinator?.beginChannelHandoff()
+    }
+
+    /** "Lampen volgen" in het speler- of spelermenu nadat de kijker de lampen zelf had losgelaten. */
+    fun resumePlayback(frameSourceProvider: () -> HueFrameSource?, isPlaying: () -> Boolean) {
+        coordinator?.resumePlayback(frameSourceProvider, isPlaying)
     }
 }

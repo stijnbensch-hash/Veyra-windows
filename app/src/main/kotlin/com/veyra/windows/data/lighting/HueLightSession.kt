@@ -169,6 +169,29 @@ object HueLightSession: VeyraLightCoordinating {
   }
  }
 
+ /** "Lampen volgen" nadat de kijker de lampen zelf had losgelaten (Apple: `VeyraLights.resumeAfterForeground`). */
+ override fun resumePlayback(frameSourceProvider: () -> HueFrameSource?,isPlaying: ()->Boolean) {
+  val s=settings
+  val client=HueLightStore.makeClient()
+  if(!s.isEnabled || !HueLightStore.isPaired || client == null || phaseFlow.value.isRunning) return
+  val configuration=HueLightStore.selectedConfiguration
+  if(configuration != null) {
+   val source=frameSourceProvider() ?: return
+   source.attach()
+   prepare(client,configuration,source,isPlaying)
+   return
+  }
+  // Zoals bij beginPlayback: na een herstart van de app kunnen de ruimtes nog niet geladen zijn.
+  scope.launch {
+   HueLightStore.refresh()
+   if(phaseFlow.value.isRunning) return@launch
+   val fresh=HueLightStore.selectedConfiguration ?: return@launch
+   val source=frameSourceProvider() ?: return@launch
+   source.attach()
+   prepare(client,fresh,source,isPlaying)
+  }
+ }
+
  override fun endPlayback() {
   playbackToken++
   if(phaseFlow.value == Phase.Idle) return

@@ -21,6 +21,12 @@ interface HueFrameSource {
     val jumpVersion: Long get() = 0L
 
     fun detach()
+
+    /**
+     * Hangt de bron weer aan nadat de kijker de verlichting tijdens het kijken zelf stopte en weer
+     * aanzette (Apple: `VeyraLights.resumeAfterForeground`). Een bron die nooit losging hoeft niets te doen.
+     */
+    fun attach() {}
 }
 
 /**
@@ -103,6 +109,14 @@ class HueMpvFrameSource(
     override fun detach() {
         detached = true
         latest = null
+        latestItem = null
+    }
+
+    /** Na "Lampen loslaten" en weer "Lampen volgen" in dezelfde kijkbeurt: luister weer naar nieuwe beelden. */
+    override fun attach() {
+        detached = false
+        latest = null
+        latestAt = 0L
         latestItem = null
     }
 

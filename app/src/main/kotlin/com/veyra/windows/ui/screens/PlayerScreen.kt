@@ -34,10 +34,13 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,8 +101,15 @@ import com.veyra.windows.data.playback.SubtitleMode
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
+import com.veyra.windows.data.lighting.HueAmbientProfile
+import com.veyra.windows.data.lighting.HueLightSession
+import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.lighting.HueMpvFrameSource
+import com.veyra.windows.data.lighting.HueSettings
 import com.veyra.windows.data.lighting.VeyraLights
+import com.veyra.windows.data.lighting.activeProfile
+import com.veyra.windows.data.lighting.apply
+import com.veyra.windows.data.playback.AudioShaping
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.data.playback.formatPlaybackTime
 import com.veyra.windows.data.kronix.KronixController
@@ -118,16 +129,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import androidx.compose.ui.window.Dialog
 
 /**
  * De videospeler (Apple: `VeyraPlayerScreen`/`VeyraPlayerChrome` op de Mac, `PlayerSubtitleControls`
  * op tvOS, Google TV: `PlayerScreen`). Toont het beeld van libmpv en daaroverheen de Mac-balk:
- * tijdlijn met skipmarkers, daaronder afspelen/pauzeren, terug/vooruit, volledig scherm, het
- * volume/mute-cluster (de gedocumenteerde Windows-uitzondering), de uitklapmenu's voor audiotracks
- * en ondertitels (met vertraging en de online zoeker in een eigen venster), snelheid, slaaptimer,
- * "Meer" met de LGPL-melding en sluiten. De spelerkeuzes zelf staan op Instellingen > Afspelen,
- * zoals bij Apple. Onderaan de aflevering volgt de volgende aflevering met een aftelklok als die er is.
+ * tijdlijn met skipmarkers, daaronder afspelen/pauzeren, 10 s terug/vooruit, Naar live, Terug naar de
+ * vorige plek, Hoofdstukken, volledig scherm, het volume/mute-cluster (de gedocumenteerde
+ * Windows-uitzondering), de uitklapmenu's voor ondertitels (met tweede ondertitel, vertraging en de
+ * online zoeker in een eigen venster) en audio (met audiovertraging, nachtmodus, dialoog versterken
+ * en meerkanaals naar stereo), Lampen (als Hue gekoppeld en aan staat), snelheid, slaaptimer, "Meer"
+ * met de LGPL-melding en sluiten. De spelerkeuzes zelf staan op Instellingen > Afspelen, zoals bij
+ * Apple. Onderaan de aflevering volgt de volgende aflevering met een aftelklok als die er is.
  */
 @Composable
 fun PlayerScreen(
@@ -182,13 +196,38 @@ fun PlayerScreen(
     var rateMenuOpen by remember { mutableStateOf(false) }
     var sleepMenuOpen by remember { mutableStateOf(false) }
     var moreMenuOpen by remember { mutableStateOf(false) }
+    var chaptersMenuOpen by remember { mutableStateOf(false) }
+    var lightsMenuOpen by remember { mutableStateOf(false) }
     var fullscreenToggle by remember { mutableStateOf(false) }
+    // "Terug naar ...": waar de kijker vandaan kwam bij een sprong van een minuut of meer (Apple: `noteJump`).
+    var undoSeekPosition by remember { mutableStateOf<Double?>(null) }
+    var undoSeekAt by remember { mutableStateOf(0L) }
+    var seekRunOrigin by remember { mutableStateOf<Pair<Double, Long>?>(null) }
 
     // Philips Hue-verlichting: de speler geeft elk ruw beeld door aan de beeldbron; de lichtsessie leest daar
     // hooguit 48×27 punten uit (zie Instellingen > Verlichting). Zonder koppeling of met de functie uit gebeurt er niets.
     val contentIdState = rememberUpdatedState(request.contentId)
     val lightSource = remember { HueMpvFrameSource { contentIdState.value } }
-    val seekTo: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekAbsolute(it) }
+    // De verlichtingsknoppen in het speler-menu (Apple: `VeyraHuePlayerMenu`): alleen als de functie aan
+    // staat en de bridge gekoppeld is.
+    val hueSettings by HueLightStore.settings.collectAsState()
+    val hueCredentials by HueLightStore.credentials.collectAsState()
+    val huePhase by HueLightSession.phase.collectAsState()
+    val lightsAvailable = hueSettings.isEnabled && hueCredentials != null
+    // Terug na een sprong: Apple's `noteJump` onthoudt de plek waar je vandaan kwam bij een sprong van
+    // een minuut of meer, en zet hem na twintig seconden weg. Snel achter elkaar zoeken telt als één sprong.
+    val noteJump: (Double) -> Unit = { target ->
+        if (!request.isLive) {
+            val now = System.currentTimeMillis()
+            val origin = seekRunOrigin?.takeIf { now - it.second < 5_000L }?.first ?: state.positionSeconds
+            seekRunOrigin = origin to now
+            if (origin > 5.0 && abs(target - origin) >= 60.0) {
+                undoSeekPosition = origin
+                undoSeekAt = now
+            }
+        }
+    }
+    val seekTo: (Double) -> Unit = { lightSource.pictureDidJump(); noteJump(it); controller?.seekAbsolute(it) }
     val seekBy: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekRelative(it) }
 
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
@@ -361,6 +400,8 @@ fun PlayerScreen(
         loadedSubtitle = null
         onlineResults = emptyList()
         subtitleStatus = null
+        undoSeekPosition = null
+        seekRunOrigin = null
         ended = false
         countdown = null
         errorText = null
@@ -459,7 +500,8 @@ fun PlayerScreen(
 
     // Bediening wegklappen na drie seconden spelen, zoals Apple's `scheduleMacHide`/`scheduleHideControls`:
     // alleen terwijl het beeld echt speelt en de balk niet openstaat. Pauzeren toont hem meteen weer.
-    val menuOpen = rateMenuOpen || sleepMenuOpen || moreMenuOpen || audioMenuOpen || subtitleMenuOpen
+    val menuOpen = rateMenuOpen || sleepMenuOpen || moreMenuOpen || audioMenuOpen || subtitleMenuOpen ||
+        chaptersMenuOpen || lightsMenuOpen
     LaunchedEffect(lastInteraction, controlsVisible, countdown, menuOpen, showSubtitleSearch, state.paused, state.loaded, ended) {
         if (!controlsVisible || countdown != null || menuOpen || showSubtitleSearch) return@LaunchedEffect
         if (!state.loaded || state.paused || ended) return@LaunchedEffect
@@ -490,6 +532,42 @@ fun PlayerScreen(
             if (loaded.delaySeconds != settings.subtitleDelaySeconds) {
                 loadedSubtitle = loaded.copy(delaySeconds = settings.subtitleDelaySeconds)
             }
+        }
+    }
+
+    // Audiovertraging en geluidsvorming (Apple: `VeyraAudioDelay`, `VeyraSoundShaping`): de mpv-keten
+    // opnieuw zetten zodra er iets verandert of een audiotrack met ander kanaalaantal gekozen wordt.
+    LaunchedEffect(
+        settings.audioDelayMs,
+        settings.nightMode,
+        settings.dialogueLift,
+        settings.downmixStereo,
+        settings.downmixLtRt,
+        controller,
+        state.loaded,
+        state.selectedAudioId,
+    ) {
+        val active = controller ?: return@LaunchedEffect
+        if (!state.loaded) return@LaunchedEffect
+        active.setAudioDelay(settings.audioDelayMs / 1000.0)
+        active.setAudioFilters(
+            AudioShaping.af(
+                channels = active.audioChannelCount(),
+                nightMode = settings.nightMode,
+                dialogueLift = settings.dialogueLift,
+                downmixStereo = settings.downmixStereo,
+                downmixLtRt = settings.downmixLtRt,
+            ),
+        )
+    }
+
+    // "Terug naar ..." verdwijnt na twintig seconden vanzelf (Apple: `undoSeekExpiry`).
+    LaunchedEffect(undoSeekPosition, undoSeekAt) {
+        val position = undoSeekPosition ?: return@LaunchedEffect
+        delay(20_000)
+        if (undoSeekPosition == position) {
+            undoSeekPosition = null
+            seekRunOrigin = null
         }
     }
 
@@ -538,6 +616,8 @@ fun PlayerScreen(
                         showSubtitleSearch -> showSubtitleSearch = false
                         audioMenuOpen -> audioMenuOpen = false
                         subtitleMenuOpen -> subtitleMenuOpen = false
+                        chaptersMenuOpen -> chaptersMenuOpen = false
+                        lightsMenuOpen -> lightsMenuOpen = false
                         showAttribution -> showAttribution = false
                         else -> closePlayer()
                     }
@@ -739,6 +819,57 @@ fun PlayerScreen(
                     }
                     PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
                     PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
+                    // "Naar live" alleen als er echt iets te doen is (Apple: `behind >= 3` seconden).
+                    // mpv kent geen aparte live-rand; bij een zender met een tijdsvenster is de duur het
+                    // einde ervan en zoeken we tot één seconde daarvan, net achter de live-rand.
+                    val liveBehind = if (request.isLive && state.durationSeconds > 0) {
+                        (state.durationSeconds - state.positionSeconds).coerceAtLeast(0.0)
+                    } else {
+                        null
+                    }
+                    if (liveBehind != null && liveBehind >= 3.0) {
+                        PlayerTextButton(
+                            text = "Naar live",
+                            description = "Naar live",
+                            onClick = { seekTo((state.durationSeconds - 1.0).coerceAtLeast(0.0)) },
+                        )
+                    }
+                    // "Terug naar ..." na een sprong van een minuut of meer (Apple: `undoSeekPosition`).
+                    undoSeekPosition?.let { position ->
+                        PlayerIconButton(
+                            description = "Terug naar ${formatPlaybackTime(position)}",
+                            icon = Icons.AutoMirrored.Filled.Undo,
+                        ) {
+                            undoSeekPosition = null
+                            seekRunOrigin = null
+                            lightSource.pictureDidJump()
+                            controller?.seekAbsolute(position)
+                        }
+                    }
+                    // Hoofdstukken (Apple: menu met "tijd · titel"; alleen als de bron meer dan één hoofdstuk heeft).
+                    if (state.chapters.isNotEmpty()) {
+                        Box {
+                            PlayerIconButton("Hoofdstukken", Icons.AutoMirrored.Filled.FormatListBulleted, active = chaptersMenuOpen) {
+                                chaptersMenuOpen = !chaptersMenuOpen
+                            }
+                            DropdownMenu(expanded = chaptersMenuOpen, onDismissRequest = { chaptersMenuOpen = false }) {
+                                state.chapters.forEach { chapter ->
+                                    DropdownMenuItem(onClick = {
+                                        chaptersMenuOpen = false
+                                        seekTo(chapter.startSeconds)
+                                    }) {
+                                        Text(
+                                            text = "${formatPlaybackTime(chapter.startSeconds)} · ${chapter.title}",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (onToggleFullscreen != null) {
                         PlayerIconButton(
                             description = if (fullscreenToggle) "Volledig scherm sluiten" else "Volledig scherm",
@@ -784,23 +915,6 @@ fun PlayerScreen(
                         muted.value = !muted.value
                         controller?.setMuted(muted.value)
                     }
-                    // Audiotrack (Apple's Mac-balk: `Menu` met de audiotracks).
-                    Box {
-                        PlayerIconButton("Audiospoor", Icons.Default.VolumeUp, active = audioMenuOpen) {
-                            audioMenuOpen = !audioMenuOpen
-                        }
-                        DropdownMenu(expanded = audioMenuOpen, onDismissRequest = { audioMenuOpen = false }) {
-                            AudioMenuContent(
-                                tracks = state.audioTracks,
-                                selectedId = state.selectedAudioId,
-                                onSelect = { id ->
-                                    audioMenuOpen = false
-                                    controller?.selectAudio(id)
-                                },
-                            )
-                        }
-                    }
-
                     // Ondertitels (Apple's Mac-balk: `Menu` met Uit, de sporen, de tweede ondertitel en
                     // de online zoeker; de vertraging staat eronder, zoals Apple's schuifregelaar in de
                     // ondertitelinstellingen).
@@ -812,11 +926,16 @@ fun PlayerScreen(
                             SubtitleMenuContent(
                                 tracks = state.subtitleTracks,
                                 selectedId = state.selectedSubtitleId,
+                                secondaryId = state.secondarySubtitleId,
                                 loaded = loadedSubtitle,
                                 settings = settings,
                                 onSelectEmbedded = { id ->
                                     subtitleMenuOpen = false
                                     controller?.selectSubtitle(id)
+                                },
+                                onSelectSecond = { id ->
+                                    subtitleMenuOpen = false
+                                    controller?.selectSecondSubtitle(id)
                                 },
                                 onToggleOff = {
                                     subtitleMenuOpen = false
@@ -832,6 +951,54 @@ fun PlayerScreen(
                                 },
                                 onResetDelay = { onSettingsChange(settings.copy(subtitleDelaySeconds = 0.0)) },
                             )
+                        }
+                    }
+
+                    // Audiotrack, audiovertraging en geluidsvorming (Apple's Mac-balk: `Menu` met de
+                    // audiotracks, `VeyraAudioDelayMenu` en `VeyraSoundShapingRows`).
+                    Box {
+                        PlayerIconButton("Audiospoor", Icons.Default.VolumeUp, active = audioMenuOpen) {
+                            audioMenuOpen = !audioMenuOpen
+                        }
+                        DropdownMenu(expanded = audioMenuOpen, onDismissRequest = { audioMenuOpen = false }) {
+                            AudioMenuContent(
+                                tracks = state.audioTracks,
+                                selectedId = state.selectedAudioId,
+                                settings = settings,
+                                onSelect = { id ->
+                                    audioMenuOpen = false
+                                    controller?.selectAudio(id)
+                                },
+                                onSettingsChange = onSettingsChange,
+                            )
+                        }
+                    }
+
+                    // Lampen (Apple: `VeyraHuePlayerMenu`): alleen met een gekoppelde en ingeschakelde bridge.
+                    if (lightsAvailable) {
+                        Box {
+                            PlayerIconButton("Lampen", Icons.Default.Lightbulb, active = lightsMenuOpen) {
+                                lightsMenuOpen = !lightsMenuOpen
+                            }
+                            DropdownMenu(expanded = lightsMenuOpen, onDismissRequest = { lightsMenuOpen = false }) {
+                                LightsMenuContent(
+                                    hue = hueSettings,
+                                    running = huePhase.isRunning,
+                                    onProfile = { profile -> HueLightStore.update { it.apply(profile) } },
+                                    onBrightness = { level -> HueLightStore.update { it.copy(maxBrightness = level) } },
+                                    onResume = {
+                                        lightsMenuOpen = false
+                                        VeyraLights.resumePlayback({ lightSource }, {
+                                            val now = controller?.state?.value
+                                            now != null && now.loaded && !now.paused && !now.buffering && !now.eofReached
+                                        })
+                                    },
+                                    onRelease = {
+                                        lightsMenuOpen = false
+                                        HueLightSession.stopByViewer()
+                                    },
+                                )
+                            }
                         }
                     }
 
@@ -1214,12 +1381,19 @@ private fun TimelineBar(
 }
 
 /**
- * De audiotracks in het menu van de spelerbalk (Apple's Mac-balk: `Menu` met de audiotracks; de
- * gekozen track staat in cyaan met een vinkje). De audiovertraging en geluidsvorming volgen later
- * uit Apple's menu (`VeyraAudioDelayMenu`, `VeyraSoundShapingRows`).
+ * Het audiomenu van de spelerbalk (Apple's Mac-balk: audiotracks, `VeyraAudioDelayMenu` voor de
+ * vertraging en `VeyraSoundShapingRows` voor nachtmodus, dialoog versterken en meerkanaals naar
+ * stereo). De gekozen track en de aangevinkte schakelaars staan in cyaan met een vinkje; de
+ * toggles houden het menu open.
  */
 @Composable
-private fun AudioMenuContent(tracks: List<MpvTrack>, selectedId: Int?, onSelect: (Int) -> Unit) {
+private fun AudioMenuContent(
+    tracks: List<MpvTrack>,
+    selectedId: Int?,
+    settings: PlaybackSettings,
+    onSelect: (Int) -> Unit,
+    onSettingsChange: (PlaybackSettings) -> Unit,
+) {
     if (tracks.isEmpty()) {
         DropdownMenuItem(onClick = {}) {
             Text("Deze bron heeft geen aparte audiotracks.", color = VeyraColors.secondary, fontSize = 13.sp)
@@ -1235,6 +1409,119 @@ private fun AudioMenuContent(tracks: List<MpvTrack>, selectedId: Int?, onSelect:
             )
         }
     }
+    MenuDivider()
+    MenuHeading("Audiovertraging")
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MenuDelayButton(
+            label = "−50",
+            enabled = settings.audioDelayMs > -AudioShaping.DELAY_LIMIT_MS,
+        ) {
+            onSettingsChange(
+                settings.copy(audioDelayMs = AudioShaping.clampDelay(settings.audioDelayMs - AudioShaping.DELAY_STEP_MS)),
+            )
+        }
+        Text(
+            text = AudioShaping.delayLabel(settings.audioDelayMs),
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        MenuDelayButton(
+            label = "+50",
+            enabled = settings.audioDelayMs < AudioShaping.DELAY_LIMIT_MS,
+        ) {
+            onSettingsChange(
+                settings.copy(audioDelayMs = AudioShaping.clampDelay(settings.audioDelayMs + AudioShaping.DELAY_STEP_MS)),
+            )
+        }
+    }
+    MenuDivider()
+    MenuToggleItem("Nachtmodus", settings.nightMode) { onSettingsChange(settings.copy(nightMode = !settings.nightMode)) }
+    MenuToggleItem("Dialoog versterken", settings.dialogueLift) {
+        onSettingsChange(settings.copy(dialogueLift = !settings.dialogueLift))
+    }
+    MenuToggleItem("Meerkanaals naar stereo", settings.downmixStereo) {
+        onSettingsChange(settings.copy(downmixStereo = !settings.downmixStereo))
+    }
+    if (settings.downmixStereo) {
+        MenuToggleItem("Omringend geluid tegengesteld (Lt/Rt)", settings.downmixLtRt) {
+            onSettingsChange(settings.copy(downmixLtRt = !settings.downmixLtRt))
+        }
+    }
+}
+
+/** Een aan/uit-schakelaar als menu-item, met een vinkje in cyaan als hij aan staat. */
+@Composable
+private fun MenuToggleItem(title: String, on: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(onClick = onClick) {
+        Text(
+            text = if (on) "✓  $title" else title,
+            color = if (on) VeyraColors.cyan else Color.White,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+/** Een kopje boven een onderdeel van een speler-menu. */
+@Composable
+private fun MenuHeading(text: String) {
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(text, color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * Het lampenmenu van de spelerbalk (Apple: `VeyraHuePlayerMenu`): profiel, helderheid en lampen
+ * loslaten of weer volgen. De knoppen passen de gedeelde Hue-instellingen aan, zodat Instellingen >
+ * Verlichting en de speler dezelfde stand tonen.
+ */
+@Composable
+private fun LightsMenuContent(
+    hue: HueSettings,
+    running: Boolean,
+    onProfile: (HueAmbientProfile) -> Unit,
+    onBrightness: (Double) -> Unit,
+    onResume: () -> Unit,
+    onRelease: () -> Unit,
+) {
+    MenuHeading("Profiel")
+    val active = hue.activeProfile
+    HueAmbientProfile.entries.forEach { profile ->
+        val selected = active == profile
+        DropdownMenuItem(onClick = { onProfile(profile) }) {
+            Text(
+                text = if (selected) "✓  ${profile.title}" else profile.title,
+                color = if (selected) VeyraColors.cyan else Color.White,
+                fontSize = 14.sp,
+            )
+        }
+    }
+    MenuDivider()
+    MenuHeading("Helderheid")
+    for ((label, level) in listOf("25%" to 0.25, "50%" to 0.5, "75%" to 0.75, "100%" to 1.0)) {
+        val selected = abs(hue.maxBrightness - level) < 0.01
+        DropdownMenuItem(onClick = { onBrightness(level) }) {
+            Text(
+                text = if (selected) "✓  $label" else label,
+                color = if (selected) VeyraColors.cyan else Color.White,
+                fontSize = 14.sp,
+            )
+        }
+    }
+    MenuDivider()
+    if (running) {
+        DropdownMenuItem(onClick = onRelease) {
+            Text("Lampen loslaten", color = Color.White, fontSize = 14.sp)
+        }
+    } else {
+        DropdownMenuItem(onClick = onResume) {
+            Text("Lampen volgen", color = Color.White, fontSize = 14.sp)
+        }
+    }
 }
 
 /**
@@ -1246,9 +1533,11 @@ private fun AudioMenuContent(tracks: List<MpvTrack>, selectedId: Int?, onSelect:
 private fun SubtitleMenuContent(
     tracks: List<MpvTrack>,
     selectedId: Int?,
+    secondaryId: Int?,
     loaded: LoadedSubtitle?,
     settings: PlaybackSettings,
     onSelectEmbedded: (Int?) -> Unit,
+    onSelectSecond: (Int?) -> Unit,
     onToggleOff: () -> Unit,
     onOpenSearch: () -> Unit,
     onDelayChange: (Double) -> Unit,
@@ -1277,6 +1566,31 @@ private fun SubtitleMenuContent(
     if (loaded != null) {
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             Text(loaded.displayName, color = VeyraColors.cyan, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    // Tweede ondertitel (Apple's Mac: submenu "Tweede ondertitel" met `VeyraSecondSubtitleRows`;
+    // hier als eigen blok in hetzelfde menu, want Compose kent geen submenu's in een DropdownMenu).
+    if (tracks.isNotEmpty()) {
+        MenuDivider()
+        MenuHeading("Tweede ondertitel")
+        DropdownMenuItem(onClick = { onSelectSecond(null) }) {
+            Text(
+                text = if (secondaryId == null) "✓  Uit" else "Uit",
+                color = if (secondaryId == null) VeyraColors.cyan else Color.White,
+                fontSize = 14.sp,
+            )
+        }
+        tracks.forEach { track ->
+            val selected = track.id == secondaryId
+            DropdownMenuItem(onClick = { onSelectSecond(track.id) }) {
+                Text(
+                    text = if (selected) "✓  ${track.displayName}" else track.displayName,
+                    color = if (selected) VeyraColors.cyan else Color.White,
+                    fontSize = 14.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
     MenuDivider()
@@ -1311,23 +1625,31 @@ private fun MenuDivider() {
     )
 }
 
-/** Een kleine knop in het ondertitelmenu; hij sluit het menu niet, zodat je kunt blijven bijstellen. */
+/** Een kleine knop in een speler-menu; hij sluit het menu niet, zodat je kunt blijven bijstellen. */
 @Composable
-private fun MenuDelayButton(label: String, onClick: () -> Unit) {
+private fun MenuDelayButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (hovered) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .background(
+                Color.White.copy(alpha = if (!enabled) 0.04f else if (hovered) 0.22f else 0.10f),
+                shape,
+            )
+            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.16f else 0.08f), shape)
             .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
