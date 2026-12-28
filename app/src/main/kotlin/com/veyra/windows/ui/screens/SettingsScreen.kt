@@ -910,10 +910,22 @@ fun SettingsScreen(
                                     selected = settings.showHeroOnHome,
                                     onClick = { onSave(settings.copy(showHeroOnHome = !settings.showHeroOnHome)) },
                                 )
+                                Spacer(Modifier.width(8.dp))
+                                VeyraChip(
+                                    text = "Op je smaak",
+                                    selected = settings.heroUsesTaste,
+                                    onClick = { onSave(settings.copy(heroUsesTaste = !settings.heroUsesTaste)) },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                VeyraChip(
+                                    text = "Alleen onbekeken",
+                                    selected = settings.heroUnwatchedOnly,
+                                    onClick = { onSave(settings.copy(heroUnwatchedOnly = !settings.heroUnwatchedOnly)) },
+                                )
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "De hero is het grote beeld bovenaan Home. Staat hij uit, dan begint Home meteen bij de rijen.",
+                                text = "De hero is het grote beeld bovenaan Home. Staat hij uit, dan begint Home meteen bij de rijen. Op je smaak mengt elke derde titel uit je eigen smaak; alleen onbekeken verbergt titels die je al bekeek.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

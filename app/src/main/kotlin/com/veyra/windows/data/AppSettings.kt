@@ -85,6 +85,10 @@ data class AppSettings(
      * kop en de rijen.
      */
     val showHeroOnHome: Boolean = true,
+    /** Hero > "Op je smaak" (Apple: `HeroSpotlightSettings.usesTaste`, standaard aan): elke derde titel uit je smaak. */
+    val heroUsesTaste: Boolean = true,
+    /** Hero > "Alleen onbekeken" (Apple: `HeroSpotlightSettings.unwatchedOnly`, standaard uit): verbergt wat je al bekeek. */
+    val heroUnwatchedOnly: Boolean = false,
     /** "Kaartgrootte" van de brede Veyra Now-kaarten op Home (Apple: `VeyraNowCardSize.storageKey`). */
     val homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Instellingen > Home > Veyra Now > Kaarten: "Nieuw uitgebracht tonen" (Apple: `showReleases`). */

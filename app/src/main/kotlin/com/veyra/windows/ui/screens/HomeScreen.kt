@@ -318,6 +318,10 @@ fun HomeScreen(
     onOpenSports: () -> Unit = {},
     /** "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`). */
     showHeroOnHome: Boolean = true,
+    /** Hero > "Op je smaak" (Apple: `HeroSpotlightSettings.usesTaste`): elke derde titel uit je smaak. */
+    heroUsesTaste: Boolean = true,
+    /** Hero > "Alleen onbekeken" (Apple: `HeroSpotlightSettings.unwatchedOnly`): verbergt wat je bekeek. */
+    heroUnwatchedOnly: Boolean = false,
     /** "Kaartgrootte" (Apple: `VeyraNowCardSize`): schaalt de brede kaarten op Home. */
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Home > Veyra Now > Kaarten: de schakelaars voor nieuw uitgebracht, smaak, sport en nieuwe zenders. */
@@ -439,7 +443,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, heroUsesTaste, heroUnwatchedOnly, watchedKeys) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -539,7 +543,17 @@ fun HomeScreen(
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
                 // het opgezochte clearlogo en de genrenamen.
                 val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
-                val spotlight = HomeLogic.spotlight(trending).map { item ->
+                // Hero-instellingen (Apple: `HeroSpotlightSettings`): "Alleen onbekeken" haalt
+                // bekeken titels weg, "Op je smaak" mengt elke derde titel uit de smaaklijst.
+                val heroPrimary = HomeLogic.spotlight(trending).let { items ->
+                    if (heroUnwatchedOnly) items.filter { it.watchedState(watchedKeys) != WatchedState.Watched } else items
+                }
+                val heroTaste = if (heroUsesTaste) {
+                    taste.filter { it.watchedState(watchedKeys) != WatchedState.Watched }
+                } else {
+                    emptyList()
+                }
+                val spotlight = HomeLogic.heroMix(heroPrimary, heroTaste).map { item ->
                     async {
                         val logo = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
                         HomeSpotlight(
@@ -889,6 +903,8 @@ fun HomeScreen(
             sportNow = sportNow,
             onOpenSports = onOpenSports,
             showHeroOnHome = showHeroOnHome,
+            heroUsesTaste = heroUsesTaste,
+            heroUnwatchedOnly = heroUnwatchedOnly,
             homeCardSize = homeCardSize,
             showNowReleases = showNowReleases,
             showNowTaste = showNowTaste,
@@ -950,6 +966,8 @@ private fun HomeContent(
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
     showHeroOnHome: Boolean = true,
+    heroUsesTaste: Boolean = true,
+    heroUnwatchedOnly: Boolean = false,
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     showNowReleases: Boolean = true,
     showNowTaste: Boolean = true,

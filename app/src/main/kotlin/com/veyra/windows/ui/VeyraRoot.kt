@@ -903,6 +903,8 @@ fun VeyraRoot(
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
                                     onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
                                     showHeroOnHome = settings.showHeroOnHome,
+                                    heroUsesTaste = settings.heroUsesTaste,
+                                    heroUnwatchedOnly = settings.heroUnwatchedOnly,
                                     homeCardSize = settings.homeCardSize,
                                     showNowReleases = settings.showNowReleases,
                                     showNowTaste = settings.showNowTaste,

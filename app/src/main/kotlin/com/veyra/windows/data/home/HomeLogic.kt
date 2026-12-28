@@ -124,6 +124,33 @@ object HomeLogic {
      * De titels voor de hero-wissel: alleen wat een achtergrondbeeld heeft (Apple:
      * `HeroSpotlightLoader` laat titels zonder backdrop weg), zonder dubbele titels en begrensd.
      */
+    /**
+     * De hero gevuld uit de eerste lijst en de smaaklijst (Apple: `HeroSpotlightSettings.usesTaste`):
+     * elke derde titel komt uit de smaaklijst, dubbele titels vallen weg en het geheel houdt
+     * [limit] titels. Zonder smaaklijst verandert er niets.
+     */
+    fun heroMix(primary: List<CatalogItem>, taste: List<CatalogItem>, limit: Int = SPOTLIGHT_LIMIT): List<CatalogItem> {
+        if (taste.isEmpty()) return primary.take(limit)
+        val result = ArrayList<CatalogItem>()
+        val seen = HashSet<String>()
+        var p = 0
+        var t = 0
+        while (result.size < limit && (p < primary.size || t < taste.size)) {
+            val useTaste = result.size % 3 == 2 && t < taste.size
+            if (useTaste) {
+                val item = taste[t++]
+                if (seen.add(item.key)) result.add(item)
+            } else if (p < primary.size) {
+                val item = primary[p++]
+                if (seen.add(item.key)) result.add(item)
+            } else {
+                val item = taste[t++]
+                if (seen.add(item.key)) result.add(item)
+            }
+        }
+        return result
+    }
+
     fun spotlight(trending: List<CatalogItem>, limit: Int = SPOTLIGHT_LIMIT): List<CatalogItem> =
         trending.filter { it.backdropUrl() != null }.distinctBy { it.key }.take(limit.coerceAtLeast(0))
 
