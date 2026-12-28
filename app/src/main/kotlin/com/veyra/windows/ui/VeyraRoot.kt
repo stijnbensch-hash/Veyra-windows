@@ -41,6 +41,7 @@ import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
@@ -283,6 +284,7 @@ fun VeyraRoot(
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     // "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde.
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
+    val homeLayoutStore = remember { HomeLayoutStore(dataDir.resolve("home-layout.json")) }
     val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
     val artworkStore = remember {
@@ -823,6 +825,7 @@ fun VeyraRoot(
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,
                                     showUpcoming = settings.showUpcoming,
+                                    homeLayout = remember(personalVersion) { homeLayoutStore.load() },
                                     favorites = favoritesStore,
                                     watchlist = watchlistStore,
                                     ratings = ratingsStore,
@@ -1063,6 +1066,7 @@ fun VeyraRoot(
                                     podcastStore = podcastStore,
                                     historyStore = historyStore,
                                     hiddenTitles = hiddenTitlesStore,
+                                    homeLayoutStore = homeLayoutStore,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess

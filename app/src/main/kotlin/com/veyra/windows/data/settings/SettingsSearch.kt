@@ -48,7 +48,10 @@ object SettingsSearch {
         page(
             SettingsPage.Home,
             listOf(
-                "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen", "Verborgen titels", "Weer tonen",
+                "Indeling", "Alles", "Films en series", "Live-tv en sport", "Aanbevolen",
+                "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
+                "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
+                "Verborgen titels", "Weer tonen",
                 "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
                 "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
             ),

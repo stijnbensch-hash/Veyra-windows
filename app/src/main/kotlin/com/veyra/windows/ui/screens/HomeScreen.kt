@@ -71,6 +71,8 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeLayout
+import com.veyra.windows.data.home.HomeRow
 import com.veyra.windows.data.home.HomeGuideLogic
 import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLogic
@@ -213,6 +215,8 @@ fun HomeScreen(
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
+    /** De Home-indeling (Apple: `VeyraHomeLayoutStore`): volgorde en zichtbaarheid van de rijen. */
+    homeLayout: HomeLayout = HomeLayout(),
     favorites: SavedTitlesStore? = null,
     watchlist: SavedTitlesStore? = null,
     ratings: TitleRatingsStore? = null,
@@ -633,6 +637,7 @@ fun HomeScreen(
             showContinueWatching = showContinueWatching,
             continueWatchingLimit = continueWatchingLimit,
             showUpcoming = showUpcoming,
+            homeLayout = homeLayout,
             privacy = privacy,
             shelves = shelves,
             musicVideos = musicVideos,
@@ -692,6 +697,7 @@ private fun HomeContent(
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
+    homeLayout: HomeLayout = HomeLayout(),
     privacy: PrivacyGate?,
     shelves: List<HomeShelf>,
     musicVideos: MusicVideoStore? = null,
@@ -888,7 +894,11 @@ private fun HomeContent(
                 )
             }
         }
-        if (showContinueWatching && continueWatching.isNotEmpty()) {
+        // Home-indeling (Apple: `VeyraHomeLayoutStore`): alleen zichtbare rijen, in de gekozen volgorde.
+        val orderedRows = homeLayout.orderedRows.filter { homeLayout.isVisible(it) }
+        orderedRows.forEach { row ->
+        when (row) {
+        HomeRow.Continue -> if (showContinueWatching && continueWatching.isNotEmpty()) {
             // Apple: `continueWatchingLimitKey` begrenst de rij op Home; "Alles" opent nog altijd het raster.
             val continueRow = continueWatching.take(continueWatchingLimit.coerceIn(1, 100))
             block("continue") {
@@ -923,7 +933,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (showUpcoming && state.upcoming.isNotEmpty()) {
+        HomeRow.Upcoming -> if (showUpcoming && state.upcoming.isNotEmpty()) {
             block("upcoming") {
                 HomeSection(title = "Binnenkort", count = state.upcoming.size) {
                     HomeRail {
@@ -950,7 +960,7 @@ private fun HomeContent(
         }
         // TV-gids (Apple: `homeBlocks` zet `now-guide` direct na "Verder kijken" en "Binnenkort"):
         // de laatst bekeken zenders met wat er nu loopt en wat er daarna komt.
-        if (guideRows.isNotEmpty()) {
+        HomeRow.Guide -> if (guideRows.isNotEmpty()) {
             block("guide") {
                 HomeTvGuideSection(
                     rows = guideRows,
@@ -964,7 +974,7 @@ private fun HomeContent(
         // "Mijn rij" (Apple: `homeBlocks` zet `now-queue` na de gids en vóór de getimede rijen):
         // een korte lijst titels die je straks wilt kijken, met het nummer op het beeld en
         // omhoog/omlaag/weghalen erop; de kaart opent de titel.
-        if (queue.isNotEmpty()) {
+        HomeRow.Queue -> if (queue.isNotEmpty()) {
             block("queue") {
                 HomeSection(title = "Mijn rij", count = queue.size) {
                     HomeRail {
@@ -988,7 +998,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (state.recommended.isNotEmpty()) {
+        HomeRow.Recommended -> if (state.recommended.isNotEmpty()) {
             block("recommended") {
                 HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
                     HomeRail {
@@ -1005,7 +1015,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (state.moreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
+        HomeRow.MoreLike -> if (state.moreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
             block("morelike") {
                 HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = state.moreLike.size) {
                     HomeRail {
@@ -1025,7 +1035,7 @@ private fun HomeContent(
         // Streamingdiensten (Apple: `nowScreenHomeGroups` groep `home-streaming`, op Home na de
         // aanbevelingen en vóór "Nieuw op je zenders"): het TMDB-logo past in de kaart, geen label
         // boven de kaart en de dienstnaam in de tekstbalk.
-        if (providers.isNotEmpty()) {
+        HomeRow.Streaming -> if (providers.isNotEmpty()) {
             block("streaming") {
                 HomeSection(title = "Streamingdiensten", count = providers.size) {
                     HomeRail {
@@ -1042,7 +1052,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (newOnChannelsUpcoming.isNotEmpty()) {
+        HomeRow.NewOnChannels -> if (newOnChannelsUpcoming.isNotEmpty()) {
             block("newonchannels") {
                 HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
                     HomeRail {
@@ -1068,7 +1078,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (newOnChannelsPast.isNotEmpty()) {
+        HomeRow.NewOnChannelsPast -> if (newOnChannelsPast.isNotEmpty()) {
             block("newonchannelspast") {
                 HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
                     HomeRail {
@@ -1089,7 +1099,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (state.collections.isNotEmpty()) {
+        HomeRow.Collections -> if (state.collections.isNotEmpty()) {
             block("collections") {
                 // Apple's Now-pagina zet boven een collectiekaart geen label (`hidesTag` voor
                 // `home-collection-`) en heeft bij "COLLECTIES" geen "Alles"-knop: het volledige
@@ -1108,7 +1118,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (kronixActive && sharedItems.isNotEmpty()) {
+        HomeRow.Shared -> if (kronixActive && sharedItems.isNotEmpty()) {
             block("shared") {
                 val unread = social?.unreadCount ?: 0
                 HomeSection(
@@ -1142,7 +1152,7 @@ private fun HomeContent(
                 }
             }
         }
-        if (kronixActive && friendsCards.isNotEmpty()) {
+        HomeRow.Friends -> if (kronixActive && friendsCards.isNotEmpty()) {
             block("friends") {
                 HomeSection(title = "Wat vrienden kijken", count = friendsCards.size) {
                     HomeRail {
@@ -1166,6 +1176,7 @@ private fun HomeContent(
                 }
             }
         }
+        HomeRow.Shelves -> {
         val visibleShelves = shelves.map { shelf -> shelf to PrivacyFilter.visibleCatalog(shelf.items, privacy) }
             .filter { it.second.isNotEmpty() }
         visibleShelves.forEach { (shelf, visible) ->
@@ -1185,7 +1196,8 @@ private fun HomeContent(
                 }
             }
         }
-        if (musicVideos != null) {
+        }
+        HomeRow.MusicVideos -> if (musicVideos != null) {
             block("musicvideos") {
                 MusicVideoHomeShelf(
                     store = musicVideos,
@@ -1193,6 +1205,8 @@ private fun HomeContent(
                     modifier = Modifier.padding(horizontal = HomePagePadding),
                 )
             }
+        }
+        }
         }
         }
     }

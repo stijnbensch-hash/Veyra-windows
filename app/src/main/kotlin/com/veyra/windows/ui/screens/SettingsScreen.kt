@@ -79,6 +79,10 @@ import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeLayout
+import com.veyra.windows.data.home.HomeLayoutStore
+import com.veyra.windows.data.home.HomePresets
+import com.veyra.windows.data.home.HomeRow
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.iptv.IptvStore
@@ -158,6 +162,8 @@ fun SettingsScreen(
     historyStore: WatchHistoryStore,
     /** Verborgen titels, met "Weer tonen" onder Home > Verder kijken & Binnenkort (Apple: `VeyraHiddenTitlesSection`). */
     hiddenTitles: HiddenTitlesStore? = null,
+    /** De Home-indeling (Apple: `VeyraHomeLayoutStore`), aangepast onder Home > Indeling. */
+    homeLayoutStore: HomeLayoutStore? = null,
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
@@ -439,6 +445,124 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.Home -> {
+                        // Apple's `VeyraHomeLayoutSettingsView` (Instellingen > Home > Indeling):
+                        // presets, de rijen in volgorde met Aan/Uit en pijlen, ongedaan maken en
+                        // de standaardindeling terugzetten.
+                        var layout by remember(homeLayoutStore) { mutableStateOf(homeLayoutStore?.load() ?: HomeLayout.standard) }
+                        var layoutUndo by remember { mutableStateOf<HomeLayout?>(null) }
+                        fun saveLayout(next: HomeLayout) {
+                            if (next == layout) return
+                            layoutUndo = layout
+                            layout = next
+                            homeLayoutStore?.save(next)
+                            onPersonalChange()
+                        }
+                        Card("Indeling") {
+                            Text(
+                                text = "Start met",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HomePresets.all.forEach { preset ->
+                                    VeyraChip(
+                                        text = preset.title,
+                                        selected = layout.preset == preset.id,
+                                        onClick = { saveLayout(preset.layout) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            HomePresets.all.firstOrNull { it.id == layout.preset }?.let { preset ->
+                                Text(
+                                    text = preset.detail,
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Blokken op Home (in volgorde)",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            val rows = layout.orderedRows
+                            rows.forEachIndexed { index, row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = row.title,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = row.detail,
+                                            style = MaterialTheme.typography.body2,
+                                            color = VeyraColors.secondary,
+                                        )
+                                    }
+                                    VeyraChip(
+                                        text = if (layout.isVisible(row)) "Aan" else "Uit",
+                                        selected = layout.isVisible(row),
+                                        onClick = { saveLayout(layout.setVisible(row, !layout.isVisible(row))) },
+                                    )
+                                    VeyraButton(
+                                        text = "↑",
+                                        enabled = index > 0,
+                                        prominent = false,
+                                        onClick = { saveLayout(layout.move(row, -1)) },
+                                    )
+                                    VeyraButton(
+                                        text = "↓",
+                                        enabled = index < rows.lastIndex,
+                                        prominent = false,
+                                        onClick = { saveLayout(layout.move(row, 1)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Kies een startpunt of verplaats de rijen met de pijlen. Een preset verzet alleen de volgorde: alle blokken blijven aan. Een rij die je uitzet blijft bestaan en komt terug zodra je hem weer aanzet.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraButton(
+                                    text = "Laatste wijziging ongedaan maken",
+                                    enabled = layoutUndo != null,
+                                    prominent = false,
+                                    onClick = {
+                                        val previous = layoutUndo ?: return@VeyraButton
+                                        layoutUndo = null
+                                        layout = previous
+                                        homeLayoutStore?.save(previous)
+                                        onPersonalChange()
+                                    },
+                                )
+                                VeyraButton(
+                                    text = "Standaardindeling herstellen",
+                                    prominent = false,
+                                    onClick = { saveLayout(HomeLayout.standard) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         // Apple's `VeyraHomeContinueWatchingSettingsView` (Instellingen > Home > Verder
                         // kijken & Binnenkort): schakelaars, het aantal tegels en de verborgen titels met
                         // "Weer tonen". Op Windows staat het direct als kaart op de Home-pagina.
