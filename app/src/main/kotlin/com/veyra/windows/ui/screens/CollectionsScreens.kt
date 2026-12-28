@@ -3,12 +3,12 @@ package com.veyra.windows.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,12 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
@@ -67,6 +71,7 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraPill
+import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.CancellationException
@@ -89,8 +94,11 @@ private sealed interface CollectionSearchState {
 
 /**
  * "Collecties" (Apple: `VeyraCollectionsBrowserView` + `VeyraCreateCollectionSheet`, Google TV:
- * `CollectionsScreens`): je eigen collecties maken en openen, en een officiële TMDB-filmreeks opzoeken
- * en als eigen collectie bewaren. De officiële reeks zelf blijft ongemoeid.
+ * `CollectionsScreens`): de kop met de knoppen "Filmreeks zoeken" en "Nieuwe collectie" rechts, de
+ * rij "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection`) voor collecties waar je
+ * mee bezig bent, en het raster met de collectiekaarten op Apple's maten (adaptive 210-260, 20 uit
+ * elkaar en 16 langs de randen). Het maken van een collectie en het zoeken van een officiële
+ * TMDB-filmreeks staan in een venster, zoals Apple's `VeyraCreateCollectionSheet`.
  */
 @Composable
 fun CollectionsScreen(
@@ -106,201 +114,404 @@ fun CollectionsScreen(
         val list = collections.all()
         if (privacy == null) list else list.filterNot { privacy.isCollectionHidden(it.id) }
     }
-    var newName by remember { mutableStateOf("") }
+    var showCreate by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    // Apple's `VeyraContinueCollectionsSection.candidates`: minstens één titel bekeken en
+    // minstens één nog niet, en niet leeg.
+    val continuing = remember(all, watchedKeys) {
+        all.mapNotNull { collection ->
+            val total = collection.items.size
+            val watched = collectionsWatchedCount(collection, watchedKeys)
+            if (total > 0 && watched > 0 && watched < total) Triple(collection, watched, total) else null
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 210.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
+                VeyraSectionTitle(
+                    text = "Collecties",
+                    subtitle = if (all.isEmpty()) null
+                    else if (all.size == 1) "1 collectie" else "${all.size} collecties",
+                    modifier = Modifier.weight(1f),
+                )
+                VeyraButton(text = "Filmreeks zoeken", onClick = { showSearch = true }, prominent = false)
+                VeyraButton(text = "+ Nieuwe collectie", onClick = { showCreate = true })
+            }
+        }
+        if (continuing.isNotEmpty()) {
+            item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VeyraRailHeader(title = "Verder met je collecties")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        continuing.forEach { (collection, watched, total) ->
+                            val nextTitle = remember(collection, watchedKeys) {
+                                collection.items.firstOrNull { item ->
+                                    !(item.kind == MediaKind.Movie && item.tmdbId != null &&
+                                        "tmdb:movie:${item.tmdbId}" in watchedKeys)
+                                }?.title
+                            }
+                            ContinueCollectionCard(
+                                collection = collection,
+                                watched = watched,
+                                total = total,
+                                nextTitle = nextTitle,
+                                onOpen = { onOpen(collection.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (all.isEmpty()) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    VeyraEmptyState(
+                        title = "Geen collecties",
+                        message = "Bundel films zoals jij ze wilt bekijken.",
+                    )
+                    VeyraButton(text = "+ Nieuwe collectie", onClick = { showCreate = true }, prominent = false)
+                }
+            }
+        } else {
+            items(all, key = { it.id }) { collection ->
+                CollectionCard(
+                    collection = collection,
+                    watchedKeys = watchedKeys,
+                    pendingDelete = pendingDelete == collection.id,
+                    onOpen = { onOpen(collection.id) },
+                    onAskDelete = { pendingDelete = collection.id },
+                    onCancelDelete = { pendingDelete = null },
+                    onConfirmDelete = {
+                        collections.delete(collection.id)
+                        pendingDelete = null
+                        onPersonalChange()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    if (showCreate) {
+        CollectionCreateDialog(
+            collections = collections,
+            onDismiss = { showCreate = false },
+            onCreated = { created ->
+                showCreate = false
+                onPersonalChange()
+                onOpen(created.id)
+            },
+        )
+    }
+    if (showSearch) {
+        CollectionSearchDialog(
+            client = client,
+            collections = collections,
+            onDismiss = { showSearch = false },
+            onSaved = { onPersonalChange() },
+        )
+    }
+}
+
+/**
+ * Eén collectie in "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection.card`):
+ * 280 breed (Mac), hoek 16, artwork met zwart verloop van onderen, de naam in 19 vet, "x / y
+ * bekeken" in cyaan 15, de voortgangsbalk van 6 en "Volgende: ..." in 15 secundair, met een kader
+ * van 1,5 (`VeyraFrame.resting`).
+ */
+@Composable
+private fun ContinueCollectionCard(
+    collection: VeyraCollection,
+    watched: Int,
+    total: Int,
+    nextTitle: String?,
+    onOpen: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(16.dp)
+    val artUrl = collection.items.firstOrNull()?.posterUrl ?: collection.artworkUrl
+    val fraction = if (total <= 0) 0f else watched.toFloat() / total.toFloat()
+    Box(
+        modifier = Modifier
+            .width(280.dp)
+            .height(140.dp)
+            .clip(shape)
+            .background(VeyraColors.surface)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
+            .border(width = 1.5.dp, brush = if (hovered) VeyraFrame.active else VeyraFrame.resting, shape = shape),
+    ) {
+        RemoteImage(
+            url = artUrl,
+            contentDescription = collection.name,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.15f),
+                            Color.Black.copy(alpha = 0.55f),
+                            Color.Black.copy(alpha = 0.90f),
+                        ),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = collection.name.uppercase(),
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$watched / $total bekeken",
+                color = VeyraColors.cyan,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.15f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(VeyraColors.cyan),
+                )
+            }
+            if (!nextTitle.isNullOrBlank()) {
+                Text(
+                    text = "Volgende: $nextTitle",
+                    color = VeyraColors.secondary,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Nieuwe collectie" (Apple: `VeyraCreateCollectionSheet`): naam, beschrijving en de sortering
+ * kiezen; de collectie wordt meteen aangemaakt en geopend.
+ */
+@Composable
+private fun CollectionCreateDialog(
+    collections: CollectionsStore,
+    onDismiss: () -> Unit,
+    onCreated: (VeyraCollection) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(CollectionSortMode.ReleaseDate) }
+    val fieldLabel = VeyraColors.ice.copy(alpha = 0.72f)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(520.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(VeyraFrame.panelFill)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .padding(22.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Nieuwe collectie", style = MaterialTheme.typography.h4, color = Color.White)
+            Text("NAAM", color = fieldLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp)
+            VeyraTextField(
+                value = name,
+                onValueChange = { name = it.take(120) },
+                placeholder = "Naam",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("BESCHRIJVING", color = fieldLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp)
+            VeyraTextField(
+                value = description,
+                onValueChange = { description = it.take(600) },
+                placeholder = "Beschrijving (optioneel)",
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+                minLines = 2,
+            )
+            Text("SORTERING", color = fieldLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CollectionSortMode.entries.forEach { mode ->
+                    VeyraChip(
+                        text = mode.label,
+                        selected = sortMode == mode,
+                        onClick = { sortMode = mode },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VeyraButton(text = "Annuleren", onClick = onDismiss, prominent = false)
+                VeyraButton(
+                    text = "Maken",
+                    enabled = name.trim().isNotEmpty(),
+                    onClick = {
+                        val created = collections.create(
+                            name = name,
+                            description = description.trim().takeIf { it.isNotEmpty() },
+                            sortMode = sortMode,
+                        )
+                        onCreated(created)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "Officiële filmreeks zoeken" (Windows' toegang tot TMDB's filmreeksen; Apple biedt dit in de
+ * catalogus en op de filmreekspagina aan): zoek een reeks en bewaar hem als eigen collectie.
+ */
+@Composable
+private fun CollectionSearchDialog(
+    client: TmdbClient,
+    collections: CollectionsStore,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     var searchState by remember { mutableStateOf<CollectionSearchState>(CollectionSearchState.Idle) }
     var savingId by remember { mutableStateOf<Int?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var pendingDelete by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
-    ) {
-        Column(Modifier.widthIn(max = 860.dp)) {
-            // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
-            VeyraSectionTitle(
-                "Collecties",
-                subtitle = if (all.isEmpty()) null
-                else if (all.size == 1) "1 collectie" else "${all.size} collecties",
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(560.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(VeyraFrame.panelFill)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .padding(22.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Officiële filmreeks zoeken", style = MaterialTheme.typography.h4, color = Color.White)
+            Text(
+                text = "Zoek een TMDB-filmreeks zoals \"Alien\" of \"James Bond\" en bewaar hem als eigen collectie.",
+                style = MaterialTheme.typography.body2,
+                color = VeyraColors.secondary,
             )
-            Spacer(Modifier.height(18.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
-            ) {
-                Text("Nieuwe collectie", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Bundel films en series rond een thema of reeks. Voeg titels toe vanaf hun titelpagina.",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                VeyraTextField(
+                    value = query,
+                    onValueChange = { query = it.take(120) },
+                    placeholder = "Naam van de reeks",
+                    modifier = Modifier.weight(1f),
+                    enabled = client.hasToken,
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VeyraTextField(
-                        value = newName,
-                        onValueChange = { newName = it.take(120) },
-                        placeholder = "Naam van de collectie, bijv. Kerstfilms",
-                        modifier = Modifier.weight(1f),
-                    )
-                    VeyraButton(
-                        text = "Collectie maken",
-                        enabled = newName.trim().isNotEmpty(),
-                        onClick = {
-                            val created = collections.create(newName)
-                            newName = ""
-                            onPersonalChange()
-                            onOpen(created.id)
-                        },
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .veyraCard(radius = 18.dp)
-                    .padding(20.dp),
-            ) {
-                Text("Officiële filmreeks zoeken", style = MaterialTheme.typography.h4, color = Color.White)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "Zoek een TMDB-filmreeks zoals \"Alien\" of \"James Bond\" en bewaar hem als eigen collectie.",
-                    style = MaterialTheme.typography.body2,
-                    color = VeyraColors.secondary,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VeyraTextField(
-                        value = query,
-                        onValueChange = { query = it.take(120) },
-                        placeholder = "Naam van de reeks",
-                        modifier = Modifier.weight(1f),
-                        enabled = client.hasToken,
-                    )
-                    VeyraButton(
-                        text = "Zoeken",
-                        enabled = client.hasToken && query.trim().length >= 2 && searchState != CollectionSearchState.Loading,
-                        onClick = {
-                            searchState = CollectionSearchState.Loading
-                            message = null
-                            scope.launch {
-                                searchState = try {
-                                    val results = withContext(Dispatchers.IO) { client.searchCollections(query) }
-                                    CollectionSearchState.Ready(results)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    CollectionSearchState.Failed(error.message ?: "Zoeken lukte niet.")
-                                }
+                VeyraButton(
+                    text = "Zoeken",
+                    enabled = client.hasToken && query.trim().length >= 2 && searchState != CollectionSearchState.Loading,
+                    onClick = {
+                        searchState = CollectionSearchState.Loading
+                        message = null
+                        scope.launch {
+                            searchState = try {
+                                val results = withContext(Dispatchers.IO) { client.searchCollections(query) }
+                                CollectionSearchState.Ready(results)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                CollectionSearchState.Failed(error.message ?: "Zoeken lukte niet.")
                             }
-                        },
-                    )
+                        }
+                    },
+                )
+            }
+            if (!client.hasToken) {
+                Text(
+                    text = "Stel eerst TMDB in bij Instellingen om officiële filmreeksen te zoeken.",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
+            }
+            when (val current = searchState) {
+                CollectionSearchState.Idle -> Unit
+                CollectionSearchState.Loading -> Spacer(Modifier.height(12.dp))
+                is CollectionSearchState.Failed -> {
+                    Text(current.message, color = VeyraColors.amber, fontSize = 13.sp)
                 }
-                if (!client.hasToken) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Stel eerst TMDB in bij Instellingen om officiële filmreeksen te zoeken.",
-                        color = VeyraColors.faint,
-                        fontSize = 12.sp,
-                    )
-                }
-                when (val current = searchState) {
-                    CollectionSearchState.Idle -> Unit
-                    CollectionSearchState.Loading -> Spacer(Modifier.height(12.dp))
-                    is CollectionSearchState.Failed -> {
-                        Spacer(Modifier.height(10.dp))
-                        Text(current.message, color = VeyraColors.amber, fontSize = 13.sp)
-                    }
-                    is CollectionSearchState.Ready -> {
-                        Spacer(Modifier.height(12.dp))
-                        if (current.results.isEmpty()) {
-                            Text("Geen filmreeks gevonden met die naam.", color = VeyraColors.secondary, fontSize = 13.sp)
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                current.results.take(8).forEach { summary ->
-                                    CollectionSearchRow(
-                                        summary = summary,
-                                        saving = savingId == summary.id,
-                                        onSave = {
-                                            savingId = summary.id
-                                            message = null
-                                            scope.launch {
-                                                val result = runCatching {
-                                                    withContext(Dispatchers.IO) { client.collection(summary.id) }
-                                                }.getOrNull()
-                                                if (result != null && result.items.isNotEmpty()) {
-                                                    collections.saveAsOwn(result.name, result.id, result.items)
-                                                    onPersonalChange()
-                                                    message = "\"${result.name}\" bewaard als collectie (${result.items.size} films)."
-                                                } else {
-                                                    message = "De filmreeks kon niet worden opgehaald."
-                                                }
-                                                savingId = null
+                is CollectionSearchState.Ready -> {
+                    if (current.results.isEmpty()) {
+                        Text("Geen filmreeks gevonden met die naam.", color = VeyraColors.secondary, fontSize = 13.sp)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            current.results.take(8).forEach { summary ->
+                                CollectionSearchRow(
+                                    summary = summary,
+                                    saving = savingId == summary.id,
+                                    onSave = {
+                                        savingId = summary.id
+                                        message = null
+                                        scope.launch {
+                                            val result = runCatching {
+                                                withContext(Dispatchers.IO) { client.collection(summary.id) }
+                                            }.getOrNull()
+                                            if (result != null && result.items.isNotEmpty()) {
+                                                collections.saveAsOwn(result.name, result.id, result.items)
+                                                onSaved()
+                                                message = "\"${result.name}\" bewaard als collectie (${result.items.size} films)."
+                                            } else {
+                                                message = "De filmreeks kon niet worden opgehaald."
                                             }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                message?.let { text ->
-                    Spacer(Modifier.height(10.dp))
-                    Text(text, color = VeyraColors.green, fontSize = 13.sp)
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-            if (all.isEmpty()) {
-                VeyraEmptyState(
-                    title = "Nog geen collecties",
-                    message = "Maak hierboven een eigen collectie of bewaar een officiële filmreeks. Op de titelpagina kies je in welke collecties een film of serie hoort.",
-                )
-            } else {
-                // Apple's rasterscherm (`VeyraCollectionsBrowserView`): `adaptive(minimum: 210,
-                // maximum: 260)`, 20 uit elkaar en 16 tussen de rijen.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val gap = 20.dp
-                    val columns = ((maxWidth + gap) / (210.dp + gap)).toInt().coerceAtLeast(1)
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        all.chunked(columns).forEach { rowItems ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                rowItems.forEach { collection ->
-                                    CollectionCard(
-                                        collection = collection,
-                                        watchedKeys = watchedKeys,
-                                        pendingDelete = pendingDelete == collection.id,
-                                        onOpen = { onOpen(collection.id) },
-                                        onAskDelete = { pendingDelete = collection.id },
-                                        onCancelDelete = { pendingDelete = null },
-                                        onConfirmDelete = {
-                                            collections.delete(collection.id)
-                                            pendingDelete = null
-                                            onPersonalChange()
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(columns - rowItems.size) {
-                                    Spacer(Modifier.weight(1f))
-                                }
+                                            savingId = null
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(ScreenPadding))
+            message?.let { text ->
+                Text(text, color = VeyraColors.green, fontSize = 13.sp)
+            }
+            VeyraButton(text = "Gereed", onClick = onDismiss, prominent = false)
         }
     }
 }
