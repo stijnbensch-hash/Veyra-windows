@@ -893,6 +893,7 @@ fun SportsMatchDetailScreen(
     client: EspnSportsClient,
     onBack: () -> Unit,
     onPlayHighlight: (SportsHighlight, SportsMatch) -> Unit,
+    onChooseChannel: (() -> Unit)? = null,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val now = remember { System.currentTimeMillis() }
@@ -998,6 +999,10 @@ fun SportsMatchDetailScreen(
                         }
                     }
                 }
+            }
+            if (onChooseChannel != null && match.phase != SportsMatch.Phase.Finished) {
+                Spacer(Modifier.height(14.dp))
+                VeyraButton(text = "Kijk op zender", onClick = onChooseChannel)
             }
             Spacer(Modifier.height(20.dp))
 

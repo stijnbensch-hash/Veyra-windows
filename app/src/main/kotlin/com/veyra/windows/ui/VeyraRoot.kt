@@ -144,6 +144,7 @@ import com.veyra.windows.ui.screens.SeriesEpisodesScreen
 import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SimklScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
+import com.veyra.windows.data.sports.SportChannelMatcher
 import com.veyra.windows.ui.screens.SportsScreen
 import com.veyra.windows.ui.screens.SurpriseScreen
 import com.veyra.windows.ui.screens.TraktScreen
@@ -1168,6 +1169,37 @@ fun VeyraRoot(
                                         playing = buildSportsHighlightRequest(highlight, match)
                                     },
                                     onOpenSettings = openSettings,
+                                    chooseChannelOnTap = settings.chooseChannelOnTap,
+                                    searchChannels = { match ->
+                                        val providers = iptvStore.state.providers
+                                        val channels = iptvRepository.allChannels(providers).channels
+                                        val guide = iptvRepository.guide(providers, channels).programmes
+                                        SportChannelMatcher.search(match, channels, guide)
+                                    },
+                                    onPlayChannel = { channel, programme ->
+                                        val channelTitle = channel.name
+                                        val title = programme?.title?.takeIf { it.isNotBlank() } ?: channelTitle
+                                        val source = PlayableSource(
+                                            id = "live-${channel.id}",
+                                            serverId = "iptv-${channel.providerId}",
+                                            serverName = channel.providerName,
+                                            name = channelTitle,
+                                            description = listOfNotNull(channel.group, "Live").joinToString(" · "),
+                                            url = channel.streamUrl,
+                                            releaseName = title,
+                                            group = "IPTV",
+                                        )
+                                        iptvStore.rememberChannel(channel.id)
+                                        playing = PlaybackRequest(
+                                            source = source,
+                                            title = title,
+                                            subtitle = listOfNotNull(channelTitle, "Live").joinToString(" · "),
+                                            queryTitle = title,
+                                            posterUrl = programme?.iconUrl ?: channel.logoUrl,
+                                            contentId = "live:${channel.id}",
+                                            isLive = true,
+                                        )
+                                    },
                                 )
                                 VeyraDestination.Trakt -> TraktScreen(
                                     controller = traktController,

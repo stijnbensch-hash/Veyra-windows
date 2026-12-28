@@ -53,6 +53,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvProgramme
+import com.veyra.windows.data.sports.SportChannelSearchResult
 import java.time.ZoneId
 
 /**
@@ -70,6 +75,9 @@ fun SportsScreen(
     badgeStore: SportsBadgeStore,
     onPlayHighlight: (SportsHighlight, SportsMatch) -> Unit,
     onOpenSettings: () -> Unit,
+    chooseChannelOnTap: Boolean = true,
+    searchChannels: (suspend (SportsMatch) -> SportChannelSearchResult)? = null,
+    onPlayChannel: ((IptvChannel, IptvProgramme?) -> Unit)? = null,
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -162,6 +170,43 @@ fun SportsScreen(
     val hasPersonalContent = favoriteTeams.isNotEmpty() || enabledLeagues.isNotEmpty()
     val hideScores = store.hideScores()
 
+    val scope = rememberCoroutineScope()
+    var channelQuery by remember { mutableStateOf<SportsMatch?>(null) }
+    var channelLoading by remember { mutableStateOf(false) }
+    var channelResult by remember { mutableStateOf<SportChannelSearchResult?>(null) }
+    var channelFailed by remember { mutableStateOf(false) }
+
+    fun chooseChannels(match: SportsMatch) {
+        val search = searchChannels ?: return
+        val play = onPlayChannel ?: return
+        channelQuery = match
+        channelResult = null
+        channelFailed = false
+        channelLoading = true
+        scope.launch {
+            val found = runCatching { search(match) }.getOrNull()
+            if (found == null) {
+                channelFailed = true
+                channelLoading = false
+                return@launch
+            }
+            if (!chooseChannelOnTap) {
+                // Apple: zonder "Zender kiezen bij tik" speelt een zekere match meteen; een
+                // wedstrijd die alleen op de competitie lijkt blijft een keuze voor de kijker.
+                val pick = found.matches.firstOrNull { it.confidence.certain && it.isLive }
+                    ?: found.matches.firstOrNull { it.confidence.certain }
+                if (pick != null) {
+                    channelLoading = false
+                    channelQuery = null
+                    play(pick.channel, pick.programme)
+                    return@launch
+                }
+            }
+            channelResult = found
+            channelLoading = false
+        }
+    }
+
     val matchScreen = openMatch
     val leagueScreen = openLeague
     val teamScreen = openTeam
@@ -172,6 +217,9 @@ fun SportsScreen(
             client = client,
             onBack = { openMatch = null },
             onPlayHighlight = onPlayHighlight,
+            onChooseChannel = if (searchChannels != null && onPlayChannel != null) {
+                { chooseChannels(matchScreen) }
+            } else null,
         )
         leagueScreen != null -> SportsLeagueDetailScreen(
             league = leagueScreen,
@@ -366,6 +414,21 @@ fun SportsScreen(
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    val asking = channelQuery
+    if (asking != null) {
+        SportChannelDialog(
+            match = asking,
+            loading = channelLoading,
+            result = channelResult,
+            failed = channelFailed,
+            onPlay = { channel, programme ->
+                channelQuery = null
+                onPlayChannel?.invoke(channel, programme)
+            },
+            onDismiss = { channelQuery = null },
+        )
     }
 }
 
