@@ -28,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.personal.NowRemindersStore
@@ -47,6 +49,7 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -351,12 +354,28 @@ private fun TimelineDay(
                     )
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = reminder.title,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    // Seizoenspremière of finale voor de titel in "Wat eraan komt" (Apple: `VeyraSeasonMarkBadge`
+                    // in de Binnenkort-kaart); zonder Kronix alleen de première uit de afleveringscode.
+                    val seasonMark = SeasonMark.resolved(
+                        explicit = reminder.seasonMark,
+                        episodeCode = reminder.episodeCode,
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (SeasonMark.title(seasonMark) != null) {
+                            SeasonMarkBadge(mark = seasonMark, compact = true)
+                        }
+                        Text(
+                            text = reminder.title,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = listOfNotNull(entry.dateLabel.takeIf { day.date != null }, entry.detailLine)
