@@ -50,7 +50,8 @@ class SettingsSearchTest {
 
     @Test
     fun meldingenEnSneltoetsenZijnVindbaar() {
-        assertEquals(listOf(SettingsPage.General), SettingsSearch.results("meldingen").map { it.page }.distinct())
+        // "Meldingen" staat bij Algemeen; "Sportmeldingen" hoort bij Home (Apple's VeyraSettingsSearch).
+        assertEquals(listOf(SettingsPage.Home, SettingsPage.General), SettingsSearch.results("meldingen").map { it.page }.distinct())
         assertTrue(SettingsPage.Shortcuts in SettingsSearch.results("sneltoetsen").map { it.page })
     }
 }

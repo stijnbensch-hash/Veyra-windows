@@ -60,7 +60,8 @@ object SettingsSearch {
                 "Sport en jouw teams", "Nieuw op je zenders", "Nieuw in je gekozen series", "Nieuwe series uit IPTV",
                 "Volgende uit je rij als kaart tonen", "Mijn rij", "Rij leegmaken", "Kijkgeheugen", "Kijkgeheugen wissen",
                 "Je volgt", "Volglijst", "Dupliceren",
-                "Hero tonen op Home", "Hero", "Op je smaak", "Alleen onbekeken",
+                "Hero tonen op Home", "Hero", "Hero-modus", "Bronnen", "Op je smaak", "Alleen onbekeken",
+                "Lijsten bij Films & Series", "Herinneringen", "Sportmeldingen", "Ontdekkingen",
                 "Kaartcarrousel", "Schermvullend, wisselt", "Vast schermvullend",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
                 "IPTV films", "IPTV series",
@@ -102,6 +103,11 @@ object SettingsSearch {
                 "Skipmarkers online ophalen", "Intro automatisch overslaan", "Recap automatisch overslaan",
                 "Aftiteling automatisch overslaan", "Preview automatisch overslaan",
                 "Eerste bron automatisch selecteren", "Audiotaal", "Volume", "TheIntroDB",
+                "Vergelijkbaar tonen na het kijken", "Details overslaan bij verdergaan",
+                "Intro-kaart voor het afspelen", "Onbetrouwbare bronnen lager zetten",
+                "Bronnen met een andere titel markeren", "Atmos via AirPlay proberen",
+                "Alleen wat dit toestel kan afspelen", "Samenvatting automatisch overslaan",
+                "Aftelling voor volgende aflevering", "Speler", "Taal", "Formaten",
             ),
         )
         page(
