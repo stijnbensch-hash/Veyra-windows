@@ -65,6 +65,7 @@ import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.artwork.ArtworkOverrideStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
@@ -410,6 +411,11 @@ fun VeyraRoot(
     // hangt aan dezelfde TMDB-client en bewaart de digitale releasedata naast de overige gegevens.
     LaunchedEffect(client, settings.region, dataDir) {
         PosterEnrichmentStore.configure(client, settings.region, dataDir.resolve("poster-enrichment.json"))
+    }
+    // Clearlogo's onder posters en op Home-kaarten (Apple: `VeyraPosterLogoLoader`): dezelfde
+    // TMDB-client, één adres per titel voor de hele sessie.
+    LaunchedEffect(client) {
+        ClearLogoStore.configure { kind, id, title -> client.logoUrl(kind, id, title) }
     }
     // Instellingen > Algemeen > Weergave: releasejaar, titels onder posters en resterende
     // afleveringen (Apple: `GeneralSettingsDefaults`).

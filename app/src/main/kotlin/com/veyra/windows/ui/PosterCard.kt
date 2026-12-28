@@ -1,11 +1,13 @@
 package com.veyra.windows.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -42,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.poster.PosterRibbonKind
@@ -99,6 +104,13 @@ fun PosterCard(
     }
     // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
     val tint = rememberPosterTint(item.posterUrl())
+    // Het clearlogo onder de poster (Apple: `VeyraPosterTitleLogo`): één opzoeking per titel,
+    // uit de sessiecache van `ClearLogoStore`; zonder logo blijft de titeltekst staan.
+    val logoUrl = if (ArtworkOverrides.hideClearLogo || item.id <= 0) null else ClearLogoStore.cached(item.kind, item.id)
+    LaunchedEffect(item.kind, item.id, ArtworkOverrides.hideClearLogo) {
+        if (!ArtworkOverrides.hideClearLogo && item.id > 0) ClearLogoStore.load(item.kind, item.id, item.title)
+    }
+    val logoBitmap = rememberRemoteBitmap(logoUrl)
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
     // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
     LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn) {
@@ -280,20 +292,46 @@ fun PosterCard(
                 verticalAlignment = androidx.compose.ui.Alignment.Top,
             ) {
                 if (!hideTitle) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 17.sp,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (logoBitmap != null) {
+                        // Met clearlogo: het logo gecentreerd op de posterbreedte, het jaar eronder
+                        // (Apple: `VeyraPosterTitleRow`).
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Image(
+                                bitmap = logoBitmap,
+                                contentDescription = item.title,
+                                modifier = Modifier.height(40.dp).widthIn(max = 150.dp),
+                                contentScale = ContentScale.Fit,
+                            )
+                            if (showYear) {
+                                Text(
+                                    text = item.year.orEmpty(),
+                                    color = VeyraColors.cyan,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if (showYear) {
+                if (showYear && !(!hideTitle && logoBitmap != null)) {
                     if (!hideTitle) Spacer(Modifier.width(6.dp))
                     Text(
                         text = item.year.orEmpty(),

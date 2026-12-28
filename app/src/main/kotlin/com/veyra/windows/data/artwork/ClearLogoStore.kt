@@ -1,0 +1,56 @@
+package com.veyra.windows.data.artwork
+
+import androidx.compose.runtime.mutableStateMapOf
+import com.veyra.windows.data.MediaKind
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Clearlogo's onder posters en op Home-kaarten (Apple: `VeyraClearLogoURLCache` +
+ * `VeyraPosterLogoLoader`): één adres per titel voor de hele sessie, ook als er geen logo is,
+ * en hooguit drie verzoeken tegelijk zodat een raster vol posters TMDB niet overspoelt. De kaarten
+ * lezen [cached] in de compositie, dus zodra een logo binnen is tekent elke kaart van die titel
+ * meteen het logo in plaats van de tekst.
+ */
+object ClearLogoStore {
+    private val logos = mutableStateMapOf<String, String?>()
+    private val pending = ConcurrentHashMap.newKeySet<String>()
+    private val limit = Semaphore(3)
+
+    @Volatile
+    private var resolver: (suspend (MediaKind, Int, String) -> String?)? = null
+
+    fun configure(resolver: (suspend (MediaKind, Int, String) -> String?)?) {
+        this.resolver = resolver
+    }
+
+    private fun key(kind: MediaKind, id: Int): String =
+        "${if (kind == MediaKind.Movie) "movie" else "series"}:$id"
+
+    /** Het eerder opgezochte adres; `null` als er nog niets bekend is of als de titel er geen heeft. */
+    fun cached(kind: MediaKind, id: Int): String? {
+        if (id <= 0) return null
+        return logos[key(kind, id)]
+    }
+
+    /** Zoekt het clearlogo één keer op (ook de uitslag "geen logo" wordt onthouden). */
+    suspend fun load(kind: MediaKind, id: Int, title: String) {
+        if (id <= 0) return
+        val name = key(kind, id)
+        if (logos.containsKey(name)) return
+        val resolve = resolver ?: return
+        if (!pending.add(name)) return
+        try {
+            val url = limit.withPermit { runCatching { resolve(kind, id, title) }.getOrNull() }
+            logos[name] = url
+        } finally {
+            pending.remove(name)
+        }
+    }
+
+    fun clear() {
+        logos.clear()
+        pending.clear()
+    }
+}
