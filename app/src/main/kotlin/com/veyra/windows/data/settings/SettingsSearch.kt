@@ -7,6 +7,7 @@ import java.util.Locale
 enum class SettingsPage(val title: String) {
     General("Algemeen"),
     Playback("Afspelen"),
+    Home("Home"),
     Sources("Bronnen"),
     LiveTv("Live tv"),
     Sports("Sport"),
@@ -50,6 +51,13 @@ object SettingsSearch {
                 "Aftiteling automatisch overslaan", "Preview automatisch overslaan", "Ondertitels",
                 "Ondertitelmodus", "Ondertiteltaal", "Audiotaal", "Slechthorenden",
                 "OpenSubtitles", "SubDL", "SubSource", "TheIntroDB", "Volume",
+            ),
+        )
+        page(
+            SettingsPage.Home,
+            listOf(
+                "Home", "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
+                "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
             ),
         )
         page(

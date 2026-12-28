@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.iptv.IptvStore
@@ -74,6 +76,7 @@ import java.nio.file.Path
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    client: TmdbClient,
     settingsPath: String,
     serverStorePath: String,
     accounts: List<MediaServerAccount>,
@@ -93,6 +96,7 @@ fun SettingsScreen(
     onPlaybackSettingsChange: (PlaybackSettings) -> Unit,
     privacyGate: PrivacyGate,
     collectionsStore: CollectionsStore,
+    streamingStore: StreamingStore,
     openPrivacyRequest: Int = 0,
     openAboutRequest: Int = 0,
     updater: UpdateController,
@@ -362,6 +366,16 @@ fun SettingsScreen(
                             settings = playbackSettings,
                             onSettingsChange = onPlaybackSettingsChange,
                         )
+                    }
+
+                    SettingsPage.Home -> {
+                        Card("Streamingdiensten") {
+                            StreamingSettingsSection(
+                                store = streamingStore,
+                                client = client,
+                                onChanged = onPersonalChange,
+                            )
+                        }
                     }
 
                     SettingsPage.Sources -> {

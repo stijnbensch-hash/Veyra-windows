@@ -14,6 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.time.LocalDate
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @Serializable
@@ -93,6 +94,28 @@ data class StreamingProvider(
     val id: Int,
     val name: String,
     val logoUrl: String? = null,
+    /** Eigen logo van de gebruiker (https-adres); gaat vóór het standaardlogo van TMDB. */
+    val customLogo: String? = null,
+    /**
+     * Land (ISO 3166-1) van waaruit deze dienst is toegevoegd met de landkiezer; bepaalt welke
+     * `watch_region` de dienstpagina gebruikt. `null` = de algemene kijkregio van de app.
+     */
+    val watchRegion: String? = null,
+) {
+    /** Het logo zoals de kaart en de dienstpagina het tonen: eigen logo, anders TMDB's logo. */
+    val artUrl: String? get() = customLogo?.trim()?.takeIf { it.isNotEmpty() } ?: logoUrl
+}
+
+/** Een land in de landkiezer van de streamingdiensten (Apple: `availableProviderCountries`). */
+data class ProviderCountry(
+    val code: String,
+    val name: String,
+)
+
+@Serializable
+private data class TmdbCountryDto(
+    val iso_3166_1: String = "",
+    val native_name: String = "",
 )
 
 @Serializable
@@ -662,20 +685,21 @@ class TmdbClient(
     suspend fun upcomingMovies(page: Int = 1): List<CatalogItem> =
         requestPage("movie/upcoming", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
 
+    /** "nl-NL" → "NL": TMDB's watch_region verwacht een ISO 3166-1-code van twee letters. */
+    val watchRegion: String
+        get() = region.substringBefore('-').trim().uppercase().takeIf { it.length == 2 } ?: "NL"
+
     /**
-     * De standaardlijst streamingdiensten zoals Apple's Now-pagina die bovenaan Home toont
-     * (`VeyraCatalogSource.defaultStreamingEntries` in `VeyraBentoCatalog.swift`): eerst de vaste
-     * merken in vaste volgorde (Netflix, Prime Video, Disney+, HBO Max, Apple TV, Paramount+, Hulu,
-     * Peacock, Starz), daarna de overige abonnementen in je kijkregio op populariteit, zonder winkels
-     * en dubbele "with ads"-varianten. Per merk wint de eerste id die in de regio bestaat; als een
-     * merk hier niet te krijgen is, valt het weg. `region` is de TMDB-standaardregio (NL/BE/…).
+     * Alle abonnementen en winkels in één land, op TMDB's `display_priority`
+     * (Apple: `VeyraCatalogSource.regionalProviders`). De landkiezer in Instellingen geeft hier
+     * ook een ánder land door dan je kijkregio, om diensten daaruit toe te voegen.
      */
-    suspend fun streamingProviders(region: String = normalizedRegion()): List<StreamingProvider> {
+    suspend fun regionalProviders(region: String = watchRegion): List<StreamingProvider> {
         val body = get(
             "watch/providers/movie",
             mapOf("language" to "en-US", "watch_region" to region),
         )
-        val all = json.decodeFromString<TmdbWatchProviderPageDto>(body).results
+        return json.decodeFromString<TmdbWatchProviderPageDto>(body).results
             .sortedBy { it.display_priority ?: 999 }
             .mapNotNull { dto ->
                 val id = dto.provider_id.takeIf { it > 0 } ?: return@mapNotNull null
@@ -685,6 +709,18 @@ class TmdbClient(
                     logoUrl = TmdbImages.url(dto.logo_path, 154),
                 )
             }
+    }
+
+    /**
+     * De standaardlijst streamingdiensten zoals Apple's Now-pagina die bovenaan Home toont
+     * (`VeyraCatalogSource.defaultStreamingEntries` in `VeyraBentoCatalog.swift`): eerst de vaste
+     * merken in vaste volgorde (Netflix, Prime Video, Disney+, HBO Max, Apple TV, Paramount+, Hulu,
+     * Peacock, Starz), daarna de overige abonnementen in je kijkregio op populariteit, zonder winkels
+     * en dubbele "with ads"-varianten. Per merk wint de eerste id die in de regio bestaat; als een
+     * merk hier niet te krijgen is, valt het weg. `region` is de TMDB-standaardregio (NL/BE/…).
+     */
+    suspend fun streamingProviders(region: String = watchRegion): List<StreamingProvider> {
+        val all = regionalProviders(region)
         val result = LinkedHashMap<Int, StreamingProvider>()
         for (brand in STREAMING_BRAND_IDS) {
             val hit = brand.firstNotNullOfOrNull { id -> all.firstOrNull { it.id == id } } ?: continue
@@ -698,31 +734,60 @@ class TmdbClient(
         return result.values.toList()
     }
 
-    /** "nl-NL" → "NL": TMDB's watch_region verwacht een ISO 3166-1-code van twee letters. */
-    private fun normalizedRegion(): String =
-        region.substringBefore('-').trim().uppercase().takeIf { it.length == 2 } ?: "NL"
+    /**
+     * Aanbieders die je nog kunt toevoegen in een land; winkels vallen af
+     * (Apple: `VeyraCatalogSource.selectableProviders(region:)`).
+     */
+    suspend fun selectableProviders(region: String): List<StreamingProvider> =
+        regionalProviders(region).filter { !isExcludedProvider(it.name) }
+
+    /**
+     * Landen waaruit je diensten kunt kiezen (ISO 3166-1-code + lokale naam), gesorteerd op naam
+     * (Apple: `availableProviderCountries` via TMDB's `/configuration/countries`). De landenlijst
+     * verandert zelden: hij wordt per client onthouden.
+     */
+    suspend fun availableProviderCountries(): List<ProviderCountry> {
+        countryCache?.let { return it }
+        val body = get("configuration/countries", mapOf("language" to "en-US"))
+        val countries = json.decodeFromString<List<TmdbCountryDto>>(body)
+            .map { dto ->
+                val code = dto.iso_3166_1.trim().uppercase()
+                val localized = runCatching {
+                    Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.getDefault())
+                }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+                ProviderCountry(code = code, name = localized ?: dto.native_name.trim().ifEmpty { code })
+            }
+            .filter { it.code.length == 2 }
+            .sortedBy { it.name.lowercase() }
+        if (countries.isNotEmpty()) countryCache = countries
+        return countries
+    }
+
+    private var countryCache: List<ProviderCountry>? = null
 
     /**
      * De overzichtspagina van één streamingdienst (Apple: `VeyraCatalogSource.discover` in
-     * `VeyraBentoCatalog.swift`): films of series bij die dienst in de kijkregio, nieuwste eerst
-     * (of op populariteit als de datum-sortering leeg blijft, want sommige regionale aanbieders
-     * geven daar niets voor), zonder titels zonder poster, tot [PROVIDER_CATALOG_LIMIT] titels.
-     * Apple haalt 15 pagina's op (300 titels); hier zijn het er [PROVIDER_CATALOG_PAGES] (100),
-     * parallel opgehaald.
+     * `VeyraBentoCatalog.swift`): films of series bij die dienst in de kijkregio (of het land
+     * waaruit de dienst is toegevoegd), nieuwste eerst (of op populariteit als de datum-sortering
+     * leeg blijft, want sommige regionale aanbieders geven daar niets voor), zonder titels zonder
+     * poster, tot [PROVIDER_CATALOG_LIMIT] titels. Apple haalt 15 pagina's op (300 titels); hier
+     * zijn het er [PROVIDER_CATALOG_PAGES] (100), parallel opgehaald.
      */
     suspend fun providerTitles(
         kind: MediaKind,
         providerId: Int,
         pages: Int = PROVIDER_CATALOG_PAGES,
+        watchRegion: String? = null,
     ): List<CatalogItem> {
         val isMovie = kind == MediaKind.Movie
         val path = if (isMovie) "discover/movie" else "discover/tv"
         val today = LocalDate.now().toString()
+        val regionCode = watchRegion?.trim()?.uppercase()?.takeIf { it.length == 2 } ?: this.watchRegion
         suspend fun fetch(sortBy: String): List<CatalogItem> {
             val dateKey = if (isMovie) "primary_release_date.lte" else "first_air_date.lte"
             val base = mapOf(
                 "with_watch_providers" to providerId.toString(),
-                "watch_region" to normalizedRegion(),
+                "watch_region" to regionCode,
                 "with_watch_monetization_types" to "flatrate|free|ads",
                 "sort_by" to sortBy,
                 dateKey to today,

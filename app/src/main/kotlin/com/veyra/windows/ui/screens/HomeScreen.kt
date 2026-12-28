@@ -58,6 +58,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
@@ -178,6 +179,8 @@ fun HomeScreen(
     collections: CollectionsStore? = null,
     version: Int = 0,
     privacy: PrivacyGate? = null,
+    /** Je eigen lijst streamingdiensten; zonder eigen lijst de standaardlijst van TMDB. */
+    streamingStore: StreamingStore? = null,
     mdbList: MdbListController? = null,
     musicVideos: MusicVideoStore? = null,
     onOpenMusic: () -> Unit = {},
@@ -240,7 +243,9 @@ fun HomeScreen(
 
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState) {
+    // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
+    val customStreaming = streamingStore?.entries
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming) {
         state = HomeLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites?.all().orEmpty(), privacy)
@@ -255,7 +260,7 @@ fun HomeScreen(
             coroutineScope {
                 val trendingTask = async { client.trending() }
                 val providersTask = async {
-                    runCatching { client.streamingProviders() }.getOrDefault(emptyList())
+                    runCatching { customStreaming ?: client.streamingProviders() }.getOrDefault(emptyList())
                 }
                 val tasteTasks = seeds.map { seed ->
                     async {
@@ -684,7 +689,7 @@ private fun HomeContent(
                     HomeRail {
                         items(items = providers, key = { "stream:${it.id}" }) { provider ->
                             WideCard(
-                                artUrl = provider.logoUrl,
+                                artUrl = provider.artUrl,
                                 title = provider.name,
                                 subtitle = null,
                                 onClick = { onOpenStreaming(provider) },

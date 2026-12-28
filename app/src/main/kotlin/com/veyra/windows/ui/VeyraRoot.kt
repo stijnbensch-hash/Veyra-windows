@@ -37,6 +37,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
@@ -228,6 +229,7 @@ fun VeyraRoot(
     }
     val ratingsStore = remember { TitleRatingsStore(dataDir.resolve("ratings.json")) }
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
+    val streamingStore = remember { StreamingStore(dataDir.resolve("streaming.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
     val journalStore = remember { JournalStore(dataDir.resolve("journal.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
@@ -770,6 +772,7 @@ fun VeyraRoot(
                                     collections = collectionsStore,
                                     version = personalVersion,
                                     privacy = privacyGate,
+                                    streamingStore = streamingStore,
                                     mdbList = mdbListController,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
@@ -944,6 +947,7 @@ fun VeyraRoot(
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
+                                    client = client,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),
                                     accounts = accounts,
@@ -963,6 +967,7 @@ fun VeyraRoot(
                                     onPlaybackSettingsChange = updatePlaybackSettings,
                                     privacyGate = privacyGate,
                                     collectionsStore = collectionsStore,
+                                    streamingStore = streamingStore,
                                     openPrivacyRequest = settingsPrivacyRequest,
                                     openAboutRequest = settingsAboutRequest,
                                     updater = updateController,

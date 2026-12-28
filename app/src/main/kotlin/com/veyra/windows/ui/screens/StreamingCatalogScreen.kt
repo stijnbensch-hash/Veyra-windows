@@ -75,22 +75,25 @@ fun StreamingCatalogScreen(
     onOpenItem: (CatalogItem) -> Unit,
     privacy: PrivacyGate? = null,
 ) {
-    var movies by remember(provider.id, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
-    var series by remember(provider.id, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
-    var loading by remember(provider.id, client) { mutableStateOf(true) }
-    var error by remember(provider.id, client) { mutableStateOf<String?>(null) }
-    var attempt by remember(provider.id, client) { mutableIntStateOf(0) }
-    var selectedKind by remember(provider.id, client) { mutableStateOf(MediaKind.Movie) }
+    val key = "${provider.id}|${provider.watchRegion.orEmpty()}"
+    var movies by remember(key, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var series by remember(key, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var loading by remember(key, client) { mutableStateOf(true) }
+    var error by remember(key, client) { mutableStateOf<String?>(null) }
+    var attempt by remember(key, client) { mutableIntStateOf(0) }
+    var selectedKind by remember(key, client) { mutableStateOf(MediaKind.Movie) }
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
 
-    LaunchedEffect(provider.id, client, attempt, privacyLocked, privacyState) {
+    LaunchedEffect(key, client, attempt, privacyLocked, privacyState) {
         loading = true
         error = null
         try {
+            // Het land waaruit de dienst is toegevoegd (of de algemene kijkregio) bepaalt de watch_region.
+            val region = provider.watchRegion
             val (loadedMovies, loadedSeries) = coroutineScope {
-                val films = async { client.providerTitles(MediaKind.Movie, provider.id) }
-                val shows = async { client.providerTitles(MediaKind.Series, provider.id) }
+                val films = async { client.providerTitles(MediaKind.Movie, provider.id, watchRegion = region) }
+                val shows = async { client.providerTitles(MediaKind.Series, provider.id, watchRegion = region) }
                 films.await() to shows.await()
             }
             movies = PrivacyFilter.visibleCatalog(loadedMovies, privacy)
@@ -131,7 +134,7 @@ fun StreamingCatalogScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 RemoteImage(
-                    url = provider.logoUrl,
+                    url = provider.artUrl,
                     contentDescription = provider.name,
                     modifier = Modifier.fillMaxSize().padding(9.dp),
                     contentScale = ContentScale.Fit,
