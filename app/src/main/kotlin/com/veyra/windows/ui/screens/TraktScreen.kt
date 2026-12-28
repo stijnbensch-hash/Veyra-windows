@@ -112,6 +112,9 @@ fun TraktScreen(
     var openList by remember { mutableStateOf<TraktList?>(null) }
     var listTitles by remember { mutableStateOf<List<TraktTitle>>(emptyList()) }
     var listLoading by remember { mutableStateOf(false) }
+    var listName by remember { mutableStateOf("") }
+    var listFilter by remember { mutableStateOf("") }
+    var listSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(controller.linked) {
         if (controller.linked && !controller.library.loaded && !controller.library.loading) controller.loadLibrary()
@@ -186,34 +189,42 @@ fun TraktScreen(
             else -> {
                 if (openList != null) {
                     val list = openList
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        VeyraChip(text = "‹ Terug", onClick = { openList = null; listTitles = emptyList() })
-                        if (list != null) {
-                            VeyraChip(
-                                text = "Lijst verwijderen",
-                                onClick = {
-                                    scope.launch {
-                                        if (controller.deleteList(list.id).isSuccess) {
-                                            openList = null
-                                            listTitles = emptyList()
-                                        }
-                                    }
-                                },
-                            )
+                    // Apple's `TraktListView`: de lijst als kale regels, met daaronder "Lijst beheren"
+                    // (naam opslaan, lijst verwijderen, vernieuwen) en een zoekveld binnen de lijst.
+                    VeyraChip(text = "‹ Terug", onClick = { openList = null; listTitles = emptyList(); listFilter = "" })
+                    Spacer(Modifier.height(10.dp))
+                    val query = listFilter.trim()
+                    val shownTitles = if (query.isEmpty()) {
+                        listTitles
+                    } else {
+                        listTitles.filter {
+                            it.title.contains(query, ignoreCase = true) || it.year?.toString() == query
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    VeyraTextField(
+                        value = listFilter,
+                        onValueChange = { listFilter = it.take(80) },
+                        placeholder = "Zoek in deze lijst",
+                        modifier = Modifier.widthIn(max = 360.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
                     if (listLoading) {
                         VeyraLoading("Lijst laden…")
                     } else if (listTitles.isEmpty()) {
-                        VeyraEmptyState(title = "De lijst is leeg", message = "Voeg titels toe aan deze lijst in Trakt; ze verschijnen hier.")
+                        VeyraEmptyState(title = "Deze lijst is leeg", message = "Voeg titels toe aan deze lijst in Trakt; ze verschijnen hier.")
+                    } else if (shownTitles.isEmpty()) {
+                        VeyraEmptyState(
+                            title = "Geen treffers",
+                            message = "Geen treffer voor “$query” in deze lijst.",
+                            modifier = Modifier.widthIn(max = 640.dp),
+                        )
                     } else {
                         TraktRowsList(
-                            titles = listTitles,
+                            titles = shownTitles,
                             onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
                             actions = { title ->
                                 VeyraChip(
-                                    text = "Uit lijst",
+                                    text = "Verwijderen",
                                     onClick = {
                                         if (list != null) {
                                             scope.launch {
@@ -224,6 +235,69 @@ fun TraktScreen(
                                         }
                                     },
                                 )
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp)).veyraCard(radius = 18.dp).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("Lijst beheren", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        VeyraTextField(
+                            value = listName,
+                            onValueChange = { listName = it.take(100) },
+                            placeholder = "Naam",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            VeyraButton(
+                                text = "Naam opslaan",
+                                enabled = !listSaving && list != null &&
+                                    listName.trim().isNotEmpty() && listName.trim() != list.name,
+                                onClick = {
+                                    val target = list ?: return@VeyraButton
+                                    val cleaned = listName.trim()
+                                    listSaving = true
+                                    scope.launch {
+                                        if (controller.renameList(target.id, cleaned).isSuccess) {
+                                            openList = target.copy(name = cleaned)
+                                            controller.loadLibrary()
+                                        }
+                                        listSaving = false
+                                    }
+                                },
+                            )
+                            VeyraButton(
+                                text = "Vernieuwen",
+                                prominent = false,
+                                enabled = !listSaving && list != null,
+                                onClick = {
+                                    val target = list ?: return@VeyraButton
+                                    listLoading = true
+                                    scope.launch {
+                                        listTitles = controller.listItems(target.id).getOrDefault(emptyList())
+                                        listLoading = false
+                                    }
+                                },
+                            )
+                        }
+                        VeyraButton(
+                            text = "Lijst verwijderen",
+                            prominent = false,
+                            destructive = true,
+                            enabled = !listSaving && list != null,
+                            onClick = {
+                                val target = list ?: return@VeyraButton
+                                scope.launch {
+                                    if (controller.deleteList(target.id).isSuccess) {
+                                        openList = null
+                                        listTitles = emptyList()
+                                        listFilter = ""
+                                        controller.loadLibrary()
+                                    }
+                                }
                             },
                         )
                     }
@@ -370,6 +444,8 @@ fun TraktScreen(
                                                     text = "Openen",
                                                     onClick = {
                                                         openList = list
+                                                        listName = list.name
+                                                        listFilter = ""
                                                         listLoading = true
                                                         scope.launch {
                                                             listTitles = controller.listItems(list.id).getOrDefault(emptyList())
