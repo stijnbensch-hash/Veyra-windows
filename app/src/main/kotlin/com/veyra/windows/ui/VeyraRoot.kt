@@ -901,7 +901,30 @@ fun VeyraRoot(
                                         destination = VeyraDestination.Home
                                     },
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
-                                    onContinueWatching = { entry -> selection = PlaybackTarget.fromProgress(entry) },
+                                    // Apple: `skipContinueWatchingDetails` bepaalt of een tik op "Verder kijken"
+                                    // meteen speelt of eerst de titelpagina opent; zonder TMDB-id speelt hij altijd.
+                                    onContinueWatching = { entry ->
+                                        val tmdb = entry.tmdbId?.toInt()?.takeIf { it > 0 }
+                                        if (playbackSettings.skipContinueWatchingDetails || tmdb == null) {
+                                            selection = PlaybackTarget.fromProgress(entry)
+                                        } else {
+                                            openItem(
+                                                CatalogItem(
+                                                    id = tmdb,
+                                                    kind = if (entry.kind == "episode") MediaKind.Series else MediaKind.Movie,
+                                                    title = entry.seriesTitle ?: entry.title,
+                                                    overview = "",
+                                                    posterPath = null,
+                                                    backdropPath = null,
+                                                    posterUrlOverride = entry.posterUrl,
+                                                    backdropUrlOverride = entry.backdropUrl,
+                                                    year = entry.year?.toString(),
+                                                    rating = null,
+                                                    imdbId = entry.imdbId,
+                                                ),
+                                            )
+                                        }
+                                    },
                                     showHeroOnHome = settings.showHeroOnHome,
                                     heroUsesTaste = settings.heroUsesTaste,
                                     heroUnwatchedOnly = settings.heroUnwatchedOnly,

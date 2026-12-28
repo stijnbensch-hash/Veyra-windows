@@ -110,6 +110,9 @@ object SettingsSearch {
                 "Bronnen met een andere titel markeren", "Atmos via AirPlay proberen",
                 "Alleen wat dit toestel kan afspelen", "Samenvatting automatisch overslaan",
                 "Aftelling voor volgende aflevering", "Speler", "Taal", "Formaten",
+                "Audiotaal (terugval)", "Ondertiteltaal (terugval)",
+                "Knop 'Intro overslaan' tonen", "Knop 'Samenvatting overslaan' tonen",
+                "Knop 'Aftiteling overslaan' tonen", "Knop 'Preview overslaan' tonen",
             ),
         )
         page(

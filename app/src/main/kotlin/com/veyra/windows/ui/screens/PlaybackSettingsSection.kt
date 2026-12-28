@@ -65,6 +65,11 @@ fun PlaybackSettingsSection(
                 selected = settings.autoNext,
                 onClick = { onSettingsChange(settings.copy(autoNext = !settings.autoNext)) },
             )
+            VeyraChip(
+                text = "Aftelling voor volgende aflevering",
+                selected = settings.nextEpisodeCountdown,
+                onClick = { onSettingsChange(settings.copy(nextEpisodeCountdown = !settings.nextEpisodeCountdown)) },
+            )
             PlaybackSettings.COUNTDOWNS.forEach { seconds ->
                 VeyraChip(
                     text = "Aftelklok ${seconds} s",
@@ -80,6 +85,11 @@ fun PlaybackSettingsSection(
                 text = "Eerste bron automatisch selecteren",
                 selected = settings.autoSelectFirstSource,
                 onClick = { onSettingsChange(settings.copy(autoSelectFirstSource = !settings.autoSelectFirstSource)) },
+            )
+            VeyraChip(
+                text = "Details overslaan bij verdergaan",
+                selected = settings.skipContinueWatchingDetails,
+                onClick = { onSettingsChange(settings.copy(skipContinueWatchingDetails = !settings.skipContinueWatchingDetails)) },
             )
         }
 
@@ -106,6 +116,17 @@ fun PlaybackSettingsSection(
                 )
             }
         }
+        Spacer(Modifier.height(8.dp))
+        // Apple's per-segment "Knop '… overslaan' tonen" (PlaybackSettingsView > Oversla-segmenten).
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            SkipSegmentType.entries.forEach { type ->
+                VeyraChip(
+                    text = "Knop '${type.label} overslaan' tonen",
+                    selected = type.name !in settings.hiddenSkipButtons,
+                    onClick = { onSettingsChange(settings.togglingSkipButton(type)) },
+                )
+            }
+        }
 
         GroupLabel("Audiotaal")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -114,6 +135,39 @@ fun PlaybackSettingsSection(
                     text = language.label,
                     selected = settings.audioLanguage == language,
                     onClick = { onSettingsChange(settings.copy(audioLanguage = language)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Audiotaal (terugval)", color = VeyraColors.faint, fontSize = 12.sp)
+            PlaybackLanguage.entries.forEach { language ->
+                VeyraChip(
+                    text = language.label,
+                    selected = settings.audioFallback == language,
+                    onClick = { onSettingsChange(settings.copy(audioFallback = language)) },
+                )
+            }
+        }
+
+        GroupLabel("Ondertiteltaal")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            PlaybackLanguage.entries.forEach { language ->
+                VeyraChip(
+                    text = language.label,
+                    selected = settings.subtitleLanguage == language,
+                    onClick = { onSettingsChange(settings.copy(subtitleLanguage = language)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Ondertiteltaal (terugval)", color = VeyraColors.faint, fontSize = 12.sp)
+            PlaybackLanguage.entries.forEach { language ->
+                VeyraChip(
+                    text = language.label,
+                    selected = settings.subtitleFallback == language,
+                    onClick = { onSettingsChange(settings.copy(subtitleFallback = language)) },
                 )
             }
         }

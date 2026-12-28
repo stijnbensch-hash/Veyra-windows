@@ -100,6 +100,10 @@ data class PlaybackSettings(
     val autoNext: Boolean = true,
     /** "Eerste bron automatisch selecteren": korte aftelling in "Selecteer bron" (Apple: `playback.autoSelectFirstSource`). */
     val autoSelectFirstSource: Boolean = false,
+    /** "Aftelling voor volgende aflevering" (Apple: `playback.autoPlayNextCountdown`): uit = geen aftelklok, meteen de volgende. */
+    val nextEpisodeCountdown: Boolean = true,
+    /** "Details overslaan bij verdergaan" (Apple: `playback.skipContinueWatchingDetails`): meteen spelen vanaf Home. */
+    val skipContinueWatchingDetails: Boolean = false,
     val countdownSeconds: Int = 10,
     val showSkipButtons: Boolean = true,
     /** Segmenttypes die stil worden overgeslagen: namen van [SkipSegmentType]. */

@@ -468,7 +468,9 @@ fun PlayerScreen(
                         if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext &&
                             !sleepExpired && sleepChoice != SleepChoice.EndOfEpisode
                         ) {
-                            countdown = settings.countdown
+                            // "Aftelling voor volgende aflevering" uit: dan meteen de volgende,
+                            // zonder aftelklok (Apple: `autoPlayNextCountdownEnabled`).
+                            if (settings.nextEpisodeCountdown) countdown = settings.countdown else onNextEpisode?.invoke()
                         }
                     }
                     MpvEndReason.Error -> {
