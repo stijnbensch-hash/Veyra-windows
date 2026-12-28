@@ -308,6 +308,7 @@ fun SourceSelectionScreen(
                 selected = activeFilter,
                 wide = wide,
                 loading = loading,
+                labelFor = { name -> sourceOrderStore.displayName(name) },
                 onSelect = { filter ->
                     selectedFilter = filter
                     selectedResolution = null
@@ -401,7 +402,7 @@ fun SourceSelectionScreen(
 
                     else -> {
                         shownSources.forEach { source ->
-                            SourceRow(source = source, wide = wide, onClick = { choose(source) })
+                            SourceRow(source = source, wide = wide, footerLabel = sourceOrderStore.displayName(source.originLabel), onClick = { choose(source) })
                         }
                         FormatFilterNotice(hiddenSources = hiddenSources, formatFilters = formatFilters)
                         DiagnosticsFooter(
@@ -545,6 +546,7 @@ private fun FilterBar(
     loading: Boolean,
     onSelect: (SourceFilter) -> Unit,
     onRefresh: () -> Unit,
+    labelFor: (String) -> String = { it },
 ) {
     Row(
         modifier = Modifier
@@ -558,7 +560,7 @@ private fun FilterBar(
             val label = when (filter) {
                 SourceFilter.All -> "Alle"
                 SourceFilter.Iptv -> "IPTV"
-                is SourceFilter.Group -> filter.name
+                is SourceFilter.Group -> labelFor(filter.name)
             }
             PillChip(
                 text = label,
@@ -694,7 +696,7 @@ private fun PillChip(
 
 /** Eén bron als kaart in `VeyraRadius.posterShape`; een klik speelt meteen af (Apple: `sourceRow`). */
 @Composable
-private fun SourceRow(source: PlayableSource, wide: Boolean, onClick: () -> Unit) {
+private fun SourceRow(source: PlayableSource, wide: Boolean, footerLabel: String, onClick: () -> Unit) {
     val shape = VeyraPosterShape
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -741,7 +743,7 @@ private fun SourceRow(source: PlayableSource, wide: Boolean, onClick: () -> Unit
                 )
             }
             Text(
-                text = sourceFooter(source),
+                text = sourceFooter(source, footerLabel),
                 color = VeyraColors.cyan.copy(alpha = 0.85f),
                 fontSize = if (wide) 13.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -777,11 +779,11 @@ private fun SourceRow(source: PlayableSource, wide: Boolean, onClick: () -> Unit
 }
 
 /** De herkomstregel onder de beschrijving (Apple: `sourceFooter`). */
-private fun sourceFooter(source: PlayableSource): String {
+private fun sourceFooter(source: PlayableSource, displayName: String): String {
     if (isIptvSource(source)) {
         return if (source.serverName.isNotBlank()) "IPTV VOD · ${source.serverName}" else "IPTV VOD"
     }
-    return source.originLabel
+    return displayName
 }
 
 /** Een formaatbadge in de kleuren van Apple's waarschuwingsbadge (#4A3200 / #FFB020 / #FFD27A). */

@@ -14,6 +14,8 @@ data class SourceOrderState(
     val order: List<String> = emptyList(),
     /** Alle herkomsten die Veyra ooit zag, met de naam zoals hij in de bronlijst staat. */
     val known: List<String> = emptyList(),
+    /** Eigen namen per herkomst (Apple: `SourceLabelNames`), gesleuteld op kleine-letter-naam. */
+    val labelNames: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -87,6 +89,23 @@ class SourceOrderStore(val path: Path = AppPaths.dataDir().resolve("source-order
     @Synchronized
     fun reset() {
         save(load().copy(order = emptyList()))
+    }
+
+    /** De naam om te tonen bij een herkomst: de eigen naam als die is ingesteld, anders het label zelf. */
+    fun displayName(label: String): String {
+        val custom = load().labelNames[key(label)]?.trim()
+        return if (custom.isNullOrEmpty()) label else custom
+    }
+
+    fun labelNames(): Map<String, String> = load().labelNames
+
+    /** Een lege naam zet het label terug naar zijn oorspronkelijke naam (Apple: `SourceLabelNames.set`). */
+    @Synchronized
+    fun setLabelName(label: String, name: String) {
+        val names = load().labelNames.toMutableMap()
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) names.remove(key(label)) else names[key(label)] = trimmed
+        save(load().copy(labelNames = names.toMap()))
     }
 
     fun sortOrigins(origins: List<String>): List<String> {

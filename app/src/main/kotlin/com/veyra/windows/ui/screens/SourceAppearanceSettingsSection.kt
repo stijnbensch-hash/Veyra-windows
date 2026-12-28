@@ -32,6 +32,7 @@ import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraTextField
 
 /**
  * Instellingen > Bronverschijning (Apple: `SourceAppearanceView`): de formaatfilters en de
@@ -44,7 +45,9 @@ fun SourceAppearanceSettingsSection(
     sourceOrderStore: SourceOrderStore,
 ) {
     var orderRevision by remember { mutableStateOf(0) }
+    var namesRevision by remember { mutableStateOf(0) }
     val knownOrigins = remember(orderRevision) { sourceOrderStore.known() }
+    val labelNames = remember(namesRevision) { sourceOrderStore.labelNames() }
 
     Column(
         modifier = Modifier
@@ -186,5 +189,51 @@ fun SourceAppearanceSettingsSection(
                 fontSize = 12.sp,
             )
         }
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Bronnamen", style = MaterialTheme.typography.h4, color = Color.White)
+        Text(
+            text = "Geef de bronlabels die Veyra tegenkwam een eigen naam in Selecteer bron. Leeg laten zet het label terug naar zijn oorspronkelijke naam (Apple: Bronverschijning → Bronnamen).",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+        val visibleOrigins = knownOrigins.filter { it.trim().lowercase() != "iptv" }
+        if (visibleOrigins.isEmpty()) {
+            Text(
+                text = "Nog geen bronnen gezien. Open een film of serie; daarna verschijnen de labels hier.",
+                style = MaterialTheme.typography.body2,
+                color = VeyraColors.faint,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visibleOrigins.forEach { origin ->
+                    val key = origin.trim().lowercase()
+                    VeyraTextField(
+                        value = labelNames[key].orEmpty(),
+                        onValueChange = { value ->
+                            sourceOrderStore.setLabelName(origin, value)
+                            namesRevision += 1
+                        },
+                        placeholder = origin,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        Text(
+            text = "Een label verschijnt hier zodra je het een keer als bron bent tegengekomen. De eigen naam wordt bewaard in %APPDATA%\\Veyra\\source-order.json.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
     }
 }

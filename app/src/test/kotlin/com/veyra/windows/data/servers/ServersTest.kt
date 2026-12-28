@@ -304,6 +304,14 @@ class ServersTest {
         store.reset()
         assertEquals(emptyList<String>(), store.load().order)
         assertEquals(listOf("a", "b", "c", "d"), store.sortSources(sources).map { it.id })
+
+        // Eigen bronnamen (Apple: SourceLabelNames): instellen, leeg laten zet terug, bewaard op schijf.
+        store.setLabelName("Thuis", "  Mijn server  ")
+        assertEquals("Mijn server", store.displayName("Thuis"))
+        assertEquals("Usenet", store.displayName("Usenet"))
+        assertEquals("Mijn server", SourceOrderStore(file).displayName("Thuis"))
+        store.setLabelName("Thuis", "   ")
+        assertEquals("Thuis", store.displayName("Thuis"))
         Files.deleteIfExists(file)
         Files.deleteIfExists(dir)
     }
