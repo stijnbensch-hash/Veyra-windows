@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -764,7 +765,10 @@ private fun ChannelGridCard(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(if (hovered) Color.White.copy(alpha = 0.08f) else VeyraFrame.fill, RoundedCornerShape(14.dp))
+            .background(
+                if (hovered) SolidColor(Color.White.copy(alpha = 0.08f)) else VeyraFrame.fill,
+                RoundedCornerShape(14.dp),
+            )
             .border(1.dp, VeyraColors.cyan.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
