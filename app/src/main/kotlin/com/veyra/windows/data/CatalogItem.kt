@@ -1,5 +1,8 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ArtworkType
+
 enum class MediaKind { Movie, Series }
 
 /**
@@ -29,9 +32,13 @@ data class CatalogItem(
 ) {
     val key: String get() = "${kind.name}-$id"
 
-    fun posterUrl(width: Int = 500): String? = posterUrlOverride ?: TmdbImages.url(posterPath, width)
+    fun posterUrl(width: Int = 500): String? = posterUrlOverride
+        ?: ArtworkOverrides.path(kind, id, ArtworkType.Poster)?.let { TmdbImages.url(it, width) }
+        ?: TmdbImages.url(posterPath, width)
 
-    fun backdropUrl(width: Int = 1280): String? = backdropUrlOverride ?: TmdbImages.url(backdropPath, width)
+    fun backdropUrl(width: Int = 1280): String? = backdropUrlOverride
+        ?: ArtworkOverrides.path(kind, id, ArtworkType.Backdrop)?.let { TmdbImages.url(it, width) }
+        ?: TmdbImages.url(backdropPath, width)
 }
 
 object TmdbImages {

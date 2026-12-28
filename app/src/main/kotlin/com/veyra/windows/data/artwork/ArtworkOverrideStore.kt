@@ -1,0 +1,96 @@
+package com.veyra.windows.data.artwork
+
+import com.veyra.windows.data.MediaKind
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** Soort beeld dat je per titel kunt kiezen (Apple: `VeyraArtworkType`). */
+enum class ArtworkType(val key: String) {
+    Poster("poster"),
+    Backdrop("backdrop"),
+}
+
+@Serializable
+data class ArtworkOverridesData(val paths: Map<String, String> = emptyMap())
+
+/**
+ * Per-titel gekozen beeld (Apple: `VeyraArtworkOverrideStore`, `Shared/Metadata/ArtworkOverride.swift`):
+ * dezelfde canonieke sleutel ("movie:603#backdrop") zodat de keuze overal meegaat waar de titel
+ * opduikt. Alleen een TMDB-pad per titel en soort; een lege waarde of ontbrekende sleutel betekent
+ * automatisch.
+ */
+class ArtworkOverrideStore(val file: Path) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    @Volatile
+    private var cache: Map<String, String>? = null
+
+    private fun read(): Map<String, String> {
+        cache?.let { return it }
+        val loaded = runCatching {
+            if (!Files.exists(file)) return@runCatching emptyMap()
+            json.decodeFromString<ArtworkOverridesData>(Files.readString(file)).paths
+        }.getOrDefault(emptyMap())
+        cache = loaded
+        return loaded
+    }
+
+    private fun save(paths: Map<String, String>) {
+        cache = paths
+        runCatching {
+            file.parent?.let { Files.createDirectories(it) }
+            Files.writeString(file, json.encodeToString(ArtworkOverridesData(paths)))
+        }
+    }
+
+    private fun storageKey(kind: MediaKind, tmdbId: Int, type: ArtworkType): String =
+        "${if (kind == MediaKind.Movie) "movie" else "series"}:$tmdbId#${type.key}"
+
+    fun all(): Map<String, String> = read()
+
+    fun path(kind: MediaKind, tmdbId: Int, type: ArtworkType): String? {
+        if (tmdbId <= 0) return null
+        return read()[storageKey(kind, tmdbId, type)]?.takeIf { it.isNotBlank() }
+    }
+
+    fun set(kind: MediaKind, tmdbId: Int, type: ArtworkType, path: String?) {
+        if (tmdbId <= 0) return
+        val key = storageKey(kind, tmdbId, type)
+        val current = read().toMutableMap()
+        if (path.isNullOrBlank()) {
+            if (current.remove(key) == null) return
+        } else {
+            if (current[key] == path) return
+            current[key] = path
+        }
+        save(current)
+    }
+
+    fun clear(kind: MediaKind, tmdbId: Int) {
+        if (tmdbId <= 0) return
+        val prefix = "${if (kind == MediaKind.Movie) "movie" else "series"}:$tmdbId#"
+        val current = read()
+        val next = current.filterKeys { !it.startsWith(prefix) }
+        if (next.size != current.size) save(next)
+    }
+
+    fun clearAll() {
+        if (read().isNotEmpty()) save(emptyMap())
+    }
+}
+
+/** De gekozen beelden, bereikbaar vanuit [com.veyra.windows.data.CatalogItem] zoals Apple's store. */
+object ArtworkOverrides {
+    @Volatile
+    var store: ArtworkOverrideStore? = null
+
+    fun path(kind: MediaKind, tmdbId: Int, type: ArtworkType): String? =
+        store?.path(kind, tmdbId, type)
+}

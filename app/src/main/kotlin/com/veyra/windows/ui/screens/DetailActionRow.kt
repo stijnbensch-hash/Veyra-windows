@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -145,6 +146,8 @@ internal fun DetailActionRow(
     onOpenSimilar: (() -> Unit)? = null,
     /** De officiële TMDB-collectie van deze titel openen (Apple: de collectieknop in de knoppenrij). */
     onOpenOfficialCollection: (() -> Unit)? = null,
+    /** "Ander beeld" / de artworkknop: kies een andere achtergrond of poster (Apple: `VeyraArtworkPickerView`). */
+    onOpenArtwork: (() -> Unit)? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -239,6 +242,15 @@ internal fun DetailActionRow(
                     hiddenVersion++
                     onPersonalChange()
                 },
+            )
+        }
+        // "Ander beeld" (Apple: `VeyraTitleMenuItems`).
+        if (onOpenArtwork != null) {
+            add(
+                TitleMenuAction(
+                    label = "Ander beeld",
+                    icon = Icons.Filled.Image,
+                ) { onOpenArtwork() },
             )
         }
         // "Vergelijkbaar" (Apple: `VeyraTitleMenuItems`).
@@ -459,6 +471,14 @@ internal fun DetailActionRow(
             prominent = inCollection,
             onClick = { showCollections = true },
         )
+        // Artwork kiezen (Apple: `VeyraArtworkPickerView`), naast de collectieknoppen.
+        if (onOpenArtwork != null) {
+            VeyraIconButton(
+                icon = Icons.Filled.Image,
+                contentDescription = "Artwork",
+                onClick = onOpenArtwork,
+            )
+        }
         // Officiële collectie (Apple: `rectangle.stack.fill` naast de artworkknop), alleen als de titel
         // tot een TMDB-collectie hoort.
         if (onOpenOfficialCollection != null) {

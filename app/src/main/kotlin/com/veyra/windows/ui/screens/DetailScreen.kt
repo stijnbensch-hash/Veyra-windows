@@ -1,10 +1,15 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.TmdbImages
+import com.veyra.windows.data.TitleArtworkOptions
+import com.veyra.windows.data.artwork.ArtworkOverrideStore
+import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -159,6 +165,8 @@ fun DetailScreen(
     hiddenTitles: HiddenTitlesStore? = null,
     /** Kijkgeheugen ("Volg deze film"/"Volg deze serie"). */
     watchMemory: WatchMemoryStore? = null,
+    /** Per titel gekozen beeld ("Ander beeld", Apple: `VeyraArtworkOverrideStore`). */
+    artwork: ArtworkOverrideStore? = null,
     progressStore: WatchProgressStore? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); leeg of null valt terug op de geschiedenis. */
     watchedStatusKeys: Set<String>? = null,
@@ -166,6 +174,15 @@ fun DetailScreen(
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
     var showSimilar by remember(item.key) { mutableStateOf(false) }
+    var showArtwork by remember(item.key) { mutableStateOf(false) }
+    var artworkOptions by remember(item.key) { mutableStateOf<TitleArtworkOptions?>(null) }
+    LaunchedEffect(showArtwork, item.key) {
+        if (showArtwork && artworkOptions == null) {
+            artworkOptions = withContext(Dispatchers.IO) {
+                runCatching { client.titleArtwork(item.kind, item.id) }.getOrNull()
+            }
+        }
+    }
     // De volledige TMDB-gegevens van een film (Apple: `movieDetails` met `runtime`, `overview` en `genres`):
     // de lijst-items van TMDB dragen die niet mee, de detailvraag wel.
     var movieDetails by remember(item.key) { mutableStateOf<CatalogItem?>(null) }
@@ -542,6 +559,11 @@ fun DetailScreen(
                 onOpenOfficialCollection = filmCollection
                     ?.takeIf { it.items.size > 1 }
                     ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
+                onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
+                    { showArtwork = true }
+                } else {
+                    null
+                },
                 privacy = privacy,
             )
             if (showSimilar) {
@@ -583,6 +605,108 @@ fun DetailScreen(
                                     watched = similar.watchedState(watchedKeys),
                                     streamAvailable = ShelfSourceIndex.hasSource(similar),
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+            if (showArtwork) {
+                Dialog(onDismissRequest = { showArtwork = false }) {
+                    val dialogShape = RoundedCornerShape(24.dp)
+                    val options = artworkOptions
+                    Column(
+                        modifier = Modifier
+                            .width(820.dp)
+                            .height(600.dp)
+                            .clip(dialogShape)
+                            .background(VeyraColors.surface)
+                            .border(1.dp, VeyraFrame.resting, dialogShape)
+                            .padding(20.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Beeld kiezen · ${item.title}",
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            VeyraButton(
+                                text = "Gebruik automatisch",
+                                onClick = {
+                                    artwork?.clear(item.kind, item.id)
+                                    onPersonalChange()
+                                    showArtwork = false
+                                },
+                                prominent = false,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        if (options == null) {
+                            Text(
+                                text = "Beelden laden…",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 15.sp,
+                            )
+                        } else {
+                            LazyVerticalGrid(
+                                columns = GridCells.Adaptive(minSize = 180.dp),
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                item(key = "backdrop-title", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text("Achtergrond", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                items(options.backdrops, key = { "b:$it" }) { path ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(16f / 9f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                artwork?.set(item.kind, item.id, ArtworkType.Backdrop, path)
+                                                onPersonalChange()
+                                                showArtwork = false
+                                            },
+                                    ) {
+                                        RemoteImage(
+                                            url = TmdbImages.url(path, 780),
+                                            contentDescription = "Achtergrond",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                    }
+                                }
+                                item(key = "poster-title", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text("Poster", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                items(options.posters, key = { "p:$it" }) { path ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(2f / 3f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                artwork?.set(item.kind, item.id, ArtworkType.Poster, path)
+                                                onPersonalChange()
+                                                showArtwork = false
+                                            },
+                                    ) {
+                                        RemoteImage(
+                                            url = TmdbImages.url(path, 342),
+                                            contentDescription = "Poster",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -948,6 +1072,11 @@ private fun SeriesDetailPage(
                             onOpenOfficialCollection = filmCollection
                                 ?.takeIf { it.items.size > 1 }
                                 ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
+                            onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
+                                { showArtwork = true }
+                            } else {
+                                null
+                            },
                             privacy = privacy,
                             seasons = seasons.orEmpty(),
                             randomEpisode = randomEpisode,

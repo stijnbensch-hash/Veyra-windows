@@ -59,6 +59,8 @@ import com.veyra.windows.data.lighting.HueLightSession
 import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.lighting.VeyraLights
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.artwork.ArtworkOverrideStore
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
@@ -282,6 +284,9 @@ fun VeyraRoot(
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
     val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
+    val artworkStore = remember {
+        ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
+    }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
     val backupManager = remember {
@@ -772,6 +777,7 @@ fun VeyraRoot(
                                 taste = surpriseTasteStore,
                                 hiddenTitles = hiddenTitlesStore,
                                 watchMemory = watchMemoryStore,
+                                artwork = artworkStore,
                                 progressStore = progressStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(

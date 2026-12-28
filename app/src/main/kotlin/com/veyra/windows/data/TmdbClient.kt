@@ -113,6 +113,12 @@ data class ProviderCountry(
     val name: String,
 )
 
+/** De kiesbare beelden van één titel: achtergronden en posters als TMDB-paden. */
+data class TitleArtworkOptions(
+    val backdrops: List<String> = emptyList(),
+    val posters: List<String> = emptyList(),
+)
+
 @Serializable
 private data class TmdbCountryDto(
     val iso_3166_1: String = "",
@@ -276,7 +282,17 @@ private data class TmdbReleaseDate(
 )
 
 @Serializable
-private data class TmdbImagesDto(val logos: List<TmdbLogoDto> = emptyList())
+private data class TmdbImagesDto(
+    val logos: List<TmdbLogoDto> = emptyList(),
+    val backdrops: List<TmdbArtworkDto> = emptyList(),
+    val posters: List<TmdbArtworkDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbArtworkDto(
+    val file_path: String = "",
+    val vote_average: Double = 0.0,
+)
 
 @Serializable
 private data class TmdbLogoDto(
@@ -494,6 +510,21 @@ class TmdbClient(
      * titels uit een eigen lijst (MDBList-planken op Home) die zelf alleen een TMDB-id en naam
      * meeleveren; `null` als TMDB de titel niet (meer) kent.
      */
+    /** De beschikbare achtergronden en posters van een titel, beste beoordeling eerst (Apple: `VeyraArtworkPickerView`). */
+    suspend fun titleArtwork(kind: MediaKind, id: Int): TitleArtworkOptions? {
+        if (id <= 0 || token.isBlank()) return null
+        val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
+        return runCatching {
+            val dto = json.decodeFromString<TmdbImagesDto>(get(path, emptyMap()))
+            TitleArtworkOptions(
+                backdrops = dto.backdrops.map { it.file_path }.filter { it.isNotBlank() }
+                    .sortedByDescending { p -> dto.backdrops.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
+                posters = dto.posters.map { it.file_path }.filter { it.isNotBlank() }
+                    .sortedByDescending { p -> dto.posters.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
+            )
+        }.getOrNull()
+    }
+
     suspend fun details(kind: MediaKind, id: Int): CatalogItem? {
         if (id <= 0) return null
         val path = if (kind == MediaKind.Movie) "movie/$id" else "tv/$id"
