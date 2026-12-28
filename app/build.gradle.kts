@@ -68,6 +68,37 @@ tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.c
     dependsOn(generateKronixConfig)
 }
 
+// Het buildnummer: elke push geeft een eigen versienummer (0.20.<buildnummer>), zodat een nieuwe
+// installateur altijd een hogere versie heeft dan de vorige en de updatecontrole hem herkent. De
+// uitgifte-workflow geeft `-PveyraBuildNumber=${{ github.run_number }}` mee; lokaal is het 0.
+val veyraBaseVersion = "0.20"
+val veyraBuildNumber = (
+    (project.findProperty("veyraBuildNumber") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv("VEYRA_BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }
+        ?: "0"
+).filter { it.isDigit() }.ifEmpty { "0" }
+val veyraVersion = "$veyraBaseVersion.$veyraBuildNumber"
+val versionConfigDir = layout.buildDirectory.dir("generated/version")
+val generateVersionConfig = tasks.register("generateVersionConfig") {
+    inputs.property("version", veyraVersion)
+    outputs.dir(versionConfigDir)
+    doLast {
+        val file = versionConfigDir.get().file("com/veyra/windows/data/VersionBuildConfig.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            "package com.veyra.windows.data\n\n" +
+                "/** Gegenereerd uit het buildnummer; niet met de hand aanpassen. */\n" +
+                "internal object VersionBuildConfig {\n" +
+                "    const val VERSION = \"$veyraVersion\"\n" +
+                "}\n",
+        )
+    }
+}
+kotlin.sourceSets.named("main") { kotlin.srcDir(versionConfigDir) }
+tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.configureEach {
+    dependsOn(generateVersionConfig)
+}
+
 dependencies {
     implementation(compose.desktop.currentOs)
     // Material 2 (compose.material): Strand gebruikt dezelfde laag; Material 3 is in 1.12 nog niet stabiel op desktop.
@@ -100,8 +131,8 @@ compose.desktop {
             // uitgifte-workflow haalt de LGPL-bouw op en zet hem in resources/windows/mpv.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
             packageName = "Veyra"
-            // Moet gelijk blijven aan AppInfo.VERSION in app/src/main/kotlin/com/veyra/windows/data/AppInfo.kt.
-            packageVersion = "0.20.0"
+            // Gelijk aan AppInfo.VERSION (VersionBuildConfig) in de app; het buildnummer komt per push mee.
+            packageVersion = veyraVersion
             description = "Veyra voor Windows"
             vendor = "Veyra"
             windows {
