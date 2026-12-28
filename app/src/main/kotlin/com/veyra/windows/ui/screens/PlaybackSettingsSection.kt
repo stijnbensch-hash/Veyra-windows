@@ -28,10 +28,11 @@ import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraTextField
 
 /**
- * Instellingen > Afspelen (Apple: `PlaybackSettingsView`): dezelfde keuzes als het spelerpaneel,
- * maar blijvend bewaard in `playback-settings.json`. De sleutels van OpenSubtitles, SubDL, SubSource
- * en TheIntroDB gaan naar de [com.veyra.windows.data.credential.SecretVault] (Windows Credential
- * Manager) en staan niet in het bestand.
+ * Instellingen > Afspelen (Apple: `PlaybackSettingsView`): alle spelerkeuzes op één plek, blijvend
+ * bewaard in `playback-settings.json`. Het spelerpaneel tijdens het kijken heeft geen eigen
+ * instellingenvenster meer; daar staan alleen de sporen, ondertitels en de ondertitelvertraging.
+ * De sleutels van OpenSubtitles, SubDL, SubSource en TheIntroDB gaan naar de
+ * [com.veyra.windows.data.credential.SecretVault] (Windows Credential Manager) en staan niet in het bestand.
  */
 @Composable
 fun PlaybackSettingsSection(
@@ -48,7 +49,7 @@ fun PlaybackSettingsSection(
         Text("Afspelen", style = MaterialTheme.typography.h4, color = Color.White)
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Volgende aflevering, overslaan, talen en ondertitelbronnen. Dezelfde keuzes staan in het spelerpaneel tijdens het kijken.",
+            text = "Volgende aflevering, overslaan, talen en ondertitelbronnen. Deze keuzes gelden voor de speler; de spelerbalk toont de sporen en de ondertitelvertraging.",
             style = MaterialTheme.typography.body2,
             color = VeyraColors.secondary,
         )

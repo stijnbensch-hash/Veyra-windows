@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.CircularProgressIndicator
@@ -43,8 +43,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.VolumeOff
@@ -86,10 +84,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.personal.WatchHistoryStore
-import com.veyra.windows.data.playback.HearingPreference
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.LoadedSubtitle
-import com.veyra.windows.data.playback.PlaybackLanguage
 import com.veyra.windows.data.playback.PlaybackLanguages
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
@@ -114,7 +110,6 @@ import com.veyra.windows.data.trakt.TraktRef
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvState
 import com.veyra.windows.playback.mpv.MpvTrack
-import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -123,15 +118,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-private enum class PlayerPanel { Audio, Subtitles, Settings }
+import androidx.compose.ui.window.Dialog
 
 /**
- * De videospeler (Apple: `PlayerScreen`, Google TV: `PlayerScreen`). Toont het beeld van libmpv en
- * daaroverheen de bediening: afspelen/pauzeren, vooruit/terug, tijdlijn met skipmarkers, volume,
- * taalkeuze (audio en ondertitels), online ondertitels met vertraging, instellingen van de speler
- * en de LGPL-melding van libmpv. Onderaan de aflevering volgt de volgende aflevering met een
- * aftelklok als die er is.
+ * De videospeler (Apple: `VeyraPlayerScreen`/`VeyraPlayerChrome` op de Mac, `PlayerSubtitleControls`
+ * op tvOS, Google TV: `PlayerScreen`). Toont het beeld van libmpv en daaroverheen de Mac-balk:
+ * tijdlijn met skipmarkers, daaronder afspelen/pauzeren, terug/vooruit, volledig scherm, het
+ * volume/mute-cluster (de gedocumenteerde Windows-uitzondering), de uitklapmenu's voor audiotracks
+ * en ondertitels (met vertraging en de online zoeker in een eigen venster), snelheid, slaaptimer,
+ * "Meer" met de LGPL-melding en sluiten. De spelerkeuzes zelf staan op Instellingen > Afspelen,
+ * zoals bij Apple. Onderaan de aflevering volgt de volgende aflevering met een aftelklok als die er is.
  */
 @Composable
 fun PlayerScreen(
@@ -163,7 +159,12 @@ fun PlayerScreen(
     var onlineResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
     var searchingSubtitles by remember { mutableStateOf(false) }
-    var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    // De zijpanelen zijn vervangen door de uitklapmenu's van Apple's Mac-spelerbalk
+    // (`VeyraPlayerChrome.swift`: `Menu` voor ondertitels en audiotracks) en één venster voor het
+    // online zoeken, net als Apple's `OpenSubtitlesSearchView`.
+    var audioMenuOpen by remember { mutableStateOf(false) }
+    var subtitleMenuOpen by remember { mutableStateOf(false) }
+    var showSubtitleSearch by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableIntStateOf(0) }
     var draggedFraction by remember { mutableStateOf<Float?>(null) }
@@ -437,7 +438,9 @@ fun PlayerScreen(
         historyEventId = if (request.isLive) null else historyStore.begin(request)
         active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
         active.setVolume(settings.volume)
-        panel = null
+        audioMenuOpen = false
+        subtitleMenuOpen = false
+        showSubtitleSearch = false
     }
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
@@ -456,15 +459,15 @@ fun PlayerScreen(
 
     // Bediening wegklappen na drie seconden spelen, zoals Apple's `scheduleMacHide`/`scheduleHideControls`:
     // alleen terwijl het beeld echt speelt en de balk niet openstaat. Pauzeren toont hem meteen weer.
-    val menuOpen = rateMenuOpen || sleepMenuOpen || moreMenuOpen
-    LaunchedEffect(lastInteraction, controlsVisible, countdown, panel, menuOpen, state.paused, state.loaded, ended) {
-        if (!controlsVisible || panel != null || countdown != null || menuOpen) return@LaunchedEffect
+    val menuOpen = rateMenuOpen || sleepMenuOpen || moreMenuOpen || audioMenuOpen || subtitleMenuOpen
+    LaunchedEffect(lastInteraction, controlsVisible, countdown, menuOpen, showSubtitleSearch, state.paused, state.loaded, ended) {
+        if (!controlsVisible || countdown != null || menuOpen || showSubtitleSearch) return@LaunchedEffect
         if (!state.loaded || state.paused || ended) return@LaunchedEffect
         delay(3_000)
         controlsVisible = false
     }
-    LaunchedEffect(state.paused, ended, panel, countdown) {
-        if (state.paused || ended || panel != null || countdown != null) {
+    LaunchedEffect(state.paused, ended, menuOpen, showSubtitleSearch, countdown) {
+        if (state.paused || ended || menuOpen || showSubtitleSearch || countdown != null) {
             controlsVisible = true
             lastInteraction += 1
         }
@@ -531,7 +534,13 @@ fun PlayerScreen(
                     true
                 }
                 Key.Escape -> {
-                    if (panel != null) panel = null else closePlayer()
+                    when {
+                        showSubtitleSearch -> showSubtitleSearch = false
+                        audioMenuOpen -> audioMenuOpen = false
+                        subtitleMenuOpen -> subtitleMenuOpen = false
+                        showAttribution -> showAttribution = false
+                        else -> closePlayer()
+                    }
                     true
                 }
                 else -> false
@@ -639,7 +648,7 @@ fun PlayerScreen(
         // Onderaan: tijdlijn en knoppen, zoals Apple's spelerbalk (`MacPlayerSurface`/`VeyraPlayerChrome`):
         // geen bovenbalk, tijdlijn met de tijd links en rechts, en de knoppen in één rij eronder op een
         // verloop dat naar zwart loopt (zodat het beeld niet verspringt als de balk wijkt).
-        if (controlsVisible || panel != null) {
+        if (controlsVisible || showSubtitleSearch) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -740,7 +749,10 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Volume: op de Mac regelt het systeem het, op Windows hoort het bij de spelerbalk.
+                    // Volume/mute-cluster: de enige bewuste afwijking van Apple's Mac-balk, die geen
+                    // volumeknoppen heeft omdat macOS het geluid via de systeemtoetsen en AirPlay regelt.
+                    // Op Windows is er geen systeembreed volumekanaal voor een libmpv-app, dus de kijker
+                    // verstelt hier het volume van de speler zelf (−5/+5, percentage en dempen).
                     Text(
                         text = "−",
                         color = Color.White,
@@ -772,14 +784,55 @@ fun PlayerScreen(
                         muted.value = !muted.value
                         controller?.setMuted(muted.value)
                     }
-                    PlayerIconButton("Audiotrack kiezen", Icons.Default.VolumeUp, active = panel == PlayerPanel.Audio) {
-                        panel = if (panel == PlayerPanel.Audio) null else PlayerPanel.Audio
+                    // Audiotrack (Apple's Mac-balk: `Menu` met de audiotracks).
+                    Box {
+                        PlayerIconButton("Audiospoor", Icons.Default.VolumeUp, active = audioMenuOpen) {
+                            audioMenuOpen = !audioMenuOpen
+                        }
+                        DropdownMenu(expanded = audioMenuOpen, onDismissRequest = { audioMenuOpen = false }) {
+                            AudioMenuContent(
+                                tracks = state.audioTracks,
+                                selectedId = state.selectedAudioId,
+                                onSelect = { id ->
+                                    audioMenuOpen = false
+                                    controller?.selectAudio(id)
+                                },
+                            )
+                        }
                     }
-                    PlayerIconButton("Ondertitels", Icons.Default.Subtitles, active = panel == PlayerPanel.Subtitles) {
-                        panel = if (panel == PlayerPanel.Subtitles) null else PlayerPanel.Subtitles
-                    }
-                    PlayerIconButton("Spelerinstellingen", Icons.Default.Settings, active = panel == PlayerPanel.Settings) {
-                        panel = if (panel == PlayerPanel.Settings) null else PlayerPanel.Settings
+
+                    // Ondertitels (Apple's Mac-balk: `Menu` met Uit, de sporen, de tweede ondertitel en
+                    // de online zoeker; de vertraging staat eronder, zoals Apple's schuifregelaar in de
+                    // ondertitelinstellingen).
+                    Box {
+                        PlayerIconButton("Ondertitels", Icons.Default.Subtitles, active = subtitleMenuOpen) {
+                            subtitleMenuOpen = !subtitleMenuOpen
+                        }
+                        DropdownMenu(expanded = subtitleMenuOpen, onDismissRequest = { subtitleMenuOpen = false }) {
+                            SubtitleMenuContent(
+                                tracks = state.subtitleTracks,
+                                selectedId = state.selectedSubtitleId,
+                                loaded = loadedSubtitle,
+                                settings = settings,
+                                onSelectEmbedded = { id ->
+                                    subtitleMenuOpen = false
+                                    controller?.selectSubtitle(id)
+                                },
+                                onToggleOff = {
+                                    subtitleMenuOpen = false
+                                    controller?.selectSubtitle(null)
+                                },
+                                onOpenSearch = {
+                                    subtitleMenuOpen = false
+                                    showSubtitleSearch = true
+                                },
+                                onDelayChange = { delta ->
+                                    val next = (settings.subtitleDelaySeconds + delta).coerceIn(-60.0, 60.0)
+                                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                                },
+                                onResetDelay = { onSettingsChange(settings.copy(subtitleDelaySeconds = 0.0)) },
+                            )
+                        }
                     }
 
                     // Afspeelsnelheid (Apple: menu 0,5×–2×, `VeyraNumberText.rate`).
@@ -829,27 +882,16 @@ fun PlayerScreen(
                         }
                     }
 
+                    // Meer: geen "Volgende aflevering" meer (Apple toont die knop alleen bij het einde
+                    // van de aflevering, in de aftelling hierboven); wel de LGPL-melding van libmpv.
                     Box {
-                        PlayerIconButton("Meer", Icons.Default.MoreVert) { moreMenuOpen = true }
+                        PlayerIconButton("Meer", Icons.Default.MoreVert, active = moreMenuOpen) { moreMenuOpen = true }
                         DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
                             DropdownMenuItem(onClick = {
                                 moreMenuOpen = false
                                 showAttribution = true
                             }) {
                                 Text("Over de speler (LGPL)", color = Color.White, fontSize = 14.sp)
-                            }
-                            if (onNextEpisode != null && nextEpisodeLabel != null) {
-                                DropdownMenuItem(onClick = {
-                                    moreMenuOpen = false
-                                    countdown = null
-                                    onNextEpisode()
-                                }) {
-                                    Text(
-                                        text = countdown?.let { "Volgende aflevering over ${it}s" } ?: "Volgende aflevering",
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                    )
-                                }
                             }
                         }
                     }
@@ -891,24 +933,34 @@ fun PlayerScreen(
             }
         }
 
-        // Zijpanelen.
-        when (panel) {
-            PlayerPanel.Audio -> AudioPanel(
-                tracks = state.audioTracks,
-                selectedId = state.selectedAudioId,
-                onSelect = { id -> controller?.selectAudio(id) },
-            )
-            PlayerPanel.Subtitles -> SubtitlePanel(
-                tracks = state.subtitleTracks,
-                selectedId = state.selectedSubtitleId,
+        // Online ondertitels zoeken (Apple: `OpenSubtitlesSearchView` als sheet; hier een venster).
+        if (showSubtitleSearch) {
+            OnlineSubtitleDialog(
                 results = onlineResults,
                 loaded = loadedSubtitle,
                 status = subtitleStatus,
                 searching = searchingSubtitles,
-                settings = settings,
-                onSelectEmbedded = { id -> controller?.selectSubtitle(id) },
-                onSelectOnline = { result ->
-                    val active = controller ?: return@SubtitlePanel
+                languageLabel = settings.subtitleLanguage.label,
+                onSearch = {
+                    val active = controller ?: return@OnlineSubtitleDialog
+                    searchingSubtitles = true
+                    subtitleStatus = null
+                    scope.launch {
+                        try {
+                            val found = withContext(Dispatchers.IO) {
+                                subtitleService.search(request, settings.subtitleLanguage, request.source)
+                            }
+                            onlineResults = found
+                            subtitleStatus = if (found.isEmpty()) "Geen ondertitels gevonden." else null
+                        } catch (failure: Exception) {
+                            subtitleStatus = failure.message ?: "Ondertitels zoeken lukte niet."
+                        } finally {
+                            searchingSubtitles = false
+                        }
+                    }
+                },
+                onSelect = { result ->
+                    val active = controller ?: return@OnlineSubtitleDialog
                     searchingSubtitles = true
                     subtitleStatus = null
                     scope.launch {
@@ -932,37 +984,8 @@ fun PlayerScreen(
                         }
                     }
                 },
-                onSearch = {
-                    val active = controller ?: return@SubtitlePanel
-                    searchingSubtitles = true
-                    subtitleStatus = null
-                    scope.launch {
-                        try {
-                            val found = withContext(Dispatchers.IO) {
-                                subtitleService.search(request, settings.subtitleLanguage, request.source)
-                            }
-                            onlineResults = found
-                            subtitleStatus = if (found.isEmpty()) "Geen ondertitels gevonden." else null
-                        } catch (failure: Exception) {
-                            subtitleStatus = failure.message ?: "Ondertitels zoeken lukte niet."
-                        } finally {
-                            searchingSubtitles = false
-                        }
-                    }
-                },
-                onToggleOff = { controller?.selectSubtitle(null) },
-                onDelayChange = { delta ->
-                    val next = (settings.subtitleDelaySeconds + delta).coerceIn(-60.0, 60.0)
-                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
-                },
-                onResetDelay = { onSettingsChange(settings.copy(subtitleDelaySeconds = 0.0)) },
+                onDismiss = { showSubtitleSearch = false },
             )
-            PlayerPanel.Settings -> PlayerSettingsPanel(
-                settings = settings,
-                onSettingsChange = onSettingsChange,
-                onShowAttribution = { showAttribution = true },
-            )
-            null -> Unit
         }
 
         if (showAttribution) {
@@ -1190,178 +1213,185 @@ private fun TimelineBar(
     }
 }
 
+/**
+ * De audiotracks in het menu van de spelerbalk (Apple's Mac-balk: `Menu` met de audiotracks; de
+ * gekozen track staat in cyaan met een vinkje). De audiovertraging en geluidsvorming volgen later
+ * uit Apple's menu (`VeyraAudioDelayMenu`, `VeyraSoundShapingRows`).
+ */
 @Composable
-private fun SidePanel(modifier: Modifier, title: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = modifier
-            .padding(top = 70.dp, bottom = 110.dp, end = 18.dp)
-            .width(340.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF0B1119).copy(alpha = 0.96f), RoundedCornerShape(18.dp))
-            .border(0.5.dp, VeyraColors.cyan.copy(alpha = 0.32f), RoundedCornerShape(18.dp))
-            .padding(18.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.h4, color = Color.White)
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
+private fun AudioMenuContent(tracks: List<MpvTrack>, selectedId: Int?, onSelect: (Int) -> Unit) {
+    if (tracks.isEmpty()) {
+        DropdownMenuItem(onClick = {}) {
+            Text("Deze bron heeft geen aparte audiotracks.", color = VeyraColors.secondary, fontSize = 13.sp)
+        }
+    }
+    tracks.forEach { track ->
+        val selected = track.id == selectedId
+        DropdownMenuItem(onClick = { onSelect(track.id) }) {
+            Text(
+                text = if (selected) "✓  ${track.displayName}" else track.displayName,
+                color = if (selected) VeyraColors.cyan else Color.White,
+                fontSize = 14.sp,
+            )
         }
     }
 }
 
+/**
+ * De ondertitels in het menu van de spelerbalk (Apple's Mac-balk: "Uit", de ingebakken sporen, de
+ * tweede ondertitel en "Zoek online…"). De vertraging staat als rij eronder en houdt het menu open,
+ * zoals Apple's schuifregelaar voor de ondertitelverschuiving.
+ */
 @Composable
-private fun AudioPanel(tracks: List<MpvTrack>, selectedId: Int?, onSelect: (Int) -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        SidePanel(Modifier, "Audiotrack") {
-            if (tracks.isEmpty()) {
-                Text("Deze bron heeft geen aparte audiotracks.", color = VeyraColors.secondary, fontSize = 13.sp)
-            }
-            tracks.forEach { track ->
-                PanelRow(text = track.displayName, selected = track.id == selectedId, onClick = { onSelect(track.id) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubtitlePanel(
+private fun SubtitleMenuContent(
     tracks: List<MpvTrack>,
     selectedId: Int?,
+    loaded: LoadedSubtitle?,
+    settings: PlaybackSettings,
+    onSelectEmbedded: (Int?) -> Unit,
+    onToggleOff: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onDelayChange: (Double) -> Unit,
+    onResetDelay: () -> Unit,
+) {
+    val off = selectedId == null && loaded == null
+    DropdownMenuItem(onClick = onToggleOff) {
+        Text(
+            text = if (off) "✓  Uit" else "Uit",
+            color = if (off) VeyraColors.cyan else Color.White,
+            fontSize = 14.sp,
+        )
+    }
+    tracks.forEach { track ->
+        val selected = track.id == selectedId
+        DropdownMenuItem(onClick = { onSelectEmbedded(track.id) }) {
+            Text(
+                text = if (selected) "✓  ${track.displayName}" else track.displayName,
+                color = if (selected) VeyraColors.cyan else Color.White,
+                fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+    if (loaded != null) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Text(loaded.displayName, color = VeyraColors.cyan, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    MenuDivider()
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Vertraging", color = VeyraColors.secondary, fontSize = 12.sp)
+        Text(formatDelay(settings.subtitleDelaySeconds), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        MenuDelayButton("−0,5") { onDelayChange(-0.5) }
+        MenuDelayButton("+0,5") { onDelayChange(0.5) }
+        if (settings.subtitleDelaySeconds != 0.0) {
+            MenuDelayButton("0") { onResetDelay() }
+        }
+    }
+    MenuDivider()
+    DropdownMenuItem(onClick = onOpenSearch) {
+        Text("Zoek online via OpenSubtitles…", color = Color.White, fontSize = 14.sp)
+    }
+}
+
+/** Een streepje tussen de onderdelen van een speler-menu, met vaste breedte zodat het menu niet uitspant. */
+@Composable
+private fun MenuDivider() {
+    Box(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .width(200.dp)
+            .height(1.dp)
+            .background(Color.White.copy(alpha = 0.12f)),
+    )
+}
+
+/** Een kleine knop in het ondertitelmenu; hij sluit het menu niet, zodat je kunt blijven bijstellen. */
+@Composable
+private fun MenuDelayButton(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(if (hovered) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * Het venster voor online ondertitels zoeken (Apple: `OpenSubtitlesSearchView` als sheet op de Mac;
+ * op Windows een venster zoals de andere dialogen van de app).
+ */
+@Composable
+private fun OnlineSubtitleDialog(
     results: List<SubtitleResult>,
     loaded: LoadedSubtitle?,
     status: String?,
     searching: Boolean,
-    settings: PlaybackSettings,
-    onSelectEmbedded: (Int?) -> Unit,
-    onSelectOnline: (SubtitleResult) -> Unit,
+    languageLabel: String,
     onSearch: () -> Unit,
-    onToggleOff: () -> Unit,
-    onDelayChange: (Double) -> Unit,
-    onResetDelay: () -> Unit,
+    onSelect: (SubtitleResult) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-    SidePanel(Modifier, "Ondertitels") {
-        PanelRow(text = "Uit", selected = selectedId == null && loaded == null, onClick = onToggleOff)
-        tracks.forEach { track ->
-            PanelRow(text = track.displayName, selected = track.id == selectedId, onClick = { onSelectEmbedded(track.id) })
-        }
-        if (loaded != null) {
-            Spacer(Modifier.height(2.dp))
-            Text("Gekozen ondertitel", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            Text(loaded.displayName, color = VeyraColors.cyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Vertraging", color = VeyraColors.secondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(formatDelay(settings.subtitleDelaySeconds), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            VeyraButton("−0,5", { onDelayChange(-0.5) })
-            VeyraButton("+0,5", { onDelayChange(0.5) })
-        }
-        if (settings.subtitleDelaySeconds != 0.0) {
-            VeyraButton("Vertraging op 0 zetten", onResetDelay)
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(520.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF0B1119))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Ondertitels zoeken", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Online zoeken stelt voor in de taal van Instellingen > Afspelen en gebruikt de daar ingevulde bronnen.",
+                color = VeyraColors.secondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+            )
             VeyraButton(
-                text = if (searching) "Zoeken…" else "Ondertitels zoeken (${settings.subtitleLanguage.label})",
+                text = if (searching) "Zoeken…" else "Zoeken in $languageLabel",
                 enabled = !searching,
                 onClick = onSearch,
             )
-        }
-        if (settings.subtitleLanguage != PlaybackLanguage.Original) {
-            Text("Zoekt op de ingestelde ondertiteltaal; wijzig die bij de spelerinstellingen.", color = VeyraColors.faint, fontSize = 11.sp, lineHeight = 15.sp)
-        }
-        status?.let { message ->
-            Text(message, color = VeyraColors.amber, fontSize = 12.sp, lineHeight = 17.sp)
-        }
-        if (results.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text("Gevonden ondertitels", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            results.forEach { result ->
-                Column(Modifier.fillMaxWidth()) {
-                    PanelRow(
-                        text = "${result.displayName} · ${result.provider.title}",
-                        sub = result.name,
-                        note = result.qualityNote,
-                        selected = loaded?.result?.id == result.id,
-                        onClick = { onSelectOnline(result) },
-                    )
+            status?.let { message ->
+                Text(message, color = VeyraColors.amber, fontSize = 12.sp, lineHeight = 17.sp)
+            }
+            if (results.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    results.forEach { result ->
+                        PanelRow(
+                            text = "${result.displayName} · ${result.provider.title}",
+                            sub = result.name,
+                            note = result.qualityNote,
+                            selected = loaded?.result?.id == result.id,
+                            onClick = { onSelect(result) },
+                        )
+                    }
                 }
             }
+            VeyraButton(text = "Sluiten", onClick = onDismiss, prominent = false)
         }
-    }
-    }
-}
-
-@Composable
-private fun PlayerSettingsPanel(
-    settings: PlaybackSettings,
-    onSettingsChange: (PlaybackSettings) -> Unit,
-    onShowAttribution: () -> Unit,
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-    SidePanel(Modifier, "Spelerinstellingen") {
-        Text("Ondertitels", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        SubtitleMode.entries.forEach { mode ->
-            PanelRow(text = mode.label, selected = settings.subtitleMode == mode, onClick = { onSettingsChange(settings.copy(subtitleMode = mode)) })
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Ondertiteltaal", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        PlaybackLanguage.entries.forEach { language ->
-            PanelRow(text = language.label, selected = settings.subtitleLanguage == language, onClick = { onSettingsChange(settings.copy(subtitleLanguage = language)) })
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Audiotaal", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        PlaybackLanguage.entries.forEach { language ->
-            PanelRow(text = language.label, selected = settings.audioLanguage == language, onClick = { onSettingsChange(settings.copy(audioLanguage = language)) })
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Slechthorenden", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        HearingPreference.entries.forEach { preference ->
-            PanelRow(text = preference.label, selected = settings.subtitleHearing == preference, onClick = { onSettingsChange(settings.copy(subtitleHearing = preference)) })
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Overslaan", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        PanelRow("Volgende aflevering automatisch", selected = settings.autoNext, onClick = { onSettingsChange(settings.copy(autoNext = !settings.autoNext)) })
-        PanelRow("Aftelklok ${settings.countdown} s", selected = false, onClick = { onSettingsChange(settings.nextCountdown()) })
-        PanelRow("Skipknoppen tonen", selected = settings.showSkipButtons, onClick = { onSettingsChange(settings.copy(showSkipButtons = !settings.showSkipButtons)) })
-        PanelRow("Skipmarkers online ophalen", selected = settings.onlineSkipMarkers, onClick = { onSettingsChange(settings.copy(onlineSkipMarkers = !settings.onlineSkipMarkers)) })
-        SkipSegmentType.entries.forEach { type ->
-            PanelRow("${type.label} stil overslaan", selected = type.name in settings.autoSkip, onClick = { onSettingsChange(settings.togglingAutoSkip(type)) })
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("Ondertitelbronnen", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-        VeyraTextField(
-            value = settings.openSubtitlesApiKey,
-            onValueChange = { onSettingsChange(settings.copy(openSubtitlesApiKey = it.trim())) },
-            placeholder = "OpenSubtitles API-sleutel",
-            modifier = Modifier.fillMaxWidth(),
-            isSecret = true,
-        )
-        VeyraTextField(
-            value = settings.subDLKey,
-            onValueChange = { onSettingsChange(settings.copy(subDLKey = it.trim())) },
-            placeholder = "SubDL API-sleutel",
-            modifier = Modifier.fillMaxWidth(),
-            isSecret = true,
-        )
-        VeyraTextField(
-            value = settings.subSourceKey,
-            onValueChange = { onSettingsChange(settings.copy(subSourceKey = it.trim())) },
-            placeholder = "SubSource API-sleutel",
-            modifier = Modifier.fillMaxWidth(),
-            isSecret = true,
-        )
-        VeyraTextField(
-            value = settings.introDbApiKey,
-            onValueChange = { onSettingsChange(settings.copy(introDbApiKey = it.trim())) },
-            placeholder = "TheIntroDB API-sleutel (optioneel)",
-            modifier = Modifier.fillMaxWidth(),
-            isSecret = true,
-        )
-        Spacer(Modifier.height(4.dp))
-        VeyraButton("Over de speler (LGPL)", onShowAttribution)
-    }
     }
 }
 
