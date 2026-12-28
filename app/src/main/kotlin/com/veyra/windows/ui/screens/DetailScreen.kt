@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.CastPerson
 import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.Review
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.CollectionsStore
@@ -140,6 +143,8 @@ fun DetailScreen(
     var mdbScores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
     var logoUrl by remember(item.key) { mutableStateOf<String?>(null) }
     var similarTitles by remember(item.key) { mutableStateOf<List<CatalogItem>>(emptyList()) }
+    var cast by remember(item.key) { mutableStateOf<List<CastPerson>>(emptyList()) }
+    var reviews by remember(item.key) { mutableStateOf<List<Review>>(emptyList()) }
     val watched = remember(item.key, personalVersion, history) {
         TitleKey.contentId(TitleKey.of(item))?.let { history.isWatched(it) } == true
     }
@@ -166,6 +171,17 @@ fun DetailScreen(
             return@LaunchedEffect
         }
         similarTitles = runCatching { client.similar(item.kind, item.id) }.getOrDefault(emptyList())
+    }
+
+    // Cast en recensies van TMDB (Apple: `CastRow` en `ReviewsSection` onder de titelgegevens).
+    LaunchedEffect(item.key, client) {
+        if (item.id <= 0 || !client.hasToken) {
+            cast = emptyList()
+            reviews = emptyList()
+            return@LaunchedEffect
+        }
+        cast = runCatching { client.credits(item.kind, item.id) }.getOrDefault(emptyList())
+        reviews = runCatching { client.reviews(item.kind, item.id) }.getOrDefault(emptyList())
     }
 
     // Cijfers van MDBList (Apple: `MDBListScores` in de titelkop), alleen met een eigen sleutel.
@@ -360,6 +376,14 @@ fun DetailScreen(
                 onPersonalChange = onPersonalChange,
                 privacy = privacy,
             )
+            Spacer(Modifier.height(22.dp))
+        }
+        CastRowSection(cast = cast)
+        if (cast.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+        }
+        ReviewsSection(reviews = reviews)
+        if (reviews.isNotEmpty()) {
             Spacer(Modifier.height(22.dp))
         }
         TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
@@ -628,6 +652,173 @@ private fun WatchedBadge() {
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
         )
+    }
+}
+
+/** De cast-rij boven "Vergelijkbaar" (Apple: `CastRow`): portretten van 84 dp met naam en rol. */
+@Composable
+private fun CastRowSection(cast: List<CastPerson>) {
+    if (cast.isEmpty()) return
+    VeyraSectionTitle("Cast")
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        cast.forEach { person ->
+            Column(
+                modifier = Modifier.width(108.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CastPortrait(person)
+                Text(
+                    text = person.name,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                person.role?.let { role ->
+                    Text(
+                        text = role,
+                        color = VeyraColors.secondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CastPortrait(person: CastPerson) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .size(84.dp)
+            .clip(shape)
+            .background(VeyraColors.surface)
+            .border(1.5.dp, VeyraFrame.resting, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (person.profileUrl != null) {
+            RemoteImage(
+                url = person.profileUrl,
+                contentDescription = person.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Text(
+                text = person.name.take(1).uppercase(),
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** De recensies van kijkers (Apple: `ReviewsSection`): hooguit zes kaarten, uitklapbaar. */
+@Composable
+private fun ReviewsSection(reviews: List<Review>) {
+    if (reviews.isEmpty()) return
+    var expanded by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    VeyraSectionTitle("Recensies")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        reviews.take(6).forEachIndexed { index, review ->
+            val isExpanded = index in expanded
+            val isLong = review.content.length > 320
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(VeyraFrame.fill)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ReviewAvatar(review)
+                    Text(
+                        text = review.author,
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    review.rating?.let { rating ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = VeyraColors.cyan,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = MdbScores.rating(rating),
+                                color = VeyraColors.cyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = review.content,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 14.sp,
+                    maxLines = if (isExpanded) Int.MAX_VALUE else 5,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isLong) {
+                    Text(
+                        text = if (isExpanded) "Minder tonen" else "Meer tonen",
+                        color = VeyraColors.cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            expanded = if (isExpanded) expanded - index else expanded + index
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewAvatar(review: Review) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(VeyraColors.surface),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (review.avatarUrl != null) {
+            RemoteImage(
+                url = review.avatarUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Text(
+                text = review.author.take(1).uppercase(),
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

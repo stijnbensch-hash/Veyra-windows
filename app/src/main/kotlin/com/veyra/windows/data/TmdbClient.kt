@@ -153,6 +153,76 @@ private data class TmdbPersonDto(val id: Int = 0, val name: String? = null)
 @Serializable
 private data class TmdbPersonSearchDto(val results: List<TmdbPersonDto> = emptyList())
 
+@Serializable
+private data class TmdbCreditsDto(
+    val cast: List<TmdbCastMemberDto> = emptyList(),
+    val crew: List<TmdbCrewMemberDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbCastMemberDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val character: String? = null,
+    val profile_path: String? = null,
+    val order: Int = 0,
+)
+
+@Serializable
+private data class TmdbCrewMemberDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val job: String? = null,
+    val profile_path: String? = null,
+)
+
+/** Eén acteur of maker voor de cast-rij (Apple: `CastRow.Person`). */
+data class CastPerson(
+    val id: Int,
+    val name: String,
+    val role: String?,
+    val profileUrl: String?,
+)
+
+@Serializable
+private data class TmdbReviewsDto(val results: List<TmdbReviewDto> = emptyList())
+
+@Serializable
+private data class TmdbReviewDto(
+    val author: String? = null,
+    val content: String? = null,
+    val author_details: TmdbReviewAuthorDto? = null,
+)
+
+@Serializable
+private data class TmdbReviewAuthorDto(
+    val name: String? = null,
+    val username: String? = null,
+    val rating: Double? = null,
+    val avatar_path: String? = null,
+)
+
+/** Eén kijker-recensie van TMDB (Apple: `TMDBReview`), platgeslagen tekst en een avatar. */
+data class Review(
+    val author: String,
+    val content: String,
+    val rating: Double?,
+    val avatarUrl: String?,
+) {
+    companion object {
+        /** TMDB-recensies zijn Markdown, soms met HTML; de kaart toont gewone tekst (Apple: `plainContent`). */
+        fun plainText(raw: String?): String {
+            var text = raw ?: return ""
+            text = Regex("""!\[[^\]]*\]\([^)]*\)""").replace(text, "")            // plaatjes
+            text = Regex("""\[([^\]]*)\]\([^)]*\)""").replace(text) { it.groupValues[1] } // linktekst
+            text = Regex("""</?[a-zA-Z][^>]*>""").replace(text, "")               // HTML-tags
+            text = Regex("""(?m)^\s{0,3}(#{1,6}|>)\s*""").replace(text, "")       // koppen/citaten
+            text = Regex("""\*\*|__|~~""").replace(text, "")                      // vet/doorhalen
+            return text.trim()
+        }
+    }
+}
+
 private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
     val kind = kindHint ?: when (media_type) {
         "tv" -> MediaKind.Series
@@ -336,6 +406,57 @@ class TmdbClient(
         if (id <= 0) return emptyList()
         val path = if (kind == MediaKind.Movie) "movie/$id/similar" else "tv/$id/similar"
         return requestPage(path).mapNotNull { it.toItem(kind) }
+    }
+
+    /**
+     * De cast en makers van een titel (Apple: `CastRow`/`CreditsService`): de eerste twintig
+     * acteurs op volgorde, daarachter de regisseur(s) en, bij een serie, de bedenker. Zonder cast
+     * of makers is het antwoord leeg.
+     */
+    suspend fun credits(kind: MediaKind, id: Int): List<CastPerson> {
+        if (id <= 0) return emptyList()
+        val path = if (kind == MediaKind.Movie) "movie/$id/credits" else "tv/$id/credits"
+        return runCatching {
+            val dto = json.decodeFromString<TmdbCreditsDto>(get(path, emptyMap()))
+            val cast = dto.cast.sortedBy { it.order }
+                .mapNotNull { m ->
+                    val name = m.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    CastPerson(m.id, name, m.character?.trim()?.takeIf { it.isNotEmpty() }, TmdbImages.url(m.profile_path, 185))
+                }
+                .take(20)
+            val castIds = cast.map { it.id }.toSet()
+            val makers = dto.crew
+                .filter { it.job == "Director" || it.job == "Creator" }
+                .mapNotNull { m ->
+                    val name = m.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    if (m.id in castIds) return@mapNotNull null
+                    CastPerson(m.id, name, if (m.job == "Creator") "Bedenker" else "Regisseur", TmdbImages.url(m.profile_path, 185))
+                }
+            cast + makers
+        }.getOrDefault(emptyList())
+    }
+
+    /** Kijker-recensies van TMDB (Apple: `ReviewsSection`/`MetadataReviewsService`). */
+    suspend fun reviews(kind: MediaKind, id: Int): List<Review> {
+        if (id <= 0) return emptyList()
+        val path = if (kind == MediaKind.Movie) "movie/$id/reviews" else "tv/$id/reviews"
+        return runCatching {
+            val dto = json.decodeFromString<TmdbReviewsDto>(get(path, emptyMap()))
+            dto.results.mapNotNull { r ->
+                val content = Review.plainText(r.content)
+                if (content.isBlank()) return@mapNotNull null
+                val details = r.author_details
+                val name = details?.name?.trim()?.takeIf { it.isNotEmpty() }
+                Review(
+                    author = name ?: r.author?.trim()?.takeIf { it.isNotEmpty() } ?: "Kijker",
+                    content = content,
+                    rating = details?.rating?.takeIf { it in 0.0..10.0 },
+                    avatarUrl = details?.avatar_path?.trim()?.takeIf { it.isNotEmpty() }?.let { p ->
+                        if (p.startsWith("/http")) p.removePrefix("/") else TmdbImages.url(p, 185)
+                    },
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     /** Het TMDB-nummer van een acteur, regisseur of maker, voor "een film met Tom Hanks". */
