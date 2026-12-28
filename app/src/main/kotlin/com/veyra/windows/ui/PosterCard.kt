@@ -45,6 +45,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.poster.PosterRibbonKind
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
@@ -267,30 +268,41 @@ fun PosterCard(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.Top,
-        ) {
-            Text(
-                text = item.title,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 17.sp,
-                modifier = Modifier.weight(1f),
-            )
-            item.year?.takeIf { it.isNotBlank() }?.let { year ->
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = year,
-                    color = VeyraColors.cyan,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
+        // Instellingen > Algemeen > Weergave (Apple: `VeyraPoster` + `VeyraBentoTiles`):
+        // "Releasejaar tonen" en "Titel onder poster verbergen". Zonder titel blijft het jaar
+        // rechts staan, zoals Apple (`if hideTitlesUnderPosters { yearLabel }`).
+        val showYear = GeneralDisplaySettings.showReleaseYear && !item.year.isNullOrBlank()
+        val hideTitle = GeneralDisplaySettings.hideTitlesUnderPosters
+        if (!hideTitle || showYear) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.Top,
+            ) {
+                if (!hideTitle) {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                if (showYear) {
+                    if (!hideTitle) Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = item.year.orEmpty(),
+                        color = VeyraColors.cyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

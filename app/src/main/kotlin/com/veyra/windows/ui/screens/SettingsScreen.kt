@@ -371,6 +371,37 @@ fun SettingsScreen(
                                 selected = startupAnimation,
                                 onClick = { startupAnimation = !startupAnimation; saved = null },
                             )
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Posters: het jaartal naast de titel en de titels onder de posters (Apple: Algemeen → Releasejaar tonen en Titel onder poster verbergen). Zonder titel blijft het jaartal rechts staan.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                VeyraChip(
+                                    text = "Releasejaar tonen",
+                                    selected = settings.showReleaseYear,
+                                    onClick = { onSave(settings.copy(showReleaseYear = !settings.showReleaseYear)) },
+                                )
+                                VeyraChip(
+                                    text = "Titel onder poster verbergen",
+                                    selected = settings.hideTitlesUnderPosters,
+                                    onClick = { onSave(settings.copy(hideTitlesUnderPosters = !settings.hideTitlesUnderPosters)) },
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Resterende afleveringen verbergen laat het aantal \"N te gaan\" weg op posters en Verder kijken; het halve merkteken blijft staan (Apple: Algemeen → Resterende afleveringen verbergen).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = "Resterende afleveringen verbergen",
+                                selected = settings.hideEpisodesRemaining,
+                                onClick = { onSave(settings.copy(hideEpisodesRemaining = !settings.hideEpisodesRemaining)) },
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Meldingen") {

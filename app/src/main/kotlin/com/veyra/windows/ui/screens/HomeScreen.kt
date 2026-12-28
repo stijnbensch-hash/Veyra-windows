@@ -118,6 +118,7 @@ import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchedStatusKeys
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -130,6 +131,7 @@ import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PosterWatchedMark
+import com.veyra.windows.ui.StartedMark
 import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
@@ -2040,7 +2042,8 @@ private fun WideCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!subtitle.isNullOrBlank() || (episodesLeft ?: 0) > 0) {
+                val showEpisodesLeft = (episodesLeft ?: 0) > 0 && !GeneralDisplaySettings.hideEpisodesRemaining
+                if (!subtitle.isNullOrBlank() || showEpisodesLeft) {
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -2053,8 +2056,8 @@ private fun WideCard(
                             modifier = Modifier.weight(1f),
                         )
                         // Apple's `cardBar`: het aantal resterende afleveringen in rood, achter de
-                        // ondertitel op dezelfde regel.
-                        if ((episodesLeft ?: 0) > 0) {
+                        // ondertitel op dezelfde regel. "Resterende afleveringen verbergen" laat het weg.
+                        if (showEpisodesLeft) {
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "$episodesLeft",
@@ -2318,43 +2321,48 @@ private fun ContinueGridCard(
             // "N te gaan": rechtsboven op het beeld, het halve merkteken met het aantal erachter
             // (Apple: `VeyraBentoContinueMiniContent`, `.overlay(alignment: .topTrailing)`).
             if (left != null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .clip(CircleShape)
-                        .background(VeyraColors.surface)
-                        .border(1.dp, VeyraColors.amber.copy(alpha = 0.9f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    // Het halve merkteken (Apple: `circle.lefthalf.filled`): een cirkel met de
-                    // linkerhelft gevuld in amber.
-                    Canvas(modifier = Modifier.size(13.dp)) {
-                        val stroke = 1.4.dp.toPx()
-                        drawCircle(
-                            color = VeyraColors.amber,
-                            radius = (size.minDimension - stroke) / 2f,
-                            center = center,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-                        )
-                        drawArc(
-                            color = VeyraColors.amber,
-                            startAngle = 90f,
-                            sweepAngle = 180f,
-                            useCenter = true,
-                            topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
-                            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                if (GeneralDisplaySettings.hideEpisodesRemaining) {
+                    // Zonder telling blijft het halve merkteken staan (Apple: `VeyraBentoContinueMiniContent`).
+                    StartedMark(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .clip(CircleShape)
+                            .background(VeyraColors.surface)
+                            .border(1.dp, VeyraColors.amber.copy(alpha = 0.9f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        // Het halve merkteken (Apple: `circle.lefthalf.filled`): een cirkel met de
+                        // linkerhelft gevuld in amber.
+                        Canvas(modifier = Modifier.size(13.dp)) {
+                            val stroke = 1.4.dp.toPx()
+                            drawCircle(
+                                color = VeyraColors.amber,
+                                radius = (size.minDimension - stroke) / 2f,
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+                            )
+                            drawArc(
+                                color = VeyraColors.amber,
+                                startAngle = 90f,
+                                sweepAngle = 180f,
+                                useCenter = true,
+                                topLeft = androidx.compose.ui.geometry.Offset(stroke / 2f, stroke / 2f),
+                                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                            )
+                        }
+                        Text(
+                            text = "$left te gaan",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                         )
                     }
-                    Text(
-                        text = "$left te gaan",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
                 }
             }
             VeyraHairline(
@@ -2412,7 +2420,7 @@ private fun continueMetaText(entry: WatchProgressEntry): String {
         parts += "${(entry.fraction * 100).roundToInt()}%"
     }
     val left = entry.episodesLeft?.takeIf { it > 0 }
-    if (left != null) parts += "$left te gaan"
+    if (left != null && !GeneralDisplaySettings.hideEpisodesRemaining) parts += "$left te gaan"
     return parts.joinToString(" · ")
 }
 

@@ -40,6 +40,7 @@ import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
@@ -404,6 +405,15 @@ fun VeyraRoot(
     // hangt aan dezelfde TMDB-client en bewaart de digitale releasedata naast de overige gegevens.
     LaunchedEffect(client, settings.region, dataDir) {
         PosterEnrichmentStore.configure(client, settings.region, dataDir.resolve("poster-enrichment.json"))
+    }
+    // Instellingen > Algemeen > Weergave: releasejaar, titels onder posters en resterende
+    // afleveringen (Apple: `GeneralSettingsDefaults`).
+    LaunchedEffect(settings.showReleaseYear, settings.hideTitlesUnderPosters, settings.hideEpisodesRemaining) {
+        GeneralDisplaySettings.configure(
+            showReleaseYear = settings.showReleaseYear,
+            hideTitlesUnderPosters = settings.hideTitlesUnderPosters,
+            hideEpisodesRemaining = settings.hideEpisodesRemaining,
+        )
     }
     // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.
     LaunchedEffect(settings.hideClearLogo) {

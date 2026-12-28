@@ -26,6 +26,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.WatchedStatusKeys
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.theme.VeyraColors
 
 /**
@@ -173,7 +174,9 @@ fun PosterWatchedMark(state: WatchedState, modifier: Modifier = Modifier) {
         WatchedState.Watched -> WatchedCheckMark(modifier = modifier)
         is WatchedState.Partial -> {
             val remaining = state.remaining
-            if (remaining != null && remaining > 0) {
+            // "Resterende afleveringen verbergen" (Apple: `hideEpisodesRemainingKey`): het aantal
+            // verdwijnt, de toestand blijft -- het halve merkteken zonder telling.
+            if (remaining != null && remaining > 0 && !GeneralDisplaySettings.hideEpisodesRemaining) {
                 RemainingBadge(remaining = remaining, modifier = modifier)
             } else {
                 StartedMark(modifier = modifier)

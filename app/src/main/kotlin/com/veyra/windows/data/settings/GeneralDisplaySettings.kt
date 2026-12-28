@@ -1,0 +1,25 @@
+package com.veyra.windows.data.settings
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Instellingen > Algemeen > Weergave (Apple: `GeneralSettingsDefaults`): releasejaar tonen,
+ * titels onder posters verbergen en resterende afleveringen verbergen. De stand staat in
+ * snapshot-state, zodat elke poster, kaart en badge meteen bijtekent zodra je een schakelaar omzet.
+ */
+object GeneralDisplaySettings {
+    /** Apple: `showReleaseYearKey`, standaard aan. */
+    var showReleaseYear by mutableStateOf(true)
+    /** Apple: `hideTitlesUnderPostersKey`, standaard uit. */
+    var hideTitlesUnderPosters by mutableStateOf(false)
+    /** Apple: `hideEpisodesRemainingKey`, standaard uit: het aantal verbergen, niet de toestand. */
+    var hideEpisodesRemaining by mutableStateOf(false)
+
+    fun configure(showReleaseYear: Boolean, hideTitlesUnderPosters: Boolean, hideEpisodesRemaining: Boolean) {
+        this.showReleaseYear = showReleaseYear
+        this.hideTitlesUnderPosters = hideTitlesUnderPosters
+        this.hideEpisodesRemaining = hideEpisodesRemaining
+    }
+}

@@ -72,6 +72,12 @@ data class AppSettings(
     val hideClearLogo: Boolean = false,
     /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`, standaard uit): streaminglogo's wit. */
     val streamingLogosWhite: Boolean = false,
+    /** "Releasejaar tonen" (Apple: `GeneralSettingsDefaults.showReleaseYearKey`, standaard aan). */
+    val showReleaseYear: Boolean = true,
+    /** "Titel onder poster verbergen" (Apple: `hideTitlesUnderPostersKey`, standaard uit). */
+    val hideTitlesUnderPosters: Boolean = false,
+    /** "Resterende afleveringen verbergen" (Apple: `hideEpisodesRemainingKey`, standaard uit). */
+    val hideEpisodesRemaining: Boolean = false,
 )
 
 /**
