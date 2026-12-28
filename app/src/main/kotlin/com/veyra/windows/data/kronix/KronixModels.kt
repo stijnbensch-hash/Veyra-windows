@@ -90,6 +90,9 @@ data class KronixProgressRow(
     val updatedAt: Long,
     val audioLanguage: String? = null,
     val subtitleLanguage: String? = null,
+    /** Poster en achtergrond die Kronix meestuurt (`/art/...` paden), zodat "Verder kijken" beeld heeft. */
+    val poster: String? = null,
+    val backdrop: String? = null,
 )
 
 /** Een uitkomst van een kijkbeurten-verzending. */
@@ -308,6 +311,8 @@ object KronixParsers {
             updatedAt = KronixDates.parse(item.optString("updatedAt")) ?: System.currentTimeMillis(),
             audioLanguage = value.optString("audioLanguage", "").ifEmpty { null },
             subtitleLanguage = value.optString("subtitleLanguage", "").ifEmpty { null },
+            poster = item.optString("poster", "").ifEmpty { null },
+            backdrop = item.optString("backdrop", "").ifEmpty { null },
         )
     }
 

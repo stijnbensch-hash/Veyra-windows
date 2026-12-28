@@ -260,6 +260,8 @@ class WatchProgressStore(
         completed: Boolean,
         updatedAt: Long,
         deleted: Boolean = false,
+        posterUrl: String? = null,
+        backdropUrl: String? = null,
     ) {
         val index = entries.indexOfFirst { it.contentId == contentId }
         val existing = entries.getOrNull(index)
@@ -272,14 +274,23 @@ class WatchProgressStore(
             return
         }
         if (existing != null && existing.updatedAt >= updatedAt && existing.remotePercent == null) return
+        // Beeld dat Kronix nu meestuurt vult een oudere regel die nog zonder beeld stond (een titel
+        // van een ander toestel). Wat deze pc al had blijft staan.
+        fun withArt(entry: WatchProgressEntry): WatchProgressEntry = entry.copy(
+            posterUrl = entry.posterUrl ?: posterUrl,
+            backdropUrl = entry.backdropUrl ?: backdropUrl,
+        )
         if (completed) {
             if (existing != null && !existing.finished) {
-                entries[index] = existing.copy(
+                entries[index] = withArt(existing).copy(
                     finished = true,
                     finishedAt = existing.finishedAt ?: updatedAt,
                     remotePercent = null,
                     updatedAt = maxOf(existing.updatedAt, updatedAt),
                 )
+                save()
+            } else if (existing != null && withArt(existing) != existing) {
+                entries[index] = withArt(existing)
                 save()
             }
             return
@@ -287,8 +298,9 @@ class WatchProgressStore(
         val p = (percent ?: return).coerceIn(0.0, 100.0)
         if (existing != null) {
             if (existing.finished && existing.updatedAt >= updatedAt) return
+            val base = withArt(existing)
             entries[index] = if (existing.durationSeconds > 0.0) {
-                existing.copy(
+                base.copy(
                     positionSeconds = existing.durationSeconds * p / 100.0,
                     finished = false,
                     finishedAt = null,
@@ -296,7 +308,7 @@ class WatchProgressStore(
                     updatedAt = updatedAt,
                 )
             } else {
-                existing.copy(
+                base.copy(
                     finished = false,
                     finishedAt = null,
                     remotePercent = p,
@@ -324,6 +336,8 @@ class WatchProgressStore(
                 season = season,
                 episode = episode,
                 tmdbId = tmdbId,
+                posterUrl = posterUrl,
+                backdropUrl = backdropUrl,
                 positionSeconds = 0.0,
                 durationSeconds = 0.0,
                 updatedAt = updatedAt,

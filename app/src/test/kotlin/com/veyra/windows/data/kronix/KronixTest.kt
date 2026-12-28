@@ -110,13 +110,15 @@ class KronixRulesTest {
         assertTrue(event.completed)
 
         val progress = JSONObject(
-            """{"contentID":"tmdb:movie:603","value":{"title":"The Matrix","percent":42.5,"completed":false},"updatedAt":"2026-12-27T18:00:00Z"}""",
+            """{"contentID":"tmdb:movie:603","poster":"/art/w342/matrix.jpg","backdrop":"/art/b780/matrix.jpg","value":{"title":"The Matrix","percent":42.5,"completed":false},"updatedAt":"2026-12-27T18:00:00Z"}""",
         )
         val row = KronixParsers.progressRow(progress)
         assertNotNull(row)
         assertEquals(42.5, row.percent)
         assertEquals("The Matrix", row.title)
         assertTrue(row.completed.not())
+        assertEquals("/art/w342/matrix.jpg", row.poster)
+        assertEquals("/art/b780/matrix.jpg", row.backdrop)
 
         val library = JSONObject(
             """{"kind":"favorite","key":"tmdb:movie:603","value":{"title":"The Matrix","year":1999,"poster":"https://image.tmdb.org/p.jpg"},"updatedAt":"2026-12-27T18:00:00Z"}""",
@@ -604,7 +606,12 @@ class KronixControllerTest {
         api.historyItems = listOf(
             KronixHistoryItem("remote-1", "tmdb:tv:1399:2:5", "Pilot", "episode", 3_000L, 3_600L, true, null),
         )
-        api.progressRows = listOf(KronixProgressRow("tmdb:movie:605", "Dune", 42.0, false, 4_000L))
+        api.progressRows = listOf(
+            KronixProgressRow(
+                "tmdb:movie:605", "Dune", 42.0, false, 4_000L,
+                poster = "/art/w342/dune.jpg", backdrop = "/art/b780/dune.jpg",
+            ),
+        )
         api.libraryRowsByKind["favorite"] = listOf(
             KronixLibraryRow("favorite", "tmdb:movie:604", "Dune", null, 4_000L, "https://image.tmdb.org/p.jpg", "tmdb:movie:604", """{"title":"Dune","year":2021}"""),
         )
@@ -626,7 +633,11 @@ class KronixControllerTest {
         assertTrue(historyStore.all().first { it.id == "outdated" }.syncedToKronix)
         // Wat Kronix wist staat er nu ook.
         assertTrue(historyStore.all().any { it.id == "remote-1" && it.source == WatchEvent.SOURCE_KRONIX })
-        assertNotNull(progressStore.entry("tmdb:movie:605"))
+        // De poster en achtergrond die Kronix meegeeft komen op de regel terecht, zodat "Verder kijken" beeld heeft.
+        val remoteProgress = progressStore.entry("tmdb:movie:605")
+        assertNotNull(remoteProgress)
+        assertEquals(KronixConfiguration.baseURL + "/art/w342/dune.jpg", remoteProgress.posterUrl)
+        assertEquals(KronixConfiguration.baseURL + "/art/b780/dune.jpg", remoteProgress.backdropUrl)
         // Favorieten: de lokale uit de zaadronde en de Titels uit Kronix.
         assertTrue(favorites.all().any { it.title == "The Matrix" })
         assertTrue(favorites.all().any { it.title == "Dune" })

@@ -375,6 +375,10 @@ class KronixController(
                 percent = row.percent,
                 completed = row.completed,
                 updatedAt = row.updatedAt,
+                // Kronix stuurt de poster en achtergrond mee als `/art/...`: zonder deze bleef een
+                // titel die je op een ander toestel bekeek in "Verder kijken" zonder beeld staan.
+                posterUrl = KronixSocialRule.posterUrl(row.poster),
+                backdropUrl = KronixSocialRule.posterUrl(row.backdrop),
             )
         }
     }
