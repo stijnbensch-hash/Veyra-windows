@@ -67,6 +67,7 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.WatchProgressEntry
@@ -118,6 +119,9 @@ private sealed interface HomeLoad {
         val upcoming: List<HomeUpcomingCard>,
         val collections: List<HomeCollectionCard>,
         val recommended: List<CatalogItem>,
+        /** "Meer zoals <titel>": de laatst bekeken titel uit Verder kijken als zaad (Apple: `moreLikeItems`). */
+        val moreLike: List<CatalogItem> = emptyList(),
+        val moreLikeTitle: String = "",
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -237,6 +241,30 @@ fun HomeScreen(
                     .take(HomeLogic.RECOMMENDED_LIMIT)
                 val derived = airingTasks.awaitAll().filterNotNull()
 
+                // "Meer zoals <titel>" (Apple: `moreLikeSeed` in `VeyraHomeGroups.swift`): de laatst
+                // bekeken titel uit "Verder kijken" met een TMDB-id; alles wat je al kent (favorieten,
+                // kijklijst, geschiedenis), nog aan het kijken bent of al bij "Aanbevolen voor jou" staat,
+                // gaat eruit.
+                val visibleContinue = PrivacyFilter.visibleProgress(continueWatching, privacy)
+                val moreLikeSeed = visibleContinue.filter { (it.tmdbId ?: 0) > 0 }.maxByOrNull { it.updatedAt }
+                val moreLikeSeedTitle = moreLikeSeed?.let {
+                    if (it.isEpisode) it.seriesTitle?.takeIf { name -> name.isNotBlank() } ?: it.title else it.title
+                }.orEmpty()
+                val watching = visibleContinue.mapNotNull { it.contentId.takeIf { id -> id.isNotBlank() } }.toSet()
+                val moreLike = moreLikeSeed?.tmdbId?.takeIf { it > 0 }?.let { seedId ->
+                    val seedKind = if (moreLikeSeed.isEpisode) MediaKind.Series else MediaKind.Movie
+                    val similar = runCatching {
+                        client.similar(seedKind, seedId.toInt())
+                    }.getOrDefault(emptyList())
+                    val recommendedKeys = recommended.map { TitleKey.of(it) }.toSet()
+                    val blocked = seen + watching
+                    PrivacyFilter.visibleCatalog(similar, privacy)
+                        .filterNot { NowLogic.isSeen(it, blocked) }
+                        .filterNot { TitleKey.of(it) in recommendedKeys }
+                        .distinctBy { it.key }
+                        .take(HomeLogic.RECOMMENDED_LIMIT)
+                }.orEmpty()
+
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
                 // het opgezochte clearlogo en de genrenamen.
                 val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
@@ -296,6 +324,8 @@ fun HomeScreen(
                     upcoming = upcomingCards,
                     collections = collectionCards,
                     recommended = recommended,
+                    moreLike = moreLike,
+                    moreLikeTitle = moreLikeSeedTitle,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -427,6 +457,38 @@ private fun HomeContent(
                 }
             }
         }
+        if (state.recommended.isNotEmpty()) {
+            item(key = "recommended") {
+                HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
+                    HomeRail {
+                        items(items = state.recommended, key = { "recommended:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (state.moreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
+            item(key = "morelike") {
+                HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = state.moreLike.size) {
+                    HomeRail {
+                        items(items = state.moreLike, key = { "morelike:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         if (state.collections.isNotEmpty()) {
             item(key = "collections") {
                 HomeSection(
@@ -442,22 +504,6 @@ private fun HomeContent(
                                 subtitle = HomeLogic.collectionCount(card.count),
                                 captionTag = "Collectie",
                                 onClick = { onOpenCollection(card.id) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (state.recommended.isNotEmpty()) {
-            item(key = "recommended") {
-                HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
-                    HomeRail {
-                        items(items = state.recommended, key = { "recommended:${it.key}" }) { item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
                             )
                         }
                     }
