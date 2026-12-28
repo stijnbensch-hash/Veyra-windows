@@ -767,6 +767,7 @@ fun VeyraRoot(
                                 onOpenItem = openItem,
                                 privacy = privacyGate,
                                 watchedKeys = watchedStatusKeys,
+                                logosWhite = settings.streamingLogosWhite,
                             )
                             openOfficialCollection != null -> OfficialCollectionScreen(
                                 collectionId = openOfficialCollection!!.first,
@@ -865,6 +866,7 @@ fun VeyraRoot(
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     streamingStore = streamingStore,
+                                    streamingLogosWhite = settings.streamingLogosWhite,
                                     mdbList = mdbListController,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },

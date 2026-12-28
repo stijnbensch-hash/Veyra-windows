@@ -59,6 +59,9 @@ fun StreamingSettingsSection(
     store: StreamingStore,
     client: TmdbClient,
     onChanged: () -> Unit,
+    /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`). */
+    logosWhite: Boolean = false,
+    onLogosWhiteChange: (Boolean) -> Unit = {},
 ) {
     var entries by remember { mutableStateOf<List<StreamingProvider>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -164,6 +167,25 @@ fun StreamingSettingsSection(
             color = VeyraColors.faint,
             fontSize = 12.sp,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Weergave", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "Logo's in wit tonen past de streaminglogo's aan op Home, in de dienstpagina en hier.",
+                    color = VeyraColors.secondary,
+                    fontSize = 12.sp,
+                )
+            }
+            VeyraChip(
+                text = "Logo's in wit tonen",
+                selected = logosWhite,
+                onClick = { onLogosWhiteChange(!logosWhite) },
+            )
+        }
 
         when {
             loading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -192,6 +214,7 @@ fun StreamingSettingsSection(
                         onMoveDown = { move(index, 1) },
                         onEdit = { openEditor(entry) },
                         onRemove = { persist(entries.filterNot { it.id == entry.id }) },
+                        whiteLogo = logosWhite,
                     )
                 }
             }
@@ -389,7 +412,7 @@ fun StreamingSettingsSection(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                ProviderLogo(provider = option, size = 40)
+                                ProviderLogo(provider = option, size = 40, white = logosWhite)
                                 Text(
                                     text = option.name,
                                     color = Color.White,
@@ -424,6 +447,7 @@ private fun StreamingRow(
     onMoveDown: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit,
+    whiteLogo: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -439,7 +463,7 @@ private fun StreamingRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ProviderLogo(provider = entry, size = 48)
+        ProviderLogo(provider = entry, size = 48, white = whiteLogo)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -469,7 +493,7 @@ private fun StreamingRow(
 
 /** Het logo van een dienst (eigen logo of TMDB's vierkante logo) in een tegel. */
 @Composable
-private fun ProviderLogo(provider: StreamingProvider, size: Int) {
+private fun ProviderLogo(provider: StreamingProvider, size: Int, white: Boolean = false) {
     Box(
         modifier = Modifier
             .size(size.dp)
@@ -482,6 +506,7 @@ private fun ProviderLogo(provider: StreamingProvider, size: Int) {
             contentDescription = provider.name,
             modifier = Modifier.fillMaxSize().padding(5.dp),
             contentScale = ContentScale.Fit,
+            white = white,
         )
     }
 }

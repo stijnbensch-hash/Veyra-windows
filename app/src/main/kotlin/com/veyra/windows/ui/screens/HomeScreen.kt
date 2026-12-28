@@ -245,6 +245,8 @@ fun HomeScreen(
     privacy: PrivacyGate? = null,
     /** Je eigen lijst streamingdiensten; zonder eigen lijst de standaardlijst van TMDB. */
     streamingStore: StreamingStore? = null,
+    /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`) voor de streaminglogo's. */
+    streamingLogosWhite: Boolean = false,
     mdbList: MdbListController? = null,
     musicVideos: MusicVideoStore? = null,
     onOpenMusic: () -> Unit = {},
@@ -671,6 +673,7 @@ fun HomeScreen(
             iptvStore = iptvStore,
             onPlayLive = onPlayLive,
             providers = current.providers,
+            streamingLogosWhite = streamingLogosWhite,
             onOpenStreaming = onOpenStreaming,
             mdbList = mdbList,
             watchedKeys = watchedKeys,
@@ -731,6 +734,7 @@ private fun HomeContent(
     iptvStore: IptvStore? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
+    streamingLogosWhite: Boolean = false,
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     mdbList: MdbListController? = null,
     watchedKeys: Set<String> = emptySet(),
@@ -1093,6 +1097,7 @@ private fun HomeContent(
                                 subtitle = null,
                                 onClick = { onOpenStreaming(provider) },
                                 logoFit = true,
+                                logoWhite = streamingLogosWhite,
                             )
                         }
                     }
@@ -1778,6 +1783,8 @@ private fun WideCard(
     watchProgress: Float? = null,
     /** Streamingdienst: het logo past in de kaart in plaats van het beeld te vullen (Apple: `artFills: false`). */
     logoFit: Boolean = false,
+    /** "Logo's in wit tonen": het streaminglogo in wit op haar dekking (Apple: `veyraWhiteLogoIfEnabled`). */
+    logoWhite: Boolean = false,
     /** Symbool op de programma-achtergrond als er geen beeld is (Apple: `artView(icon:)`). */
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
@@ -1888,6 +1895,7 @@ private fun WideCard(
                         contentDescription = title,
                         modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 26.dp),
                         contentScale = ContentScale.Fit,
+                        white = logoWhite,
                     )
                 } else {
                     Icon(

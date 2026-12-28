@@ -70,6 +70,8 @@ data class AppSettings(
     val posterShowDigitalRelease: Boolean = true,
     /** "Clearlogo verbergen" (Apple: `ArtworkClearLogo.hideKey`, standaard uit): overal de titeltekst. */
     val hideClearLogo: Boolean = false,
+    /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`, standaard uit): streaminglogo's wit. */
+    val streamingLogosWhite: Boolean = false,
 )
 
 /**

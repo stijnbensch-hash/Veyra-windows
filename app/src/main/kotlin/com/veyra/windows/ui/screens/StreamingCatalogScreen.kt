@@ -84,6 +84,8 @@ fun StreamingCatalogScreen(
     onOpenItem: (CatalogItem) -> Unit,
     privacy: PrivacyGate? = null,
     watchedKeys: Set<String> = emptySet(),
+    /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`). */
+    logosWhite: Boolean = false,
 ) {
     val key = "${provider.id}|${provider.watchRegion.orEmpty()}"
     var movies by remember(key, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
@@ -194,6 +196,7 @@ fun StreamingCatalogScreen(
                                 contentDescription = provider.name,
                                 modifier = Modifier.fillMaxSize().padding(8.dp),
                                 contentScale = ContentScale.Fit,
+                                white = logosWhite,
                             )
                         }
                         Text(

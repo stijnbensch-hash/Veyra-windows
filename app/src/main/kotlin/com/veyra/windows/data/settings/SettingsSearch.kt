@@ -57,6 +57,7 @@ object SettingsSearch {
                 "Verborgen titels", "Weer tonen",
                 "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
                 "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
+                "Logo's in wit tonen", "Witte logo's",
             ),
         )
         page(

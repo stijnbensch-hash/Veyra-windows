@@ -65,6 +65,7 @@ class AppSettingsTest {
         assertTrue(defaults.backgroundGlow)
         assertTrue(defaults.eveningLight)
         assertFalse(defaults.hideClearLogo)
+        assertFalse(defaults.streamingLogosWhite)
         val dir = Files.createTempDirectory("veyra-settings-enrichment")
         val file = dir.resolve("settings.json")
         val vaultFile = dir.resolve("secrets.json")
@@ -77,6 +78,7 @@ class AppSettingsTest {
             backgroundGlow = false,
             eveningLight = false,
             hideClearLogo = true,
+            streamingLogosWhite = true,
         )
         store.save(changed)
         assertEquals(changed, store.load())

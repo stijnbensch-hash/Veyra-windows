@@ -842,6 +842,8 @@ fun SettingsScreen(
                                 store = streamingStore,
                                 client = client,
                                 onChanged = onPersonalChange,
+                                logosWhite = settings.streamingLogosWhite,
+                                onLogosWhiteChange = { onSave(settings.copy(streamingLogosWhite = it)) },
                             )
                         }
                     }
