@@ -88,6 +88,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
@@ -171,6 +172,9 @@ fun PlayerScreen(
 ) {
     val scope = rememberCoroutineScope()
     var reachedEof by remember { mutableStateOf(false) }
+    // Bronbetrouwbaarheid (Apple: `SourceReliabilityStore`): één uitkomst per afspeelpoging.
+    var loadStartedAt by remember { mutableStateOf(0L) }
+    var outcomeRecorded by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
     var controller by remember { mutableStateOf<MpvController?>(null) }
@@ -377,6 +381,11 @@ fun PlayerScreen(
         val active = controller ?: return@LaunchedEffect
         active.state.collect { snapshot ->
             state = snapshot
+            if (!request.isLive && !outcomeRecorded && snapshot.loaded) {
+                outcomeRecorded = true
+                val elapsed = ((System.currentTimeMillis() - loadStartedAt) / 1000.0).coerceAtLeast(0.0)
+                SourceReliability.record(request.source.originLabel, ok = true, startSeconds = elapsed)
+            }
             if (!request.isLive && snapshot.loaded && snapshot.durationSeconds > 0) {
                 val now = System.currentTimeMillis()
                 if (now - lastSavedAt >= 5_000L || (snapshot.paused && now - lastSavedAt >= 1_500L)) {
@@ -401,6 +410,8 @@ fun PlayerScreen(
     // Laden zodra de speler bestaat, en de gebeurtenissen aan de UI koppelen.
     LaunchedEffect(controller, request.contentId, request.source.url) {
         val active = controller ?: return@LaunchedEffect
+        outcomeRecorded = false
+        loadStartedAt = System.currentTimeMillis()
         // Een nieuwe titel of zender: de lampen houden hun laatste kleur tot er nieuw beeld is (overdracht), daarna
         // wordt de sessie op het nieuwe beeld gezet. De eerste keer is de overdracht een lege no-op.
         VeyraLights.beginChannelHandoff()
@@ -497,6 +508,10 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
                     errorText = mpvError.message
+                    if (!request.isLive && !outcomeRecorded) {
+                        outcomeRecorded = true
+                        SourceReliability.record(request.source.originLabel, ok = false)
+                    }
                 }
             }
         }

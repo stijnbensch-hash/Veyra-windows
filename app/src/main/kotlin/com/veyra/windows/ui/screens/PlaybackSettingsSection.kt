@@ -11,6 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -28,6 +32,7 @@ import com.veyra.windows.data.playback.SubtitleSize
 import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraTextField
 
@@ -97,6 +102,39 @@ fun PlaybackSettingsSection(
                 onClick = { onSettingsChange(settings.copy(similarAfterWatch = !settings.similarAfterWatch)) },
             )
         }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            VeyraChip(
+                text = "Onbetrouwbare bronnen lager zetten",
+                selected = settings.sourceReliability,
+                onClick = { onSettingsChange(settings.copy(sourceReliability = !settings.sourceReliability)) },
+            )
+            VeyraChip(
+                text = "Bronnen met een andere titel markeren",
+                selected = settings.sourceTitleCheck,
+                onClick = { onSettingsChange(settings.copy(sourceTitleCheck = !settings.sourceTitleCheck)) },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        var reliabilityCleared by remember { mutableStateOf(false) }
+        VeyraButton(
+            text = "Betrouwbaarheidsgeschiedenis wissen",
+            prominent = false,
+            onClick = {
+                com.veyra.windows.data.servers.SourceReliability.reset()
+                reliabilityCleared = true
+            },
+        )
+        if (reliabilityCleared) {
+            Spacer(Modifier.height(6.dp))
+            Text("Betrouwbaarheidsgeschiedenis gewist.", color = VeyraColors.green, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Veyra onthoudt op dit apparaat per herkomst hoe vaak afspelen lukte en hoe snel het startte. Er wordt niets verstuurd.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
 
         GroupLabel("Overslaan")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

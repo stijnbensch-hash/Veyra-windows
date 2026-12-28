@@ -63,6 +63,7 @@ import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
+import com.veyra.windows.data.servers.SourceRanking
 import com.veyra.windows.data.servers.DiagnosticState
 import com.veyra.windows.data.servers.FormatFilterRules
 import com.veyra.windows.data.servers.FormatFilters
@@ -133,6 +134,8 @@ fun SourceSelectionScreen(
     iptvProviders: List<IptvProvider> = emptyList(),
     client: TmdbClient? = null,
     autoSelectFirstSource: Boolean = false,
+    sourceReliability: Boolean = true,
+    sourceTitleCheck: Boolean = true,
     onOpenSettings: () -> Unit,
     onPlay: (PlayableSource) -> Unit,
 ) {
@@ -237,7 +240,10 @@ fun SourceSelectionScreen(
     var selectedResolution by remember(target) { mutableStateOf<ResolutionClass?>(null) }
     val activeResolution = selectedResolution?.takeIf { it in presentedResolutions }
     val rawShown = if (activeResolution == null) base else base.filter { resolutionClass(it) == activeResolution }
-    val shownSources = remember(rawShown) { sourceOrderStore.sortSources(rawShown) }
+    val shownSources = remember(rawShown, sourceReliability, sourceTitleCheck) {
+        val ordered = sourceOrderStore.sortSources(rawShown)
+        SourceRanking.rankSources(ordered, target.query, sourceReliability, sourceTitleCheck)
+    }
 
     // "Eerste bron automatisch selecteren": kort aftellen met de knop "Zelf kiezen" (Apple: `VeyraAutoSourceCountdown`).
     var autoCountdown by remember(target) { mutableStateOf<Int?>(null) }

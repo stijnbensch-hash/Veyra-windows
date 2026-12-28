@@ -91,6 +91,8 @@ import com.veyra.windows.data.podcast.PodcastSearchClient
 import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
+import com.veyra.windows.data.servers.SourceReliability
+import com.veyra.windows.data.servers.SourceReliabilityStore
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.FormatFiltersStore
 import com.veyra.windows.data.servers.LibraryItem
@@ -248,6 +250,9 @@ fun VeyraRoot(
     val afterWatchStore = remember { AfterWatchStore() }
     val progressStore = remember { WatchProgressStore() }
     val dataDir = remember { AppPaths.dataDir() }
+    remember(dataDir) {
+        SourceReliabilityStore(dataDir.resolve("source-reliability.json")).also { SourceReliability.store = it }
+    }
     val favoritesStore = remember { SavedTitlesStore(dataDir.resolve("favorites.json")) }
     val watchlistStore = remember {
         SavedTitlesStore(dataDir.resolve("watchlist.json"), limit = SavedTitlesStore.MAX_WATCHLIST)
@@ -845,6 +850,8 @@ fun VeyraRoot(
                                 iptvProviders = PrivacyFilter.visibleProviders(iptvStore.state.providers, privacyGate),
                                 client = client,
                                 autoSelectFirstSource = playbackSettings.autoSelectFirstSource,
+                                sourceReliability = playbackSettings.sourceReliability,
+                                sourceTitleCheck = playbackSettings.sourceTitleCheck,
                                 onOpenSettings = openSettings,
                                 onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
                             )

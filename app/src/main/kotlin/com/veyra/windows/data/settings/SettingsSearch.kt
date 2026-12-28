@@ -109,7 +109,7 @@ object SettingsSearch {
                 "Eerste bron automatisch selecteren", "Audiotaal", "Volume", "TheIntroDB",
                 "Vergelijkbaar tonen na het kijken", "Details overslaan bij verdergaan",
                 "Intro-kaart voor het afspelen", "Onbetrouwbare bronnen lager zetten",
-                "Bronnen met een andere titel markeren", "Atmos via AirPlay proberen",
+                "Bronnen met een andere titel markeren", "Betrouwbaarheidsgeschiedenis wissen", "Atmos via AirPlay proberen",
                 "Alleen wat dit toestel kan afspelen", "Samenvatting automatisch overslaan",
                 "Aftelling voor volgende aflevering", "Speler", "Taal", "Formaten",
                 "Audiotaal (terugval)", "Ondertiteltaal (terugval)",

@@ -106,6 +106,10 @@ data class PlaybackSettings(
     val skipContinueWatchingDetails: Boolean = false,
     /** "Vergelijkbaar tonen na het kijken" (Apple: `playback.similarAfterWatch`): venster na een uitgekeken titel. */
     val similarAfterWatch: Boolean = true,
+    /** "Onbetrouwbare bronnen lager zetten" (Apple: `playback.sourceReliability`, standaard aan). */
+    val sourceReliability: Boolean = true,
+    /** "Bronnen met een andere titel markeren" (Apple: `playback.sourceTitleCheck`, standaard aan). */
+    val sourceTitleCheck: Boolean = true,
     val countdownSeconds: Int = 10,
     val showSkipButtons: Boolean = true,
     /** Segmenttypes die stil worden overgeslagen: namen van [SkipSegmentType]. */
