@@ -32,6 +32,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -141,6 +142,10 @@ fun DetailScreen(
 ) {
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
+    // De volledige TMDB-gegevens van een film (Apple: `movieDetails` met `runtime`, `overview` en `genres`):
+    // de lijst-items van TMDB dragen die niet mee, de detailvraag wel.
+    var movieDetails by remember(item.key) { mutableStateOf<CatalogItem?>(null) }
+    var movieDetailsChecked by remember(item.key) { mutableStateOf(false) }
     var mdbScores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
     var logoUrl by remember(item.key) { mutableStateOf<String?>(null) }
     var similarTitles by remember(item.key) { mutableStateOf<List<CatalogItem>>(emptyList()) }
@@ -157,6 +162,16 @@ fun DetailScreen(
             return@LaunchedEffect
         }
         logoUrl = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+    }
+    LaunchedEffect(item.key, client) {
+        if (item.kind != MediaKind.Movie || item.id <= 0 || !client.hasToken) {
+            movieDetailsChecked = true
+            return@LaunchedEffect
+        }
+        movieDetails = runCatching {
+            withContext(Dispatchers.IO) { client.details(MediaKind.Movie, item.id) }
+        }.getOrNull()
+        movieDetailsChecked = true
     }
     LaunchedEffect(item.key, client) {
         if (item.kind != MediaKind.Movie || item.id <= 0 || !client.hasToken) return@LaunchedEffect
@@ -391,7 +406,9 @@ fun DetailScreen(
             // MAL als icoon+cijfer-rij (Apple: `MetadataRatingsView`), direct onder de clearlogo.
             MetadataRatingsRow(scores = mdbScores, fallbackTmdbRating = item.rating)
 
-            // Het jaar in cyaan en de bekeken-badge (Apple: `veyraYearStyle` + `VeyraWatchedBadge`).
+            // Het jaar in cyaan, de bekeken-badge en de speelduur (Apple: `veyraYearStyle` +
+            // `VeyraWatchedBadge` + `VeyraPulseBadge` met de duur).
+            val runtimeMinutes = movieDetails?.runtimeMinutes ?: item.runtimeMinutes
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -407,10 +424,16 @@ fun DetailScreen(
                 if (watched) {
                     WatchedBadge()
                 }
+                if (runtimeMinutes != null) {
+                    RuntimePulseBadge(minutes = runtimeMinutes)
+                }
             }
 
             // De genres in cyaan, zoals Apple's `VeyraGenreLine`: hooguit drie, gescheiden door " · ".
-            val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
+            // De lijstvraag van TMDB geeft alleen genre-nummers bij catalogustitels; de detailvraag vult
+            // ze aan voor titels uit een mediaserver of eigen lijst.
+            val genreIds = item.genreIds.ifEmpty { movieDetails?.genreIds.orEmpty() }
+            val genreLine = HomeLogic.genreNames(item.kind, genreIds).take(3).joinToString(" · ")
             if (genreLine.isNotBlank()) {
                 Text(
                     text = genreLine,
@@ -422,12 +445,18 @@ fun DetailScreen(
                 )
             }
 
-            if (item.overview.isNotBlank()) {
+            // De omschrijving van het item, anders die van de TMDB-detailvraag; zolang die nog loopt
+            // toont Apple een voortgangsindicator in plaats van "geen beschrijving".
+            val overview = item.overview.trim().takeIf { it.isNotBlank() }
+                ?: movieDetails?.overview?.trim()?.takeIf { it.isNotBlank() }
+            if (overview != null) {
                 Text(
-                    text = item.overview,
+                    text = overview,
                     style = MaterialTheme.typography.body1,
                     color = VeyraColors.secondary,
                 )
+            } else if (!movieDetailsChecked) {
+                CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
                 Text(
                     text = "Geen Nederlandse beschrijving beschikbaar.",
@@ -436,9 +465,16 @@ fun DetailScreen(
                 )
             }
 
-            // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina).
+            // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina):
+            // "Hervatten" zodra er een hervatpunt is (Apple: `VeyraWatchStatus.progress(for:) != nil`),
+            // anders "Play"; zonder mediaserver "Mediaservers beheren".
+            val resumable = remember(item.key, personalVersion, progressStore) {
+                TitleKey.contentId(TitleKey.of(item))
+                    ?.let { progressStore?.entry(it) }
+                    ?.let { ResumeRule.startPosition(it) > 0.0 } == true
+            }
             VeyraButton(
-                text = if (enabled.isEmpty()) "Mediaservers beheren" else "Play",
+                text = if (enabled.isEmpty()) "Mediaservers beheren" else if (resumable) "Hervatten" else "Play",
                 onClick = { if (enabled.isEmpty()) onOpenSettings() else onSelectSources(item) },
                 modifier = Modifier.fillMaxWidth(),
                 icon = if (enabled.isEmpty()) null else Icons.Filled.PlayArrow,
@@ -458,6 +494,7 @@ fun DetailScreen(
                 journal = journal,
                 privacy = privacy,
             )
+            TraktErrorBanner(trakt = trakt, history = history)
         Spacer(Modifier.height(22.dp))
         filmCollection?.let { collection ->
             OfficialCollectionCard(
@@ -478,29 +515,13 @@ fun DetailScreen(
         if (reviews.isNotEmpty()) {
             Spacer(Modifier.height(22.dp))
         }
+        // Apple's volgorde onderaan: Vergelijkbaar, dan de Trakt-lijsten.
+        SimilarTitlesRow(
+            titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
+            onOpenItem = onOpenItem,
+            topSpacing = 28.dp,
+        )
         TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
-        if (trakt != null && trakt.linked && trakt.configured) {
-            Spacer(Modifier.height(22.dp))
-        }
-        val visibleSimilar = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key }
-        if (visibleSimilar.isNotEmpty()) {
-            Spacer(Modifier.height(28.dp))
-            VeyraSectionTitle("Vergelijkbaar")
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(38.dp),
-            ) {
-                visibleSimilar.take(18).forEach { similar ->
-                    PosterCard(
-                        item = similar,
-                        onClick = { onOpenItem(similar) },
-                        modifier = Modifier.width(130.dp),
-                        genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
-                    )
-                }
-            }
-        }
         Spacer(Modifier.height(ScreenPadding))
         }
     }
@@ -875,6 +896,8 @@ private fun SeriesDetailPage(
                             randomEpisode = randomEpisode,
                             onOpenEpisode = onOpenEpisode,
                         )
+                        // Apple: de foutbalk staat direct onder de knoppenrij, boven de afleveringen.
+                        TraktErrorBanner(trakt = trakt, history = history)
                         SeriesEpisodesSection(
                             item = item,
                             seasons = seasons,
@@ -914,25 +937,13 @@ private fun SeriesDetailPage(
                     if (cast.isNotEmpty()) Spacer(Modifier.height(4.dp))
                     ReviewsSection(reviews = reviews)
                     if (reviews.isNotEmpty()) Spacer(Modifier.height(4.dp))
+                    // Apple's volgorde: Vergelijkbaar vóór de Trakt-lijsten.
+                    SimilarTitlesRow(
+                        titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
+                        onOpenItem = onOpenItem,
+                        topSpacing = 4.dp,
+                    )
                     TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
-                    val visibleSimilar = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key }
-                    if (visibleSimilar.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
-                        VeyraSectionTitle("Vergelijkbaar")
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(38.dp),
-                        ) {
-                            visibleSimilar.take(18).forEach { similar ->
-                                PosterCard(
-                                    item = similar,
-                                    onClick = { onOpenItem(similar) },
-                                    modifier = Modifier.width(130.dp),
-                                    genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -1543,6 +1554,87 @@ private fun SeriesStatusMessage(text: String, onRetry: () -> Unit) {
         )
         VeyraButton(text = "Opnieuw proberen", onClick = onRetry, prominent = false)
     }
+}
+
+/** Speelduur in Apple's vorm (`VeyraDuration`): "45 min", "2u", "2u 15min". */
+private fun durationText(totalMinutes: Int): String {
+    val minutes = totalMinutes.coerceAtLeast(0)
+    if (minutes < 60) return "$minutes min"
+    val rest = minutes % 60
+    return if (rest == 0) "${minutes / 60}u" else "${minutes / 60}u ${rest}min"
+}
+
+/**
+ * De speelduurbadge naast jaar en bekeken (Apple: `VeyraPulseBadge` compact met het film-symbool):
+ * icoon + tekst in een cyaan glazen pil.
+ */
+@Composable
+private fun RuntimePulseBadge(minutes: Int) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(VeyraColors.cyan.copy(alpha = 0.16f), shape)
+            .border(1.25.dp, VeyraColors.cyan.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Movie,
+            contentDescription = null,
+            tint = VeyraColors.cyan,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = durationText(minutes),
+            color = Color.White.copy(alpha = 0.95f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** De "Vergelijkbaar"-rij (Apple: `SimilarTitlesRow`): posters 130 dp, 38 tussenruimte, hooguit 18. */
+@Composable
+private fun SimilarTitlesRow(
+    titles: List<CatalogItem>,
+    onOpenItem: (CatalogItem) -> Unit,
+    topSpacing: androidx.compose.ui.unit.Dp,
+) {
+    if (titles.isEmpty()) return
+    Spacer(Modifier.height(topSpacing))
+    VeyraSectionTitle("Vergelijkbaar")
+    Spacer(Modifier.height(4.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(38.dp),
+    ) {
+        titles.take(18).forEach { similar ->
+            PosterCard(
+                item = similar,
+                onClick = { onOpenItem(similar) },
+                modifier = Modifier.width(130.dp),
+                genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
+            )
+        }
+    }
+}
+
+/**
+ * De foutbalk van Trakt onder de knoppenrij (Apple: `VeyraTraktErrorBanner` → `VeyraStatusMessage`
+ * met "Opnieuw proberen"). "Opnieuw proberen" ververst de geschiedenis en de bibliotheek.
+ */
+@Composable
+private fun TraktErrorBanner(trakt: TraktController?, history: WatchHistoryStore) {
+    val controller = trakt ?: return
+    val message = controller.errorMessage ?: return
+    val scope = rememberCoroutineScope()
+    SeriesStatusMessage(
+        text = message,
+        onRetry = { scope.launch { controller.syncOnStart(history) } },
+    )
 }
 
 private fun seasonTitle(season: SeriesSeason): String =

@@ -189,7 +189,12 @@ private data class TmdbItemDto(
     val first_air_date: String? = null,
     val vote_average: Double? = null,
     val genre_ids: List<Int> = emptyList(),
+    val runtime: Int? = null,
+    val genres: List<TmdbGenreDto> = emptyList(),
 )
+
+@Serializable
+private data class TmdbGenreDto(val id: Int = 0, val name: String? = null)
 
 @Serializable
 private data class TmdbImagesDto(val logos: List<TmdbLogoDto> = emptyList())
@@ -296,7 +301,9 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         backdropPath = backdrop_path?.trim()?.takeIf { it.isNotEmpty() },
         year = date?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) },
         rating = vote_average?.takeIf { it > 0.0 },
-        genreIds = genre_ids,
+        // De lijstvragen geven `genre_ids`; de detailvraag (`movie/{id}`) geeft `genres` met dezelfde nummers.
+        genreIds = genre_ids.ifEmpty { genres.map { it.id }.filter { it > 0 } },
+        runtimeMinutes = runtime?.takeIf { it > 0 },
     )
 }
 

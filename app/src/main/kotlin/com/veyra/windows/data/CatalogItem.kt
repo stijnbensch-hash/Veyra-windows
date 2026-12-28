@@ -22,6 +22,8 @@ data class CatalogItem(
     val backdropUrlOverride: String? = null,
     /** De genre-nummers van TMDB, zodat "Vraag Veyra" en "Verras me" een reden en gewicht kunnen geven. */
     val genreIds: List<Int> = emptyList(),
+    /** Speelduur in minuten als TMDB die meegaf (alleen de detailvraag `movie/{id}`/`tv/{id}` heeft hem). */
+    val runtimeMinutes: Int? = null,
 ) {
     val key: String get() = "${kind.name}-$id"
 

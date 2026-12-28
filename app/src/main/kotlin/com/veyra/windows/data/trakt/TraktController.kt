@@ -73,6 +73,14 @@ class TraktController(
         private set
     var message by mutableStateOf<String?>(null)
         private set
+    /**
+     * De laatste echte storing van Trakt, voor de foutbalk op de titelpagina's (Apple's
+     * `TraktStore.errorMessage` + `VeyraTraktErrorBanner`). `message` is de losse melding van een
+     * handeling; deze blijft staan tot een geslaagde synchronisatie en slaat een 429/503 over,
+     * want dat lost zichzelf op.
+     */
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
     var library by mutableStateOf(TraktLibraryState())
         private set
     var lastSync by mutableStateOf<TraktSyncSummary?>(null)
@@ -95,6 +103,10 @@ class TraktController(
         is SocketTimeoutException -> "Trakt reageert niet op tijd. Probeer het later opnieuw."
         else -> error.message?.takeIf { it.isNotBlank() } ?: "De Trakt-koppeling lukte niet."
     }
+
+    /** Apple: `TraktStore.isTemporaryThrottle` — een limiet (429) of tijdelijke pauze (503) lost zichzelf op. */
+    private fun isTemporaryThrottle(error: Throwable): Boolean =
+        error is TraktFailure && (error.status == 429 || error.status == 503)
 
     fun changeMessage(text: String?) {
         message = text
@@ -149,6 +161,7 @@ class TraktController(
                     store.saveToken(token)
                     store.setImportedSince(0L)
                     refreshLinkState()
+                    errorMessage = null
                     message = "Trakt is gekoppeld."
                     return
                 }
@@ -261,6 +274,7 @@ class TraktController(
     suspend fun loadLibrary() {
         if (!linked) return
         library = library.copy(loading = true, error = null)
+        errorMessage = null
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val access = access() ?: throw TraktFailure("De koppeling met Trakt is verlopen.")
@@ -283,6 +297,7 @@ class TraktController(
             throw cancelled
         } catch (error: Exception) {
             library = library.copy(loading = false, loaded = true, error = failureText(error))
+            if (!isTemporaryThrottle(error)) errorMessage = failureText(error)
         }
     }
 
@@ -300,6 +315,7 @@ class TraktController(
             throw cancelled
         } catch (error: Exception) {
             message = failureText(error)
+            if (!isTemporaryThrottle(error)) errorMessage = failureText(error)
             Result.failure(error)
         }
     }
@@ -436,6 +452,11 @@ class TraktController(
                         outbox.complete(item)
                     } catch (error: TraktFailure) {
                         outbox.fail(item.id, clock(), error.retryAfter?.takeIf { it > 0 }?.times(1000L))
+                        // Apple: "Kijkvoortgang niet bevestigd door Trakt. …" — een limiet of tijdelijke
+                        // pauze slaat de balk over, want de wachtrij probeert het vanzelf opnieuw.
+                        if (!isTemporaryThrottle(error)) {
+                            errorMessage = "Kijkvoortgang niet bevestigd door Trakt. ${failureText(error)}"
+                        }
                         break
                     }
                 }
