@@ -1181,17 +1181,17 @@ private fun HomeContent(
             .filter { it.second.isNotEmpty() }
         visibleShelves.forEach { (shelf, visible) ->
             block("mdb:${shelf.id}") {
-                HomeSection(title = shelf.name, count = visible.size) {
-                    HomeRail {
-                        items(items = visible, key = { "mdb:${shelf.id}:${it.key}" }) { item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
-                                watched = item.watchedState(watchedKeys),
-                            )
-                        }
+                // Apple's `VeyraBentoShelf`: een geplankt kader met de gekleurde titellijn, de bron
+                // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
+                // van een plank is `posters`, niet `wide`).
+                BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
+                    items(items = visible, key = { "mdb:${shelf.id}:${it.key}" }) { item ->
+                        PosterCard(
+                            item = item,
+                            watched = item.watchedState(watchedKeys),
+                            onClick = { onOpenItem(item) },
+                            modifier = Modifier.width(PosterCardWidth),
+                        )
                     }
                 }
             }
@@ -1549,6 +1549,68 @@ private fun HeroSlide(
  * aantal in een cyaan capsule, de knop "Alles" en een rustende lijn. Een ondertitel staat er
  * klein onder, zoals bij "Gedeeld met jou".
  */
+/**
+ * Een eigen plank op Home zoals Apple's `VeyraBentoShelf`: een kader in de postervorm met de
+ * rustende vulling en rand, de titel in cyaan met een gekleurde lijn ernaast, de bronnaam
+ * rechts in cyaan, en daaronder de posters in een rij. De maten zijn Apple's compacte plank
+ * (de Mac gebruikt `compact: true`: 14 punten binnenmarge, 14 tussen de kaarten, bron 10 punten).
+ */
+@Composable
+private fun BentoShelfPanel(
+    title: String,
+    subtitle: String?,
+    content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .padding(horizontal = HomePagePadding)
+            .fillMaxWidth()
+            .clip(VeyraPosterShape)
+            .background(VeyraFrame.panelFill)
+            .border(1.5.dp, VeyraFrame.quiet, VeyraPosterShape)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title.uppercase(),
+                color = VeyraColors.cyan.copy(alpha = 0.85f),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // De lijn tussen titel en bron (Apple: `VeyraSectionTitleLine`).
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(VeyraColors.ice, VeyraColors.cyan, VeyraColors.red),
+                        ),
+                    ),
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = VeyraColors.cyan,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        HomeRail(content = content)
+    }
+}
+
 @Composable
 private fun HomeSection(
     title: String,
