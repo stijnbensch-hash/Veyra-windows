@@ -809,6 +809,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
+                                    mdbList = mdbListController,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
@@ -817,6 +818,7 @@ fun VeyraRoot(
                                     onOpenItem = openItem,
                                     onNavigate = { destination = it },
                                     privacy = privacyGate,
+                                    mdbList = mdbListController,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
                                     accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),

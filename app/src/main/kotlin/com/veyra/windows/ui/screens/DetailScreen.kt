@@ -89,6 +89,7 @@ import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
@@ -548,62 +549,6 @@ fun DetailScreen(
                 .align(Alignment.TopStart)
                 .padding(start = 16.dp, top = 50.dp),
         )
-    }
-}
-
-/**
- * De cijferrij onder de clearlogo zoals Apple's `MetadataRatingsView`: voor elke bron het icoon
- * (hier een monogram, want Veyra Windows heeft geen merken-icons) en het cijfer in vette,
- * afgeronde cijfers. Volgorde en opmaak als Apple: IMDb, TMDB, Tomatometer, Metacritic, Trakt,
- * Popcornmeter, Letterboxd, MAL; percentages met "%", de rest met één decimaal.
- */
-@Composable
-private fun MetadataRatingsRow(scores: MdbScores?, fallbackTmdbRating: Double?) {
-    data class Entry(val monogram: String, val color: Color, val value: String)
-    val entries = buildList {
-        scores?.imdb?.let { add(Entry("IM", Color(0xFFF5C518), MdbScores.rating(it))) }
-        (scores?.tmdb ?: fallbackTmdbRating)?.let { add(Entry("TM", Color(0xFF01B4E4), MdbScores.rating(it))) }
-        scores?.tomatometer?.let { add(Entry("RT", Color(0xFFFA320A), "$it%")) }
-        scores?.metacritic?.let { add(Entry("MC", Color.White, "$it")) }
-        scores?.trakt?.let { add(Entry("TR", Color(0xFFED1C24), MdbScores.rating(it))) }
-        scores?.popcornmeter?.let { add(Entry("PM", Color(0xFFFF8A00), "$it%")) }
-        scores?.letterboxd?.let { add(Entry("LB", Color(0xFF00E054), MdbScores.rating(it))) }
-        scores?.mal?.let { add(Entry("MA", Color(0xFF2E51A2), MdbScores.rating(it))) }
-    }
-    if (entries.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        entries.forEach { entry ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(VeyraColors.surface),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = entry.monogram,
-                        color = entry.color,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Text(
-                    text = entry.value,
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 

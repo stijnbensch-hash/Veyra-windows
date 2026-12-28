@@ -44,6 +44,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,13 +63,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.mdblist.MdbListController
+import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.catalog.CatalogDecade
 import com.veyra.windows.data.catalog.CatalogFeed
 import com.veyra.windows.data.catalog.CatalogFilter
@@ -78,6 +85,7 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
@@ -117,6 +125,7 @@ fun CatalogScreen(
     onOpenItem: (CatalogItem) -> Unit,
     onNavigate: (VeyraDestination) -> Unit = {},
     privacy: PrivacyGate? = null,
+    mdbList: MdbListController? = null,
 ) {
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
 
@@ -216,12 +225,14 @@ fun CatalogScreen(
 
         is CatalogLoad.Ready -> {
             val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
+            // Rastermaat van Apple's `VeyraPosterMetrics` (regulier: poster 192, kolomafstand 26,
+            // rijafstand 22) en dezelfde 16 langs de randen als Apple's catalogus.
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 150.dp),
+                columns = GridCells.Adaptive(minSize = 192.dp),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = ScreenPadding),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 if (visibleHero.isNotEmpty()) {
                     item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
@@ -229,7 +240,9 @@ fun CatalogScreen(
                             pool = visibleHero,
                             kind = kind,
                             client = client,
+                            mdbList = mdbList,
                             onOpenItem = onOpenItem,
+                            modifier = Modifier.fullBleed(ScreenPadding),
                         )
                     }
                 }
@@ -282,21 +295,17 @@ private fun CatalogHeader(
     onFilterChange: (CatalogFilter) -> Unit,
     onNavigate: (VeyraDestination) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Apple: VStack(spacing: 6) om kop en filterrij; Collecties staat vóór Favorieten.
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         VeyraSectionTitle(
             text = if (kind == MediaKind.Movie) "Films" else "Series",
             subtitle = CatalogFeed.filterSummary(kind, filter, region),
         )
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CatalogLinkPill(
-                icon = Icons.Filled.Favorite,
-                title = "Favorieten",
-                onClick = { onNavigate(VeyraDestination.Favorites) },
-            )
             if (kind == MediaKind.Movie) {
                 CatalogLinkPill(
                     icon = Icons.Filled.Collections,
@@ -304,6 +313,11 @@ private fun CatalogHeader(
                     onClick = { onNavigate(VeyraDestination.Collections) },
                 )
             }
+            CatalogLinkPill(
+                icon = Icons.Filled.Favorite,
+                title = "Favorieten",
+                onClick = { onNavigate(VeyraDestination.Favorites) },
+            )
             FilterMenuChip(
                 icon = Icons.Filled.Category,
                 title = filter.genreId?.let { HomeLogic.genreName(kind, it) } ?: "Genre",
@@ -504,15 +518,22 @@ private fun FilterOption(label: String, selected: Boolean, onClick: () -> Unit) 
 
 /**
  * De wisselende hero bovenaan Films/Series, zoals Apple's `VeyraCatalogHero` + `VeyraHero`:
- * "UITGELICHT" met een rode streep, het clearlogo (of de titel), het jaar in cyaan, de
- * omschrijving en de knop "Meer informatie". Elke zes seconden een andere titel.
+ * het artwork loopt van schermrand tot schermrand en dooft onderaan weg in de pagina. Daarop
+ * "UITGELICHT" (of "SERIE UITGELICHT") met een rode streep, het clearlogo (of de titel), de
+ * cijferrij, het jaar in cyaan, de omschrijving (max. 3 regels) en de knop "Meer informatie"
+ * (bij een serie "Afleveringen bekijken"). Elke zes seconden een andere titel.
+ *
+ * Maten uit Apple's `VeyraCatalogHeroLayout`: band 340 hoog, met 44 punten zakking voor de
+ * menubalk (samen 384), inhoud 16 langs de randen en een kolom van hooguit 860 breed.
  */
 @Composable
 private fun CatalogHero(
     pool: List<CatalogItem>,
     kind: MediaKind,
     client: TmdbClient,
+    mdbList: MdbListController?,
     onOpenItem: (CatalogItem) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var index by remember(pool.map { it.key }) { mutableStateOf(0) }
     val safeIndex = if (pool.isEmpty()) 0 else index.coerceIn(0, pool.lastIndex)
@@ -520,12 +541,19 @@ private fun CatalogHero(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var logos by remember(pool.map { it.key }) { mutableStateOf<Map<String, String?>>(emptyMap()) }
+    var scoresByKey by remember(pool.map { it.key }) { mutableStateOf<Map<String, MdbScores?>>(emptyMap()) }
 
     LaunchedEffect(featured.key) {
         if (!logos.containsKey(featured.key)) {
             val fetched = runCatching { client.logoUrl(kind, featured.id, featured.title) }.getOrNull()
             logos = logos + (featured.key to fetched)
         }
+    }
+    LaunchedEffect(featured.key) {
+        val controller = mdbList ?: return@LaunchedEffect
+        if (scoresByKey.containsKey(featured.key)) return@LaunchedEffect
+        val fetched = runCatching { controller.scores(featured.id.toLong(), kind == MediaKind.Movie) }.getOrNull()
+        scoresByKey = scoresByKey + (featured.key to fetched)
     }
     LaunchedEffect(pool.size, hovered) {
         if (pool.size <= 1 || hovered) return@LaunchedEffect
@@ -535,18 +563,11 @@ private fun CatalogHero(
         }
     }
 
-    val shape = RoundedCornerShape(26.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(340.dp)
-            .clip(shape)
-            .background(VeyraColors.surface)
-            .border(
-                width = if (hovered) 2.dp else 1.dp,
-                brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
-                shape = shape,
-            )
+            .height(CATALOG_HERO_HEIGHT)
+            .background(VeyraColors.background)
             .hoverable(interaction),
     ) {
         Crossfade(targetState = safeIndex, animationSpec = tween(650)) { shown ->
@@ -555,44 +576,40 @@ private fun CatalogHero(
                 item = spot,
                 logoUrl = logos[spot.key],
                 kind = kind,
+                scores = scoresByKey[spot.key],
                 onOpen = { onOpenItem(spot) },
             )
-        }
-        if (pool.size > 1) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                pool.indices.forEach { dot ->
-                    val selected = dot == safeIndex
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (selected) 22.dp else 7.dp, height = 7.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (selected) VeyraColors.cyan else Color.White.copy(alpha = 0.38f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { index = dot },
-                            ),
-                    )
-                }
-            }
         }
     }
 }
 
+/** Apple's `VeyraCatalogHeroLayout.height` (340) plus de 44 punten `contentDrop`. */
+private val CATALOG_HERO_HEIGHT = 384.dp
+
 private fun safeIndexOf(index: Int, size: Int): Int =
     if (size <= 0) 0 else ((index % size) + size) % size
+
+/** Laat een onderdeel van het raster tot over de randen lopen (de catalogushero tot de schermrand). */
+private fun Modifier.fullBleed(horizontal: Dp): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+        val bleed = horizontal.roundToPx()
+        val width = constraints.maxWidth + bleed * 2
+        val placeable = measurable.measure(Constraints(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, placeable.height) {
+            placeable.place(-bleed, 0)
+        }
+    }
+}
 
 @Composable
 private fun HeroBackdrop(
     item: CatalogItem,
     logoUrl: String?,
     kind: MediaKind,
+    scores: MdbScores?,
     onOpen: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -602,12 +619,14 @@ private fun HeroBackdrop(
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
         )
+        // Apple's `veyraHeroBackdropBlend`: het beeld dooft onderaan weg in de pagina; een zachte
+        // scrim vanaf links houdt de tekst erop leesbaar.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
                     listOf(
-                        Color(0xFF070B11).copy(alpha = 0.93f),
-                        Color(0xFF070B11).copy(alpha = 0.55f),
+                        Color.Black.copy(alpha = 0.45f),
+                        Color.Black.copy(alpha = 0.18f),
                         Color.Transparent,
                     ),
                 ),
@@ -616,15 +635,20 @@ private fun HeroBackdrop(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFF070B11).copy(alpha = 0.90f)),
+                    0.0f to Color.Transparent,
+                    0.35f to Color.Transparent,
+                    0.65f to Color.Black.copy(alpha = 0.35f),
+                    0.86f to VeyraColors.background.copy(alpha = 0.6f),
+                    1.0f to VeyraColors.background,
                 ),
             ),
         )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 28.dp, end = 28.dp, bottom = 24.dp)
-                .widthIn(max = 640.dp),
+                .padding(start = ScreenPadding, end = ScreenPadding, bottom = 20.dp)
+                .widthIn(max = 860.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -637,59 +661,67 @@ private fun HeroBackdrop(
                         .background(VeyraColors.red),
                 )
                 Text(
-                    text = "UITGELICHT",
+                    text = (if (kind == MediaKind.Movie) "Uitgelicht" else "Serie uitgelicht").uppercase(),
                     color = VeyraColors.ice,
-                    fontSize = 14.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 4.sp,
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            if (logoUrl != null) {
-                RemoteImage(
-                    url = logoUrl,
-                    contentDescription = item.title,
-                    modifier = Modifier.widthIn(max = 340.dp).height(76.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                )
-            } else {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.h1,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Box(modifier = Modifier.height(84.dp), contentAlignment = Alignment.BottomStart) {
+                if (logoUrl != null) {
+                    RemoteImage(
+                        url = logoUrl,
+                        contentDescription = item.title,
+                        modifier = Modifier.widthIn(max = 320.dp).height(80.dp),
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                    )
+                } else {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            val meta = listOfNotNull(
-                item.year,
-                HomeLogic.genreLabel(kind, item.genreIds).takeIf { it.isNotBlank() },
-            ).joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(
-                    text = meta,
-                    color = VeyraColors.cyan.copy(alpha = 0.85f),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // Apple's `MetadataRatingsView` in de hero (hooguit vijf bronnen).
+            if (scores != null || item.rating != null) {
+                MetadataRatingsRow(scores = scores, fallbackTmdbRating = item.rating, maxItems = 5)
+            }
+            item.year?.let { year ->
+                Box(modifier = Modifier.height(40.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(
+                        text = year,
+                        color = VeyraColors.cyan.copy(alpha = 0.85f),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
             if (item.overview.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
                 Text(
                     text = item.overview,
-                    color = VeyraColors.secondary,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    maxLines = 2,
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            VeyraButton(text = "Meer informatie", onClick = onOpen)
+            Box(
+                modifier = Modifier.padding(top = 8.dp).height(48.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                VeyraButton(
+                    text = if (kind == MediaKind.Movie) "Meer informatie" else "Afleveringen bekijken",
+                    onClick = onOpen,
+                    icon = if (kind == MediaKind.Movie) Icons.Filled.Info else Icons.Filled.SmartDisplay,
+                )
+            }
         }
     }
 }
