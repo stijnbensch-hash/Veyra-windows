@@ -874,6 +874,7 @@ fun VeyraRoot(
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
                                     watchedKeys = watchedStatusKeys,
+                                    kronix = kronixController,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
@@ -884,6 +885,7 @@ fun VeyraRoot(
                                     privacy = privacyGate,
                                     mdbList = mdbListController,
                                     watchedKeys = watchedStatusKeys,
+                                    kronix = kronixController,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
                                     accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),

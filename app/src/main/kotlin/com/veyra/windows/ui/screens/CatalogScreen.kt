@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
@@ -82,6 +83,9 @@ import com.veyra.windows.data.catalog.CatalogFilter
 import com.veyra.windows.data.catalog.CatalogRating
 import com.veyra.windows.data.catalog.CatalogSort
 import com.veyra.windows.data.home.HomeLogic
+import com.veyra.windows.data.kronix.KronixController
+import com.veyra.windows.data.kronix.KronixList
+import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
@@ -90,6 +94,7 @@ import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -128,6 +133,8 @@ fun CatalogScreen(
     privacy: PrivacyGate? = null,
     mdbList: MdbListController? = null,
     watchedKeys: Set<String> = emptySet(),
+    /** Eigen Kronix-lijsten (Apple: het "Lijsten"-menu bij Films en Series). */
+    kronix: KronixController? = null,
 ) {
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
 
@@ -148,6 +155,10 @@ fun CatalogScreen(
     }
 
     val scope = rememberCoroutineScope()
+    // De lijst die open staat (uit het "Lijsten"-menu); `null` = het gewone Films- of Series-raster.
+    var openListId by remember(kind) { mutableStateOf<String?>(null) }
+    val titleLists = kronix?.takeIf { it.linked }?.titleLists().orEmpty()
+    val openList = openListId?.let { id -> titleLists.firstOrNull { it.id == id } }
     var filter by remember(kind, client) { mutableStateOf(CatalogFilter(sort = CatalogSort.Newest)) }
     var attempt by remember(kind, client) { mutableIntStateOf(0) }
     var state by remember(kind, client) { mutableStateOf<CatalogLoad>(CatalogLoad.Loading) }
@@ -204,17 +215,43 @@ fun CatalogScreen(
 
     val visibleHero = PrivacyFilter.visibleCatalog(heroPool, privacy)
 
+    if (openList != null) {
+        KronixListScreen(
+            list = openList,
+            onBack = { openListId = null },
+            onOpenItem = onOpenItem,
+            watchedKeys = watchedKeys,
+        )
+        return
+    }
+
     when (val current = state) {
         CatalogLoad.Loading -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(24.dp))
-            CatalogHeader(kind = kind, filter = filter, region = client.region, onFilterChange = { filter = it }, onNavigate = onNavigate)
+            CatalogHeader(
+                kind = kind,
+                filter = filter,
+                region = client.region,
+                onFilterChange = { filter = it },
+                onNavigate = onNavigate,
+                lists = titleLists,
+                onOpenList = { openListId = it },
+            )
             Spacer(Modifier.height(24.dp))
             VeyraLoading(if (kind == MediaKind.Movie) "Films laden…" else "Series laden…")
         }
 
         is CatalogLoad.Failed -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(24.dp))
-            CatalogHeader(kind = kind, filter = filter, region = client.region, onFilterChange = { filter = it }, onNavigate = onNavigate)
+            CatalogHeader(
+                kind = kind,
+                filter = filter,
+                region = client.region,
+                onFilterChange = { filter = it },
+                onNavigate = onNavigate,
+                lists = titleLists,
+                onOpenList = { openListId = it },
+            )
             Spacer(Modifier.height(24.dp))
             VeyraEmptyState(
                 title = "Geen verbinding",
@@ -255,6 +292,8 @@ fun CatalogScreen(
                         region = client.region,
                         onFilterChange = { filter = it },
                         onNavigate = onNavigate,
+                        lists = titleLists,
+                        onOpenList = { openListId = it },
                     )
                 }
                 if (visible.isEmpty()) {
@@ -298,6 +337,8 @@ private fun CatalogHeader(
     region: String,
     onFilterChange: (CatalogFilter) -> Unit,
     onNavigate: (VeyraDestination) -> Unit,
+    lists: List<KronixList> = emptyList(),
+    onOpenList: (String) -> Unit = {},
 ) {
     // Apple: VStack(spacing: 6) om kop en filterrij; Collecties staat vóór Favorieten.
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -322,6 +363,20 @@ private fun CatalogHeader(
                 title = "Favorieten",
                 onClick = { onNavigate(VeyraDestination.Favorites) },
             )
+            if (lists.isNotEmpty()) {
+                FilterMenuChip(
+                    icon = Icons.Filled.PlaylistAdd,
+                    title = "Lijsten",
+                    active = false,
+                ) { dismiss ->
+                    lists.forEach { list ->
+                        FilterOption(list.name, selected = false) {
+                            onOpenList(list.id)
+                            dismiss()
+                        }
+                    }
+                }
+            }
             FilterMenuChip(
                 icon = Icons.Filled.Category,
                 title = filter.genreId?.let { HomeLogic.genreName(kind, it) } ?: "Genre",
@@ -762,6 +817,60 @@ private fun LoadMoreFooter(
                     color = VeyraColors.cyan,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Eén eigen Kronix-lijst als scherm (Apple: de lijstpagina achter het "Lijsten"-menu). */
+@Composable
+private fun KronixListScreen(
+    list: KronixList,
+    onBack: () -> Unit,
+    onOpenItem: (CatalogItem) -> Unit,
+    watchedKeys: Set<String>,
+) {
+    val items = remember(list.id, list.entries) {
+        list.entries.mapNotNull { entry ->
+            KronixSocialRule.mediaItem(entry.contentId, entry.title, entry.poster)
+        }
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 192.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(26.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                VeyraBackButton(onClick = onBack)
+                VeyraSectionTitle(
+                    text = list.name,
+                    subtitle = if (items.size == 1) "1 titel" else "${items.size} titels",
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                VeyraEmptyState(
+                    title = "Deze lijst is nog leeg",
+                    message = "Zet een titel op de lijst via het titelmenu of het venster Toevoegen aan lijst.",
+                    modifier = Modifier.widthIn(max = 640.dp),
+                )
+            }
+        } else {
+            items(items = items, key = { it.key }) { item ->
+                PosterCard(
+                    item = item,
+                    onClick = { onOpenItem(item) },
+                    streamAvailable = ShelfSourceIndex.hasSource(item),
+                    genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                    watched = item.watchedState(watchedKeys),
                 )
             }
         }
