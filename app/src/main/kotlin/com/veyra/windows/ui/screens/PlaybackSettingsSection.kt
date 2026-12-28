@@ -21,7 +21,11 @@ import com.veyra.windows.data.playback.HearingPreference
 import com.veyra.windows.data.playback.PlaybackLanguage
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.SkipSegmentType
+import com.veyra.windows.data.playback.SubtitleBackground
 import com.veyra.windows.data.playback.SubtitleMode
+import com.veyra.windows.data.playback.SubtitlePosition
+import com.veyra.windows.data.playback.SubtitleSize
+import com.veyra.windows.data.playback.formatDelay
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraChip
@@ -177,6 +181,104 @@ fun SubtitlesSettingsSection(
                 )
             }
         }
+
+        GroupLabel("Weergave")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Tekstgrootte", color = VeyraColors.faint, fontSize = 12.sp)
+            SubtitleSize.entries.forEach { size ->
+                VeyraChip(
+                    text = size.label,
+                    selected = settings.subtitleSize == size,
+                    onClick = { onSettingsChange(settings.copy(subtitleSize = size)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Plaatsing", color = VeyraColors.faint, fontSize = 12.sp)
+            SubtitlePosition.entries.forEach { position ->
+                VeyraChip(
+                    text = position.label,
+                    selected = settings.subtitlePosition == position,
+                    onClick = { onSettingsChange(settings.copy(subtitlePosition = position)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Achtergrond", color = VeyraColors.faint, fontSize = 12.sp)
+            SubtitleBackground.entries.forEach { background ->
+                VeyraChip(
+                    text = background.label,
+                    selected = settings.subtitleBackground == background,
+                    onClick = { onSettingsChange(settings.copy(subtitleBackground = background)) },
+                )
+            }
+            VeyraChip(
+                text = "Schaduw",
+                selected = settings.subtitleShadow,
+                onClick = { onSettingsChange(settings.copy(subtitleShadow = !settings.subtitleShadow)) },
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Geldt voor tekstondertitels in de speler (Apple: Ondertitelweergave).",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+
+        GroupLabel("Synchronisatie")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            VeyraChip(
+                text = "10 sec vroeger",
+                selected = false,
+                onClick = {
+                    val next = ((settings.subtitleDelaySeconds - 10.0).coerceIn(-60.0, 60.0) * 10).toInt() / 10.0
+                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                },
+            )
+            VeyraChip(
+                text = "0,1 sec vroeger",
+                selected = false,
+                onClick = {
+                    val next = ((settings.subtitleDelaySeconds - 0.1).coerceIn(-60.0, 60.0) * 10).toInt() / 10.0
+                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                },
+            )
+            VeyraChip(
+                text = "0,1 sec later",
+                selected = false,
+                onClick = {
+                    val next = ((settings.subtitleDelaySeconds + 0.1).coerceIn(-60.0, 60.0) * 10).toInt() / 10.0
+                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                },
+            )
+            VeyraChip(
+                text = "10 sec later",
+                selected = false,
+                onClick = {
+                    val next = ((settings.subtitleDelaySeconds + 10.0).coerceIn(-60.0, 60.0) * 10).toInt() / 10.0
+                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                },
+            )
+            if (settings.subtitleDelaySeconds != 0.0) {
+                VeyraChip(
+                    text = "Terugzetten naar 0,0s",
+                    selected = false,
+                    onClick = { onSettingsChange(settings.copy(subtitleDelaySeconds = 0.0)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (settings.subtitleDelaySeconds == 0.0) {
+                "Ondertitels lopen gelijk met het geluid."
+            } else {
+                "Huidige verschuiving: ${formatDelay(settings.subtitleDelaySeconds)}. Schuift het moment waarop tekstondertitels verschijnen."
+            },
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
 
         GroupLabel("Ondertiteltaal")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

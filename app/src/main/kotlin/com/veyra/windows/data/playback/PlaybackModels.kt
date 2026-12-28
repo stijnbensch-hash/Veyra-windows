@@ -53,6 +53,31 @@ enum class SubtitleMode(val label: String) {
     MatchAudio("Automatisch bij vreemde taal"),
 }
 
+/**
+ * Weergave van tekstondertitels (Apple: `VeyraSubtitleSize`, `VeyraSubtitlePosition`,
+ * `VeyraSubtitleBackground`): grootte, plaatsing en achtergrond van de ondertitel in de speler.
+ */
+@Serializable
+enum class SubtitleSize(val label: String, val multiplier: Double) {
+    Small("Klein", 0.82),
+    Normal("Normaal", 1.0),
+    Large("Groot", 1.22),
+}
+
+@Serializable
+enum class SubtitlePosition(val label: String, val subPos: Int) {
+    Low("Laag", 96),
+    Standard("Standaard", 91),
+    High("Hoog", 84),
+}
+
+@Serializable
+enum class SubtitleBackground(val label: String, val color: String, val box: Boolean) {
+    None("Geen", "#00000000", false),
+    Subtle("Subtiel", "#6B000000", true),
+    Strong("Donker", "#B3000000", true),
+}
+
 /** Apple: `VeyraSubtitleHearingPreference` / Google TV: `SubtitleHearing`. */
 enum class HearingPreference(val label: String) {
     Allow("Ook tonen"),
@@ -86,6 +111,11 @@ data class PlaybackSettings(
     val subtitleFallback: PlaybackLanguage = PlaybackLanguage.English,
     val subtitleMode: SubtitleMode = SubtitleMode.ForcedOnly,
     val subtitleDelaySeconds: Double = 0.0,
+    /** Weergave van tekstondertitels (Apple: `SubtitleAppearanceDefaults`): maat, plaatsing, achtergrond en schaduw. */
+    val subtitleSize: SubtitleSize = SubtitleSize.Normal,
+    val subtitlePosition: SubtitlePosition = SubtitlePosition.Low,
+    val subtitleBackground: SubtitleBackground = SubtitleBackground.Subtle,
+    val subtitleShadow: Boolean = true,
     val subtitleHearing: HearingPreference = HearingPreference.Avoid,
     val onlineSkipMarkers: Boolean = true,
     val openSubtitlesApiKey: String = "",

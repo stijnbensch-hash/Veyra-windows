@@ -1,5 +1,11 @@
 package com.veyra.windows.playback.mpv
 
+import kotlin.math.roundToInt
+
+import com.veyra.windows.data.playback.SubtitleBackground
+import com.veyra.windows.data.playback.SubtitlePosition
+import com.veyra.windows.data.playback.SubtitleSize
+
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -201,6 +207,24 @@ class MpvController private constructor(
 
     fun setSubtitleScale(scale: Double) {
         if (scale.isFinite() && scale > 0) setProperty("sub-scale", format(scale))
+    }
+
+    /**
+     * De weergave van tekstondertitels (Apple: `SubtitleAppearanceSettingsView`): maat, plaatsing,
+     * achtergrond en schaduw. `sub-pos` is het percentage van boven waar de onderkant van de regel
+     * staat (hoger getal = lager op het scherm); de kleuren zijn mpv's `#AARRGGBB`.
+     */
+    fun applySubtitleAppearance(
+        size: SubtitleSize,
+        position: SubtitlePosition,
+        background: SubtitleBackground,
+        shadow: Boolean,
+    ) {
+        setProperty("sub-font-size", (55.0 * size.multiplier).roundToInt().toString())
+        setProperty("sub-pos", position.subPos.toString())
+        setProperty("sub-border-style", if (background.box) "background-box" else "outline-and-shadow")
+        if (background.box) setProperty("sub-back-color", background.color) else setProperty("sub-back-color", "#00000000")
+        setProperty("sub-shadow-offset", if (shadow) "3" else "0")
     }
 
     fun setAudioDelay(seconds: Double) = setProperty("audio-delay", format(seconds))

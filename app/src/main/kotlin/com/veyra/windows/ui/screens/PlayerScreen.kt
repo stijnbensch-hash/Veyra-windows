@@ -425,6 +425,12 @@ fun PlayerScreen(
                         subtitleStatus = status
                     }
                     active.setSubtitleDelay(settings.subtitleDelaySeconds)
+                    active.applySubtitleAppearance(
+                        settings.subtitleSize,
+                        settings.subtitlePosition,
+                        settings.subtitleBackground,
+                        settings.subtitleShadow,
+                    )
                 }
                 if (settings.onlineSkipMarkers && (request.tmdbId != null || !request.imdbId.isNullOrBlank())) {
                     scope.launch(Dispatchers.Main) {
@@ -540,6 +546,17 @@ fun PlayerScreen(
                 loadedSubtitle = loaded.copy(delaySeconds = settings.subtitleDelaySeconds)
             }
         }
+    }
+
+    // Weergave van tekstondertitels (Apple: `SubtitleAppearanceSettingsView`): maat, plaatsing,
+    // achtergrond en schaduw. mpv krijgt ze bij elke wijziging en zodra de speler klaar is.
+    LaunchedEffect(settings.subtitleSize, settings.subtitlePosition, settings.subtitleBackground, settings.subtitleShadow, controller) {
+        controller?.applySubtitleAppearance(
+            settings.subtitleSize,
+            settings.subtitlePosition,
+            settings.subtitleBackground,
+            settings.subtitleShadow,
+        )
     }
 
     // Audiovertraging en geluidsvorming (Apple: `VeyraAudioDelay`, `VeyraSoundShaping`): de mpv-keten
