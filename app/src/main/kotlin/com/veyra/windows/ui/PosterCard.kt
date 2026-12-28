@@ -85,26 +85,37 @@ fun PosterCard(
         val hue = item.title.fold(7) { acc, c -> (acc * 31 + c.code) % 360 } / 360f
         Color(java.awt.Color.HSBtoRGB(hue, 0.30f, 0.24f))
     }
-    val enrichment = listOfNotNull(
-        genre?.takeIf { it.isNotBlank() },
-        item.rating?.takeIf { it > 0 }?.let { "★ ${formatRating(it)}" },
-    ).joinToString(" · ")
+    // Instellingen > Metadata > Posterverrijking (Apple: `PosterEnrichmentDefaults`): zonder
+    // Better Posters geen badges, en elke schakelaar geldt alleen voor zijn eigen deel.
+    val enrichmentOn = PosterEnrichmentStore.mode == com.veyra.windows.data.PosterEnrichmentMode.BetterPosters
+    val enrichment = if (!enrichmentOn) {
+        null
+    } else {
+        listOfNotNull(
+            genre?.takeIf { it.isNotBlank() && PosterEnrichmentStore.showGenre },
+            item.rating?.takeIf { it > 0 && PosterEnrichmentStore.showRating }?.let { "★ ${formatRating(it)}" },
+        ).joinToString(" · ").takeIf { it.isNotEmpty() }
+    }
     // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
     val tint = rememberPosterTint(item.posterUrl())
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
     // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
-    LaunchedEffect(item.id, item.kind, item.releaseDate) {
-        PosterEnrichmentStore.loadIfNeeded(item)
+    LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn) {
+        if (enrichmentOn) PosterEnrichmentStore.loadIfNeeded(item)
     }
     val isMovie = item.kind == MediaKind.Movie
-    val ribbon = PosterEnrichmentRules.ribbon(
-        isMovie = isMovie,
-        inCinema = PosterEnrichmentStore.isInCinema(item.id),
-        rank = PosterEnrichmentStore.trendingRank(item.id, isMovie),
-        isFresh = PosterEnrichmentRules.isFresh(item.releaseDate, System.currentTimeMillis()),
-        returning = PosterEnrichmentStore.isReturning(item.id),
-    )
-    val digitalRelease = if (isMovie) {
+    val ribbon = if (enrichmentOn && PosterEnrichmentStore.showTrending) {
+        PosterEnrichmentRules.ribbon(
+            isMovie = isMovie,
+            inCinema = PosterEnrichmentStore.isInCinema(item.id),
+            rank = PosterEnrichmentStore.trendingRank(item.id, isMovie),
+            isFresh = PosterEnrichmentRules.isFresh(item.releaseDate, System.currentTimeMillis()),
+            returning = PosterEnrichmentStore.isReturning(item.id),
+        )
+    } else {
+        null
+    }
+    val digitalRelease = if (isMovie && enrichmentOn && PosterEnrichmentStore.showDigitalRelease) {
         PosterEnrichmentStore.digitalDate(item.id)?.takeIf { PosterEnrichmentStore.digitalAvailable(item.id) }
     } else {
         null
@@ -213,7 +224,7 @@ fun PosterCard(
                         ),
                     ),
             )
-            if (enrichment.isNotEmpty()) {
+            if (!enrichment.isNullOrEmpty()) {
                 Box(
                     modifier = Modifier
                         .align(androidx.compose.ui.Alignment.BottomCenter)

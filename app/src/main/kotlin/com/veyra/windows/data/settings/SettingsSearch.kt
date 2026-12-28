@@ -75,6 +75,7 @@ object SettingsSearch {
             SettingsPage.Metadata,
             listOf(
                 "Posterverrijking", "Trendlabels", "Leeftijdsclassificatie", "Digitaal verschenen",
+                "Better Posters", "Bron", "Genre", "Beoordeling",
                 "Ratings", "Ratingsymbolen", "Clearlogo verbergen", "MDBList",
                 "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
                 "Populaire lijsten", "Lijst zoeken", "mdblist.com", "IMDb", "Rotten Tomatoes",

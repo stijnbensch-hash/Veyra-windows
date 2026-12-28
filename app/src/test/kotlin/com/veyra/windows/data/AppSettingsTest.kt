@@ -55,6 +55,35 @@ class AppSettingsTest {
     }
 
     @Test
+    fun posterEnrichmentDefaultsMatchApple() {
+        val defaults = AppSettings()
+        assertEquals(PosterEnrichmentMode.BetterPosters, defaults.posterEnrichmentMode)
+        assertTrue(defaults.posterShowGenre)
+        assertTrue(defaults.posterShowRating)
+        assertTrue(defaults.posterShowTrending)
+        assertTrue(defaults.posterShowDigitalRelease)
+        assertTrue(defaults.backgroundGlow)
+        assertTrue(defaults.eveningLight)
+        val dir = Files.createTempDirectory("veyra-settings-enrichment")
+        val file = dir.resolve("settings.json")
+        val vaultFile = dir.resolve("secrets.json")
+        val store = SettingsStore(file, FileSecretVault(vaultFile))
+        val changed = AppSettings(
+            posterEnrichmentMode = PosterEnrichmentMode.Off,
+            posterShowGenre = false,
+            posterShowTrending = false,
+            posterShowDigitalRelease = false,
+            backgroundGlow = false,
+            eveningLight = false,
+        )
+        store.save(changed)
+        assertEquals(changed, store.load())
+        Files.deleteIfExists(file)
+        Files.deleteIfExists(vaultFile)
+        Files.deleteIfExists(dir)
+    }
+
+    @Test
     fun settingsWithoutFileUsesDefaults() {
         val dir = Files.createTempDirectory("veyra-settings-empty")
         val store = SettingsStore(dir.resolve("missing.json"))

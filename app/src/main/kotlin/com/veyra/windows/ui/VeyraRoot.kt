@@ -405,6 +405,22 @@ fun VeyraRoot(
     LaunchedEffect(client, settings.region, dataDir) {
         PosterEnrichmentStore.configure(client, settings.region, dataDir.resolve("poster-enrichment.json"))
     }
+    // Instellingen > Metadata > Posterverrijking: bron en schakelaars voor de posterbadges.
+    LaunchedEffect(
+        settings.posterEnrichmentMode,
+        settings.posterShowGenre,
+        settings.posterShowRating,
+        settings.posterShowTrending,
+        settings.posterShowDigitalRelease,
+    ) {
+        PosterEnrichmentStore.configureDisplay(
+            mode = settings.posterEnrichmentMode,
+            showGenre = settings.posterShowGenre,
+            showRating = settings.posterShowRating,
+            showTrending = settings.posterShowTrending,
+            showDigitalRelease = settings.posterShowDigitalRelease,
+        )
+    }
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null
         selection = null

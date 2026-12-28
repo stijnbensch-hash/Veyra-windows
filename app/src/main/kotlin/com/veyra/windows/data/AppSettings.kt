@@ -10,6 +10,13 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 
+/** Posterverrijking: bron van de badges op posters (Apple: `PosterEnrichmentMode`, standaard Better Posters). */
+@Serializable
+enum class PosterEnrichmentMode(val label: String) {
+    Off("Uit"),
+    BetterPosters("Better Posters"),
+}
+
 /** Tekstgrootte zoals Apple's `GeneralTextSize` (Instellingen > Algemeen). */
 @Serializable
 enum class AppTextSize(val label: String, val scale: Float) {
@@ -51,6 +58,16 @@ data class AppSettings(
     val backgroundGlow: Boolean = true,
     /** "Avondlicht" (Apple: `VeyraEffects.timeOfDayKey`, standaard aan): uit = gloed altijd op de avondtint (20:00). */
     val eveningLight: Boolean = true,
+    /** Posterverrijking (Apple: `PosterEnrichmentDefaults.modeKey`, standaard Better Posters). */
+    val posterEnrichmentMode: PosterEnrichmentMode = PosterEnrichmentMode.BetterPosters,
+    /** Genre in de posterbadge (Apple: `showGenreKey`, standaard aan). */
+    val posterShowGenre: Boolean = true,
+    /** Beoordeling in de posterbadge (Apple: `showRatingKey`, standaard aan). */
+    val posterShowRating: Boolean = true,
+    /** Trendlint bovenaan de poster: #N, Trending of Nieuw (Apple: `showTrendLabelsKey`, standaard aan). */
+    val posterShowTrending: Boolean = true,
+    /** Digitaal-verschenen-teken bij films (Apple: `showDigitalReleaseKey`, standaard aan). */
+    val posterShowDigitalRelease: Boolean = true,
 )
 
 /**

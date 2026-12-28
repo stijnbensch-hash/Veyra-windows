@@ -61,6 +61,36 @@ object PosterEnrichmentStore {
     private val digitalRecords = mutableStateMapOf<Int, PosterEnrichmentRules.DigitalRecord>()
     private val digitalInFlight = mutableSetOf<Int>()
 
+    // Instellingen > Metadata > Posterverrijking (Apple: `PosterEnrichmentDefaults`): de
+    // schakelaars en de bron, in snapshot-state zodat elke poster meteen bijtekent.
+    var mode by mutableStateOf(com.veyra.windows.data.PosterEnrichmentMode.BetterPosters)
+        private set
+    var showGenre by mutableStateOf(true)
+        private set
+    var showRating by mutableStateOf(true)
+        private set
+    var showTrending by mutableStateOf(true)
+        private set
+    var showDigitalRelease by mutableStateOf(true)
+        private set
+
+    /** Hoeveel films Veyra Mind al kent voor het digitale-release-teken (Apple's `knownCount`). */
+    val knownDigitalCount: Int get() = digitalRecords.size
+
+    fun configureDisplay(
+        mode: com.veyra.windows.data.PosterEnrichmentMode,
+        showGenre: Boolean,
+        showRating: Boolean,
+        showTrending: Boolean,
+        showDigitalRelease: Boolean,
+    ) {
+        this.mode = mode
+        this.showGenre = showGenre
+        this.showRating = showRating
+        this.showTrending = showTrending
+        this.showDigitalRelease = showDigitalRelease
+    }
+
     /**
      * Koppelt de opslag aan de actieve TMDB-client, de kijkregio en het bewaarbestand.
      * Een nieuwe client (andere sleutel of taal) leegt de trendinglijst zodat die opnieuw

@@ -75,6 +75,8 @@ import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
+import com.veyra.windows.data.PosterEnrichmentMode
+import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
@@ -417,6 +419,72 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.Metadata -> {
+                        // Apple's `PosterEnrichmentSettingsView` (Instellingen > Metadata >
+                        // Posterverrijking): de bron (Uit / Better Posters) en de badges op de
+                        // postervoet en bovenaan. Leeftijdsclassificatie en een aparte
+                        // beoordelingsbron bestaan op Windows nog niet.
+                        Card("Posterverrijking") {
+                            Text(
+                                text = "Bron",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PosterEnrichmentMode.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.posterEnrichmentMode == option,
+                                        onClick = { onSave(settings.copy(posterEnrichmentMode = option)) },
+                                    )
+                                }
+                            }
+                            if (settings.posterEnrichmentMode == PosterEnrichmentMode.BetterPosters) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    VeyraChip(
+                                        text = "Genre",
+                                        selected = settings.posterShowGenre,
+                                        onClick = { onSave(settings.copy(posterShowGenre = !settings.posterShowGenre)) },
+                                    )
+                                    VeyraChip(
+                                        text = "Beoordeling",
+                                        selected = settings.posterShowRating,
+                                        onClick = { onSave(settings.copy(posterShowRating = !settings.posterShowRating)) },
+                                    )
+                                    VeyraChip(
+                                        text = "Trendlabels",
+                                        selected = settings.posterShowTrending,
+                                        onClick = { onSave(settings.copy(posterShowTrending = !settings.posterShowTrending)) },
+                                    )
+                                    VeyraChip(
+                                        text = "Digitaal verschenen",
+                                        selected = settings.posterShowDigitalRelease,
+                                        onClick = { onSave(settings.copy(posterShowDigitalRelease = !settings.posterShowDigitalRelease)) },
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Veyra Mind kent er nu ${PosterEnrichmentStore.knownDigitalCount}",
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Toont een badge op de posters in Films, Series en op Home: Nieuwe films, Nieuwe series en planken.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Ratings") {
                             MdbListSettingsSection(controller = mdbList)
                         }
