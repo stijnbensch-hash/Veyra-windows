@@ -419,6 +419,7 @@ fun VeyraRoot(
         settings.hideEpisodesRemaining,
         settings.hideEpisodeSpoilers,
         settings.showReviews,
+        settings.hideScoreSpoilers,
     ) {
         GeneralDisplaySettings.configure(
             showReleaseYear = settings.showReleaseYear,
@@ -426,6 +427,7 @@ fun VeyraRoot(
             hideEpisodesRemaining = settings.hideEpisodesRemaining,
             hideEpisodeSpoilers = settings.hideEpisodeSpoilers,
             showReviews = settings.showReviews,
+            hideScoreSpoilers = settings.hideScoreSpoilers,
         )
     }
     // Instellingen > Algemeen > Tijdnotatie (Apple: `VeyraTimeFormat`): 24-uurs, 12-uurs of het apparaat.

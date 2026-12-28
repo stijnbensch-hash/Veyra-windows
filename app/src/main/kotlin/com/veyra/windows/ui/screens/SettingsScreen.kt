@@ -504,6 +504,10 @@ fun SettingsScreen(
                             store = sportsStore,
                             directory = sportsTeamDirectory,
                             sportsDb = sportsDb,
+                            hideScoreSpoilers = settings.hideScoreSpoilers,
+                            onToggleHideScoreSpoilers = {
+                                onSave(settings.copy(hideScoreSpoilers = !settings.hideScoreSpoilers))
+                            },
                         )
                         Spacer(Modifier.height(18.dp))
                         Row(

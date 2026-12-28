@@ -283,9 +283,10 @@ fun SportsScreen(
                                     )
                                     val next = myTeamEvents(shownMatches, setOf(stored.id), now, todayStart, 1).firstOrNull()
                                     val live = next?.phase == SportsMatch.Phase.Live
+                                    val liveScore = if (next != null && live) matchScoreText(next, hideScores) else null
                                     val meta = when {
                                         next == null -> null
-                                        live -> matchScoreText(next, hideScores) ?: "Live"
+                                        live -> liveScore ?: "Live"
                                         else -> SportsFormat.whenLabel(next.date, now, zone)
                                     }
                                     SportsTeamTile(
@@ -293,6 +294,7 @@ fun SportsScreen(
                                         live = live,
                                         metaLine = meta,
                                         onOpen = { openTeam = stored },
+                                        metaSpoiler = liveScore != null,
                                     )
                                 }
                             }

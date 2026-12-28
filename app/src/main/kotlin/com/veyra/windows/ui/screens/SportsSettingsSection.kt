@@ -59,6 +59,8 @@ fun SportsSettingsSection(
     store: SportsStore,
     directory: SportsTeamDirectory,
     sportsDb: TheSportsDbClient,
+    hideScoreSpoilers: Boolean = false,
+    onToggleHideScoreSpoilers: (() -> Unit)? = null,
 ) {
     val state = store.state
     var query by remember { mutableStateOf("") }
@@ -284,7 +286,20 @@ fun SportsSettingsSection(
                 selected = state.hideScores,
                 onClick = { store.setHideScores(!state.hideScores) },
             )
+            if (onToggleHideScoreSpoilers != null) {
+                VeyraChip(
+                    text = "Uitslag verbergen tot tik",
+                    selected = hideScoreSpoilers,
+                    onClick = onToggleHideScoreSpoilers,
+                )
+            }
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Uitslag verbergen tot tik vervaagt de stand op live en afgelopen wedstrijden tot je erop tikt — in Sport en op de wedstrijdpagina (Apple: Algemeen → Sport).",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
         Spacer(Modifier.height(10.dp))
         Text(
             text = "Teams: ${state.favoriteTeams.size} favoriet · Competities aan: ${store.enabledLeagues().size} van ${SportsLeague.all.size}",

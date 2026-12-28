@@ -95,6 +95,8 @@ data class AppSettings(
     val hideEpisodesRemaining: Boolean = false,
     /** "Afleveringsspoilers verbergen" (Apple: `hideEpisodeSpoilersKey`, standaard uit). */
     val hideEpisodeSpoilers: Boolean = false,
+    /** "Uitslag verbergen tot tik" (Apple: `hideScoreSpoilersKey`, standaard uit): stand vervaagt tot een tik. */
+    val hideScoreSpoilers: Boolean = false,
     /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */
     val showReviews: Boolean = true,
     /** "Oorspronkelijke taal" (Apple: `TMDBCatalogLanguageFilter.key`, standaard Nederlands en Engels). */

@@ -18,6 +18,8 @@ object GeneralDisplaySettings {
     var hideEpisodesRemaining by mutableStateOf(false)
     /** Apple: `hideEpisodeSpoilersKey`, standaard uit: beeld en beschrijving van ongeziene afleveringen vervagen. */
     var hideEpisodeSpoilers by mutableStateOf(false)
+    /** Apple: `hideScoreSpoilersKey`, standaard uit: wedstrijdstanden vervagen tot je erop tikt. */
+    var hideScoreSpoilers by mutableStateOf(false)
     /** Apple: `showReviewsKey`, standaard aan: TMDB-recensies onderaan het detailscherm. */
     var showReviews by mutableStateOf(true)
 
@@ -27,11 +29,13 @@ object GeneralDisplaySettings {
         hideEpisodesRemaining: Boolean,
         hideEpisodeSpoilers: Boolean,
         showReviews: Boolean = true,
+        hideScoreSpoilers: Boolean = false,
     ) {
         this.showReleaseYear = showReleaseYear
         this.hideTitlesUnderPosters = hideTitlesUnderPosters
         this.hideEpisodesRemaining = hideEpisodesRemaining
         this.hideEpisodeSpoilers = hideEpisodeSpoilers
         this.showReviews = showReviews
+        this.hideScoreSpoilers = hideScoreSpoilers
     }
 }

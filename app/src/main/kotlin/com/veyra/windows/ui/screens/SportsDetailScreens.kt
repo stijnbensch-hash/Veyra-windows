@@ -59,6 +59,7 @@ import com.veyra.windows.data.sports.StoredFavoriteTeam
 import com.veyra.windows.data.sports.espnTeamId
 import com.veyra.windows.data.sports.toStored
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.SpoilerScore
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
@@ -804,7 +805,7 @@ fun SportsTeamSeasonSection(league: SportsLeague, teamId: String, client: EspnSp
                     null
                 }
                 if (score != null) {
-                    Text(text = score, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    SpoilerScore(text = score, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
                     text = when (game.won) {
@@ -1188,7 +1189,7 @@ private fun SportsMatchTeamLine(
             modifier = Modifier.weight(1f),
         )
         if (score != null) {
-            Text(text = score, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            SpoilerScore(text = score, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

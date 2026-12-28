@@ -70,6 +70,7 @@ class AppSettingsTest {
         assertFalse(defaults.hideTitlesUnderPosters)
         assertFalse(defaults.hideEpisodesRemaining)
         assertFalse(defaults.hideEpisodeSpoilers)
+        assertFalse(defaults.hideScoreSpoilers)
         assertTrue(defaults.showReviews)
         assertEquals(CatalogLanguageFilter.DutchEnglish, defaults.catalogLanguageFilter)
         assertEquals(TimeFormatStyle.System, defaults.timeFormat)
@@ -90,6 +91,7 @@ class AppSettingsTest {
             hideTitlesUnderPosters = true,
             hideEpisodesRemaining = true,
             hideEpisodeSpoilers = true,
+            hideScoreSpoilers = true,
             showReviews = false,
             catalogLanguageFilter = CatalogLanguageFilter.All,
             timeFormat = TimeFormatStyle.Clock12,

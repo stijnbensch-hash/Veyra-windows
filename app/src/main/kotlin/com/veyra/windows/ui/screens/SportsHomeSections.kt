@@ -48,6 +48,7 @@ import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.SpoilerScore
 import com.veyra.windows.ui.RemoteImage
 import java.time.LocalDate
 import java.time.ZoneId
@@ -237,7 +238,7 @@ private fun MatchCardTeamRow(match: SportsMatch, team: SportsTeam, rank: Int?, s
             modifier = Modifier.weight(1f),
         )
         if (live && score != null) {
-            Text(
+            SpoilerScore(
                 text = score,
                 color = VeyraColors.red,
                 fontSize = fontSize.sp,
@@ -399,7 +400,7 @@ fun SportsLiveStage(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (event.showsScore && event.homeScore != null && event.awayScore != null) {
-                                Text(
+                                SpoilerScore(
                                     text = "${event.homeScore}-${event.awayScore}",
                                     color = Color.White.copy(alpha = 0.7f),
                                     fontSize = 13.sp,
@@ -484,12 +485,11 @@ private fun SportsStageCard(match: SportsMatch, now: Long, store: SportsStore, o
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
             StageTeamBadge(match.home, match.homeRank)
             if (score != null) {
-                Text(
+                SpoilerScore(
                     text = score,
                     color = Color.White,
                     fontSize = 42.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier.widthIn(min = 100.dp),
                 )
             } else {
@@ -687,17 +687,26 @@ fun SportsTodayTimeline(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Box(Modifier.size(5.dp).clip(CircleShape).background(VeyraColors.red))
-                                Text(
-                                    text = score ?: "LIVE",
-                                    color = VeyraColors.red,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                if (score != null) {
+                                    SpoilerScore(
+                                        text = score,
+                                        color = VeyraColors.red,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "LIVE",
+                                        color = VeyraColors.red,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
                             }
                         } else if (past) {
                             val score = matchScoreText(event, hideScores)
                             if (score != null) {
-                                Text(
+                                SpoilerScore(
                                     text = score,
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 13.sp,

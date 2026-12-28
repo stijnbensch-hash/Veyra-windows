@@ -65,7 +65,7 @@ object SettingsSearch {
             SettingsPage.General,
             listOf(
                 "Tijdnotatie", "Openingsanimatie", "Oorspronkelijke taal", "Recensies tonen",
-                "Afleveringsspoilers verbergen", "Uitslag verbergen tot tik", "Zender kiezen bij tik",
+                "Afleveringsspoilers verbergen", "Uitslag verbergen tot tik", "Uitslagen verbergen", "Zender kiezen bij tik",
                 "Favoriete teams", "Getoonde sporten", "Releasejaar tonen", "Titel onder poster verbergen",
                 "Resterende afleveringen verbergen", "Tekstgrootte", "Menubalk automatisch verbergen",
                 "Klein", "Standaard", "Middel", "Groot", "Extra groot", "Eenvoudige weergave", "Eenvoudige weergave aanzetten", "Taal", "Regio",

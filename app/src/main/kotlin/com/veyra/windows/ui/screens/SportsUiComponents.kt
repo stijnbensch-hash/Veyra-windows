@@ -55,6 +55,7 @@ import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.SpoilerScore
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
@@ -223,6 +224,8 @@ fun SportsTeamTile(
     live: Boolean,
     metaLine: String?,
     onOpen: () -> Unit,
+    /** De regel is een wedstrijdstand (live): volgt "Uitslag verbergen tot tik". */
+    metaSpoiler: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -255,15 +258,24 @@ fun SportsTeamTile(
                     textAlign = TextAlign.Center,
                 )
                 if (!metaLine.isNullOrBlank()) {
-                    Text(
-                        text = metaLine,
-                        color = if (live) VeyraColors.red else VeyraColors.cyan,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                    if (metaSpoiler) {
+                        SpoilerScore(
+                            text = metaLine,
+                            color = if (live) VeyraColors.red else VeyraColors.cyan,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    } else {
+                        Text(
+                            text = metaLine,
+                            color = if (live) VeyraColors.red else VeyraColors.cyan,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
@@ -485,7 +497,7 @@ private fun SportsTeamRowLine(
                 .clickable { onOpenTeam(team) },
         )
         if (score != null) {
-            Text(
+            SpoilerScore(
                 text = score,
                 color = Color.White,
                 fontSize = 15.sp,
