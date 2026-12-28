@@ -68,7 +68,7 @@ object SettingsSearch {
                 "Afleveringsspoilers verbergen", "Uitslag verbergen tot tik", "Zender kiezen bij tik",
                 "Favoriete teams", "Getoonde sporten", "Releasejaar tonen", "Titel onder poster verbergen",
                 "Resterende afleveringen verbergen", "Tekstgrootte", "Menubalk automatisch verbergen",
-                "Klein", "Standaard", "Middel", "Groot", "Extra groot", "Taal", "Regio",
+                "Klein", "Standaard", "Middel", "Groot", "Extra groot", "Eenvoudige weergave", "Eenvoudige weergave aanzetten", "Taal", "Regio",
                 "Meldingen", "Meldingen aan", "Herinneringen melden",
                 "Sport", "Jouw teams", "Team zoeken", "Competities", "Weergave", "ESPN", "TheSportsDB",
             ),

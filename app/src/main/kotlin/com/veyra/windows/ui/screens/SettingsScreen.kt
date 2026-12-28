@@ -377,6 +377,21 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Eenvoudige weergave aanzetten zet de tekstgrootte meteen op Groot voor wie minder op het scherm wil (Apple: Algemeen → Eenvoudige weergave aanzetten).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = "Eenvoudige weergave aanzetten",
+                                selected = textSize == AppTextSize.Large,
+                                onClick = {
+                                    textSize = AppTextSize.Large
+                                    saved = onSave(settings.copy(textSize = AppTextSize.Large))
+                                },
+                            )
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 text = "Openingsanimatie: het merk, VEYRA en de slogan bij een koude start (Apple: Algemeen → Openingsanimatie). Uit toont meteen Home.",
