@@ -67,10 +67,15 @@ fun IptvSettingsSection(
     var testing by remember { mutableStateOf(false) }
     var statuses by remember { mutableStateOf<Map<String, Pair<String, Boolean>>>(emptyMap()) }
     var confirmRemove by remember { mutableStateOf<String?>(null) }
+    // "Bewerken": dan houdt het formulier het id van de bestaande aanbieder, zodat een ander
+    // adres de favorieten, mappen en verborgen categorieën niet kwijtraakt (Apple's
+    // `IPTVProviderSettingsCopy.carry`).
+    var editingId by remember { mutableStateOf<String?>(null) }
 
     fun draft(): IptvProvider? {
         val cleanName = name.trim()
-        return when (kind) {
+        val editing = editingId?.let { id -> providers.firstOrNull { it.id == id } }
+        val base = when (kind) {
             IptvSourceType.M3u -> {
                 if (!M3uParser.isHttp(playlistUrl)) {
                     message = "Vul een geldig playlistadres in dat met http:// of https:// begint." to false
@@ -103,9 +108,11 @@ fun IptvSettingsSection(
                 }
             }
         }
+        return base?.let { if (editing != null) it.copy(id = editing.id, enabled = editing.enabled) else it }
     }
 
     fun clearForm() {
+        editingId = null
         name = ""
         playlistUrl = ""
         backupPlaylistUrl = ""
@@ -215,20 +222,28 @@ fun IptvSettingsSection(
                 },
             )
             VeyraButton(
-                text = "Toevoegen",
+                text = if (editingId != null) "Bijwerken" else "Toevoegen",
                 enabled = !testing,
                 onClick = {
+                    val wasEditing = editingId != null
                     val provider = draft() ?: return@VeyraButton
                     runCatching { store.addProvider(provider) }
                         .onSuccess {
                             repository.invalidate(provider.id)
                             IptvVodSourceProvider.invalidate(provider.id)
-                            message = "Toegevoegd. Open Live om de zenders te laden." to true
+                            message = if (wasEditing) {
+                                "Bijgewerkt. Je favorieten en instellingen blijven staan." to true
+                            } else {
+                                "Toegevoegd. Open Live om de zenders te laden." to true
+                            }
                             clearForm()
                         }
-                        .onFailure { message = (it.message ?: "Toevoegen lukte niet.") to false }
+                        .onFailure { message = (it.message ?: "Opslaan lukte niet.") to false }
                 },
             )
+            if (editingId != null) {
+                VeyraButton(text = "Annuleren", enabled = !testing, onClick = { clearForm(); message = null })
+            }
         }
         message?.let { (text, ok) ->
             Spacer(Modifier.height(8.dp))
@@ -303,6 +318,22 @@ fun IptvSettingsSection(
                                 )
                                 VeyraButton(text = "Annuleren", onClick = { confirmRemove = null })
                             } else {
+                                VeyraButton(
+                                    text = "Bewerken",
+                                    onClick = {
+                                        kind = provider.kind
+                                        name = provider.name
+                                        playlistUrl = if (provider.kind == IptvSourceType.M3u) provider.playlistUrl else ""
+                                        backupPlaylistUrl = provider.backupPlaylistUrl.orEmpty()
+                                        guideUrl = provider.guideUrl.orEmpty()
+                                        serverUrl = if (provider.kind == IptvSourceType.Xtream) provider.serverUrl else ""
+                                        username = provider.username
+                                        password = provider.password
+                                        backupServerUrl = provider.backupServerUrl.orEmpty()
+                                        editingId = provider.id
+                                        message = null
+                                    },
+                                )
                                 VeyraButton(
                                     text = "Dupliceren",
                                     onClick = {
