@@ -1,12 +1,7 @@
 package com.veyra.windows.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.Icon
 import androidx.compose.material.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,31 +31,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsBadgeStore
-import com.veyra.windows.data.sports.SportsFilter
 import com.veyra.windows.data.sports.SportsFormat
 import com.veyra.windows.data.sports.SportsHighlight
 import com.veyra.windows.data.sports.SportsLeague
 import com.veyra.windows.data.sports.SportsLogic
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
-import com.veyra.windows.data.sports.theSportsDbSport
 import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.sports.theSportsDbSport
 import com.veyra.windows.data.sports.toStored
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.theme.VeyraFrame
-import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -72,13 +56,11 @@ import kotlinx.coroutines.delay
 import java.time.ZoneId
 
 /**
- * De Sport-pagina van Veyra voor Windows (Apple: iOS' `SportsView` + `VeyraSportsHome`), met
- * dezelfde ESPN-bronnen: wedstrijden per dag uit alle aangezette competities (`SportsLeague.all`),
- * favoriete teams en competities bovenaan, live/vandaag/binnenkort/uitslagen en de competitie- en
- * teamdetail met stand, ranking, seizoen, selectie en nieuws.
- *
- * Windows-verschil: de dagkeuze staat als knoppenrij boven de wedstrijdlijst in plaats van een
- * veeggebaar; de rest volgt Apple.
+ * De Sport-pagina van Veyra voor Windows, gelijk aan Apple's `VeyraSportsHome` (iOS/macOS):
+ * dezelfde identity header, "Jouw teams", "Jouw competities", "Live voor jou" (grote stage met
+ * chips), "Vandaag" (tijdlijn), "Binnenkort" (per dag), "Afgelopen" (uitslagen) en "Ontdek meer".
+ * De wedstrijden komen uit dezelfde ESPN-bronnen als Apple: één venster van vier uur terug tot
+ * 21 dagen vooruit (`ESPNScoresClient.matches(league:from:to:)`), elke minuut bijgewerkt.
  */
 @Composable
 fun SportsScreen(
@@ -91,16 +73,11 @@ fun SportsScreen(
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var selectedDay by remember { mutableLongStateOf(SportsFormat.startOfDay(System.currentTimeMillis(), zone)) }
-    var filter by remember { mutableStateOf(SportsFilter.All) }
-    var query by remember { mutableStateOf("") }
-    var onlyFavorites by remember { mutableStateOf(false) }
     var matches by remember { mutableStateOf<List<SportsMatch>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
-    var failedLeagues by remember { mutableStateOf<List<String>>(emptyList()) }
-    var updatedAt by remember { mutableStateOf<Long?>(null) }
-    var loadedDay by remember { mutableLongStateOf(-1L) }
+    var hasLoaded by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var lastFetchAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var badges by remember { mutableStateOf(badgeStore.all()) }
 
     var openLeague by remember { mutableStateOf<SportsLeague?>(null) }
@@ -113,26 +90,27 @@ fun SportsScreen(
     }
     val enabledKey = remember(enabledLeagues) { enabledLeagues.joinToString(",") { it.id } }
 
-    // De wedstrijden van de gekozen dag ophalen bij alle aangezette competities tegelijk.
-    LaunchedEffect(selectedDay, enabledKey, reloadKey) {
-        val day = selectedDay
+    // Het wedstrijdvenster van Apple: vier uur terug tot 21 dagen vooruit, per aangezette competitie.
+    LaunchedEffect(enabledKey, reloadKey) {
         val leagues = enabledLeagues
+        lastFetchAt = System.currentTimeMillis()
         if (leagues.isEmpty()) {
             matches = emptyList()
-            failedLeagues = emptyList()
             loading = false
+            hasLoaded = true
             return@LaunchedEffect
         }
-        loading = true
+        if (!hasLoaded) loading = true
+        val from = System.currentTimeMillis() - 4 * 3600_000L
+        val to = System.currentTimeMillis() + 21 * 24 * 3600_000L
         val results = coroutineScope {
             leagues.map { league ->
-                async { league.id to runCatching { client.scoreboard(league, day) }.getOrNull() }
+                async { league.id to runCatching { client.scoreboardRange(league, from, to) }.getOrNull() }
             }.awaitAll()
         }
-        val previous = if (day == loadedDay) matches else emptyList()
-        var next = previous.filter { match -> leagues.any { it.id == match.league.id } }
+        var next = matches.filter { match -> leagues.any { it.id == match.league.id } }
         for ((leagueId, fresh) in results) {
-            val kept = previous.filter { it.league.id == leagueId }
+            val kept = matches.filter { it.league.id == leagueId }
             val replacement = fresh ?: kept
             next = next.filterNot { it.league.id == leagueId } + replacement
         }
@@ -140,23 +118,22 @@ fun SportsScreen(
             .filter { store.isLeagueEnabled(it.league.id) }
             .distinctBy { it.id }
             .sortedWith(compareBy<SportsMatch> { it.date }.thenBy { it.id })
-        failedLeagues = results.filter { it.second == null }.map { it.first }
-        loadedDay = day
+        hasLoaded = true
         loading = false
-        if (failedLeagues.isEmpty()) updatedAt = System.currentTimeMillis()
     }
 
-    // Elke minuut de klok en de live standen bijwerken zolang het scherm open is (Apple: 60 seconden).
+    // Elke minuut de klok bijwerken; met een live wedstrijd meteen verversen, anders elke vijf minuten.
     LaunchedEffect(Unit) {
         while (true) {
             delay(60_000L)
             now = System.currentTimeMillis()
-            reloadKey += 1
+            val liveNow = matches.any { it.phase == SportsMatch.Phase.Live }
+            if (liveNow || now - lastFetchAt >= 300_000L) reloadKey += 1
         }
     }
 
     // Teams zonder ESPN-logo één voor één een TheSportsDB-badge geven (alleen als dat aanstaat).
-    // Een naam die deze sessie al geprobeerd is (ook zonder resultaat), wordt niet elke minuut opnieuw gevraagd.
+    // Een naam die deze sessie al geprobeerd is (ook zonder resultaat), wordt niet opnieuw gevraagd.
     val attemptedBadges = remember { mutableSetOf<String>() }
     LaunchedEffect(matches, storeState.extraTeamBadges) {
         if (!storeState.extraTeamBadges) return@LaunchedEffect
@@ -179,8 +156,11 @@ fun SportsScreen(
     val shownMatches = remember(matches, badges) {
         if (badges.isEmpty()) matches else SportsLogic.withBadges(matches, badges)
     }
-    val favorites = remember(storeState.favoriteTeams) { storeState.favoriteTeams.mapTo(HashSet()) { it.id } }
-    val today = SportsFormat.startOfDay(now, zone)
+    val favoriteTeams = storeState.favoriteTeams
+    val favoriteIds = remember(favoriteTeams) { favoriteTeams.mapTo(HashSet()) { it.id } }
+    val favoriteLeagueNames = remember(enabledLeagues) { enabledLeagues.mapTo(HashSet()) { it.name } }
+    val hasPersonalContent = favoriteTeams.isNotEmpty() || enabledLeagues.isNotEmpty()
+    val hideScores = store.hideScores()
 
     val matchScreen = openMatch
     val leagueScreen = openLeague
@@ -212,181 +192,71 @@ fun SportsScreen(
             onOpenLeague = { openLeague = it },
         )
         else -> {
-            val openTeamFromMatch: (SportsTeam, SportsLeague) -> Unit = { team, league ->
-                openTeam = store.favoriteTeams().firstOrNull { it.id == team.id } ?: team.toStored(league)
+            val todayStart = SportsFormat.startOfDay(now, zone)
+            val tomorrowStart = SportsFormat.shiftDay(todayStart, 1, zone)
+            fun rank(match: SportsMatch): Int = when {
+                match.home.id in favoriteIds || match.away.id in favoriteIds -> 0
+                match.league.name in favoriteLeagueNames -> 1
+                else -> 2
             }
+            val liveForYou = shownMatches
+                .filter { it.phase == SportsMatch.Phase.Live }
+                .sortedWith(compareBy<SportsMatch> { rank(it) }.thenBy { it.date })
+            val todayEvents = shownMatches
+                .filter { it.date >= todayStart && it.date < tomorrowStart }
+                .sortedWith(compareBy<SportsMatch> { it.date }.thenBy { rank(it) })
+            val upcomingEvents = shownMatches
+                .filter { it.date >= tomorrowStart && (
+                    it.home.id in favoriteIds || it.away.id in favoriteIds || it.league.name in favoriteLeagueNames
+                    ) }
+                .sortedBy { it.date }
+                .take(30)
+            val results = shownMatches
+                .filter {
+                    it.phase == SportsMatch.Phase.Finished && it.date < todayStart && (
+                        it.home.id in favoriteIds || it.away.id in favoriteIds || it.league.name in favoriteLeagueNames
+                        )
+                }
+                .sortedByDescending { it.date }
+                .take(8)
+            val personalIds = remember(liveForYou, todayEvents, upcomingEvents) {
+                (liveForYou + todayEvents + upcomingEvents).mapTo(HashSet()) { it.id }
+            }
+            val discover = fixtures(shownMatches, now, todayStart, 16).filter { it.id !in personalIds }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(ScreenPadding),
+                    .padding(horizontal = 28.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
                 // Kop met het cyaan streepje onder "Sport", zoals Apple's identity header.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(VeyraColors.cyan))
-                    // Apple's identity header (VeyraSportsHome): eyebrow 14 bold, getrackt 2.
-                    Text(
-                        text = "VEYRA SPORT",
-                        color = VeyraColors.cyan.copy(alpha = 0.9f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Sport",
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier
-                        .width(40.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(VeyraColors.cyan.copy(alpha = 0.7f)),
-                )
-                Spacer(Modifier.height(16.dp))
-
-                // Dagnavigatie: gisteren tot en met vijf dagen vooruit, plus terug naar Vandaag.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SportsRoundIconButton(
-                        icon = Icons.Filled.ChevronLeft,
-                        label = "Vorige dag",
-                        onClick = { selectedDay = SportsFormat.shiftDay(selectedDay, -1, zone) },
-                    )
-                    Row(
-                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (offset in -1L..5L) {
-                            val day = SportsFormat.shiftDay(today, offset, zone)
-                            val label = when (offset) {
-                                0L -> "Vandaag"
-                                1L -> "Morgen"
-                                -1L -> "Gisteren"
-                                else -> SportsFormat.dayShort(day, zone)
-                            }
-                            VeyraChip(
-                                text = label,
-                                selected = SportsFormat.dayNumber(day, zone) == SportsFormat.dayNumber(selectedDay, zone),
-                                onClick = { selectedDay = day },
-                            )
-                        }
-                    }
-                    SportsRoundIconButton(
-                        icon = Icons.Filled.ChevronRight,
-                        label = "Volgende dag",
-                        onClick = { selectedDay = SportsFormat.shiftDay(selectedDay, 1, zone) },
-                    )
-                    if (SportsFormat.dayNumber(selectedDay, zone) != SportsFormat.dayNumber(today, zone)) {
-                        VeyraChip(text = "Naar vandaag", selected = false, onClick = { selectedDay = today })
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // Filter, zoeken en alleen favorieten.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    SportsFilter.entries.forEach { option ->
-                        VeyraChip(
-                            text = option.label,
-                            selected = filter == option,
-                            onClick = { filter = option },
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(VeyraColors.cyan))
+                        Text(
+                            text = "VEYRA SPORT",
+                            color = VeyraColors.cyan.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
                         )
                     }
-                    VeyraChip(
-                        text = "Alleen favorieten",
-                        selected = onlyFavorites,
-                        onClick = { onlyFavorites = !onlyFavorites },
+                    Text(
+                        text = "Sport",
+                        color = Color.White,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     )
-                    Spacer(Modifier.weight(1f))
-                    VeyraTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = "Zoek op team of competitie",
-                        modifier = Modifier.width(260.dp),
+                    Box(
+                        Modifier
+                            .width(40.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(VeyraColors.cyan.copy(alpha = 0.7f)),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = when {
-                        updatedAt == null -> "Nog niet bijgewerkt"
-                        else -> "Bijgewerkt om ${SportsFormat.time(updatedAt!!, zone)}"
-                    } + if (failedLeagues.isNotEmpty()) {
-                        " · niet bijgewerkt: " +
-                            failedLeagues.joinToString(", ") { id -> SportsLeague.byId(id)?.name ?: id }
-                    } else {
-                        ""
-                    },
-                    color = if (failedLeagues.isNotEmpty()) VeyraColors.amber else VeyraColors.faint,
-                    fontSize = 11.sp,
-                )
-                Spacer(Modifier.height(20.dp))
-
-                if (enabledLeagues.isEmpty()) {
-                    VeyraEmptyState(
-                        title = "Geen favoriete teams of competities",
-                        message = "Kies je sporten en competities in Instellingen. Standaard staan alle competities aan.",
-                        action = { VeyraButton(text = "Open instellingen", onClick = onOpenSettings) },
-                    )
-                    return@Column
-                }
-
-                // Jouw teams (favorieten), met de eerstvolgende wedstrijd van vandaag of morgen.
-                val favoriteTeams = storeState.favoriteTeams
-                if (favoriteTeams.isNotEmpty()) {
-                    SportsSectionLabel("Jouw teams")
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        for (stored in favoriteTeams) {
-                            val team = SportsTeam(
-                                id = stored.id,
-                                name = stored.name,
-                                abbreviation = stored.abbreviation,
-                                logoUrl = stored.logoUrl,
-                            )
-                            val teamToday = SportsLogic.teamMatches(shownMatches, stored.id)
-                            val liveOrNext = teamToday.firstOrNull { it.phase == SportsMatch.Phase.Live }
-                                ?: teamToday.firstOrNull { it.phase == SportsMatch.Phase.Scheduled && it.date >= now }
-                            SportsTeamTile(
-                                team = team,
-                                nextLabel = when {
-                                    liveOrNext == null -> "Geen wedstrijd vandaag"
-                                    liveOrNext.phase == SportsMatch.Phase.Live -> "Nu live"
-                                    else -> SportsFormat.whenLabel(liveOrNext.date, now, zone)
-                                },
-                                favorite = true,
-                                onOpen = { openTeam = stored },
-                                onToggleFavorite = { store.removeFavorite(stored.id) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-
-                // Jouw competities: alle aangezette competities met het aantal live wedstrijden.
-                SportsSectionLabel("Jouw competities")
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    for (league in enabledLeagues) {
-                        val liveCount = shownMatches.count { it.league.id == league.id && it.phase == SportsMatch.Phase.Live }
-                        SportsLeagueTile(league = league, liveCount = liveCount, onOpen = { openLeague = league })
-                    }
-                }
-                Spacer(Modifier.height(22.dp))
 
                 if (loading && matches.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
@@ -395,148 +265,149 @@ fun SportsScreen(
                     return@Column
                 }
 
-                val visible = SportsLogic.visible(shownMatches, filter, query, favorites, onlyFavorites)
-                val live = visible.filter { it.phase == SportsMatch.Phase.Live }
-                val upcoming = visible.filter { it.phase == SportsMatch.Phase.Scheduled }.sortedBy { it.date }
-                val finished = visible.filter { it.phase == SportsMatch.Phase.Finished }.sortedByDescending { it.date }
-                val postponed = visible.filter { it.phase == SportsMatch.Phase.Postponed }
-
-                // Highlights-rij bij "Alles" zonder zoekopdracht: live en favorieten eerst.
-                if (filter == SportsFilter.All && query.isBlank() && !onlyFavorites) {
-                    val highlights = SportsLogic.highlights(shownMatches, favorites)
-                    if (highlights.isNotEmpty()) {
-                        SportsSectionLabel("Highlights")
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            for (match in highlights) {
-                                SportsMatchCard(
-                                    match = match,
-                                    now = now,
-                                    store = store,
-                                    onOpen = { openMatch = match },
-                                )
+                if (hasPersonalContent) {
+                    // "Jouw teams": favoriete teams met hun live of eerstvolgende wedstrijd.
+                    if (favoriteTeams.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            SportsSectionLabel("Jouw teams")
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            ) {
+                                for (stored in favoriteTeams) {
+                                    val team = SportsTeam(
+                                        id = stored.id,
+                                        name = stored.name,
+                                        abbreviation = stored.abbreviation,
+                                        logoUrl = stored.logoUrl,
+                                    )
+                                    val next = myTeamEvents(shownMatches, setOf(stored.id), now, todayStart, 1).firstOrNull()
+                                    val live = next?.phase == SportsMatch.Phase.Live
+                                    val meta = when {
+                                        next == null -> null
+                                        live -> matchScoreText(next, hideScores) ?: "Live"
+                                        else -> SportsFormat.whenLabel(next.date, now, zone)
+                                    }
+                                    SportsTeamTile(
+                                        team = team,
+                                        live = live,
+                                        metaLine = meta,
+                                        onOpen = { openTeam = stored },
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(22.dp))
                     }
-                }
 
-                if (visible.isEmpty() && !loading) {
+                    // "Jouw competities": alle aangezette competities, gesorteerd op live en eerstvolgende.
+                    if (enabledLeagues.isNotEmpty()) {
+                        val sortedLeagues = enabledLeagues.sortedWith(
+                            compareByDescending<SportsLeague> { league ->
+                                shownMatches.count { it.league.id == league.id && it.phase == SportsMatch.Phase.Live }
+                            }.thenBy { league ->
+                                shownMatches.filter { it.league.id == league.id && it.date > now }
+                                    .minOfOrNull { it.date } ?: Long.MAX_VALUE
+                            },
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            SportsSectionLabel("Jouw competities")
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            ) {
+                                for (league in sortedLeagues) {
+                                    SportsLeagueTile(league = league, onOpen = { openLeague = league })
+                                }
+                            }
+                        }
+                    }
+
+                    SportsLiveStage(
+                        events = liveForYou,
+                        now = now,
+                        store = store,
+                        onOpen = { openMatch = it },
+                    )
+                    SportsTodayTimeline(
+                        events = todayEvents,
+                        now = now,
+                        favorites = favoriteIds,
+                        store = store,
+                        onOpen = { openMatch = it },
+                    )
+                    SportsUpcomingSection(
+                        events = upcomingEvents,
+                        now = now,
+                        store = store,
+                        onOpen = { openMatch = it },
+                    )
+                    SportsResultsSection(
+                        events = results,
+                        now = now,
+                        store = store,
+                        onOpen = { openMatch = it },
+                    )
+                } else {
                     VeyraEmptyState(
-                        title = "Geen wedstrijden gevonden",
-                        message = if (shownMatches.isEmpty()) {
-                            "Op deze dag staan geen wedstrijden van je competities. Probeer een andere dag."
-                        } else {
-                            "Er zijn geen wedstrijden die bij het filter passen."
-                        },
+                        title = "Geen favoriete teams of competities",
+                        message = "Kies je sporten en competities in Instellingen.",
+                        action = { VeyraButton(text = "Open instellingen", onClick = onOpenSettings) },
                     )
                 }
 
-                val openTeamFromRow: (SportsTeam) -> Unit = { team ->
-                    val league = shownMatches.firstOrNull { it.home.id == team.id || it.away.id == team.id }?.league
-                    if (league != null) openTeamFromMatch(team, league)
-                }
-
-                if (live.isNotEmpty()) {
-                    SportsSectionLabel("Live voor jou", live = true)
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (match in live) {
-                            SportsMatchRow(
-                                match = match,
-                                now = now,
-                                store = store,
-                                onOpen = { openMatch = match },
-                                onOpenTeam = openTeamFromRow,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-
-                if (upcoming.isNotEmpty()) {
-                    SportsSectionLabel(if (filter == SportsFilter.All) "Vandaag en binnenkort" else "Programma")
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (match in upcoming) {
-                            SportsMatchRow(
-                                match = match,
-                                now = now,
-                                store = store,
-                                onOpen = { openMatch = match },
-                                onOpenTeam = openTeamFromRow,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-
-                if (finished.isNotEmpty()) {
-                    SportsSectionLabel("Afgelopen")
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (match in finished) {
-                            SportsMatchRow(
-                                match = match,
-                                now = now,
-                                store = store,
-                                onOpen = { openMatch = match },
-                                onOpenTeam = openTeamFromRow,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-
-                if (postponed.isNotEmpty()) {
-                    SportsSectionLabel("Uitgesteld")
-                    Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (match in postponed) {
-                            SportsMatchRow(
-                                match = match,
-                                now = now,
-                                store = store,
-                                onOpen = { openMatch = match },
-                                onOpenTeam = openTeamFromRow,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-                Spacer(Modifier.height(ScreenPadding))
+                SportsDiscoverSection(
+                    events = discover,
+                    now = now,
+                    store = store,
+                    onOpen = { openMatch = it },
+                )
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
 }
 
-/** Een klein rond pijltje voor de dagnavigatie. */
-@Composable
-fun SportsRoundIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .hoverable(interaction)
-            .clip(CircleShape)
-            .background(if (hovered) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.05f))
-            .border(1.dp, if (hovered) VeyraFrame.active else VeyraFrame.resting, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = Color.White.copy(alpha = 0.8f),
-            modifier = Modifier.size(20.dp),
-        )
+/**
+ * Apple's `VeyraSportViewModel.fixtures(at:limit:)`: live en komende 24 uur eerst, anders de
+ * eerstvolgende wedstrijden binnen het venster, en pas daarna de laatste uitslagen.
+ */
+private fun fixtures(
+    matches: List<SportsMatch>,
+    now: Long,
+    todayStart: Long,
+    limit: Int,
+): List<SportsMatch> {
+    val windowEnd = todayStart + 8 * 24 * 3600_000L
+    val pool = matches.filter { (it.date >= todayStart && it.date < windowEnd) || it.phase == SportsMatch.Phase.Live }
+    val live = pool.filter { it.phase == SportsMatch.Phase.Live }
+    val soon = pool.filter { it.phase == SportsMatch.Phase.Scheduled && it.date > now && it.date < now + 24 * 3600_000L }
+    val coming = (live + soon).take(limit)
+    if (coming.isNotEmpty()) return coming
+    val later = pool.filter { it.phase == SportsMatch.Phase.Scheduled && it.date > now }.take(limit)
+    if (later.isNotEmpty()) return later
+    return pool.filter { it.phase == SportsMatch.Phase.Finished }.sortedByDescending { it.date }.take(limit)
+}
+
+/**
+ * Apple's `VeyraSportViewModel.myTeamEvents`: live wedstrijden van het team eerst, dan de
+ * eerstvolgende binnen het venster, en anders de laatste afgelopen wedstrijd.
+ */
+private fun myTeamEvents(
+    matches: List<SportsMatch>,
+    teamIds: Set<String>,
+    now: Long,
+    todayStart: Long,
+    limit: Int,
+): List<SportsMatch> {
+    if (teamIds.isEmpty()) return emptyList()
+    val windowEnd = todayStart + 8 * 24 * 3600_000L
+    val mine = matches.filter { event ->
+        (event.home.id in teamIds || event.away.id in teamIds) &&
+            ((event.date >= todayStart && event.date < windowEnd) || event.phase == SportsMatch.Phase.Live)
     }
+    val live = mine.filter { it.phase == SportsMatch.Phase.Live }
+    val soon = mine.filter { it.phase == SportsMatch.Phase.Scheduled && it.date > now }.sortedBy { it.date }
+    val coming = (live + soon).take(limit)
+    if (coming.isNotEmpty()) return coming
+    return mine.filter { it.phase == SportsMatch.Phase.Finished }.sortedByDescending { it.date }.take(limit)
 }

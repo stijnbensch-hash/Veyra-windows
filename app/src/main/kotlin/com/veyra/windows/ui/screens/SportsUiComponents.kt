@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -214,88 +216,126 @@ fun SportsFavoriteStar(favorite: Boolean, onToggle: () -> Unit, size: Dp = 18.dp
     }
 }
 
-/** Eén tegel uit "Jouw teams". */
+/** Eén tegel uit "Jouw teams" (Apple: `VeyraSportsTeamStrip`'s `TeamTileContent`): 180×190, logo 48%, naam en wedstrijdregel. */
 @Composable
 fun SportsTeamTile(
     team: SportsTeam,
-    nextLabel: String?,
-    favorite: Boolean,
+    live: Boolean,
+    metaLine: String?,
     onOpen: () -> Unit,
-    onToggleFavorite: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(16.dp)
-    Row(
+    val shape = RoundedCornerShape(20.dp)
+    Box(
         modifier = Modifier
-            .width(238.dp)
+            .width(180.dp)
+            .height(190.dp)
             .hoverable(interaction)
             .clip(shape)
-            .veyraCard(active = hovered, radius = 16.dp)
+            .background(VeyraFrame.fill, shape)
+            .border(if (hovered) 2.dp else 1.dp, if (hovered) VeyraColors.cyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f), shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 10.dp),
     ) {
-        SportsLogo(team.logoUrl, 40.dp)
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = team.name,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!nextLabel.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        ) {
+            SportsTeamCrest(team.logoUrl, team.name, 86.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = nextLabel,
-                    color = VeyraColors.secondary,
-                    fontSize = 11.sp,
+                    text = team.name,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                if (!metaLine.isNullOrBlank()) {
+                    Text(
+                        text = metaLine,
+                        color = if (live) VeyraColors.red else VeyraColors.cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        if (live) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(VeyraColors.red))
+                Text(
+                    text = "LIVE",
+                    color = VeyraColors.red,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp,
                 )
             }
         }
-        SportsFavoriteStar(favorite = favorite, onToggle = onToggleFavorite, size = 16.dp)
     }
 }
 
-/** Eén tegel uit "Jouw competities". */
+/** Eén tegel uit "Jouw competities" (Apple: `VeyraSportsLeagueStrip`'s `LeagueTileContent`): 190×120, logo en naam. */
 @Composable
-fun SportsLeagueTile(league: SportsLeague, liveCount: Int, onOpen: () -> Unit) {
+fun SportsLeagueTile(league: SportsLeague, onOpen: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(16.dp)
-    Row(
+    val shape = RoundedCornerShape(18.dp)
+    Column(
         modifier = Modifier
-            .widthIn(min = 190.dp)
+            .width(190.dp)
+            .height(120.dp)
             .hoverable(interaction)
             .clip(shape)
-            .veyraCard(active = hovered, radius = 16.dp)
+            .background(VeyraFrame.fill, shape)
+            .border(if (hovered) 2.dp else 1.dp, if (hovered) VeyraColors.cyan.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f), shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
-        SportsLogo(league.logoUrl, 30.dp)
-        Column {
-            Text(
-                text = league.name,
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = if (liveCount > 0) "$liveCount live" else league.sport.displayName,
-                color = if (liveCount > 0) VeyraColors.red else VeyraColors.secondary,
-                fontSize = 11.sp,
-                fontWeight = if (liveCount > 0) FontWeight.Bold else FontWeight.Normal,
-            )
+        Box(modifier = Modifier.width(102.dp).height(60.dp), contentAlignment = Alignment.Center) {
+            if (!league.logoUrl.isNullOrBlank()) {
+                RemoteImage(
+                    url = league.logoUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.3f),
+                    modifier = Modifier.size(34.dp),
+                )
+            }
         }
+        Text(
+            text = league.name,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -470,80 +510,5 @@ fun SportsLivePill() {
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 0.8.sp,
         )
-    }
-}
-
-/** Een wedstrijdkaart voor de rij bovenaan ("Highlights"), gelijk aan Apple's `VeyraSportMatchCard`. */
-@Composable
-fun SportsMatchCard(
-    match: SportsMatch,
-    now: Long,
-    store: SportsStore,
-    onOpen: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(18.dp)
-    val hideScores = store.hideScores()
-    Column(
-        modifier = Modifier
-            .width(262.dp)
-            .hoverable(interaction)
-            .clip(shape)
-            .veyraCard(active = hovered, radius = 18.dp)
-            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = match.league.name.uppercase(),
-                color = VeyraColors.cyan.copy(alpha = 0.9f),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.1.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (match.phase == SportsMatch.Phase.Live) SportsLivePill()
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SportsCardTeamLine(match.home, match.homeRank, if (match.showsScore && !hideScores) match.homeScore else null)
-                SportsCardTeamLine(match.away, match.awayRank, if (match.showsScore && !hideScores) match.awayScore else null)
-            }
-        }
-        Text(
-            text = when (match.phase) {
-                SportsMatch.Phase.Scheduled -> SportsFormat.whenLabel(match.date, now)
-                else -> match.statusLabel()
-            },
-            color = if (match.phase == SportsMatch.Phase.Live) VeyraColors.red else VeyraColors.secondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun SportsCardTeamLine(team: SportsTeam, rank: Int?, score: String?) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SportsLogo(team.logoUrl, 28.dp)
-        if (rank != null) SportsRankTag(rank)
-        Text(
-            text = team.name,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (score != null) {
-            Text(text = score, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
