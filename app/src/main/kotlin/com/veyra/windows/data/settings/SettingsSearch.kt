@@ -91,7 +91,9 @@ object SettingsSearch {
             listOf(
                 "Posterverrijking", "Trendlabels", "Leeftijdsclassificatie", "Digitaal verschenen",
                 "Better Posters", "Bron", "Genre", "Beoordeling",
-                "Artwork", "Titeltekst", "Titelweergave",
+                "Artwork", "Titeltekst", "Titelweergave", "Taalvoorkeur", "Fallbacktaal",
+                "Automatisch", "ClearLogo indien beschikbaar", "Altijd tekst", "ClearLogo + tekst",
+                "Nederlands", "Engels",
                 "Ratings", "Ratingsymbolen", "Clearlogo verbergen", "MDBList",
                 "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
                 "Populaire lijsten", "Lijst zoeken", "mdblist.com", "IMDb", "Rotten Tomatoes",

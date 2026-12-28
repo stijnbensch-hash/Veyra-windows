@@ -101,6 +101,21 @@ object ArtworkOverrides {
      */
     var hideClearLogo by mutableStateOf(false)
 
+    /** "Titelweergave" (Apple: `ArtworkSettings.titleDisplay`); snapshot-state zodat kaarten bijtekenen. */
+    var titleDisplay by mutableStateOf(ArtworkTitleDisplay.Automatic)
+
+    /** Taalvoorkeur en terugval voor clearlogo's (Apple: `ArtworkSettings.language` / `fallbackLanguage`). */
+    var logoLanguage by mutableStateOf(ArtworkLanguage.Dutch)
+    var logoFallbackLanguage by mutableStateOf(ArtworkLanguage.English)
+
+    /** Mag het clearlogo getoond worden? "Altijd tekst" en "Clearlogo verbergen" zetten het logo uit. */
+    val showsClearLogo: Boolean
+        get() = !hideClearLogo && titleDisplay != ArtworkTitleDisplay.AlwaysText
+
+    /** "ClearLogo + tekst": toon naast het logo ook de gewone titeltekst. */
+    val showsTextUnderLogo: Boolean
+        get() = !hideClearLogo && titleDisplay == ArtworkTitleDisplay.ClearLogoPlusText
+
     fun path(kind: MediaKind, tmdbId: Int, type: ArtworkType): String? =
         store?.path(kind, tmdbId, type)
 }

@@ -1,5 +1,6 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.catalog.CatalogFeed
 import com.veyra.windows.data.catalog.CatalogFilter
 import com.veyra.windows.data.catalog.CatalogSort
@@ -632,13 +633,15 @@ class TmdbClient(
      */
     suspend fun logoUrl(kind: MediaKind, id: Int, title: String = ""): String? {
         if (id <= 0 || token.isBlank()) return null
-        val key = "${kind.name}-$id"
+        // Taalvoorkeur en terugval uit Instellingen > Metadata > Artwork (Apple: `ArtworkSettings`).
+        val primary = ArtworkOverrides.logoLanguage.code
+        val fallback = ArtworkOverrides.logoFallbackLanguage.code
+        val key = "${kind.name}-$id-$primary-$fallback"
         synchronized(logoCache) { logoCache[key] }?.let { return it.ifEmpty { null } }
-        val primary = language.substringBefore('-').lowercase().takeIf { it.length in 2..3 } ?: "nl"
-        val fallback = "en"
         val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
         val found = runCatching {
-            val body = get(path, mapOf("include_image_language" to "$primary,$fallback,null"))
+            val include = if (primary == fallback) "$primary,null" else "$primary,$fallback,null"
+            val body = get(path, mapOf("include_image_language" to include))
             val dto = json.decodeFromString<TmdbImagesDto>(body)
             val options = dto.logos.map { logo ->
                 LogoOption(

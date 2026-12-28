@@ -106,9 +106,10 @@ fun PosterCard(
     val tint = rememberPosterTint(item.posterUrl())
     // Het clearlogo onder de poster (Apple: `VeyraPosterTitleLogo`): één opzoeking per titel,
     // uit de sessiecache van `ClearLogoStore`; zonder logo blijft de titeltekst staan.
-    val logoUrl = if (ArtworkOverrides.hideClearLogo || item.id <= 0) null else ClearLogoStore.cached(item.kind, item.id)
-    LaunchedEffect(item.kind, item.id, ArtworkOverrides.hideClearLogo) {
-        if (!ArtworkOverrides.hideClearLogo && item.id > 0) ClearLogoStore.load(item.kind, item.id, item.title)
+    val showsLogo = ArtworkOverrides.showsClearLogo
+    val logoUrl = if (!showsLogo || item.id <= 0) null else ClearLogoStore.cached(item.kind, item.id)
+    LaunchedEffect(item.kind, item.id, showsLogo, ArtworkOverrides.logoLanguage, ArtworkOverrides.logoFallbackLanguage) {
+        if (showsLogo && item.id > 0) ClearLogoStore.load(item.kind, item.id, item.title)
     }
     val logoBitmap = rememberRemoteBitmap(logoUrl)
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
@@ -306,6 +307,16 @@ fun PosterCard(
                                 modifier = Modifier.height(40.dp).widthIn(max = 150.dp),
                                 contentScale = ContentScale.Fit,
                             )
+                            if (ArtworkOverrides.showsTextUnderLogo) {
+                                Text(
+                                    text = item.title,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             if (showYear) {
                                 Text(
                                     text = item.year.orEmpty(),

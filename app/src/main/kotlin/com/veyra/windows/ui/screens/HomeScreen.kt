@@ -2290,7 +2290,7 @@ private fun HeroSlide(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val logo = if (ArtworkOverrides.hideClearLogo) null else spot.logoUrl
+            val logo = if (ArtworkOverrides.showsClearLogo) spot.logoUrl else null
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -2619,7 +2619,7 @@ private fun WideCard(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            val clearLogo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+            val clearLogo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
             if (logoFit || (artUrl == null && clearLogo != null)) {
                 // Een streaminglogo of clearlogo is een merk op een transparante ondergrond: passend
                 // in de kaart (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
@@ -2991,7 +2991,7 @@ private fun ContinueGridCard(
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
     val title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title
-    val logoUrl = if (ArtworkOverrides.hideClearLogo) null else entry.logoUrl
+    val logoUrl = if (ArtworkOverrides.showsClearLogo) entry.logoUrl else null
     val left = entry.episodesLeft?.takeIf { it > 0 }
     val tint = rememberPosterTint(artUrl)
     val interaction = remember { MutableInteractionSource() }

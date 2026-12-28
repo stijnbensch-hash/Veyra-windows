@@ -455,6 +455,15 @@ fun VeyraRoot(
     LaunchedEffect(settings.hideClearLogo) {
         ArtworkOverrides.hideClearLogo = settings.hideClearLogo
     }
+    LaunchedEffect(
+        settings.artworkTitleDisplay,
+        settings.artworkLanguage,
+        settings.artworkFallbackLanguage,
+    ) {
+        ArtworkOverrides.titleDisplay = settings.artworkTitleDisplay
+        ArtworkOverrides.logoLanguage = settings.artworkLanguage
+        ArtworkOverrides.logoFallbackLanguage = settings.artworkFallbackLanguage
+    }
     // Instellingen > Metadata > Posterverrijking: bron en schakelaars voor de posterbadges.
     LaunchedEffect(
         settings.posterEnrichmentMode,

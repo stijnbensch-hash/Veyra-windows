@@ -1,5 +1,7 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.artwork.ArtworkLanguage
+import com.veyra.windows.data.artwork.ArtworkTitleDisplay
 import com.veyra.windows.data.credential.SecretKeys
 import com.veyra.windows.data.credential.SecretVault
 import com.veyra.windows.data.credential.SecretVaults
@@ -147,6 +149,12 @@ data class AppSettings(
     val posterShowDigitalRelease: Boolean = true,
     /** "Clearlogo verbergen" (Apple: `ArtworkClearLogo.hideKey`, standaard uit): overal de titeltekst. */
     val hideClearLogo: Boolean = false,
+    /** "Titelweergave" (Apple: `ArtworkSettings.titleDisplay`, standaard Automatisch). */
+    val artworkTitleDisplay: ArtworkTitleDisplay = ArtworkTitleDisplay.Automatic,
+    /** "Taalvoorkeur" voor clearlogo's (Apple: `ArtworkSettings.language`, standaard Nederlands). */
+    val artworkLanguage: ArtworkLanguage = ArtworkLanguage.Dutch,
+    /** "Fallbacktaal" voor clearlogo's (Apple: `ArtworkSettings.fallbackLanguage`, standaard Engels). */
+    val artworkFallbackLanguage: ArtworkLanguage = ArtworkLanguage.English,
     /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`, standaard uit): streaminglogo's wit. */
     val streamingLogosWhite: Boolean = false,
     /** "Releasejaar tonen" (Apple: `GeneralSettingsDefaults.showReleaseYearKey`, standaard aan). */

@@ -453,7 +453,7 @@ fun DetailScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+            val logo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -464,6 +464,16 @@ fun DetailScreen(
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
                 )
+                if (ArtworkOverrides.showsTextUnderLogo) {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 Text(
                     text = item.title,
@@ -1218,7 +1228,7 @@ private fun SeriesHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+            val logo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -1227,6 +1237,16 @@ private fun SeriesHeader(
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
                 )
+                if (ArtworkOverrides.showsTextUnderLogo) {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             } else {
                 Text(
                     text = item.title,

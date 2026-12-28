@@ -26,8 +26,11 @@ object ClearLogoStore {
         this.resolver = resolver
     }
 
-    private fun key(kind: MediaKind, id: Int): String =
-        "${if (kind == MediaKind.Movie) "movie" else "series"}:$id"
+    private fun key(kind: MediaKind, id: Int): String {
+        // De taalkeuze hoort in de sleutel: bij een andere taal hoort een ander logo.
+        val langs = "${ArtworkOverrides.logoLanguage.code},${ArtworkOverrides.logoFallbackLanguage.code}"
+        return "${if (kind == MediaKind.Movie) "movie" else "series"}:$id:$langs"
+    }
 
     /** Het eerder opgezochte adres; `null` als er nog niets bekend is of als de titel er geen heeft. */
     fun cached(kind: MediaKind, id: Int): String? {

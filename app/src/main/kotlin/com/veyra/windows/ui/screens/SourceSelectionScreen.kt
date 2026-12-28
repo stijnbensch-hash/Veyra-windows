@@ -508,7 +508,7 @@ private fun SourceHeader(title: String, description: String, logoUrl: String?, w
 @Composable
 private fun Clearlogo(title: String, logoUrl: String?, width: Dp, height: Dp, fontSize: Int) {
     Box(Modifier.size(width, height), contentAlignment = Alignment.CenterEnd) {
-        val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+        val logo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
         if (logo != null) {
             RemoteImage(
                 url = logo,

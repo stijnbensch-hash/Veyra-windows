@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.artwork.ArtworkLanguage
+import com.veyra.windows.data.artwork.ArtworkTitleDisplay
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.HeroList
 import com.veyra.windows.data.HeroSource
@@ -635,6 +637,66 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Titelweergave",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArtworkTitleDisplay.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.artworkTitleDisplay == option,
+                                        onClick = { onSave(settings.copy(artworkTitleDisplay = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Taalvoorkeur",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArtworkLanguage.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.artworkLanguage == option,
+                                        onClick = { onSave(settings.copy(artworkLanguage = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Fallbacktaal",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ArtworkLanguage.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.artworkFallbackLanguage == option,
+                                        onClick = { onSave(settings.copy(artworkFallbackLanguage = option)) },
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Ratings") {
