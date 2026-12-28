@@ -1,7 +1,5 @@
 package com.veyra.windows.ui.screens
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
@@ -79,15 +76,12 @@ import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.VeyraNowRailHeader
-import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.VeyraScreenHeader
-import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -96,9 +90,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
-
-/** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
-private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
 
 /** Een kaart in "Binnenkort": de herinnering met het achtergrondbeeld van TMDB waar dat er is. */
 private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?)
@@ -115,7 +106,6 @@ private data class HomeShelf(val id: Int, val name: String, val items: List<Cata
 private sealed interface HomeLoad {
     object Loading : HomeLoad
     data class Ready(
-        val spotlight: List<HomeSpotlight>,
         val upcoming: List<HomeUpcomingCard>,
         val collections: List<HomeCollectionCard>,
         val tasteRails: List<HomeTasteRail>,
@@ -285,20 +275,7 @@ fun HomeScreen(
                     }
                 }.awaitAll()
 
-                val spotlightItems = HomeLogic.spotlight(trending)
-                val spotlight = spotlightItems.map { item ->
-                    async {
-                        val logo = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
-                        HomeSpotlight(
-                            item = item,
-                            logoUrl = logo,
-                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                        )
-                    }
-                }.awaitAll()
-
                 HomeLoad.Ready(
-                    spotlight = spotlight,
                     upcoming = upcomingCards,
                     collections = collectionCards,
                     tasteRails = tasteRails,
@@ -395,11 +372,6 @@ private fun HomeContent(
     ) {
         item(key = "header") {
             HomeHeader(now = now)
-        }
-        if (state.spotlight.isNotEmpty()) {
-            item(key = "hero") {
-                HomeHero(items = state.spotlight, onOpenItem = onOpenItem)
-            }
         }
         if (continueWatching.isNotEmpty()) {
             item(key = "continue") {
@@ -699,178 +671,6 @@ private fun ClockPill(now: LocalDateTime) {
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-        }
-    }
-}
-
-/** De hero-wissel: elke titel staat zes seconden (Apple: `VeyraHeroRotation`), hover pauzeert. */
-@Composable
-private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    var index by remember(items) { mutableStateOf(0) }
-    val safeIndex = if (items.isEmpty()) 0 else index.coerceIn(0, items.lastIndex)
-
-    LaunchedEffect(items.size, items, hovered) {
-        if (items.size <= 1 || hovered) return@LaunchedEffect
-        while (true) {
-            delay(HomeLogic.ROTATION_SECONDS * 1000L)
-            index = HomeLogic.nextIndex(safeIndexOf(index, items.size), items.size)
-        }
-    }
-
-    val shape = RoundedCornerShape(26.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(420.dp)
-            .shadow(
-                elevation = if (hovered) 16.dp else 0.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = VeyraColors.cyan.copy(alpha = 0.35f),
-                spotColor = VeyraColors.red.copy(alpha = 0.22f),
-            )
-            .clip(shape)
-            .background(VeyraColors.surface)
-            .border(
-                width = if (hovered) 2.dp else 1.dp,
-                brush = if (hovered) VeyraFrame.active else SolidColor(Color.White.copy(alpha = 0.10f)),
-                shape = shape,
-            )
-            .hoverable(interaction),
-    ) {
-        if (items.isNotEmpty()) {
-            Crossfade(targetState = safeIndex, animationSpec = tween(650)) { shown ->
-                val spot = items[shown.coerceIn(0, items.lastIndex)]
-                HeroSlide(spot = spot, onOpen = { onOpenItem(spot.item) })
-            }
-            if (items.size > 1) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 22.dp, bottom = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items.indices.forEach { dot ->
-                        val selected = dot == safeIndex
-                        val dotShape = RoundedCornerShape(4.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(width = if (selected) 22.dp else 7.dp, height = 7.dp)
-                                .clip(dotShape)
-                                .background(if (selected) VeyraColors.cyan else Color.White.copy(alpha = 0.38f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { index = dot },
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun safeIndexOf(index: Int, size: Int): Int =
-    if (size <= 0) 0 else ((index % size) + size) % size
-
-@Composable
-private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
-    val item = spot.item
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onOpen,
-            ),
-    ) {
-        RemoteImage(
-            url = item.backdropUrl(),
-            contentDescription = item.title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color(0xFF070B11).copy(alpha = 0.93f),
-                        Color(0xFF070B11).copy(alpha = 0.55f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    listOf(Color.Transparent, Color(0xFF070B11).copy(alpha = 0.88f)),
-                ),
-            ),
-        )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 28.dp, end = 120.dp, bottom = 24.dp)
-                .widthIn(max = 680.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VeyraButton("Bekijken", onClick = onOpen)
-                val meta = listOfNotNull(
-                    item.year,
-                    spot.genre.takeIf { it.isNotBlank() },
-                    if (item.kind == MediaKind.Movie) "Film" else "Serie",
-                ).joinToString(" · ")
-                Text(
-                    text = meta,
-                    color = Color.White.copy(alpha = 0.82f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                item.rating?.let { rating ->
-                    VeyraPill(text = "★ ${formatRating(rating)}", color = VeyraColors.amber)
-                }
-            }
-            if (item.overview.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = item.overview,
-                    color = Color.White.copy(alpha = 0.80f),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            val logo = spot.logoUrl
-            if (logo != null) {
-                RemoteImage(
-                    url = logo,
-                    contentDescription = item.title,
-                    modifier = Modifier.width(280.dp).height(84.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                )
-            } else {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.h1,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
