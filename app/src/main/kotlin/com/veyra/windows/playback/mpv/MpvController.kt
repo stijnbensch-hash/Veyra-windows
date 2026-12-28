@@ -4,7 +4,6 @@ import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
-import com.sun.jna.ptr.PointerByReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,9 +23,10 @@ import java.util.concurrent.TimeUnit
  *  - de C-API van libmpv-2.dll via JNA ([LibMpv]);
  *  - één gebeurtenisthread leest `mpv_wait_event` en vertaalt de gebeurtenissen naar [state];
  *  - één renderthread tekent zodra mpv een nieuw beeld meldt (`mpv_render_context_update` /
- *    `render`) met de software-render-API in een geheugenbuffer en geeft dat beeld als een Skia-
+ *    `render`) via de gekozen renderaankant ([VideoBackend]) en geeft dat beeld als een Skia-
  *    afbeelding door aan [frameListener]. Zo kan Compose het beeld in de layout zetten en overheen
- *    de bediening tekenen, zonder extra OpenGL-context in het venster.
+ *    de bediening tekenen. De GPU-achterkant draait in een verborgen OpenGL-venster en doet zo ook
+ *    HDR-toonmapping; zonder OpenGL valt de speler terug op de software-renderer.
  *
  * Alle mpv-functies zijn thread-safe (de client-API van mpv mag van elke thread worden aangeroepen);
  * de gebeurtenis- en renderthread zijn daemons en sluiten mee met [close].
@@ -35,6 +35,7 @@ class MpvController private constructor(
     private val mpv: LibMpv,
     private val handle: Pointer,
     private val renderContext: Pointer,
+    private val backend: VideoBackend,
 ) {
     private val _state = MutableStateFlow(MpvState())
     val state: StateFlow<MpvState> = _state.asStateFlow()
@@ -90,10 +91,6 @@ class MpvController private constructor(
     private val eventThread: Thread
     private val renderThread: Thread
 
-    private var buffer: Memory? = null
-    private var bufferWidth = 0
-    private var bufferHeight = 0
-    private var bufferStride = 0
     private var lastPositionEmit = 0L
     private var lastLogError: String? = null
     private var lastErrorLog: String? = null
@@ -458,6 +455,7 @@ class MpvController private constructor(
         targetWidth = width
         targetHeight = height
         sizeDirty = true
+        backend.setRenderSize(width, height)
         renderSignal.release()
     }
 
@@ -481,62 +479,12 @@ class MpvController private constructor(
         }
     }
 
-    private fun ensureBuffer(width: Int, height: Int) {
-        // Rijen op 64 bytes uitgelijnd (eis van mpv's software-renderer voor snelle paden).
-        val stride = ((width * 4 + 63) / 64) * 64
-        if (buffer == null || bufferWidth != width || bufferHeight != height) {
-            buffer = Memory((stride.toLong() * height).coerceAtLeast(64))
-            bufferWidth = width
-            bufferHeight = height
-            bufferStride = stride
-            // Een nieuwe buffer is altijd een nieuwe maat: mpv moet opnieuw tekenen.
-            sizeDirty = false
-        }
-    }
-
     private fun renderFrame(force: Boolean) {
         val width = targetWidth
         val height = targetHeight
         if (width <= 0 || height <= 0) return
-        ensureBuffer(width, height)
-        val pixels = buffer ?: return
-        val stride = bufferStride
-
-        // mpv_render_param: { int type; void *data; } — 16 bytes per item op 64-bit, eindigt met INVALID.
-        val params = Memory(16L * 6)
-        val sizeMemory = Memory(8)
-        sizeMemory.setInt(0, width)
-        sizeMemory.setInt(4, height)
-        val formatMemory = Memory(5)
-        formatMemory.setByte(0, 'b'.code.toByte())
-        formatMemory.setByte(1, 'g'.code.toByte())
-        formatMemory.setByte(2, 'r'.code.toByte())
-        formatMemory.setByte(3, '0'.code.toByte())
-        formatMemory.setByte(4, 0)
-        val strideMemory = Memory(8)
-        strideMemory.setLong(0, stride.toLong())
-
-        var offset = 0L
-        fun param(type: Int, data: Pointer) {
-            params.setInt(offset, type)
-            params.setPointer(offset + 8, data)
-            offset += 16
-        }
-        param(LibMpv.RENDER_PARAM_SW_SIZE, sizeMemory)
-        param(LibMpv.RENDER_PARAM_SW_FORMAT, formatMemory)
-        param(LibMpv.RENDER_PARAM_SW_STRIDE, strideMemory)
-        param(LibMpv.RENDER_PARAM_SW_POINTER, pixels)
-        params.setInt(offset, LibMpv.RENDER_PARAM_INVALID)
-        params.setPointer(offset + 8, null)
-
-        val result = mpv.mpv_render_context_render(renderContext, params)
-        // Houd de hulpbuffers bereikbaar tot na de native aanroep; JNA geeft het geheugen vrij
-        // zodra de Java-objecten niet meer bereikbaar zijn.
-        java.lang.ref.Reference.reachabilityFence(sizeMemory)
-        java.lang.ref.Reference.reachabilityFence(formatMemory)
-        java.lang.ref.Reference.reachabilityFence(strideMemory)
-        java.lang.ref.Reference.reachabilityFence(params)
-        if (result < 0) {
+        val frame = backend.render(mpv, renderContext, width, height)
+        if (frame == null) {
             if (force) sizeDirty = true
             return
         }
@@ -545,17 +493,12 @@ class MpvController private constructor(
         val listener = frameListener
         val rawListener = rawFrameListener
         if (listener == null && rawListener == null) return
-        // Het beeldsysteem is "bgr0" (B,G,R,X); Skia's BGRA_8888 met OPAQUE gebruikt dezelfde bytevolgorde
-        // en negeert de vierde byte.
         runCatching {
-            val byteCount = stride * height
-            val bytes = ByteArray(byteCount)
-            pixels.read(0, bytes, 0, byteCount)
-            rawListener?.let { raw -> runCatching { raw(bytes, width, height, stride) } }
+            rawListener?.let { raw -> runCatching { raw(frame.bytes, frame.width, frame.height, frame.stride) } }
             if (listener != null) {
-                val info = ImageInfo(width, height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
+                val info = ImageInfo(frame.width, frame.height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
                 val bitmap = Bitmap()
-                bitmap.installPixels(info, bytes, stride)
+                bitmap.installPixels(info, frame.bytes, frame.stride)
                 listener(bitmap)
             }
         }
@@ -569,6 +512,7 @@ class MpvController private constructor(
         if (!running && !eventThread.isAlive && !renderThread.isAlive) {
             runCatching { mpv.mpv_render_context_free(renderContext) }
             runCatching { mpv.mpv_terminate_destroy(handle) }
+            runCatching { backend.close() }
             return
         }
         running = false
@@ -584,7 +528,7 @@ class MpvController private constructor(
         errorListener = null
         runCatching { mpv.mpv_render_context_free(renderContext) }
         runCatching { mpv.mpv_terminate_destroy(handle) }
-        buffer = null
+        runCatching { backend.close() }
     }
 
     companion object {
@@ -593,9 +537,10 @@ class MpvController private constructor(
         private const val MAX_RENDER_HEIGHT = 1080
 
         /**
-         * Maakt de speler: laadt libmpv, zet de opties (Strand: `vo=libmpv`, `hwdec=auto-safe`,
-         * `keep-open=yes`, `idle=yes`, geen config/bediening van mpv zelf) en maakt de software-render-
-         * context. Geeft null met een melding in [error] als niet alles lukt.
+         * Maakt de speler: laadt libmpv, kiest de renderaankant (GPU met HDR-toonmapping, anders
+         * software), zet de opties (Strand: `hwdec=auto-safe`, `keep-open=yes`, `idle=yes`, geen
+         * config/bediening van mpv zelf) en maakt de rendercontext. Geeft null met een melding in
+         * [error] als niet alles lukt.
          */
         fun create(error: (String) -> Unit): MpvController? {
             val library = LibMpv.load()
@@ -609,8 +554,11 @@ class MpvController private constructor(
                 error("De speler kon niet worden gestart (mpv_create mislukte).")
                 return null
             }
+            // Kies de renderaankant: eerst de GPU (HDR-toonmapping zoals Apple en Strand), anders
+            // software. `-Dveyra.mpv.sw=1` of `VEYRA_MPV_SW=1` dwingt software af (voor diagnose).
+            val forceSoftware = System.getProperty("veyra.mpv.sw") == "1" || System.getenv("VEYRA_MPV_SW") == "1"
+            val backend: VideoBackend = if (forceSoftware) SwVideoBackend() else (GlVideoBackend.tryCreate() ?: SwVideoBackend())
             val options = listOf(
-                "vo" to "libmpv",
                 "hwdec" to "auto-safe",
                 "keep-open" to "yes",
                 "idle" to "yes",
@@ -631,7 +579,7 @@ class MpvController private constructor(
                 "tls-verify" to "yes",
                 "demuxer-lavf-o" to "protocol_blacklist=file",
                 "user-agent" to "Veyra v0.3",
-            )
+            ) + backend.options
             var failure: String? = null
             for ((name, value) in options) {
                 val result = library.mpv_set_option_string(handle, name, value)
@@ -652,7 +600,7 @@ class MpvController private constructor(
             }
             library.mpv_request_log_messages(handle, "error")
 
-            val renderContext = createRenderContext(library, handle)
+            val renderContext = backend.createRenderContext(library, handle)
             if (renderContext == null) {
                 runCatching { library.mpv_terminate_destroy(handle) }
                 error("De beeldweergave van de speler kon niet worden gestart (mpv_render_context_create mislukte).")
@@ -668,27 +616,7 @@ class MpvController private constructor(
             library.mpv_observe_property(handle, OBS_VOLUME, "volume", LibMpv.FORMAT_DOUBLE)
             library.mpv_observe_property(handle, OBS_BUFFERING, "paused-for-cache", LibMpv.FORMAT_FLAG)
 
-            return MpvController(library, handle, renderContext)
-        }
-
-        private fun createRenderContext(library: LibMpv, handle: Pointer): Pointer? {
-            // mpv_render_context_create(&ctx, handle, params) met API-type "sw".
-            val apiType = Memory(4)
-            apiType.setByte(0, 's'.code.toByte())
-            apiType.setByte(1, 'w'.code.toByte())
-            apiType.setByte(2, 0)
-            apiType.setByte(3, 0)
-            val params = Memory(16L * 2)
-            params.setInt(0, LibMpv.RENDER_PARAM_API_TYPE)
-            params.setPointer(8, apiType)
-            params.setInt(16, LibMpv.RENDER_PARAM_INVALID)
-            params.setPointer(24, null)
-            val context = PointerByReference()
-            val result = library.mpv_render_context_create(context, handle, params)
-            java.lang.ref.Reference.reachabilityFence(apiType)
-            java.lang.ref.Reference.reachabilityFence(params)
-            if (result < 0) return null
-            return context.value
+            return MpvController(library, handle, renderContext, backend)
         }
 
         private const val OBS_PAUSE = 1L

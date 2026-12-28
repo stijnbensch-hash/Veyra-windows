@@ -15,7 +15,8 @@ import java.io.File
  * speler nodig heeft; de vaste constanten komen uit `include/mpv/client.h` en `include/mpv/render.h`.
  *
  * De software-render-API (`sw`) tekent het beeld in een geheugenbuffer die Compose als afbeelding
- * toont, zodat er geen OpenGL-context in het venster nodig is en de bediening er altijd overheen kan.
+ * toont; de GPU-achterkant gebruikt de OpenGL-API (`opengl`) met HDR-toonmapping. Zo hoeft er geen
+ * OpenGL-context in het gewone venster te zitten en kan de bediening er altijd overheen.
  */
 interface LibMpv : Library {
     fun mpv_create(): Pointer?
@@ -84,6 +85,9 @@ interface LibMpv : Library {
         // mpv_render_param_type (render.h)
         const val RENDER_PARAM_INVALID = 0
         const val RENDER_PARAM_API_TYPE = 1
+        const val RENDER_PARAM_OPENGL_INIT_PARAMS = 2
+        const val RENDER_PARAM_OPENGL_FBO = 3
+        const val RENDER_PARAM_FLIP_Y = 4
         const val RENDER_PARAM_SW_SIZE = 17
         const val RENDER_PARAM_SW_FORMAT = 18
         const val RENDER_PARAM_SW_STRIDE = 19
