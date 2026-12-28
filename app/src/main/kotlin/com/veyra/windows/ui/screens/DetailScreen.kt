@@ -1404,7 +1404,7 @@ private fun SeriesEpisodesSection(
             SeriesStatusMessage(text = "Serie kon niet worden geladen. $seasonsError", onRetry = onRetrySeasons)
             return
         }
-        seasons.isEmpty() -> {
+        seasons.isNullOrEmpty() -> {
             Text(
                 text = "Geen seizoenen gevonden voor deze serie.",
                 color = VeyraColors.secondary,
@@ -1998,7 +1998,6 @@ private fun PersonalActionsCard(
  * De officiële TMDB-filmreeks waar deze film bij hoort (Apple: "Filmreeks" op de titelpagina), met
  * alle films en de knop om hem als eigen collectie te bewaren. De officiële reeks blijft ongemoeid.
  */
-@Composable
 /**
  * De officiële filmreeks als posterrij zoals Apple's `VeyraFranchiseRow`: "Filmreeks" met de naam
  * erbij als ondertitel, en de delen als posters van 130 dp (tussenruimte 38, Apple: `VeyraSpacing.rail`).
