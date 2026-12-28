@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +42,8 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +60,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -71,6 +76,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
 import com.veyra.windows.data.home.HomeGuideLogic
@@ -1071,6 +1077,7 @@ private fun HomeContent(
                                 captionTag = "Nieuw op je zenders",
                                 captionTagLive = live,
                                 captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
+                                backdropIcon = Icons.Filled.SmartDisplay,
                                 onClick = { playNewProgramme(card) },
                             )
                         }
@@ -1092,6 +1099,7 @@ private fun HomeContent(
                                 subtitle = "${card.programme.channelName} · ${card.programme.label}",
                                 captionTag = "Nieuw afgelopen 2 weken",
                                 captionTrailing = HomeLogic.airingTime(card.programme.start, now),
+                                backdropIcon = Icons.Filled.SmartDisplay,
                                 onClick = { playNewProgramme(card) },
                             )
                         }
@@ -1641,6 +1649,79 @@ private fun HomeSection(
 }
 
 /**
+ * De achtergrond van een kaart zonder beeld (Apple: `VeyraProgrammeBackdrop`,
+ * `Shared/Components/VeyraProgrammeBackdrop.swift`): een verloop in een vaste blauw-cyaan-paarse
+ * tint uit het zaadje [seed], een zachte cyaan lichtvlek rechtsboven (en bij live een rode
+ * linksonder), en een groot bleek symbool of logo schuin rechtsboven. Zo is een kaart zonder
+ * poster of achtergrond geen kale vulling.
+ */
+@Composable
+private fun ProgrammeBackdrop(
+    seed: String,
+    isLive: Boolean,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val w = maxWidth
+        val h = maxHeight
+        val side = minOf(w, h)
+        val density = LocalDensity.current
+        val top = Color.hsv(HomeBackdrop.hue(seed) * 360f, 0.55f, 0.34f)
+        val bottom = Color.hsv(HomeBackdrop.accentHue(seed) * 360f, 0.70f, 0.12f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.linearGradient(listOf(top, bottom))),
+        )
+        // Zachte lichtvlek als radiaal verloop (Apple's `glow`: geen dure blur per kaart).
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0f to VeyraColors.cyan.copy(alpha = 0.14f),
+                            0.5f to VeyraColors.cyan.copy(alpha = 0.115f),
+                            0.82f to VeyraColors.cyan.copy(alpha = 0.042f),
+                            1f to Color.Transparent,
+                        ),
+                        center = with(density) { Offset((w * 0.78f).toPx(), (h * 0.20f).toPx()) },
+                        radius = with(density) { (side * 0.65f).toPx() },
+                    ),
+                ),
+        )
+        if (isLive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0f to VeyraColors.red.copy(alpha = 0.20f),
+                                0.5f to VeyraColors.red.copy(alpha = 0.164f),
+                                0.82f to VeyraColors.red.copy(alpha = 0.06f),
+                                1f to Color.Transparent,
+                            ),
+                            center = with(density) { Offset((w * 0.20f).toPx(), (h * 0.84f).toPx()) },
+                            radius = with(density) { (side * 0.45f).toPx() },
+                        ),
+                    ),
+            )
+        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.08f),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(x = w * 0.24f, y = -h * 0.05f)
+                .size(side * 0.55f),
+        )
+    }
+}
+
+/**
  * De brede kaart van Home, zoals Apple's kaart op de Now-pagina (`VeyraNowScreen.card`): 230
  * punten breed, met boven het beeld een labelregel (soort links in cyaan, tijd rechts in wit),
  * daaronder het 16:9-beeld in de eigen postervorm met een donker verloop aan de onderkant, en
@@ -1673,6 +1754,8 @@ private fun WideCard(
     watchProgress: Float? = null,
     /** Streamingdienst: het logo past in de kaart in plaats van het beeld te vullen (Apple: `artFills: false`). */
     logoFit: Boolean = false,
+    /** Symbool op de programma-achtergrond als er geen beeld is (Apple: `artView(icon:)`). */
+    backdropIcon: ImageVector = Icons.Filled.PlayArrow,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
@@ -1760,16 +1843,36 @@ private fun WideCard(
                 .clip(artShape)
                 .background(VeyraFrame.fill),
         ) {
+            // Zonder beeld (of met alleen een logo): een eigen achtergrond in de huisstijl
+            // (Apple: `VeyraProgrammeBackdrop` in `artView` zodra `url == nil || !fills`).
+            if (artUrl == null) {
+                ProgrammeBackdrop(
+                    seed = title,
+                    isLive = captionTagLive,
+                    icon = backdropIcon,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             if (logoFit || (artUrl == null && logoUrl != null)) {
                 // Een streaminglogo of clearlogo is een merk op een transparante ondergrond: passend
                 // in de kaart (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
-                RemoteImage(
-                    url = artUrl ?: logoUrl,
-                    contentDescription = title,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 26.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
+                val logo = artUrl ?: logoUrl
+                if (logo != null) {
+                    RemoteImage(
+                        url = logo,
+                        contentDescription = title,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 26.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                } else {
+                    Icon(
+                        imageVector = backdropIcon,
+                        contentDescription = null,
+                        tint = VeyraColors.cyan,
+                        modifier = Modifier.align(Alignment.Center).size(26.dp),
+                    )
+                }
+            } else if (artUrl != null) {
                 RemoteImage(
                     url = artUrl,
                     contentDescription = title,
