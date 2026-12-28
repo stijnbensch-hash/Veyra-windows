@@ -224,29 +224,26 @@ fun SportsScreen(
                 // Kop met het cyaan streepje onder "Sport", zoals Apple's identity header.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(VeyraColors.cyan))
+                    // Apple's identity header (VeyraSportsHome): eyebrow 14 bold, getrackt 2.
                     Text(
                         text = "VEYRA SPORT",
                         color = VeyraColors.cyan.copy(alpha = 0.9f),
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp,
+                        letterSpacing = 2.sp,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Sport",
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    VeyraButton(text = "Verversen", onClick = { reloadKey += 1 })
-                }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Sport",
+                    color = Color.White,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(8.dp))
                 Box(
                     Modifier
-                        .width(44.dp)
+                        .width(40.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(50))
                         .background(VeyraColors.cyan.copy(alpha = 0.7f)),
