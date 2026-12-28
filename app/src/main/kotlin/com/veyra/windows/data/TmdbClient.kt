@@ -819,7 +819,9 @@ class TmdbClient(
         if (id <= 0) return emptyList()
         val path = if (kind == MediaKind.Movie) "movie/$id/reviews" else "tv/$id/reviews"
         return runCatching {
-            val dto = json.decodeFromString<TmdbReviewsDto>(get(path, emptyMap()))
+            // Reviews zijn bij TMDB Engelstalig; met `language=nl-NL` filtert TMDB ze praktisch
+            // allemaal weg en bleef de sectie leeg. Apple vraagt ze daarom altijd in het Engels op.
+            val dto = json.decodeFromString<TmdbReviewsDto>(get(path, mapOf("language" to "en-US")))
             dto.results.mapNotNull { r ->
                 val content = Review.plainText(r.content)
                 if (content.isBlank()) return@mapNotNull null
