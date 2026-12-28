@@ -410,13 +410,13 @@ private fun TraktRowsList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         titles.forEach { title ->
+            // Apple's `TraktEntryLabel` in een `VeyraList`: een kale lijstregel met 24 tussen
+            // het icoon en de tekst en 10 boven/onder, zonder kaartvlak.
             Row(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 // Apple's `TraktEntryLabel`: film- of televisie-icoon links, daar de titel en de onderregel.
                 Icon(

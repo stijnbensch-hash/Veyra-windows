@@ -200,13 +200,13 @@ private fun SimklRowsList(
     ) {
         entries.forEach { entry ->
             val item = SimklTitles.item(entry)
+            // Apple's `SimklEntryLabel` in een `VeyraList`: een kale lijstregel met 24 tussen
+            // het icoon en de tekst en 10 boven/onder, zonder kaartvlak.
             Row(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 820.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.045f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 // Apple's `SimklEntryLabel`: film- of televisie-icoon links naast de titel.
                 Icon(
