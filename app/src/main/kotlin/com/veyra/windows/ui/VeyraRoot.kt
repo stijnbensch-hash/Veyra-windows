@@ -1135,6 +1135,7 @@ fun VeyraRoot(
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
                                     client = client,
+                                    watchMemory = watchMemoryStore,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),
                                     accounts = accounts,

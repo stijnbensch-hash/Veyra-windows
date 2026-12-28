@@ -160,6 +160,8 @@ fun SettingsScreen(
     streamingStore: StreamingStore,
     openPrivacyRequest: Int = 0,
     openAboutRequest: Int = 0,
+    /** Kijkgeheugen, voor "Kijkgeheugen wissen" onder Home > Veyra Now (Apple: `VeyraNowSettingsView` > Kijkgeheugen). */
+    watchMemory: com.veyra.windows.data.personal.WatchMemoryStore? = null,
     updater: UpdateController,
     trakt: TraktController,
     simkl: SimklController,
@@ -179,6 +181,8 @@ fun SettingsScreen(
     // Apple's SettingsView is een lijst met kaarten per onderwerp die naar een eigen pagina leidt
     // (`NavigationStack`). `null` is het overzicht; een pagina is de detailweergave.
     var page by remember { mutableStateOf<SettingsPage?>(null) }
+    var memoryRevision by remember { mutableIntStateOf(0) }
+    val memoryEntries = remember(watchMemory, personalVersion, memoryRevision) { watchMemory?.all().orEmpty() }
     var searchQuery by remember { mutableStateOf("") }
     LaunchedEffect(openPrivacyRequest) {
         if (openPrivacyRequest > 0) {
@@ -751,9 +755,38 @@ fun SettingsScreen(
                                     onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
                                 )
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Kijkgeheugen",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Welke soorten rijen Veyra Now op Home toont.",
+                                text = if (memoryEntries.isEmpty()) {
+                                    "Nog niets onthouden."
+                                } else {
+                                    "${memoryEntries.size} titel(s) onthouden, waarvan ${memoryEntries.count { it.pinned }} die je volgt."
+                                },
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            if (memoryEntries.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                VeyraButton(
+                                    text = "Kijkgeheugen wissen",
+                                    prominent = false,
+                                    onClick = {
+                                        watchMemory?.clear()
+                                        memoryRevision += 1
+                                        onPersonalChange()
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Welke soorten rijen Veyra Now op Home toont. Wissen verwijdert wat Veyra onthoudt van titels die je volgt; je kijkgeschiedenis blijft bestaan.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

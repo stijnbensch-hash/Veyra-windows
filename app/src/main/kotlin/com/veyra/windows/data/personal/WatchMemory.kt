@@ -105,6 +105,11 @@ class WatchMemoryStore(
         save(WatchMemoryData(current.map { if (it.key == key) it.copy(pinned = false) else it }))
     }
 
+    /** Wist het hele kijkgeheugen (Apple: `VeyraWatchMemory.clear()`), ook de gevolgde titels. */
+    fun clear() {
+        save(WatchMemoryData())
+    }
+
     /** Gevolgde series met een TMDB-id, voor "Binnenkort" op Home. */
     fun pinnedSeries(): List<WatchMemoryEntry> = load().entries.filter {
         it.pinned && it.kind == "series" && (it.tmdbId ?: 0L) > 0L
