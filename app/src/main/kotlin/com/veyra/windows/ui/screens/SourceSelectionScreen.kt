@@ -9,9 +9,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,8 +24,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.MaterialTheme
+import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,14 +41,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
@@ -49,43 +68,59 @@ import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.LibraryService
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.PlayableSource
-import com.veyra.windows.data.servers.ServerAddress
 import com.veyra.windows.data.servers.SourceDiagnostic
 import com.veyra.windows.data.servers.SourceLookupResult
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
+import com.veyra.windows.data.servers.formatSizeBytes
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.PlaybackTarget
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
-import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.VeyraEmptyState
-import com.veyra.windows.ui.VeyraLoading
-import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
-private val resolutionOrder = listOf("2160p", "1080p", "720p", "576p", "480p", "360p")
+/**
+ * De klassen uit Apple's `VeyraResolutionClass` (ReleaseNameParser.swift): de tweede rij knoppen in
+ * "Selecteer bron" (4K, FHD of HD binnen de gekozen groep). Lager of onbekend staat alleen onder "Alle".
+ */
+private enum class ResolutionClass(val label: String) {
+    FourK("4K"),
+    Fhd("FHD"),
+    Hd("HD"),
+}
 
-private fun resolutionOf(source: PlayableSource): String? {
-    val text = listOfNotNull(source.name, source.description, source.releaseName).joinToString(" ").lowercase()
+private fun resolutionClass(source: PlayableSource): ResolutionClass? {
+    val text = listOfNotNull(source.name, source.releaseName).joinToString(" ")
+    val words = text.uppercase().split(Regex("[^A-Z0-9]+")).filter { it.isNotEmpty() }.toSet()
+    val iptv = source.group.equals("IPTV", ignoreCase = true)
     return when {
-        Regex("\\b(2160p|4k|uhd)\\b").containsMatchIn(text) -> "2160p"
-        Regex("\\b1080p\\b").containsMatchIn(text) -> "1080p"
-        Regex("\\b720p\\b").containsMatchIn(text) -> "720p"
-        Regex("\\b576p\\b").containsMatchIn(text) -> "576p"
-        Regex("\\b480p\\b").containsMatchIn(text) -> "480p"
-        Regex("\\b360p\\b").containsMatchIn(text) -> "360p"
+        words.any { it == "4K" || it == "UHD" || it == "2160P" } -> ResolutionClass.FourK
+        words.any { it == "FHD" || it == "1080P" || it == "1080I" } -> ResolutionClass.Fhd
+        "720P" in words || (iptv && "HD" in words) -> ResolutionClass.Hd
         else -> null
     }
 }
 
+private fun isIptvSource(source: PlayableSource): Boolean =
+    source.group.equals("IPTV", ignoreCase = true) || source.serverId.startsWith("iptv-")
+
+/** De filterknoppen boven de bronlijst (Apple: `SourceSelectionView.SourceFilter`). */
+private sealed interface SourceFilter {
+    data object All : SourceFilter
+    data object Iptv : SourceFilter
+    data class Group(val name: String) : SourceFilter
+}
+
 /**
- * "Selecteer bron" (Apple: `SourceSelectionView`, zonder autostart): zoekt bij alle ingeschakelde
- * mediaservers tegelijk naar directe bronnen, groepeert ze per herkomst, verbergt wat de formaatfilters
- * uitsluiten en toont onderaan "Waarom geen bron van mijn server?" met per server wat er gebeurde.
+ * "Selecteer bron" gelijk aan Apple's `SourceSelectionView` (iOS/iPadOS/macOS): het brede beeld van de
+ * titel rechts als achtergrond (`VeyraSourceHeroBackdrop`), de kop "Selecteer bron" met de
+ * mediobeschrijving en het clearlogo rechtsboven, de filterknoppen (Alle, herkomsten, IPTV) en de
+ * kwaliteitsrij (4K/FHD/HD) binnen een groep, en de bronnen als kaarten in `VeyraRadius.posterShape`.
+ * Een klik op een bron start meteen het afspelen; met "Eerste bron automatisch selecteren" telt een
+ * korte klok af met de knop "Zelf kiezen".
  */
 @Composable
 fun SourceSelectionScreen(
@@ -95,7 +130,8 @@ fun SourceSelectionScreen(
     sourceOrderStore: SourceOrderStore,
     resolver: SourceResolver,
     iptvProviders: List<IptvProvider> = emptyList(),
-    onBack: () -> Unit,
+    client: TmdbClient? = null,
+    autoSelectFirstSource: Boolean = false,
     onOpenSettings: () -> Unit,
     onPlay: (PlayableSource) -> Unit,
 ) {
@@ -107,14 +143,23 @@ fun SourceSelectionScreen(
     var attempt by remember(target) { mutableIntStateOf(0) }
     var retryForce by remember(target) { mutableStateOf(false) }
     var loading by remember(target) { mutableStateOf(true) }
+    var hasLoaded by remember(target) { mutableStateOf(false) }
     var result by remember(target) { mutableStateOf<SourceLookupResult?>(null) }
     var directSources by remember(target) { mutableStateOf<List<PlayableSource>>(emptyList()) }
     var iptvSources by remember(target) { mutableStateOf<List<PlayableSource>>(emptyList()) }
     var error by remember(target) { mutableStateOf<String?>(null) }
+    var logoUrl by remember(target) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(target) {
+        val tmdb = target.query.tmdbId?.toInt()?.takeIf { it > 0 } ?: return@LaunchedEffect
+        val kind = if (target.query.isEpisode || target.query.isSeries) MediaKind.Series else MediaKind.Movie
+        logoUrl = runCatching { client?.logoUrl(kind, tmdb, target.title) }.getOrNull()
+    }
 
     LaunchedEffect(target, accountsKey, attempt) {
         if (!hasSearch) {
             loading = false
+            hasLoaded = true
             result = SourceLookupResult(emptyList(), emptyList())
             directSources = emptyList()
             iptvSources = emptyList()
@@ -155,434 +200,750 @@ fun SourceSelectionScreen(
             error = failure.message ?: "Zoeken naar bronnen lukte niet."
         } finally {
             loading = false
+            hasLoaded = true
         }
     }
 
     val allSources = (directSources + result?.sources.orEmpty() + iptvSources).distinctBy { it.id }
     val visibleSources = allSources.filterNot { FormatFilterRules.hiddenBy(it, formatFilters) }
-    val hiddenCount = allSources.size - visibleSources.size
-    val originNames = visibleSources.map { it.originLabel }.distinct()
+    val hiddenSources = allSources.filter { FormatFilterRules.hiddenBy(it, formatFilters) }
+    val originNames = visibleSources.filterNot(::isIptvSource).map { it.originLabel }.distinct()
     val origins = remember(originNames) { sourceOrderStore.sortOrigins(originNames) }
     LaunchedEffect(allSources.map { it.originLabel }.distinct()) {
         sourceOrderStore.register(allSources.map { it.originLabel })
     }
-    var selectedOrigin by remember(target) { mutableStateOf<String?>(null) }
-    val activeOrigin = selectedOrigin?.takeIf { it in origins }
-    val base = if (activeOrigin == null) visibleSources else visibleSources.filter { it.originLabel == activeOrigin }
-    val resolutions = resolutionOrder.filter { label -> base.any { resolutionOf(it) == label } }
-    var selectedResolution by remember(target) { mutableStateOf<String?>(null) }
-    val activeResolution = selectedResolution?.takeIf { it in resolutions }
-    val rawShown = if (activeResolution == null) base else base.filter { resolutionOf(it) == activeResolution }
+
+    var selectedFilter by remember(target) { mutableStateOf<SourceFilter>(SourceFilter.All) }
+    val activeFilter: SourceFilter = when (val current = selectedFilter) {
+        SourceFilter.All -> SourceFilter.All
+        SourceFilter.Iptv -> SourceFilter.Iptv
+        is SourceFilter.Group -> if (current.name in origins) current else SourceFilter.All
+    }
+    val base = when (activeFilter) {
+        SourceFilter.All -> visibleSources
+        SourceFilter.Iptv -> visibleSources.filter(::isIptvSource)
+        is SourceFilter.Group -> {
+            val name = (activeFilter as SourceFilter.Group).name
+            visibleSources.filter { !isIptvSource(it) && it.originLabel == name }
+        }
+    }
+    val foundResolutions = base.mapNotNull(::resolutionClass).distinct()
+    val presentedResolutions = if (activeFilter != SourceFilter.All && foundResolutions.size > 1) {
+        ResolutionClass.entries.filter { it in foundResolutions }
+    } else {
+        emptyList()
+    }
+    var selectedResolution by remember(target) { mutableStateOf<ResolutionClass?>(null) }
+    val activeResolution = selectedResolution?.takeIf { it in presentedResolutions }
+    val rawShown = if (activeResolution == null) base else base.filter { resolutionClass(it) == activeResolution }
     val shownSources = remember(rawShown) { sourceOrderStore.sortSources(rawShown) }
-    var selectedId by remember(target) { mutableStateOf<String?>(null) }
-    val selectedSource = shownSources.firstOrNull { it.id == selectedId }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
-    ) {
-        Column(Modifier.widthIn(max = 980.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                VeyraBackButton(onBack)
-            }
-            Spacer(Modifier.height(14.dp))
-            SourceHero(target)
+    // "Eerste bron automatisch selecteren": kort aftellen met de knop "Zelf kiezen" (Apple: `VeyraAutoSourceCountdown`).
+    var autoCountdown by remember(target) { mutableStateOf<Int?>(null) }
+    var autoCancelled by remember(target) { mutableStateOf(false) }
+    var autoStarted by remember(target) { mutableStateOf(false) }
+    val choose: (PlayableSource) -> Unit = { source ->
+        autoCancelled = true
+        autoCountdown = null
+        onPlay(source)
+    }
+    LaunchedEffect(loading, hasLoaded, autoSelectFirstSource) {
+        if (loading || !hasLoaded || autoStarted || autoCancelled || !autoSelectFirstSource || shownSources.isEmpty()) {
+            return@LaunchedEffect
+        }
+        autoStarted = true
+        val first = shownSources.first()
+        var left = 3
+        autoCountdown = left
+        while (left > 0 && !autoCancelled) {
+            delay(1000)
+            if (autoCancelled) break
+            left -= 1
+            autoCountdown = if (left > 0) left else null
+        }
+        if (!autoCancelled && left == 0) onPlay(first)
+    }
 
-            Spacer(Modifier.height(18.dp))
-            if (!hasSearch) {
-                VeyraEmptyState(
-                    title = "Nog geen mediaservers",
-                    message = "Koppel je eigen mediaserver, zoals Jellyfin, Emby, Plex of een WebDAV-map. Daarna zoekt Veyra bij elke titel naar direct afspeelbare bronnen en laat het zien waarom een server niets gaf. Een IPTV-film of -serie vindt Veyra ook via je Xtream-portal in Live tv.",
-                ) {
-                    VeyraButton("Mediaservers beheren", onOpenSettings)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 720.dp
+        // Het brede beeld van de titel als kolom tegen de rechterrand (Apple: `VeyraSourceHeroBackdrop`).
+        SourceHeroBackdrop(url = target.backdropUrl, headers = target.imageHeaders, wide = wide)
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 1280.dp)
+                .align(Alignment.TopCenter)
+                .padding(
+                    start = if (wide) 32.dp else 16.dp,
+                    end = if (wide) 32.dp else 16.dp,
+                    top = if (wide) 26.dp else 14.dp,
+                    bottom = 12.dp,
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 22.dp else 16.dp),
+        ) {
+            SourceHeader(
+                title = target.title,
+                description = target.mediaDescription,
+                logoUrl = logoUrl,
+                wide = wide,
+            )
+
+            autoCountdown?.let { remaining ->
+                AutoSourceBanner(remaining = remaining) {
+                    autoCancelled = true
+                    autoCountdown = null
                 }
             }
 
-            if (hasSearch && loading && result == null) {
-                val searchLabel = when {
-                    enabled.isNotEmpty() && iptvXtream.isNotEmpty() ->
-                        "Bronnen zoeken bij ${enabled.size} ${if (enabled.size == 1) "server" else "servers"} en IPTV…"
-                    enabled.isNotEmpty() ->
-                        "Bronnen zoeken bij ${enabled.size} ${if (enabled.size == 1) "server" else "servers"}…"
-                    else -> "Bronnen zoeken bij je IPTV-portals…"
-                }
-                VeyraLoading(searchLabel, Modifier.fillMaxWidth().height(180.dp))
-            } else if (hasSearch && error != null && result == null) {
-                VeyraEmptyState(
-                    title = "Zoeken mislukte",
-                    message = error ?: "Onbekende fout.",
-                ) {
-                    VeyraButton("Opnieuw zoeken", { attempt += 1 })
-                }
-            } else if (hasSearch) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = when {
-                            loading -> "Bronnen zoeken…"
-                            shownSources.isEmpty() -> "Geen bronnen om te tonen"
-                            shownSources.size == 1 -> "1 bron"
-                            else -> "${shownSources.size} bronnen"
-                        },
-                        style = MaterialTheme.typography.h4,
-                        color = Color.White,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (hiddenCount > 0) {
+            FilterBar(
+                filters = listOf(SourceFilter.All) + origins.map { SourceFilter.Group(it) } + SourceFilter.Iptv,
+                selected = activeFilter,
+                wide = wide,
+                loading = loading,
+                onSelect = { filter ->
+                    selectedFilter = filter
+                    selectedResolution = null
+                },
+                onRefresh = {
+                    retryForce = true
+                    attempt += 1
+                },
+            )
+
+            if (presentedResolutions.isNotEmpty()) {
+                ResolutionBar(
+                    resolutions = presentedResolutions,
+                    selected = activeResolution,
+                    wide = wide,
+                    onSelect = { selectedResolution = it },
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 12.dp),
+            ) {
+                when {
+                    !hasSearch -> {
+                        SourceStatusMessage(
+                            text = "Nog geen mediaservers",
+                            actionText = "Mediaservers beheren",
+                            onAction = onOpenSettings,
+                        ) {
                             Text(
-                                text = if (hiddenCount == 1) "1 verborgen door formaatfilters" else "$hiddenCount verborgen door formaatfilters",
-                                color = VeyraColors.faint,
-                                fontSize = 12.sp,
+                                text = "Koppel je eigen mediaserver, zoals Jellyfin, Emby, Plex of een WebDAV-map. Daarna zoekt Veyra bij elke titel naar direct afspeelbare bronnen en laat het zien waarom een server niets gaf. Een IPTV-film of -serie vindt Veyra ook via je Xtream-portal in Live tv.",
+                                color = VeyraColors.secondary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
                             )
                         }
-                        VeyraButton(
-                            text = if (loading) "Bezig…" else "Opnieuw zoeken",
-                            enabled = !loading,
-                            onClick = {
-                                retryForce = true
-                                attempt += 1
-                            },
+                    }
+
+                    loading && result == null && directSources.isEmpty() && iptvSources.isEmpty() -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(if (wide) 20.dp else 16.dp),
+                                color = VeyraColors.cyan,
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = "Beschikbare bronnen zoeken…",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = if (wide) 18.sp else 15.sp,
+                            )
+                        }
+                    }
+
+                    error != null && result == null -> {
+                        SourceStatusMessage(
+                            text = error ?: "Onbekende fout.",
+                            actionText = "Opnieuw proberen",
+                            onAction = { attempt += 1 },
                         )
                     }
-                }
-                Spacer(Modifier.height(12.dp))
 
-                if (origins.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SelectionChip(text = "Alle", active = activeOrigin == null) {
-                            selectedOrigin = null
-                            selectedResolution = null
-                            selectedId = null
-                        }
-                        origins.forEach { origin ->
-                            SelectionChip(text = origin, active = activeOrigin == origin) {
-                                selectedOrigin = if (activeOrigin == origin) null else origin
-                                selectedResolution = null
-                                selectedId = null
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                if (resolutions.size > 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Beeldkwaliteit", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        SelectionChip(text = "Alles", active = activeResolution == null) {
-                            selectedResolution = null
-                            selectedId = null
-                        }
-                        resolutions.forEach { label ->
-                            SelectionChip(text = label, active = activeResolution == label) {
-                                selectedResolution = if (activeResolution == label) null else label
-                                selectedId = null
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                if (allSources.isNotEmpty() && visibleSources.isEmpty() && hiddenCount > 0) {
-                    VeyraEmptyState(
-                        title = "Alle bronnen verborgen door formaatfilters",
-                        message = "Er ${if (allSources.size == 1) "is" else "zijn"} ${allSources.size} ${if (allSources.size == 1) "bron" else "bronnen"} gevonden, maar je formaatfilters verbergen ${if (allSources.size == 1) "hem" else "ze"}. Zet het filter uit om de bron weer te zien; Veyra hoeft niet opnieuw te zoeken.",
-                    ) {
-                        VeyraButton("Formaatfilters aanpassen", onOpenSettings)
-                    }
-                } else if (shownSources.isEmpty()) {
-                    VeyraEmptyState(
-                        title = if (loading) "Bronnen zoeken…" else "Geen bron gevonden",
-                        message = "Geen van je mediaservers of IPTV-portals heeft een direct afspeelbare bron voor deze titel. Bekijk hieronder per server wat er gebeurde.",
-                    ) {
-                        VeyraButton("Opnieuw zoeken", {
-                            retryForce = true
-                            attempt += 1
-                        })
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        shownSources.forEach { source ->
-                            SourceCard(
-                                source = source,
-                                selected = source.id == selectedId,
-                                onClick = { selectedId = if (selectedId == source.id) null else source.id },
-                            )
-                        }
-                    }
-                    if (hiddenCount > 0) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = if (hiddenCount == 1) {
-                                "1 bron is verborgen door je formaatfilters. Pas ze aan in Instellingen om die ook te zien."
+                    shownSources.isEmpty() -> {
+                        SourceStatusMessage(
+                            text = when (activeFilter) {
+                                SourceFilter.All -> "Geen afspeelbronnen gevonden."
+                                SourceFilter.Iptv -> "Geen IPTV-bronnen gevonden."
+                                is SourceFilter.Group -> "Geen bronnen gevonden voor ${(activeFilter as SourceFilter.Group).name}."
+                            },
+                            actionText = if (hasLoaded) "Opnieuw proberen" else null,
+                            onAction = if (hasLoaded) {
+                                {
+                                    retryForce = true
+                                    attempt += 1
+                                }
                             } else {
-                                "$hiddenCount bronnen zijn verborgen door je formaatfilters. Pas ze aan in Instellingen om ze ook te zien."
+                                null
                             },
-                            color = VeyraColors.faint,
-                            fontSize = 12.sp,
                         )
+                        FormatFilterNotice(hiddenSources = hiddenSources, formatFilters = formatFilters)
+                        DiagnosticsFooter(diagnostics = result?.diagnostics.orEmpty())
                     }
-                    selectedSource?.let { source ->
-                        Spacer(Modifier.height(14.dp))
-                        ChosenSourcePanel(
-                            source = source,
-                            onClear = { selectedId = null },
-                            onPlay = { onPlay(source) },
-                        )
-                    }
-                }
 
-                val diagnostics = result?.diagnostics.orEmpty()
-                if (diagnostics.isNotEmpty()) {
-                    Spacer(Modifier.height(18.dp))
-                    DiagnosticsPanel(diagnostics = diagnostics, startOpen = allSources.isEmpty())
+                    else -> {
+                        shownSources.forEach { source ->
+                            SourceRow(source = source, wide = wide, onClick = { choose(source) })
+                        }
+                        FormatFilterNotice(hiddenSources = hiddenSources, formatFilters = formatFilters)
+                        DiagnosticsFooter(
+                            diagnostics = result?.diagnostics.orEmpty(),
+                            showAlways = visibleSources.none { !isIptvSource(it) },
+                        )
+                    }
                 }
-                Spacer(Modifier.height(ScreenPadding))
-            } else {
-                Spacer(Modifier.height(ScreenPadding))
+            }
+        }
+    }
+}
+
+/** Het brede beeld rechts, met een horizontale en verticale mask zoals Apple's `VeyraSourceHeroBackdrop`. */
+@Composable
+private fun SourceHeroBackdrop(url: String?, headers: Map<String, String>, wide: Boolean) {
+    val imageWidthFactor = if (wide) 0.72f else 1f
+    val opacity = if (wide) 0.55f else 0.55f * 0.7f
+    Box(Modifier.fillMaxSize()) {
+        if (!url.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(imageWidthFactor)
+                    .align(Alignment.CenterEnd)
+                    .alpha(opacity)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                (if (wide) 0.20f else 0f) to Color.Black.copy(alpha = 0.18f),
+                                (if (wide) 0.38f else 0.40f) to Color.Black.copy(alpha = 0.62f),
+                                (if (wide) 0.58f else 1f) to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Black,
+                                0.60f to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                RemoteImage(
+                    url = url,
+                    headers = headers,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SourceHero(target: PlaybackTarget) {
-    val shape = RoundedCornerShape(20.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(176.dp)
-            .clip(shape)
-            .border(0.5.dp, androidx.compose.ui.graphics.SolidColor(VeyraColors.cyan.copy(alpha = 0.30f)), shape),
-    ) {
-        RemoteImage(
-            url = target.backdropUrl,
-            headers = target.imageHeaders,
-            contentDescription = target.title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xFF070B11).copy(alpha = 0.92f), Color(0xFF070B11).copy(alpha = 0.35f)),
-                ),
-            ),
-        )
-        Column(
-            modifier = Modifier.align(Alignment.CenterStart).padding(22.dp).widthIn(max = 620.dp),
+private fun SourceHeader(title: String, description: String, logoUrl: String?, wide: Boolean) {
+    if (wide) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Text("SELECTEER BRON", color = VeyraColors.cyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp)
-            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Selecteer bron",
+                    color = Color.White,
+                    fontSize = 38.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 44.sp,
+                )
+                Text(
+                    text = description,
+                    color = Color.White.copy(alpha = 0.58f),
+                    fontSize = 16.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Clearlogo(title = title, logoUrl = logoUrl, width = 380.dp, height = 92.dp, fontSize = 28)
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Selecteer bron",
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 36.sp,
+                )
+                Text(
+                    text = description,
+                    color = Color.White.copy(alpha = 0.58f),
+                    fontSize = 14.sp,
+                )
+            }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                Clearlogo(title = title, logoUrl = logoUrl, width = 220.dp, height = 58.dp, fontSize = 22)
+            }
+        }
+    }
+}
+
+/** Rechts uitgelijnd clearlogo met de titel als terugval (Apple: `VeyraClearLogo`). */
+@Composable
+private fun Clearlogo(title: String, logoUrl: String?, width: Dp, height: Dp, fontSize: Int) {
+    Box(Modifier.size(width, height), contentAlignment = Alignment.CenterEnd) {
+        if (logoUrl != null) {
+            RemoteImage(
+                url = logoUrl,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterEnd,
+            )
+        } else {
             Text(
-                text = target.title,
-                style = MaterialTheme.typography.h1,
+                text = title,
                 color = Color.White,
+                fontSize = fontSize.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
             )
-            target.subtitle?.let { subtitle ->
-                Spacer(Modifier.height(4.dp))
-                Text(subtitle, color = VeyraColors.secondary, fontSize = 14.sp)
-            }
         }
     }
 }
 
 @Composable
-private fun SelectionChip(text: String, active: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
+private fun FilterBar(
+    filters: List<SourceFilter>,
+    selected: SourceFilter,
+    wide: Boolean,
+    loading: Boolean,
+    onSelect: (SourceFilter) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        filters.forEach { filter ->
+            val label = when (filter) {
+                SourceFilter.All -> "Alle"
+                SourceFilter.Iptv -> "IPTV"
+                is SourceFilter.Group -> filter.name
+            }
+            PillChip(
+                text = label,
+                selected = filter == selected,
+                fontSize = if (wide) 18 else 15,
+                horizontalPadding = if (wide) 22 else 15,
+                verticalPadding = if (wide) 12 else 10,
+            ) { onSelect(filter) }
+        }
+        // De Mac heeft geen veeggebaar en krijgt een "Ververs"-knop (Apple: `refreshChip`).
+        val interaction = remember { MutableInteractionSource() }
+        val hovered by interaction.collectIsHoveredAsState()
+        Row(
+            modifier = Modifier
+                .alpha(if (loading) 0.5f else 1f)
+                .clip(RoundedCornerShape(50))
+                .hoverable(interaction)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = !loading,
+                    onClick = onRefresh,
+                )
+                .border(
+                    width = 1.5.dp,
+                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                    shape = RoundedCornerShape(50),
+                )
+                .padding(horizontal = 22.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = "Ververs",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text("Ververs", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun ResolutionBar(
+    resolutions: List<ResolutionClass>,
+    selected: ResolutionClass?,
+    wide: Boolean,
+    onSelect: (ResolutionClass?) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ResolutionChip(text = "Alle", selected = selected == null, wide = wide) { onSelect(null) }
+        resolutions.forEach { value ->
+            ResolutionChip(text = value.label, selected = selected == value, wide = wide) { onSelect(value) }
+        }
+    }
+}
+
+@Composable
+private fun ResolutionChip(text: String, selected: Boolean, wide: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .clip(shape)
             .background(
-                if (active) VeyraColors.cyan.copy(alpha = 0.22f)
-                else if (hovered) Color.White.copy(alpha = 0.09f)
-                else Color.White.copy(alpha = 0.045f),
+                if (selected) VeyraFrame.fill else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
                 shape,
             )
             .border(
-                width = if (active) 1.dp else 0.5.dp,
-                color = if (active) VeyraColors.cyan else Color.White.copy(alpha = 0.12f),
+                width = if (selected) 2.dp else 1.5.dp,
+                brush = if (selected) VeyraFrame.active else VeyraFrame.resting,
                 shape = shape,
             )
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = if (wide) 16.dp else 12.dp, vertical = if (wide) 8.dp else 7.dp),
     ) {
         Text(
             text = text,
-            color = if (active) Color.White else VeyraColors.secondary,
-            fontSize = 13.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = Color.White,
+            fontSize = if (wide) 15.sp else 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         )
     }
 }
 
 @Composable
-private fun SourceCard(source: PlayableSource, selected: Boolean, onClick: () -> Unit) {
+private fun PillChip(
+    text: String,
+    selected: Boolean,
+    fontSize: Int,
+    horizontalPadding: Int,
+    verticalPadding: Int,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(50)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = RoundedCornerShape(16.dp)
-    val tags = FormatFilterRules.keysFor(source).map { FormatFilters.short(it) }
-    Column(
+    val highlighted = selected || hovered
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
             .clip(shape)
-            .veyraCard(active = selected || hovered, radius = 16.dp)
+            .background(
+                if (highlighted) VeyraFrame.fill else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)),
+                shape,
+            )
+            .border(
+                width = if (highlighted) 2.dp else 1.5.dp,
+                brush = if (highlighted) VeyraFrame.active else VeyraFrame.resting,
+                shape = shape,
+            )
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = horizontalPadding.dp, vertical = verticalPadding.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            VeyraPill(text = source.originLabel.uppercase(), color = VeyraColors.cyan)
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = fontSize.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+        )
+    }
+}
+
+/** Eén bron als kaart in `VeyraRadius.posterShape`; een klik speelt meteen af (Apple: `sourceRow`). */
+@Composable
+private fun SourceRow(source: PlayableSource, wide: Boolean, onClick: () -> Unit) {
+    val shape = VeyraPosterShape
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val tags = FormatFilterRules.keysFor(source).map { FormatFilters.short(it) }
+    val size = formatSizeBytes(source.sizeBytes)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(shape)
+            .background(
+                if (hovered) Brush.horizontalGradient(listOf(VeyraColors.cyan.copy(alpha = 0.14f), VeyraColors.cyan.copy(alpha = 0.14f)))
+                else VeyraFrame.fill,
+                shape,
+            )
+            .border(
+                width = if (hovered) 2.dp else 1.dp,
+                brush = if (hovered) Brush.horizontalGradient(listOf(VeyraColors.cyan, VeyraColors.cyan)) else VeyraFrame.resting,
+                shape = shape,
+            )
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = if (wide) 22.dp else 13.dp, vertical = if (wide) 21.dp else 14.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(if (wide) 20.dp else 12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 9.dp else 7.dp),
+        ) {
+            Text(
+                text = source.name,
+                color = Color.White,
+                fontSize = if (wide) 22.sp else 17.sp,
+                lineHeight = if (wide) 28.sp else 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (source.description.isNotBlank()) {
+                Text(
+                    text = source.description,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = if (wide) 16.sp else 13.sp,
+                    lineHeight = if (wide) 22.sp else 18.sp,
+                )
+            }
+            Text(
+                text = sourceFooter(source),
+                color = VeyraColors.cyan.copy(alpha = 0.85f),
+                fontSize = if (wide) 13.sp else 11.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             if (tags.isNotEmpty()) {
-                tags.forEach { tag -> VeyraPill(text = tag, color = VeyraColors.amber) }
-            }
-            Spacer(Modifier.weight(1f))
-            if (selected) {
-                VeyraPill(text = "GEKOZEN", color = VeyraColors.green)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(if (wide) 9.dp else 6.dp),
+                ) {
+                    tags.forEach { tag -> FormatBadge(text = tag, wide = wide) }
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = source.name,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (source.description.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+        if (size != null) {
             Text(
-                text = source.description,
-                color = VeyraColors.secondary,
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                text = size,
+                color = Color.White.copy(alpha = if (hovered) 1f else 0.85f),
+                fontSize = if (wide) 17.sp else 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp),
             )
-        }
-        val release = source.releaseName?.takeIf { it.isNotBlank() && it != source.name }
-        if (release != null) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = release,
-                color = VeyraColors.faint,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        } else {
+            Icon(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                tint = if (hovered) Color.White else VeyraColors.cyan,
+                modifier = Modifier
+                    .padding(top = 9.dp)
+                    .size(if (wide) 21.dp else 16.dp),
             )
         }
     }
 }
 
+/** De herkomstregel onder de beschrijving (Apple: `sourceFooter`). */
+private fun sourceFooter(source: PlayableSource): String {
+    if (isIptvSource(source)) {
+        return if (source.serverName.isNotBlank()) "IPTV VOD · ${source.serverName}" else "IPTV VOD"
+    }
+    return source.originLabel
+}
+
+/** Een formaatbadge in de kleuren van Apple's waarschuwingsbadge (#4A3200 / #FFB020 / #FFD27A). */
 @Composable
-private fun ChosenSourcePanel(source: PlayableSource, onClear: () -> Unit, onPlay: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+private fun FormatBadge(text: String, wide: Boolean) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(Color(red = 0x4A / 255f, green = 0x32 / 255f, blue = 0f), shape)
+            .border(1.3.dp, Color(red = 0xFF / 255f, green = 0xB0 / 255f, blue = 0x20 / 255f), shape)
+            .padding(horizontal = if (wide) 11.dp else 8.dp, vertical = if (wide) 5.dp else 4.dp),
+    ) {
+        Text(
+            text = text,
+            color = Color(red = 0xFF / 255f, green = 0xD2 / 255f, blue = 0x7A / 255f),
+            fontSize = if (wide) 17.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Melding als formaatinstellingen bronnen weglieten (Apple: `formatFilterNotice`). */
+@Composable
+private fun FormatFilterNotice(hiddenSources: List<PlayableSource>, formatFilters: FormatFilters) {
+    if (hiddenSources.isEmpty()) return
+    val parts = hiddenSources
+        .flatMap { FormatFilterRules.keysFor(it) }
+        .filter { formatFilters.blocks(it) }
+        .distinct()
+        .map { FormatFilters.short(it) }
+    val count = hiddenSources.size
+    val noun = if (count == 1) "bron" else "bronnen"
+    val filters = if (parts.isEmpty()) "" else " (${parts.joinToString(", ")})"
+    Text(
+        text = "$count $noun verborgen door je formaatinstellingen$filters. Zet ze terug via Instellingen > Afspelen > Formaten.",
+        color = Color.White.copy(alpha = 0.55f),
+        fontSize = 15.sp,
+        modifier = Modifier.padding(vertical = 6.dp),
+    )
+}
+
+/** Geen bron gevonden, als glasvlak met "Opnieuw proberen" (Apple: `VeyraStatusMessage`). */
+@Composable
+private fun SourceStatusMessage(
+    text: String,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+    extra: (@Composable () -> Unit)? = null,
+) {
+    val shape = RoundedCornerShape(24.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .veyraCard(radius = 16.dp)
-            .padding(18.dp),
+            .background(Color.White.copy(alpha = 0.06f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Bron gekozen", style = MaterialTheme.typography.h4, color = Color.White)
-        Spacer(Modifier.height(6.dp))
-        Text(source.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-        if (source.description.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(source.description, color = VeyraColors.secondary, fontSize = 13.sp)
-        }
-        Spacer(Modifier.height(6.dp))
-        val host = ServerAddress.hostOf(source.url) ?: source.serverName
         Text(
-            text = "Herkomst: ${source.originLabel} · ${source.serverName} · adres: $host",
-            color = VeyraColors.faint,
-            fontSize = 12.sp,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Deze bron is opgehaald en klaar om af te spelen in de speler op libmpv.",
+            text = text,
             color = VeyraColors.secondary,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            VeyraButton("Afspelen", onPlay)
-            VeyraButton("Keuze wissen", onClear)
+        extra?.invoke()
+        if (actionText != null && onAction != null) {
+            VeyraButton(text = actionText, onClick = onAction, prominent = false)
         }
     }
 }
 
+/** Uitklapbare uitleg onder de lijst (Apple: `VeyraSourceDiagnosticsFooter`). */
 @Composable
-private fun DiagnosticsPanel(diagnostics: List<SourceDiagnostic>, startOpen: Boolean) {
-    var userExpanded by remember { mutableStateOf<Boolean?>(null) }
-    val open = userExpanded ?: startOpen
-    val shape = RoundedCornerShape(16.dp)
+private fun DiagnosticsFooter(diagnostics: List<SourceDiagnostic>, showAlways: Boolean = false) {
+    if (diagnostics.isEmpty()) return
+    val anyFound = diagnostics.any { it.state == DiagnosticState.Found }
+    if (!showAlways && anyFound) return
+    var expanded by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.045f), shape)
-            .border(0.5.dp, androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.10f)), shape)
-            .padding(16.dp),
+            .background(Color.White.copy(alpha = 0.06f), shape)
+            .padding(14.dp),
     ) {
-        Text(
-            text = (if (open) "▾  " else "▸  ") + "Waarom geen bron van mijn server?",
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.fillMaxWidth().clickable { userExpanded = !open }.padding(vertical = 4.dp),
-        )
-        if (open) {
-            Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MonitorHeart,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(17.dp),
+            )
+            Text(
+                text = "Waarom geen bron van mijn server?",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (expanded) {
+            Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 diagnostics.forEach { diagnostic ->
-                    val color = when (diagnostic.state) {
-                        DiagnosticState.Found -> VeyraColors.green
-                        DiagnosticState.MatchedNoSources -> VeyraColors.amber
-                        DiagnosticState.NotFound -> VeyraColors.secondary
-                        DiagnosticState.Failed -> VeyraColors.red
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            Modifier
-                                .padding(top = 5.dp)
-                                .size(8.dp)
-                                .background(color, androidx.compose.foundation.shape.CircleShape),
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = diagnostic.serverName,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "${diagnostic.serverName} · ${diagnostic.kind.label}",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = diagnostic.message,
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                            )
+                        val color = when (diagnostic.state) {
+                            DiagnosticState.Found -> VeyraColors.green
+                            DiagnosticState.MatchedNoSources -> VeyraColors.amber
+                            DiagnosticState.NotFound -> Color.White.copy(alpha = 0.70f)
+                            DiagnosticState.Failed -> VeyraColors.red
                         }
+                        Text(
+                            text = diagnostic.message,
+                            color = color,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+/** Melding over de aftelling heen (Apple: `VeyraAutoSourceBanner`). */
+@Composable
+private fun AutoSourceBanner(remaining: Int, onChooseSelf: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(red = 0.02f, green = 0.045f, blue = 0.065f).copy(alpha = 0.74f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Bolt,
+            contentDescription = null,
+            tint = VeyraColors.cyan,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = "Eerste bron wordt gekozen over $remaining s",
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        VeyraButton(text = "Zelf kiezen", onClick = onChooseSelf, prominent = false)
     }
 }

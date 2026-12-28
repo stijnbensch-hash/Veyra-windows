@@ -73,6 +73,8 @@ enum class HearingPreference(val label: String) {
 @Serializable
 data class PlaybackSettings(
     val autoNext: Boolean = true,
+    /** "Eerste bron automatisch selecteren": korte aftelling in "Selecteer bron" (Apple: `playback.autoSelectFirstSource`). */
+    val autoSelectFirstSource: Boolean = false,
     val countdownSeconds: Int = 10,
     val showSkipButtons: Boolean = true,
     /** Segmenttypes die stil worden overgeslagen: namen van [SkipSegmentType]. */

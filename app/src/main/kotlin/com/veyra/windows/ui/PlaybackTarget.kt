@@ -21,6 +21,18 @@ data class PlaybackTarget(
     val query: TitleQuery,
     val libraryItem: LibraryItem? = null,
 ) {
+    /**
+     * De regel onder "Selecteer bron" (Apple: `SourceSelectionView.mediaDescription`): het soort bron
+     * of, bij een aflevering, het seizoen en het afleveringsnummer.
+     */
+    val mediaDescription: String
+        get() = when {
+            query.isEpisode && query.season != null && query.episode != null ->
+                "Seizoen ${query.season} · Aflevering ${query.episode}"
+            query.isSeries || query.isEpisode -> "Beschikbare seriebronnen"
+            else -> "Beschikbare filmbronnen"
+        }
+
     companion object {
         fun catalog(item: CatalogItem): PlaybackTarget = PlaybackTarget(
             title = item.title,

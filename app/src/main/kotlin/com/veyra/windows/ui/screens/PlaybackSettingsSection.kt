@@ -69,6 +69,15 @@ fun PlaybackSettingsSection(
             }
         }
 
+        GroupLabel("Bronkeuze")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            VeyraChip(
+                text = "Eerste bron automatisch selecteren",
+                selected = settings.autoSelectFirstSource,
+                onClick = { onSettingsChange(settings.copy(autoSelectFirstSource = !settings.autoSelectFirstSource)) },
+            )
+        }
+
         GroupLabel("Overslaan")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             VeyraChip(

@@ -567,6 +567,9 @@ fun VeyraRoot(
                         liveOnFinished = null
                         liveStartedAt = null
                         playing = null
+                        // Terug uit de speler sluit ook "Selecteer bron", zodat de titel- of
+                        // afleveringspagina eronder direct in beeld komt (Apple: `returnToOrigin`).
+                        if (selection != null) selection = null
                         if (finished != null && started != null) {
                             val watched = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
                             runCatching { finished(watched) }
@@ -644,7 +647,8 @@ fun VeyraRoot(
                                 sourceOrderStore = sourceOrderStore,
                                 resolver = sourceResolver,
                                 iptvProviders = PrivacyFilter.visibleProviders(iptvStore.state.providers, privacyGate),
-                                onBack = { selection = null },
+                                client = client,
+                                autoSelectFirstSource = playbackSettings.autoSelectFirstSource,
                                 onOpenSettings = openSettings,
                                 onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
                             )
