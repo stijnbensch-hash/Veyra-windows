@@ -590,18 +590,37 @@ private fun SharedListDetail(
             else -> content!!.entries.forEach { entry ->
                 val item = KronixSocialRule.mediaItem(entry.contentID, entry.title, entry.poster)
                 val canRemove = content!!.canEdit && entry.mine
+                val isClip = KronixSocialRule.isMusicVideo(entry.contentID)
                 SocialCard(onClick = { item?.let(onOpenItem) }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SocialThumb(entry.poster, width = if (KronixSocialRule.isMusicVideo(entry.contentID)) 64.dp else 44.dp)
+                        // Een clip toont zijn hoes breed (72×40) en zijn clearlogo in de regel, net als Apple
+                        // (`KronixClipThumb`); een film of serie een gewone posterduim (44×66).
+                        SocialThumb(
+                            entry.poster,
+                            width = if (isClip) 72.dp else 44.dp,
+                            height = if (isClip) 40.dp else 66.dp,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = KronixSocialRule.displayTitle(entry.title, entry.contentID),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val clipLogo = if (isClip) KronixSocialRule.posterUrl(entry.logo) else null
+                            if (clipLogo != null) {
+                                Box(modifier = Modifier.height(26.dp)) {
+                                    RemoteImage(
+                                        url = clipLogo,
+                                        contentDescription = KronixSocialRule.displayTitle(entry.title, entry.contentID),
+                                        modifier = Modifier.height(26.dp),
+                                        contentScale = ContentScale.Fit,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = KronixSocialRule.displayTitle(entry.title, entry.contentID),
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             val credits = entry.credits
                             if (credits.isNotEmpty()) {
                                 Text(credits, color = VeyraColors.secondary, fontSize = 12.sp)
