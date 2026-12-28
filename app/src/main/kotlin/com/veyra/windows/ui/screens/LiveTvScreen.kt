@@ -278,6 +278,7 @@ fun LiveTvScreen(
             posterUrl = current?.iconUrl ?: channel.logoUrl,
             contentId = "live:${channel.id}",
             isLive = true,
+            epgProgrammes = guide[channel.id].orEmpty(),
         )
         store.rememberChannel(channel.id)
         onPlayLive(request) { watchedSeconds ->

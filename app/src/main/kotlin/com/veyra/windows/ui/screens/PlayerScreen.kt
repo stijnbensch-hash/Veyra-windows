@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -82,11 +83,12 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
 import com.veyra.windows.data.playback.LoadedSubtitle
@@ -130,6 +132,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.ui.window.Dialog
 
 /**
@@ -738,16 +745,22 @@ fun PlayerScreen(
                     .padding(top = 10.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val displayPosition = draggedFraction?.let { it * state.durationSeconds } ?: state.positionSeconds
-                if (request.isLive) {
-                    Text(
-                        text = "Streampositie",
-                        color = Color.White.copy(alpha = 0.70f),
-                        fontSize = 14.sp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                // Programmatijdbalk van de livezender (Apple: `LivePlayerEPGTimeline`): alleen wat de
+                // gids bij het openen van de speler al meegaf, nooit een netwerkverzoek tijdens het spelen.
+                if (request.isLive && request.epgProgrammes.isNotEmpty()) {
+                    LiveEpgTimeline(programmes = request.epgProgrammes)
                 }
+                val displayPosition = draggedFraction?.let { it * state.durationSeconds } ?: state.positionSeconds
                 if (state.durationSeconds > 0) {
+                    // Apple toont "Streampositie" alleen als er ook echt een tijdlijn is.
+                    if (request.isLive) {
+                        Text(
+                            text = "Streampositie",
+                            color = Color.White.copy(alpha = 0.70f),
+                            fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -755,9 +768,7 @@ fun PlayerScreen(
                         Text(
                             text = formatPlaybackTime(displayPosition),
                             color = Color.White,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = playerClockStyle,
                         )
                         TimelineBar(
                             modifier = Modifier.weight(1f),
@@ -771,23 +782,39 @@ fun PlayerScreen(
                         Text(
                             text = formatPlaybackTime(state.durationSeconds),
                             color = Color.White,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = playerClockStyle,
                         )
                     }
                 }
+                // Hoever de kijker achterloopt bij een zender met een tijdsvenster (Apple: `model.behindLive`).
+                // mpv kent geen aparte live-rand; het einde van het venster is de dichtstbijzijnde maat.
+                val liveBehind = if (request.isLive && state.durationSeconds > 0) {
+                    (state.durationSeconds - state.positionSeconds).coerceAtLeast(0.0)
+                } else {
+                    null
+                }
+                val canSeek = state.durationSeconds > 0
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Links alleen informatie (Apple: afleveringscode cyaan, LIVE in rood); rechts de ronde knoppen.
+                    // Links alleen informatie (Apple: afleveringscode cyaan, LIVE in rood, "N s achter"
+                    // oranje bij meer dan 5 seconden achterstand); rechts de ronde knoppen.
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         request.episodeCode?.let { code ->
                             Text(
                                 text = code,
                                 color = VeyraColors.cyan,
                                 fontSize = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
+                        if (liveBehind != null && liveBehind > 5.0) {
+                            Text(
+                                text = "${liveBehind.roundToInt()} s achter",
+                                color = VeyraColors.orange,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                             )
@@ -817,16 +844,15 @@ fun PlayerScreen(
                         lastInteraction += 1
                         controlsVisible = true
                     }
-                    PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
-                    PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
+                    // ±10 s: verborgen bij een livezender zonder tijdsvenster (Apple: `if !isLive || stepsLive`),
+                    // uitgeschakeld als er niets te zoeken valt (Apple: `.disabled(!macCanSeek && !stepsLive)`).
+                    if (!request.isLive || canSeek) {
+                        PlayerIconButton("10 seconden terug", Icons.Default.Replay10, enabled = canSeek) { seekBy(-10.0) }
+                        PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10, enabled = canSeek) { seekBy(10.0) }
+                    }
                     // "Naar live" alleen als er echt iets te doen is (Apple: `behind >= 3` seconden).
                     // mpv kent geen aparte live-rand; bij een zender met een tijdsvenster is de duur het
                     // einde ervan en zoeken we tot één seconde daarvan, net achter de live-rand.
-                    val liveBehind = if (request.isLive && state.durationSeconds > 0) {
-                        (state.durationSeconds - state.positionSeconds).coerceAtLeast(0.0)
-                    } else {
-                        null
-                    }
                     if (liveBehind != null && liveBehind >= 3.0) {
                         PlayerTextButton(
                             text = "Naar live",
@@ -1010,7 +1036,10 @@ fun PlayerScreen(
                             onClick = { rateMenuOpen = true },
                         )
                         DropdownMenu(expanded = rateMenuOpen, onDismissRequest = { rateMenuOpen = false }) {
-                            for (rate in PLAYBACK_RATES) {
+                            // Apple: `maxSupportedRate` is 1 op de live-route; een levende zender zonder
+                            // tijdsvenster houdt dus alleen 1× over.
+                            val allowedRates = PLAYBACK_RATES.filter { it <= if (request.isLive && !canSeek) 1f else 2f }
+                            for (rate in allowedRates) {
                                 DropdownMenuItem(onClick = {
                                     rateMenuOpen = false
                                     playbackRate = rate
@@ -1241,6 +1270,105 @@ private fun formatRate(rate: Float): String {
     return "$text×"
 }
 
+/** De klok in de balk: Apple's `.font(.system(size: 14, weight: .medium).monospacedDigit())` (tabellarische cijfers). */
+private val playerClockStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
+
+/** De kleine klok in de programmatijdbalk (Apple: `VeyraHomeFormat.locale`, uur en minuut). */
+private val epgClockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+
+/**
+ * Programmatijdbalk van een livezender (Apple: `LivePlayerEPGTimeline`). Bewust niet bedienbaar: een
+ * gidsprogramma zegt niets over de zoekmogelijkheden van de stream. De balk leest alleen de gids die
+ * bij het openen van de speler meekwam en werkt zichzelf elke 15 seconden bij, net als Apple's
+ * `TimelineView(.periodic(from: .now, by: 15))`.
+ */
+@Composable
+private fun LiveEpgTimeline(programmes: List<IptvProgramme>) {
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val current = programmes.firstOrNull { it.isOnAir(nowMs) }
+    val next = programmes.filter { it.start >= (current?.end ?: nowMs) }.minByOrNull { it.start }
+    fun clock(ms: Long): String = epgClockFormatter.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+    val epgTextStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val epgClockStyle = epgTextStyle.copy(fontFeatureSettings = "tnum")
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+        if (current != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("NU", color = VeyraColors.cyan, style = epgTextStyle)
+                Text(
+                    text = current.title,
+                    color = Color.White,
+                    style = epgTextStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${clock(current.start)}–${clock(current.end)}",
+                    color = Color.White.copy(alpha = 0.70f),
+                    style = epgClockStyle,
+                )
+            }
+            val duration = (current.end - current.start).toDouble()
+            val fraction = if (duration > 0) ((nowMs - current.start) / duration).coerceIn(0.0, 1.0).toFloat() else 0f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White.copy(alpha = 0.25f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .background(VeyraColors.red),
+                )
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(VeyraColors.red),
+                )
+                Text("LIVE", color = Color.White, style = epgTextStyle)
+                if (next == null) {
+                    Text(
+                        text = "Geen programmainformatie beschikbaar",
+                        color = Color.White.copy(alpha = 0.70f),
+                        style = epgTextStyle,
+                    )
+                }
+            }
+        }
+        if (next != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("HIERNA", color = VeyraColors.cyan, style = epgTextStyle)
+                Text(
+                    text = next.title,
+                    color = Color.White,
+                    style = epgTextStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = clock(next.start),
+                    color = Color.White.copy(alpha = 0.70f),
+                    style = epgClockStyle,
+                )
+            }
+        }
+    }
+}
+
 private enum class SleepChoice(val label: String, val minutes: Int?) {
     Off("Slaaptimer uit", null),
     Min15("Stopt na 15 min", 15),
@@ -1260,6 +1388,7 @@ private fun PlayerBarButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -1269,15 +1398,16 @@ private fun PlayerBarButton(
         modifier = modifier
             .height(32.dp)
             .widthIn(min = 34.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(Color.White.copy(alpha = if (hovered) 0.22f else 0.10f), shape)
+            .background(Color.White.copy(alpha = if (hovered && enabled) 0.22f else 0.10f), shape)
             .border(
                 width = if (active) 1.5.dp else 1.dp,
                 color = if (active) VeyraColors.cyan.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.16f),
                 shape = shape,
             )
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .hoverable(interaction, enabled = enabled)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1290,9 +1420,10 @@ private fun PlayerIconButton(
     description: String,
     icon: ImageVector,
     active: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    PlayerBarButton(description = description, onClick = onClick, active = active) {
+    PlayerBarButton(description = description, onClick = onClick, active = active, enabled = enabled) {
         Icon(
             imageVector = icon,
             contentDescription = description,

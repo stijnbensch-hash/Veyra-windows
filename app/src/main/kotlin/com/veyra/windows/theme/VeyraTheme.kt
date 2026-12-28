@@ -47,6 +47,8 @@ object VeyraColors {
     val ruby = Color(red = 0.56f, green = 0.02f, blue = 0.12f)
     val amber = Color(red = 0.96f, green = 0.82f, blue = 0.54f)
     val green = Color(red = 0.36f, green = 0.91f, blue = 0.58f)
+    /** Waarschuwingstekst in de spelerbalk (Apple: `.orange` voor "herstelt..." en "N s achter"). */
+    val orange = Color(red = 1.0f, green = 0.58f, blue = 0.0f)
     val surface = Color(red = 0.028f, green = 0.055f, blue = 0.078f)
     val secondary = Color.White.copy(alpha = 0.68f)
     val faint = Color.White.copy(alpha = 0.44f)

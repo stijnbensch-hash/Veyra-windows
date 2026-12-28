@@ -1,5 +1,6 @@
 package com.veyra.windows.data.playback
 
+import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.servers.PlayableSource
 import java.util.Locale
 
@@ -30,6 +31,12 @@ data class PlaybackRequest(
      * `LiveEpisodeWatch`, niet via `progress.json`.
      */
     val isLive: Boolean = false,
+    /**
+     * De gids van de zender zoals die al in het geheugen stond toen de speler openging (Apple:
+     * `PlayableSource.epgProgrammes`). De spelerbalk toont daaruit "NU" en "HIERNA"; tijdens het
+     * afspelen gaat de balk zelf nooit het netwerk op.
+     */
+    val epgProgrammes: List<IptvProgramme> = emptyList(),
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 
