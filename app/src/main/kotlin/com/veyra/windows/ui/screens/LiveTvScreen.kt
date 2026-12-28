@@ -21,10 +21,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -66,7 +78,6 @@ import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -199,6 +210,11 @@ fun LiveTvScreen(
     LaunchedEffect(privacyLocked, privacyState) { selected = null }
     var windowOffset by remember { mutableIntStateOf(0) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    // Apple's `displayMode`: "Kanalen" (platte lijst) of "Gids" (programmaraster), met de
+    // wisselknop in de werkbalkrij (`modeToggleButton`).
+    var channelListMode by remember { mutableStateOf(false) }
+    // Apple's `showFolders`: de mappenbalk verschijnt alleen op verzoek via de mappenknop.
+    var showFolders by remember { mutableStateOf(false) }
 
     val favorites = persisted.favoriteChannelIds
     val favoriteSet = remember(favorites) { favorites.toSet() }
@@ -322,44 +338,113 @@ fun LiveTvScreen(
         onOpenMultiview(channels, chosen.take(Multiview.MAX))
     }
 
+    val categoryTitle = when {
+        selectedFilter == "all" -> "Alle zenders"
+        selectedFilter == "fav" -> "Favorieten"
+        selectedFilter == "recent" -> "Recent geopend"
+        selectedFilter.startsWith("group:") -> selectedFilter.removePrefix("group:")
+        else -> persisted.folders.firstOrNull { LiveFolders.categoryId(it.id) == selectedFilter }?.title ?: "Kanalen"
+    }
+    val providerLabel = when (providers.size) {
+        0 -> "Geen provider"
+        1 -> providers.first().name
+        else -> "${providers.size} providers"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .verticalScroll(rememberScrollState()),
     ) {
         Column(Modifier.widthIn(max = 1500.dp).fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            // Apple's `toolbarHeader` (LiveTVView.swift): een cyaan streepje van 3 bij 26 naast
+            // "LIVE TV" (licht, 20, getrackt 3) en "JOUW PROGRAMMAGIDS" (10, cyaan 75%), daaronder
+            // een scrollende rij pillen met hetzelfde glas en dezelfde cyaan rand van 35%.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 10.dp),
             ) {
-                VeyraScreenHeader(
-                    title = "Live",
-                    subtitle = when {
-                        channels.isEmpty() -> "Tv-gids van je eigen IPTV-providers"
-                        else -> "${channels.size} ${if (channels.size == 1) "zender" else "zenders"} · bijgewerkt ${timeText(now)}"
-                    },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VeyraButton(
-                        text = if (loadingChannels || loadingGuide) "Vernieuwen…" else "Vernieuwen",
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .width(3.dp)
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(VeyraColors.cyan),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "LIVE TV",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Light,
+                            letterSpacing = 3.sp,
+                        )
+                        Text(
+                            text = "JOUW PROGRAMMAGIDS",
+                            color = VeyraColors.cyan.copy(alpha = 0.75f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.5.sp,
+                        )
+                    }
+                    if (channels.isNotEmpty()) {
+                        VeyraButton(text = "Multiview", enabled = channels.size >= Multiview.MIN, onClick = { startMultiview() })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LivePillButton(
+                        text = providerLabel,
+                        icon = Icons.Filled.SettingsInputAntenna,
+                        enabled = providers.isNotEmpty(),
+                        onClick = onOpenSettings,
+                    )
+                    LivePillButton(
+                        text = categoryTitle,
+                        icon = Icons.Filled.FormatListBulleted,
+                        selected = showCategoryManager,
+                        onClick = { showCategoryManager = !showCategoryManager },
+                    )
+                    LivePillIconButton(
+                        icon = if (channelListMode) Icons.Filled.GridView else Icons.Filled.ViewList,
+                        contentDescription = if (channelListMode) "Wissel naar programmagids" else "Wissel naar kanalenlijst",
+                        onClick = { channelListMode = !channelListMode },
+                    )
+                    LivePillButton(
+                        text = "Nu",
+                        icon = Icons.Filled.AccessTime,
+                        onClick = {
+                            windowOffset = 0
+                            selected = null
+                        },
+                    )
+                    LivePillIconButton(
+                        icon = Icons.Filled.Refresh,
+                        contentDescription = "Zenders en programmagids nu vernieuwen",
                         enabled = providers.isNotEmpty() && !loadingChannels && !loadingGuide,
                         onClick = {
                             forceRefresh = true
                             refreshTick += 1
                         },
                     )
-                    VeyraButton(
-                        text = "Multiview",
-                        enabled = channels.size >= Multiview.MIN,
-                        onClick = { startMultiview() },
+                    LivePillIconButton(
+                        icon = Icons.Filled.Folder,
+                        contentDescription = "Mijn mappen",
+                        selected = showFolders,
+                        onClick = { showFolders = !showFolders },
                     )
-                    VeyraButton(text = "Providers", onClick = onOpenSettings)
                 }
             }
-            Spacer(Modifier.height(14.dp))
-
+        }
+        Column(Modifier.widthIn(max = 1500.dp).fillMaxWidth().padding(horizontal = ScreenPadding)) {
             if (providers.isEmpty() && !loadingChannels) {
                 VeyraEmptyState(
                     title = "Nog geen IPTV-provider",
@@ -414,32 +499,9 @@ fun LiveTvScreen(
             )
             Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                filterOptions.forEach { option ->
-                    VeyraChip(
-                        text = option.title,
-                        selected = selectedFilter == option.key,
-                        onClick = {
-                            selectedFilter = option.key
-                            selected = null
-                        },
-                    )
-                }
-                if (groups.isNotEmpty()) {
-                    VeyraChip(
-                        text = if (showCategoryManager) "Categorieën klaar" else "Categorieën verbergen",
-                        selected = showCategoryManager,
-                        onClick = { showCategoryManager = !showCategoryManager },
-                    )
-                }
-            }
-
+            // Apple: de categoriekeuze zit achter de categorieknop in de werkbalkrij
+            // (`categoryButton` → `showCategories`), niet als losse chipsrij boven de gids.
             if (showCategoryManager) {
-                Spacer(Modifier.height(10.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -447,43 +509,65 @@ fun LiveTvScreen(
                         .veyraCard(radius = 14.dp)
                         .padding(14.dp),
                 ) {
-                    Text("Verberg categorieën die je niet wilt zien", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        groups.forEach { group ->
-                            val entry = channels.firstOrNull { it.group == group }
-                            val key = entry?.let(::categoryKey)
-                            val isHidden = key != null && key in hidden
+                        filterOptions.forEach { option ->
                             VeyraChip(
-                                text = group,
-                                selected = isHidden,
+                                text = option.title,
+                                selected = selectedFilter == option.key,
                                 onClick = {
-                                    if (entry != null) store.toggleHiddenCategory(entry.providerId, entry.categoryId ?: group)
-                                    if (selectedFilter == "group:$group" && !isHidden) selectedFilter = "all"
+                                    selectedFilter = option.key
+                                    selected = null
                                 },
                             )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text("Aangevinkte categorieën zijn verborgen.", color = VeyraColors.faint, fontSize = 11.sp)
+                    if (groups.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Verberg categorieën die je niet wilt zien", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            groups.forEach { group ->
+                                val entry = channels.firstOrNull { it.group == group }
+                                val key = entry?.let(::categoryKey)
+                                val isHidden = key != null && key in hidden
+                                VeyraChip(
+                                    text = group,
+                                    selected = isHidden,
+                                    onClick = {
+                                        if (entry != null) store.toggleHiddenCategory(entry.providerId, entry.categoryId ?: group)
+                                        if (selectedFilter == "group:$group" && !isHidden) selectedFilter = "all"
+                                    },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Aangevinkte categorieën zijn verborgen.", color = VeyraColors.faint, fontSize = 11.sp)
+                    }
                 }
+                Spacer(Modifier.height(10.dp))
             }
 
-            Spacer(Modifier.height(10.dp))
-            FolderBar(
-                store = store,
-                channels = channels,
-                selectedFilter = selectedFilter,
-                onShowFilter = { filter ->
-                    selectedFilter = filter
-                    selected = null
-                },
-            )
+            if (showFolders) {
+                FolderBar(
+                    store = store,
+                    channels = channels,
+                    selectedFilter = selectedFilter,
+                    onShowFilter = { filter ->
+                        selectedFilter = filter
+                        selected = null
+                    },
+                )
+                Spacer(Modifier.height(10.dp))
+            }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(4.dp))
 
             selected?.let { selection ->
                 ProgrammePanel(
@@ -504,6 +588,46 @@ fun LiveTvScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
+            if (channelListMode) {
+                // Apple's `channelGrid` (`displayMode == .channels`): zenders als kaarten in
+                // kolommen van minstens 320 breed, 14 uit elkaar, met logo, naam, "Favoriet" en
+                // een cyaan afspeelpijl.
+                if (visibleChannels.isEmpty()) {
+                    VeyraEmptyState(
+                        title = "Geen zenders in deze selectie",
+                        message = when {
+                            searchQuery.isNotBlank() -> "Er is geen zender die \"${searchQuery.trim()}\" bevat. Pas je zoekopdracht aan of kies Alle zenders."
+                            else -> "Deze categorie of map heeft geen zenders. Kies een andere categorie of voeg zenders toe aan de map."
+                        },
+                    ) {
+                        if (selectedFilter != "all" || searchQuery.isNotBlank()) {
+                            VeyraButton("Toon alle zenders", onClick = {
+                                selectedFilter = "all"
+                                searchQuery = ""
+                            })
+                        }
+                    }
+                } else {
+                    val columns = 3
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        visibleChannels.chunked(columns).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                row.forEach { channel ->
+                                    ChannelGridCard(
+                                        channel = channel,
+                                        favorite = channel.id in favoriteSet,
+                                        onClick = { openLive(channel) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(columns - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VeyraButton("← 3 uur terug", onClick = { windowOffset -= 1; selected = null })
                 VeyraButton("Nu", onClick = { windowOffset = 0; selected = null })
@@ -615,8 +739,113 @@ fun LiveTvScreen(
                     }
                 }
             }
+            }
             Spacer(Modifier.height(ScreenPadding))
         }
+    }
+}
+
+/** Eén zenderkaart in Apple's `channelGrid`: logo, naam, optioneel "Favoriet" en een afspeelpijl. */
+@Composable
+private fun ChannelGridCard(
+    channel: IptvChannel,
+    favorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (hovered) Color.White.copy(alpha = 0.08f) else VeyraFrame.fill, RoundedCornerShape(14.dp))
+            .border(1.dp, VeyraColors.cyan.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        RemoteImage(
+            url = channel.logoUrl,
+            contentDescription = channel.name,
+            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(7.dp)),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = channelTitle(channel),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (favorite) {
+                Text(
+                    text = "★ Favoriet",
+                    color = VeyraColors.cyan,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+        Text(text = "▶", color = VeyraColors.cyan, fontSize = 14.sp)
+    }
+}
+
+/**
+ * Apple's `VeyraEPGPillButtonStyle` (LiveTVView.swift): dezelfde glasvulling (`VeyraFrame.fill`),
+ * hoek 12, een cyaan kader van 1 op 35% en witte tekst van 14 semivetzwart.
+ */
+@Composable
+private fun LivePillButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(shape)
+            .background(VeyraFrame.fill, shape)
+            .border(1.dp, VeyraColors.cyan.copy(alpha = if (selected) 1f else 0.35f), shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Text(text = text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+/** Apple's `VeyraEPGIconButtonStyle`: een ronde knop van 44 met hetzelfde glas en dezelfde cyaan rand. */
+@Composable
+private fun LivePillIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(CircleShape)
+            .background(VeyraFrame.fill, CircleShape)
+            .border(1.dp, VeyraColors.cyan.copy(alpha = if (selected) 1f else 0.35f), CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(17.dp))
     }
 }
 
