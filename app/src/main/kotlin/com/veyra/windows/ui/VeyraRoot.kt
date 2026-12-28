@@ -905,6 +905,7 @@ fun VeyraRoot(
                                     showHeroOnHome = settings.showHeroOnHome,
                                     heroUsesTaste = settings.heroUsesTaste,
                                     heroUnwatchedOnly = settings.heroUnwatchedOnly,
+                                    heroStyle = settings.heroStyle,
                                     homeCardSize = settings.homeCardSize,
                                     showNowReleases = settings.showNowReleases,
                                     showNowTaste = settings.showNowTaste,

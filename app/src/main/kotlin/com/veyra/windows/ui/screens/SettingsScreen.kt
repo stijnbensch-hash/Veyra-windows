@@ -924,6 +924,20 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                com.veyra.windows.data.HeroStyle.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.heroStyle == option,
+                                        onClick = { onSave(settings.copy(heroStyle = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "De hero is het grote beeld bovenaan Home. Staat hij uit, dan begint Home meteen bij de rijen. Op je smaak mengt elke derde titel uit je eigen smaak; alleen onbekeken verbergt titels die je al bekeek.",
                                 style = MaterialTheme.typography.body2,

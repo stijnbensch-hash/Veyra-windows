@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.HeroStyle
 import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
@@ -322,6 +323,8 @@ fun HomeScreen(
     heroUsesTaste: Boolean = true,
     /** Hero > "Alleen onbekeken" (Apple: `HeroSpotlightSettings.unwatchedOnly`): verbergt wat je bekeek. */
     heroUnwatchedOnly: Boolean = false,
+    /** Hero > stijl (Apple: `HeroSpotlightStyle`). */
+    heroStyle: HeroStyle = HeroStyle.Fullscreen,
     /** "Kaartgrootte" (Apple: `VeyraNowCardSize`): schaalt de brede kaarten op Home. */
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Home > Veyra Now > Kaarten: de schakelaars voor nieuw uitgebracht, smaak, sport en nieuwe zenders. */
@@ -905,6 +908,7 @@ fun HomeScreen(
             showHeroOnHome = showHeroOnHome,
             heroUsesTaste = heroUsesTaste,
             heroUnwatchedOnly = heroUnwatchedOnly,
+            heroStyle = heroStyle,
             homeCardSize = homeCardSize,
             showNowReleases = showNowReleases,
             showNowTaste = showNowTaste,
@@ -970,6 +974,7 @@ private fun HomeContent(
     showHeroOnHome: Boolean = true,
     heroUsesTaste: Boolean = true,
     heroUnwatchedOnly: Boolean = false,
+    heroStyle: HeroStyle = HeroStyle.Fullscreen,
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     showNowReleases: Boolean = true,
     showNowTaste: Boolean = true,
@@ -1211,12 +1216,14 @@ private fun HomeContent(
         ) {
         if (showHeroOnHome && state.spotlight.isNotEmpty()) {
             block("hero", nextGap = 10.dp) {
+                val heroItems = if (heroStyle == HeroStyle.FixedFullscreen) state.spotlight.take(1) else state.spotlight
                 HomeHero(
-                    items = state.spotlight,
+                    items = heroItems,
                     onOpenItem = onOpenItem,
                     now = now,
                     mdbList = mdbList,
                     height = heroHeight,
+                    style = heroStyle,
                 )
             }
         } else {
@@ -1996,14 +2003,15 @@ private fun HomeHero(
     now: LocalDateTime,
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
+    style: HeroStyle = HeroStyle.Fullscreen,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     var index by remember(items) { mutableStateOf(0) }
     val safeIndex = if (items.isEmpty()) 0 else index.coerceIn(0, items.lastIndex)
 
-    LaunchedEffect(items.size, items, hovered) {
-        if (items.size <= 1 || hovered) return@LaunchedEffect
+    LaunchedEffect(items.size, items, hovered, style) {
+        if (items.size <= 1 || hovered || !style.rotates) return@LaunchedEffect
         while (true) {
             delay(HomeLogic.ROTATION_SECONDS * 1000L)
             index = HomeLogic.nextIndex(index.coerceIn(0, items.lastIndex), items.size)
@@ -2014,6 +2022,14 @@ private fun HomeHero(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
+            .let { base ->
+                if (style.isCard) {
+                    base.padding(horizontal = 40.dp, vertical = 14.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                } else {
+                    base
+                }
+            }
             .hoverable(interaction),
     ) {
         Crossfade(targetState = safeIndex, animationSpec = tween(1200)) { shown ->
@@ -2025,7 +2041,7 @@ private fun HomeHero(
                 heroHeight = height,
             )
         }
-        if (items.size > 1) {
+        if (items.size > 1 && style.rotates) {
             HeroArrow(
                 symbol = "‹",
                 onClick = { index = safeIndexOf(index - 1, items.size) },

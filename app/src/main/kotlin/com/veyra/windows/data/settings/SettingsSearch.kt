@@ -61,6 +61,7 @@ object SettingsSearch {
                 "Volgende uit je rij als kaart tonen", "Mijn rij",
                 "Je volgt", "Volglijst",
                 "Hero tonen op Home", "Hero", "Op je smaak", "Alleen onbekeken",
+                "Kaartcarrousel", "Schermvullend, wisselt", "Vast schermvullend",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
                 "IPTV films", "IPTV series",
                 "Kijklijst", "Bewaarde titels",

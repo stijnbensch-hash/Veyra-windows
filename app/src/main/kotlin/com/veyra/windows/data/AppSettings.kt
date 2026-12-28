@@ -49,6 +49,20 @@ enum class HomeCardSize(val label: String, val growth: Int) {
     val scale: Float get() = growth / 115f
 }
 
+/**
+ * Stijl van de Home-hero (Apple: `HeroSpotlightStyle`): de kaartcarrousel met zichtbare buren, het
+ * schermvullende beeld dat vanzelf wisselt, of één vaste schermvullende titel zonder carrousel.
+ */
+@Serializable
+enum class HeroStyle(val label: String, val helpText: String) {
+    Classic("Kaartcarrousel", "Afgeronde carrouselkaart die vanzelf wisselt."),
+    Fullscreen("Schermvullend, wisselt", "Rand-tot-rand beeld dat vanzelf door de lijst wisselt."),
+    FixedFullscreen("Vast schermvullend", "Eén vaste titel van rand tot rand, zonder carrousel.");
+
+    val rotates: Boolean get() = this != FixedFullscreen
+    val isCard: Boolean get() = this == Classic
+}
+
 /** Tijdnotatie in de hele app (Apple: `VeyraTimeFormat.Style`): zoals het apparaat, 24-uurs of 12-uurs. */
 @Serializable
 enum class TimeFormatStyle(val label: String) {
@@ -89,6 +103,8 @@ data class AppSettings(
     val heroUsesTaste: Boolean = true,
     /** Hero > "Alleen onbekeken" (Apple: `HeroSpotlightSettings.unwatchedOnly`, standaard uit): verbergt wat je al bekeek. */
     val heroUnwatchedOnly: Boolean = false,
+    /** Hero > stijl (Apple: `HeroSpotlightStyle`), standaard schermvullend wisselend. */
+    val heroStyle: HeroStyle = HeroStyle.Fullscreen,
     /** "Kaartgrootte" van de brede Veyra Now-kaarten op Home (Apple: `VeyraNowCardSize.storageKey`). */
     val homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** Instellingen > Home > Veyra Now > Kaarten: "Nieuw uitgebracht tonen" (Apple: `showReleases`). */
