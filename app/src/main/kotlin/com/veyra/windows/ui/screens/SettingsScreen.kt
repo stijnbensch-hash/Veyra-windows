@@ -402,6 +402,18 @@ fun SettingsScreen(
                                 selected = settings.hideEpisodesRemaining,
                                 onClick = { onSave(settings.copy(hideEpisodesRemaining = !settings.hideEpisodesRemaining)) },
                             )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Afleveringsspoilers verbergen vervaagt beeld en beschrijving van afleveringen die je nog niet zag; de titel blijft leesbaar (Apple: Algemeen → Afleveringsspoilers verbergen).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = "Afleveringsspoilers verbergen",
+                                selected = settings.hideEpisodeSpoilers,
+                                onClick = { onSave(settings.copy(hideEpisodeSpoilers = !settings.hideEpisodeSpoilers)) },
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Meldingen") {

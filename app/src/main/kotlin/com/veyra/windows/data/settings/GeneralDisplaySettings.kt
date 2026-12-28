@@ -16,10 +16,18 @@ object GeneralDisplaySettings {
     var hideTitlesUnderPosters by mutableStateOf(false)
     /** Apple: `hideEpisodesRemainingKey`, standaard uit: het aantal verbergen, niet de toestand. */
     var hideEpisodesRemaining by mutableStateOf(false)
+    /** Apple: `hideEpisodeSpoilersKey`, standaard uit: beeld en beschrijving van ongeziene afleveringen vervagen. */
+    var hideEpisodeSpoilers by mutableStateOf(false)
 
-    fun configure(showReleaseYear: Boolean, hideTitlesUnderPosters: Boolean, hideEpisodesRemaining: Boolean) {
+    fun configure(
+        showReleaseYear: Boolean,
+        hideTitlesUnderPosters: Boolean,
+        hideEpisodesRemaining: Boolean,
+        hideEpisodeSpoilers: Boolean,
+    ) {
         this.showReleaseYear = showReleaseYear
         this.hideTitlesUnderPosters = hideTitlesUnderPosters
         this.hideEpisodesRemaining = hideEpisodesRemaining
+        this.hideEpisodeSpoilers = hideEpisodeSpoilers
     }
 }

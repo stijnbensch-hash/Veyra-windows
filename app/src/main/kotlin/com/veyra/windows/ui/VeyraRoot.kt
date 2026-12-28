@@ -408,11 +408,17 @@ fun VeyraRoot(
     }
     // Instellingen > Algemeen > Weergave: releasejaar, titels onder posters en resterende
     // afleveringen (Apple: `GeneralSettingsDefaults`).
-    LaunchedEffect(settings.showReleaseYear, settings.hideTitlesUnderPosters, settings.hideEpisodesRemaining) {
+    LaunchedEffect(
+        settings.showReleaseYear,
+        settings.hideTitlesUnderPosters,
+        settings.hideEpisodesRemaining,
+        settings.hideEpisodeSpoilers,
+    ) {
         GeneralDisplaySettings.configure(
             showReleaseYear = settings.showReleaseYear,
             hideTitlesUnderPosters = settings.hideTitlesUnderPosters,
             hideEpisodesRemaining = settings.hideEpisodesRemaining,
+            hideEpisodeSpoilers = settings.hideEpisodeSpoilers,
         )
     }
     // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.

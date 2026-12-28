@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -88,6 +89,7 @@ import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
@@ -1535,6 +1537,9 @@ private fun SeriesEpisodeRow(
     val watched = progress?.finished == true
     val fraction = if (progress != null && !watched) progress.fraction else 0f
     val title = episodeDisplayName(episode.name, episode.number)
+    // "Afleveringsspoilers verbergen" (Apple: `VeyraEpisodeSpoilerModifier`): beeld vervaagt met
+    // 24 en de beschrijving met 7 zolang je de aflevering nog niet gezien hebt; de titel blijft.
+    val hideSpoiler = GeneralDisplaySettings.hideEpisodeSpoilers && !watched && !unreleased
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1566,7 +1571,7 @@ private fun SeriesEpisodeRow(
                 RemoteImage(
                     url = episode.stillUrl,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(if (hideSpoiler) Modifier.blur(24.dp) else Modifier),
                     contentScale = ContentScale.Crop,
                 )
             } else {
@@ -1630,6 +1635,7 @@ private fun SeriesEpisodeRow(
                     lineHeight = 17.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (hideSpoiler) Modifier.blur(7.dp) else Modifier,
                 )
             }
         }

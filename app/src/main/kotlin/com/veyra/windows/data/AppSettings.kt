@@ -78,6 +78,8 @@ data class AppSettings(
     val hideTitlesUnderPosters: Boolean = false,
     /** "Resterende afleveringen verbergen" (Apple: `hideEpisodesRemainingKey`, standaard uit). */
     val hideEpisodesRemaining: Boolean = false,
+    /** "Afleveringsspoilers verbergen" (Apple: `hideEpisodeSpoilersKey`, standaard uit). */
+    val hideEpisodeSpoilers: Boolean = false,
 )
 
 /**
