@@ -188,7 +188,10 @@ fun LaunchAnimation(
             .semantics { contentDescription = "Veyra wordt gestart" },
         contentAlignment = Alignment.Center,
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
             val wide = maxWidth > maxHeight
             val markWidth = if (wide) minOf(maxWidth.value * 0.27f, 500f).dp else minOf(maxWidth.value * 0.58f, 270f).dp
             val nameSize = if (wide) {
