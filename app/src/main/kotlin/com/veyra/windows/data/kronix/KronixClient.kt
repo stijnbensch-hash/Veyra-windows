@@ -203,15 +203,13 @@ class KronixClient(
             index += chunk.size
             val items = org.json.JSONArray()
             for (change in chunk) {
+                // Kronix bewaart favorieten en de kijklijst met alleen de titel; een posteradres in de
+                // waarde wordt door de server geweigerd (422, "looks like an address"). De lokale wachtrij
+                // mag het adres wel dragen om de kaart te tonen; op de draad gaan alleen titel en cijfer mee.
                 val value = JSONObject()
                 if (!change.deleted) {
-                    val parsed = change.valueJSON?.let { runCatching { JSONObject(it) }.getOrNull() }
-                    if (parsed != null) {
-                        for (key in parsed.keys()) value.put(key, parsed.get(key))
-                    } else {
-                        if (change.title.isNotEmpty()) value.put("title", change.title.take(200))
-                        if (change.kind == "rating" && change.score != null) value.put("score", change.score)
-                    }
+                    if (change.title.isNotEmpty()) value.put("title", change.title.take(200))
+                    if (change.kind == "rating" && change.score != null) value.put("score", change.score)
                 }
                 items.put(
                     JSONObject()
@@ -279,7 +277,8 @@ class KronixClient(
         ).coerceAtLeast(0.0)
         val ended = maxOf(started, started + (played * 1000.0).toLong())
         val body = JSONObject()
-            .put("id", event.id.lowercase())
+            // De server eist een UUID als kijkbeurt-id; de lokale id wordt daarom vast omgezet.
+            .put("id", KronixEventRules.serverId(event.id))
             .put("contentID", event.contentId)
             .put("title", event.title.take(200))
             .put("kind", when (event.kind) {

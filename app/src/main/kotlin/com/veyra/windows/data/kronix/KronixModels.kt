@@ -11,6 +11,7 @@ import java.nio.file.Path
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -171,6 +172,20 @@ class KronixException(
 object KronixEventRules {
     private val movie = Regex("^tmdb:movie:\\d+$")
     private val episode = Regex("^tmdb:tv:\\d+:\\d+:\\d+$")
+    private val uuid = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+    /**
+     * De id zoals Kronix hem accepteert: een UUID. De eigen geschiedenis gebruikt leesbare id's
+     * (`tmdb:movie:603@1700000000000-3`), maar de server weigert alles wat geen UUID is (422). Daarom
+     * wordt de lokale id hier omgezet naar een vaste UUID (UUID v3 van de lokale id): opnieuw sturen
+     * levert exact dezelfde id op, zodat Kronix een dubbele poging als duplicaat ziet en niet dubbel telt.
+     * Een id dat al een UUID is (van Kronix of Trakt) blijft ongewijzigd.
+     */
+    fun serverId(localId: String): String {
+        val clean = localId.trim().lowercase(Locale.ROOT)
+        if (uuid.matches(clean)) return clean
+        return UUID.nameUUIDFromBytes("veyra-event:$clean".toByteArray(Charsets.UTF_8)).toString()
+    }
 
     /** Een eigen kijkbeurt met een lokale TMDB-identiteit; wat van Kronix of Trakt kwam gaat niet terug. */
     fun shouldSend(event: WatchEvent): Boolean {

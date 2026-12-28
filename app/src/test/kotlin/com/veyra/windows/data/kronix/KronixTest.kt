@@ -22,6 +22,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -38,6 +39,19 @@ class KronixRulesTest {
         assertEquals(KronixRef(1399, false), kronixRefOfKey("tmdb-t-1399"))
         assertEquals(KronixRef(603, true), kronixRefOfKey("tmdb-m-603"))
         assertNull(kronixRefOfKey("imdb-tt1"))
+    }
+
+    @Test
+    fun kijkbeurtIdWordtEenVasteUuidVoorKronix() {
+        val local = "tmdb:movie:603@1700000000000-3"
+        val first = KronixEventRules.serverId(local)
+        assertEquals(first, KronixEventRules.serverId(local))
+        assertTrue(Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").matches(first), first)
+        assertNotEquals(local, first)
+        assertNotEquals(first, KronixEventRules.serverId("tmdb:movie:603@1700000000001-4"))
+        // Een id dat al een UUID is blijft staan (bijvoorbeeld van Kronix of Trakt).
+        val uuid = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEE0001"
+        assertEquals(uuid.lowercase(), KronixEventRules.serverId(uuid))
     }
 
     @Test
@@ -346,7 +360,8 @@ class KronixClientTest {
             assertTrue(paths.last().endsWith("/events"))
             val text = bodies.last()
             assertTrue(text.contains("\"tmdb:tv:1399:s2e5\""), text)
-            assertTrue(text.contains("\"id\":\"abc-123\""))
+            // De server eist een UUID als kijkbeurt-id; de leesbare lokale id wordt vast omgezet.
+            assertTrue(text.contains("\"id\":\"${KronixEventRules.serverId("ABC-123")}\""), text)
             assertTrue(text.contains("\"kind\":\"episode\""))
             assertTrue(text.contains("\"origin\":\"local\""))
             assertTrue(text.contains("\"progressPercent\":20"))
@@ -419,7 +434,13 @@ class KronixClientTest {
                 client.scrobblePause("tmdb:tv:1399:2:5", "Pilot", 50.0)
                 client.removeFromHistory("tmdb:movie:603", 5_000L)
                 client.pushLibrary(
-                    listOf(KronixLibraryChange("favorite", "tmdb:movie:603", "The Matrix", null, 5_000L, deleted = false, valueJSON = """{"title":"The Matrix","type":"movie"}""")),
+                    listOf(
+                        KronixLibraryChange(
+                            "favorite", "tmdb:movie:603", "The Matrix", null, 5_000L, deleted = false,
+                            valueJSON = """{"title":"The Matrix","type":"movie","poster":"https://image.tmdb.org/p.jpg"}""",
+                        ),
+                        KronixLibraryChange("rating", "tmdb:movie:603", "The Matrix", 8, 5_000L, deleted = false),
+                    ),
                 )
                 val (history, next) = client.history(null, 500)
                 assertEquals("p2", next)
@@ -435,6 +456,13 @@ class KronixClientTest {
             assertTrue(scrobble.contains("\"action\":\"pause\""))
             val removal = bodies[1]
             assertTrue(removal.contains("2026-12-27T18:00:00Z") || removal.contains("removedAt"))
+            // De bibliotheek draagt alleen de titel en het cijfer: een posteradres in de waarde wordt
+            // door de Kronix-server geweigerd (422).
+            val library = bodies[2]
+            assertTrue(library.contains("\"title\":\"The Matrix\""), library)
+            assertTrue(library.contains("\"score\":8"), library)
+            assertFalse(library.contains("poster"), library)
+            assertFalse(library.contains("://"), library)
             assertEquals("cursor=latest&limit=200&wait=25", queries.last())
             assertTrue(queries.any { it.contains("limit=500") && it.contains("art=0") })
         } finally {
@@ -750,5 +778,49 @@ class KronixControllerTest {
         assertEquals(1, favorites.all().size)
         assertEquals(1, historyStore.all().size)
         assertEquals("Kronix is ontkoppeld.", c.message)
+    }
+
+    @Test
+    fun favorietenKrijgenHunRelatieveKronixPoster() = runBlocking {
+        bookTokens()
+        store.setLibrarySeeded(true)
+        api.libraryRowsByKind["favorite"] = listOf(
+            KronixLibraryRow(
+                kind = "favorite", contentID = "tmdb:movie:604", title = "Dune", score = null, updatedAt = 4_000L,
+                poster = "/art/w342/abc.jpg", key = "tmdb:movie:604", valueJSON = """{"title":"Dune"}""",
+            ),
+        )
+        val c = controller()
+        c.sync(full = false)
+        val dune = favorites.all().single { it.title == "Dune" }
+        assertTrue(dune.posterUrl?.startsWith(KronixConfiguration.baseURL + "/art/") == true, dune.posterUrl)
+        c.close()
+    }
+
+    @Test
+    fun eigenFavorietHoudtZijnPosterInDeWachtrij() = runBlocking {
+        bookTokens()
+        store.setLibrarySeeded(true)
+        val film = movie(603, "The Matrix").copy(posterUrlOverride = "https://image.tmdb.org/p.jpg")
+        favorites.add(film)
+        val c = controller()
+        c.onFavorite(film, true)
+        c.applyChanges(
+            listOf(
+                KronixChange(
+                    seq = 1,
+                    library = KronixLibraryChangedRow(
+                        kind = "favorite", key = "tmdb:movie:603", contentID = "tmdb:movie:603",
+                        deleted = false, percent = null, completed = false, title = "The Matrix", updatedAt = 6_000L,
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            "https://image.tmdb.org/p.jpg",
+            favorites.all().single { it.title == "The Matrix" }.posterUrl,
+        )
+        assertEquals(0, c.pendingOutbox)
+        c.close()
     }
 }

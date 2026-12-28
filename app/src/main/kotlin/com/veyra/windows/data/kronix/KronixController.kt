@@ -455,8 +455,10 @@ class KronixController(
         val value = runCatching { JSONObject(row.valueJSON) }.getOrDefault(JSONObject())
         val title = row.title.ifEmpty { value.optString("title", "") }.trim().take(300)
         if (title.isEmpty()) return null
-        val poster = row.poster?.takeIf { it.startsWith("https://") }
-            ?: value.optString("poster", "").takeIf { it.startsWith("https://") }
+        // Kronix geeft posters als pad op de eigen server (`/art/w342/...`); alleen een volledig
+        // https-adres kan getoond worden, dus een relatief pad wordt tegen het serveradres opgelost.
+        val poster = listOfNotNull(row.poster, value.optString("poster").takeIf { it.isNotBlank() })
+            .firstNotNullOfOrNull { KronixSocialRule.posterUrl(it)?.takeIf { url -> url.startsWith("https://") } }
         return SavedTitle(
             id = TitleKey.make(ref.id, ref.isMovie, title),
             title = title,
@@ -468,12 +470,26 @@ class KronixController(
         )
     }
 
+    /** Houdt de poster en de extra gegevens van wat al lokaal stond als Kronix die rij zonder beeld teruggeeft. */
+    private fun keepLocalDetails(saved: SavedTitle, prior: SavedTitle?): SavedTitle {
+        if (prior == null) return saved
+        return saved.copy(
+            imdbId = saved.imdbId ?: prior.imdbId,
+            posterUrl = saved.posterUrl ?: prior.posterUrl,
+            backdropUrl = saved.backdropUrl ?: prior.backdropUrl,
+            year = saved.year ?: prior.year,
+            rating = saved.rating ?: prior.rating,
+            genreIds = saved.genreIds.ifEmpty { prior.genreIds },
+        )
+    }
+
     private fun applyFavorites(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val local = favorites.all().associateBy { it.id }
         val entries = HashMap<String, SavedTitle>()
         for (row in rows) {
             val ref = kronixParseContentId(row.contentID) ?: continue
             val saved = savedFromRow(row, ref) ?: continue
-            entries[saved.id] = saved
+            entries[saved.id] = keepLocalDetails(saved, local[saved.id])
         }
         for (change in pending.filter { it.kind == "favorite" }) {
             val ref = kronixParseContentId(change.contentID) ?: continue
@@ -481,11 +497,11 @@ class KronixController(
             if (change.deleted) {
                 entries.remove(key)
             } else {
-                val existing = entries[key]
+                val existing = entries[key] ?: local[key]
                 val title = change.title.ifEmpty { existing?.title.orEmpty() }.ifEmpty { ref.id.toString() }
                 val value = runCatching { JSONObject(change.valueJSON ?: "{}") }.getOrDefault(JSONObject())
                 val poster = value.optString("poster", "").takeIf { it.startsWith("https://") }
-                entries[key] = existing?.copy(title = title) ?: SavedTitle(
+                entries[key] = existing?.copy(title = title.take(300)) ?: SavedTitle(
                     id = key,
                     title = title.take(300),
                     isMovie = ref.isMovie,
@@ -500,11 +516,12 @@ class KronixController(
     }
 
     private fun applyWatchlist(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val local = watchlist.all().associateBy { it.id }
         val entries = HashMap<String, SavedTitle>()
         for (row in rows) {
             val ref = kronixParseContentId(row.contentID) ?: continue
             val saved = savedFromRow(row, ref) ?: continue
-            entries[saved.id] = saved
+            entries[saved.id] = keepLocalDetails(saved, local[saved.id])
         }
         for (change in pending.filter { it.kind == "watchlist" }) {
             val ref = kronixParseContentId(change.contentID) ?: continue
@@ -512,11 +529,11 @@ class KronixController(
             if (change.deleted) {
                 entries.remove(key)
             } else {
-                val existing = entries[key]
+                val existing = entries[key] ?: local[key]
                 val title = change.title.ifEmpty { existing?.title.orEmpty() }.ifEmpty { ref.id.toString() }
                 val value = runCatching { JSONObject(change.valueJSON ?: "{}") }.getOrDefault(JSONObject())
                 val poster = value.optString("poster", "").takeIf { it.startsWith("https://") }
-                entries[key] = existing?.copy(title = title) ?: SavedTitle(
+                entries[key] = existing?.copy(title = title.take(300)) ?: SavedTitle(
                     id = key,
                     title = title.take(300),
                     isMovie = ref.isMovie,

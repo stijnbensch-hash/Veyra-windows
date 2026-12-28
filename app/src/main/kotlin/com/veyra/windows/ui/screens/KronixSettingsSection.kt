@@ -1,22 +1,36 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.veyra.windows.data.kronix.KronixConfiguration
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixDeviceCode
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import kotlinx.coroutines.launch
@@ -24,9 +38,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private fun openExternal(url: String) {
+    runCatching {
+        if (java.awt.Desktop.isDesktopSupported()) {
+            val desktop = java.awt.Desktop.getDesktop()
+            if (desktop.isSupported(java.awt.Desktop.Action.BROWSE)) desktop.browse(java.net.URI(url))
+        }
+    }
+}
+
 /**
  * Instellingen > Kronix (Apple: `KronixView`, Google TV: `KronixScreen`): koppelen met een code op je
- * telefoon of computer, de stand van de synchronisatie en verbinding verbreken. De tokens staan in de
+ * telefoon of computer, de stand van de synchronisatie en de verbinding verbreken. De tokens staan in de
  * Windows Credential Manager en gaan nooit mee in een back-up of logregel.
  */
 @Composable
@@ -35,6 +58,7 @@ fun KronixSettingsSection(controller: KronixController) {
     val linked = controller.linked
     val pending = controller.pendingOutbox
     val code = controller.code
+    var confirmDisconnect by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -79,11 +103,15 @@ fun KronixSettingsSection(controller: KronixController) {
                     enabled = !controller.busy,
                     onClick = { scope.launch { controller.link() } },
                 )
+                KronixLink(
+                    text = "Nog geen account? Maak er een aan op Kronix",
+                    onClick = { openExternal(KronixConfiguration.baseURL) },
+                )
             }
             else -> {
                 controller.profileName?.let { name ->
                     Text(
-                        text = "Profiel: $name",
+                        text = "Verbonden als: $name",
                         color = VeyraColors.secondary,
                         fontSize = 12.sp,
                     )
@@ -116,9 +144,10 @@ fun KronixSettingsSection(controller: KronixController) {
                         onClick = { scope.launch { controller.sync(full = true) } },
                     )
                     VeyraButton(
-                        text = "Verbinding verbreken",
+                        text = "Ontkoppelen",
                         enabled = !controller.busy,
-                        onClick = { scope.launch { controller.disconnect() } },
+                        destructive = true,
+                        onClick = { confirmDisconnect = true },
                     )
                 }
                 Text(
@@ -150,10 +179,87 @@ fun KronixSettingsSection(controller: KronixController) {
                 }
             }
         }
+        if (controller.configured) {
+            Spacer(Modifier.height(2.dp))
+            KronixLink(
+                text = "Kronix-account verwijderen",
+                destructive = true,
+                onClick = { openExternal(KronixConfiguration.accountDeletionURL) },
+            )
+            Text(
+                text = "Opent de Kronix-website. Kies daar onder Gegevens en account “Account verwijderen”: je " +
+                    "account en alles wat Kronix van je bewaart worden gewist. Alleen ontkoppelen verwijdert " +
+                    "niets bij Kronix.",
+                color = VeyraColors.faint,
+                fontSize = 12.sp,
+            )
+        }
         controller.message?.takeIf { it.isNotBlank() }?.let { text ->
             Text(text, color = VeyraColors.secondary, fontSize = 12.sp)
         }
         Spacer(Modifier.height(2.dp))
+    }
+
+    if (confirmDisconnect) {
+        KronixDisconnectDialog(
+            onConfirm = {
+                confirmDisconnect = false
+                scope.launch { controller.disconnect() }
+            },
+            onCancel = { confirmDisconnect = false },
+        )
+    }
+}
+
+@Composable
+private fun KronixLink(text: String, destructive: Boolean = false, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = if (destructive) VeyraColors.red else VeyraColors.cyan,
+        fontSize = 12.sp,
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+@Composable
+private fun KronixDisconnectDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            modifier = Modifier
+                .width(440.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(VeyraFrame.panelFill)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Kronix ontkoppelen?",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "De koppeling wordt van dit toestel verwijderd. Je kijkgeschiedenis blijft bij Kronix staan; " +
+                    "dit toestel gebruikt daarna weer zijn eigen lokale geschiedenis. In Kronix kun je de app " +
+                    "onder Apps ook zelf intrekken.",
+                color = VeyraColors.secondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VeyraButton(
+                    text = "Ontkoppelen",
+                    onClick = onConfirm,
+                    destructive = true,
+                )
+                VeyraButton(
+                    text = "Annuleren",
+                    onClick = onCancel,
+                )
+            }
+        }
     }
 }
 

@@ -14,6 +14,11 @@ permissions:
 jobs:
   windows-installer:
     runs-on: windows-latest
+    env:
+      # Openbare Kronix-client-id (device-flow zonder geheim) voor Instellingen > Kronix; zonder waarde
+      # toont de app alleen uitleg en kan hij niet koppelen. Stel de repository-variabele
+      # VEYRA_KRONIX_CLIENT_ID in (of een secret met dezelfde naam).
+      VEYRA_KRONIX_CLIENT_ID: ${{ vars.VEYRA_KRONIX_CLIENT_ID || secrets.VEYRA_KRONIX_CLIENT_ID }}
     steps:
       - name: Bronnen ophalen
         uses: actions/checkout@v4

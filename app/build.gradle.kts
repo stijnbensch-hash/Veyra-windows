@@ -17,16 +17,33 @@ kotlin {
 // Kronix-app-id en serveradres komen uit de bouwinstellingen, niet uit de repository: -PveyraKronixClientId,
 // local.properties (veyraKronixClientId=...) of de omgevingsvariabele VEYRA_KRONIX_CLIENT_ID. De client-id is
 // openbaar (device-flow zonder geheim), net als op Apple en Google TV. Zonder waarde toont de app een uitleg.
+// Op Mac valt de bouw terug op KRONIX_CLIENT_ID in het naastgelegen Veyra/Secrets.xcconfig (zoals Google TV),
+// zodat een lokale installer dezelfde openbare app gebruikt; in GitHub Actions komt de waarde uit een variabele.
 val localSecrets = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-fun buildSetting(name: String, env: String): String =
+fun xcconfigSetting(name: String): String {
+    val file = System.getenv("VEYRA_SECRETS_FILE")?.takeIf { it.isNotBlank() }?.let(::file)
+        ?: rootProject.file("../Veyra/Secrets.xcconfig").takeIf { it.exists() }
+        ?: return ""
+    if (!file.exists()) return ""
+    return runCatching {
+        file.readLines().firstNotNullOfOrNull { line ->
+            val clean = line.substringBefore("//").trim()
+            if (clean.substringBefore("=").trim() != name) return@firstNotNullOfOrNull null
+            val value = clean.substringAfter("=", "").trim()
+            value.takeIf { it.isNotEmpty() }
+        }
+    }.getOrNull().orEmpty()
+}
+fun buildSetting(name: String, env: String, xcconfigName: String): String =
     (project.findProperty(name) as String?)?.trim()?.takeIf { it.isNotEmpty() }
         ?: localSecrets.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
-        ?: System.getenv(env)?.trim().orEmpty()
-val kronixClientId = buildSetting("veyraKronixClientId", "VEYRA_KRONIX_CLIENT_ID")
-val kronixBaseUrl = buildSetting("veyraKronixBaseUrl", "VEYRA_KRONIX_BASE_URL")
+        ?: System.getenv(env)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: xcconfigSetting(xcconfigName)
+val kronixClientId = buildSetting("veyraKronixClientId", "VEYRA_KRONIX_CLIENT_ID", "KRONIX_CLIENT_ID")
+val kronixBaseUrl = buildSetting("veyraKronixBaseUrl", "VEYRA_KRONIX_BASE_URL", "KRONIX_BASE_URL")
 val kronixConfigDir = layout.buildDirectory.dir("generated/kronix")
 val generateKronixConfig = tasks.register("generateKronixConfig") {
     inputs.property("clientId", kronixClientId)
