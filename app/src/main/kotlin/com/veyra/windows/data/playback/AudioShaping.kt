@@ -19,7 +19,13 @@ object AudioShaping {
         else -> "Geluid ${-milliseconds} ms eerder"
     }
 
-    fun clampDelay(milliseconds: Int): Int = milliseconds.coerceIn(-DELAY_LIMIT_MS, DELAY_LIMIT_MS)
+    /**
+     * Houdt de vertraging op de 50 ms-stap en binnen ±500 ms. Een waarde die niet op de stap past
+     * (bijvoorbeeld uit een oud(er) instellingenbestand) valt naar beneden op de stap: 25 → 0,
+     * 75 → 50, net zoals de knoppen en het menu van Apple alleen waarden van de stap aanbieden.
+     */
+    fun clampDelay(milliseconds: Int): Int =
+        ((milliseconds / DELAY_STEP_MS) * DELAY_STEP_MS).coerceIn(-DELAY_LIMIT_MS, DELAY_LIMIT_MS)
 
     /**
      * De mpv-waarde voor `af`, of een lege string als er niets te bewerken valt.
