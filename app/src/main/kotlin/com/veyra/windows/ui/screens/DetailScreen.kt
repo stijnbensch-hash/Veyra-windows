@@ -93,7 +93,6 @@ import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -393,7 +392,7 @@ fun DetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ScreenPadding),
+                .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             val logo = logoUrl
@@ -543,7 +542,7 @@ fun DetailScreen(
             watchedKeys = watchedKeys,
         )
         TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
-        Spacer(Modifier.height(ScreenPadding))
+        Spacer(Modifier.height(40.dp))
         }
     }
         // De ronde terugknop zweeft linksboven over de pagina (Apple: `.overlay` + `ignoresSafeArea`).
@@ -819,7 +818,7 @@ private fun SeriesDetailPage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ScreenPadding),
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Column(

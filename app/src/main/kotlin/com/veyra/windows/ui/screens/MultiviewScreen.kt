@@ -56,7 +56,6 @@ import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +115,7 @@ fun MultiviewScreen(
                 }
             },
     ) {
-        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -194,7 +193,7 @@ fun MultiviewScreen(
                     modifier = Modifier
                         .widthIn(max = 620.dp)
                         .fillMaxWidth()
-                        .padding(ScreenPadding)
+                        .padding(16.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xFF0B121B))
                         .border(1.dp, VeyraFrame.resting, RoundedCornerShape(18.dp))

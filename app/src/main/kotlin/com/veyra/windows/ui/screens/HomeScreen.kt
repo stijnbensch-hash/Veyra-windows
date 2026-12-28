@@ -103,7 +103,6 @@ import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.rememberPosterTint
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraDestination
@@ -211,7 +210,7 @@ fun HomeScreen(
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
     if (!client.hasToken) {
-        Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Column(Modifier.widthIn(max = 640.dp)) {
                 VeyraSectionTitle("Home", subtitle = "Veyra voor Windows")
                 Spacer(Modifier.height(18.dp))
@@ -457,7 +456,7 @@ fun HomeScreen(
 
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
-        is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Column(Modifier.widthIn(max = 640.dp)) {
                 VeyraSectionTitle("Home", subtitle = "Veyra voor Windows")
                 Spacer(Modifier.height(18.dp))

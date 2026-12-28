@@ -106,7 +106,6 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraRadius
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.theme.veyraGlass
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.UpdaterSection
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -276,9 +275,10 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = ScreenPadding),
+            // Apple's SettingsView-pagina: 20 langs de randen, 12 boven en 40 onder.
+            .padding(horizontal = 20.dp),
     ) {
-        Spacer(Modifier.height(ScreenPadding))
+        Spacer(Modifier.height(12.dp))
         SettingsDetailHeader(
             page = currentPage,
             onBack = {
@@ -763,7 +763,7 @@ fun SettingsScreen(
                     SettingsPage.Licenses -> LicensesContent()
                     SettingsPage.PrivacyPolicy -> PrivacyPolicyContent()
                 }
-                Spacer(Modifier.height(ScreenPadding))
+                Spacer(Modifier.height(40.dp))
             }
         }
     }

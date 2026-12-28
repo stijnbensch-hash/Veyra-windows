@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -23,7 +22,7 @@ import com.veyra.windows.ui.placeholderMessage
 /** Een bestemming die in een latere reeks wordt gebouwd; toont waar hij in de reeks staat. */
 @Composable
 fun PlaceholderScreen(destination: VeyraDestination) {
-    Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
+    Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Column(Modifier.widthIn(max = 640.dp)) {
             VeyraSectionTitle(destination.title)
             Spacer(Modifier.height(18.dp))

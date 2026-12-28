@@ -62,7 +62,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import java.time.Instant
@@ -146,7 +145,7 @@ fun SportsLeagueDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(Modifier.widthIn(max = 1120.dp)) {
             SportsBackBar(onBack = onBack)
@@ -195,7 +194,7 @@ fun SportsLeagueDetailScreen(
                 SportsTab.News -> SportsNewsSection(league = league, client = client)
                 else -> Unit
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
@@ -617,7 +616,7 @@ fun SportsTeamDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(Modifier.widthIn(max = 1120.dp)) {
             SportsBackBar(onBack = onBack)
@@ -688,7 +687,7 @@ fun SportsTeamDetailScreen(
                 }
                 SportsTab.Rankings -> Unit
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
@@ -915,7 +914,7 @@ fun SportsMatchDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(ScreenPadding),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(Modifier.widthIn(max = 980.dp)) {
             SportsBackBar(onBack = onBack)
@@ -1158,7 +1157,7 @@ fun SportsMatchDetailScreen(
                     Spacer(Modifier.height(20.dp))
                 }
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
