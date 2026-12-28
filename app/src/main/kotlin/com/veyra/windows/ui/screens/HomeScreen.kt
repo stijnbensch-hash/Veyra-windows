@@ -65,6 +65,8 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeGuideLogic
+import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
@@ -459,6 +461,55 @@ fun HomeScreen(
         }
     }
 
+    // De TV-gids op Home (Apple: `VeyraHomeTVGuide`): de laatst bekeken zenders, elk met het
+    // huidige programma en de rest van de uitzenddag (tot 06:00 de volgende ochtend). Alleen
+    // met recente zenders en ingeschakelde IPTV-providers; de volgorde is die van het laatst
+    // gekeken en de eerste vier blijven staan.
+    val recentChannels = iptvStore?.state?.recentChannelIds.orEmpty().take(HomeGuideLogic.CHANNEL_LIMIT)
+    var guideRows by remember { mutableStateOf<List<HomeGuideRow>>(emptyList()) }
+    LaunchedEffect(iptvStore, iptvRepository, recentChannels, iptvProvidersKey, privacyLocked, privacyState) {
+        val store = iptvStore
+        val repository = iptvRepository
+        if (store == null || repository == null || recentChannels.isEmpty()) {
+            guideRows = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val providers = PrivacyFilter.visibleProviders(store.state.providers.filter { it.enabled }, privacy)
+            if (providers.isEmpty()) {
+                guideRows = emptyList()
+            } else {
+                try {
+                    val at = System.currentTimeMillis()
+                    val channels = withContext(Dispatchers.IO) {
+                        PrivacyFilter.visibleChannels(repository.allChannels(providers, now = at).channels, privacy)
+                    }
+                    val wanted = recentChannels.mapNotNull { id -> channels.firstOrNull { it.id == id } }
+                        .take(HomeGuideLogic.CHANNEL_LIMIT)
+                    if (wanted.isEmpty()) {
+                        guideRows = emptyList()
+                    } else {
+                        val priority = wanted.flatMapTo(LinkedHashSet()) { channel ->
+                            buildSet {
+                                channel.tvgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { add(it) }
+                                addAll(IptvRepository.channelGuideKeys(channel))
+                            }
+                        }
+                        val guide = withContext(Dispatchers.IO) {
+                            repository.guide(providers, wanted, now = at, priority = priority)
+                        }.programmes
+                        guideRows = wanted.map { channel -> HomeGuideRow(channel, guide[channel.id].orEmpty()) }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Een netwerkstoring zegt niets: laat staan wat er al stond.
+                }
+            }
+            delay(5 * 60_000L)
+        }
+    }
+
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
         is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -485,6 +536,7 @@ fun HomeScreen(
             social = social,
             kronixActive = kronixActive,
             newOnChannels = newOnChannels,
+            guideRows = guideRows,
             iptvStore = iptvStore,
             onPlayLive = onPlayLive,
             providers = current.providers,
@@ -511,6 +563,7 @@ private fun HomeContent(
     social: KronixSocialController? = null,
     kronixActive: Boolean = false,
     newOnChannels: List<HomeNewOnChannelsCard> = emptyList(),
+    guideRows: List<HomeGuideRow> = emptyList(),
     iptvStore: IptvStore? = null,
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
@@ -526,24 +579,18 @@ private fun HomeContent(
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
 
-    fun playNewProgramme(card: HomeNewOnChannelsCard) {
+    /**
+     * Start een uitzending van [channel]: een al afgelopen uitzending die terug te kijken is via de
+     * archiefbron (Apple's `playID` "catchup:…"), anders de live zender met [programmes] als gids.
+     * De gids op Home en "Nieuw op je zenders" gebruiken allebei deze route.
+     */
+    fun playProgramme(channel: IptvChannel, programme: IptvProgramme?, programmes: List<IptvProgramme>) {
         val store = iptvStore ?: return
         val play = onPlayLive ?: return
-        val channel = card.channel
-        val programme = card.programmes.firstOrNull { it.id == card.programme.programmeId }
-            ?: card.programmes.firstOrNull { it.title == card.programme.title && it.start == card.programme.start }
-            ?: IptvProgramme(
-                channelId = channel.id,
-                title = card.programme.title,
-                start = card.programme.start,
-                end = card.programme.end,
-                season = card.programme.season.takeIf { it >= 1 },
-                episode = card.programme.episode,
-            )
         val at = System.currentTimeMillis()
         val name = ChannelMatching.displayName(ChannelMatching.baseName(channel.name))
-        val catchUp = if (programme.end <= at) LiveCatchUp.source(channel, programme, at) else null
-        if (catchUp != null) {
+        val catchUp = if (programme != null && programme.end <= at) LiveCatchUp.source(channel, programme, at) else null
+        if (catchUp != null && programme != null) {
             // Terugkijken op een al afgelopen uitzending, zoals Apple's `playID` ("catchup:…").
             val request = PlaybackRequest(
                 source = PlayableSource(
@@ -572,7 +619,7 @@ private fun HomeContent(
             return
         }
         val joinedAt = at
-        val current = GuideLogic.nowNext(card.programmes, at).now
+        val current = GuideLogic.nowNext(programmes, at).now
         val request = PlaybackRequest(
             source = PlayableSource(
                 id = "live-${channel.id}",
@@ -593,7 +640,7 @@ private fun HomeContent(
             posterUrl = current?.iconUrl ?: channel.logoUrl,
             contentId = "live:${channel.id}",
             isLive = true,
-            epgProgrammes = card.programmes,
+            epgProgrammes = programmes,
         )
         store.rememberChannel(channel.id)
         play(request) { watchedSeconds ->
@@ -601,6 +648,21 @@ private fun HomeContent(
                 store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
             }
         }
+    }
+
+    fun playNewProgramme(card: HomeNewOnChannelsCard) {
+        val channel = card.channel
+        val programme = card.programmes.firstOrNull { it.id == card.programme.programmeId }
+            ?: card.programmes.firstOrNull { it.title == card.programme.title && it.start == card.programme.start }
+            ?: IptvProgramme(
+                channelId = channel.id,
+                title = card.programme.title,
+                start = card.programme.start,
+                end = card.programme.end,
+                season = card.programme.season.takeIf { it >= 1 },
+                episode = card.programme.episode,
+            )
+        playProgramme(channel, programme, card.programmes)
     }
 
     // De planken "Gedeeld met jou" en "Wat vrienden kijken" (Apple: `VeyraSharedItemsSection` en
@@ -715,6 +777,19 @@ private fun HomeContent(
                         }
                     }
                 }
+            }
+        }
+        // TV-gids (Apple: `homeBlocks` zet `now-guide` direct na "Verder kijken" en "Binnenkort"):
+        // de laatst bekeken zenders met wat er nu loopt en wat er daarna komt.
+        if (guideRows.isNotEmpty()) {
+            block("guide") {
+                HomeTvGuideSection(
+                    rows = guideRows,
+                    nowMillis = nowMillis,
+                    onPlay = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                    onOpenGuide = { onNavigate(VeyraDestination.Live) },
+                    modifier = Modifier.padding(horizontal = HomePagePadding),
+                )
             }
         }
         if (state.recommended.isNotEmpty()) {
