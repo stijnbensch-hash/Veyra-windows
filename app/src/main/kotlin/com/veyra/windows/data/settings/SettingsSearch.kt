@@ -56,6 +56,8 @@ object SettingsSearch {
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
                 "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren", "Podcasts: nieuwe afleveringen",
                 "Kaartgrootte", "Klein", "Normaal", "Groot",
+                "Nieuw uitgebracht tonen", "Aanbevelingen op basis van je kijkgeschiedenis",
+                "Sport en jouw teams", "Nieuw op je zenders",
                 "Hero tonen op Home", "Hero",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
                 "IPTV films", "IPTV series",

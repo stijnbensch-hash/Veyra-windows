@@ -320,6 +320,11 @@ fun HomeScreen(
     showHeroOnHome: Boolean = true,
     /** "Kaartgrootte" (Apple: `VeyraNowCardSize`): schaalt de brede kaarten op Home. */
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
+    /** Home > Veyra Now > Kaarten: de schakelaars voor nieuw uitgebracht, smaak, sport en nieuwe zenders. */
+    showNowReleases: Boolean = true,
+    showNowTaste: Boolean = true,
+    showNowSport: Boolean = true,
+    showNowNewOnChannels: Boolean = true,
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
@@ -883,6 +888,10 @@ fun HomeScreen(
             onOpenSports = onOpenSports,
             showHeroOnHome = showHeroOnHome,
             homeCardSize = homeCardSize,
+            showNowReleases = showNowReleases,
+            showNowTaste = showNowTaste,
+            showNowSport = showNowSport,
+            showNowNewOnChannels = showNowNewOnChannels,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
@@ -939,6 +948,10 @@ private fun HomeContent(
     onContinueWatching: (WatchProgressEntry) -> Unit,
     showHeroOnHome: Boolean = true,
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
+    showNowReleases: Boolean = true,
+    showNowTaste: Boolean = true,
+    showNowSport: Boolean = true,
+    showNowNewOnChannels: Boolean = true,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
@@ -1377,7 +1390,7 @@ private fun HomeContent(
         }
         // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): posters van
         // goed beoordeelde titels uit je smaak, met de kop "Omdat je <titel> keek".
-        HomeRow.Taste -> if (state.taste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
+        HomeRow.Taste -> if (showNowTaste && state.taste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
             block("taste") {
                 HomeSection(
                     title = state.tasteTitle,
@@ -1400,7 +1413,7 @@ private fun HomeContent(
         }
         // Sport (Apple: `BentoTile.sport`, "Live sport en competities"): "Favorieten" en per
         // aangezette sport de wedstrijdkaarten, met de kop "Sport" en de tellers live/komende.
-        HomeRow.Sport -> if (sportsStore != null && sportEvents.isNotEmpty()) {
+        HomeRow.Sport -> if (showNowSport && sportsStore != null && sportEvents.isNotEmpty()) {
             block("sport") {
                 HomeSportRow(
                     events = sportEvents,
@@ -1483,7 +1496,7 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.NewOnChannels -> if (newOnChannelsUpcoming.isNotEmpty()) {
+        HomeRow.NewOnChannels -> if (showNowNewOnChannels && newOnChannelsUpcoming.isNotEmpty()) {
             block("newonchannels") {
                 HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
                     HomeRail {
@@ -1510,7 +1523,7 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.NewOnChannelsPast -> if (newOnChannelsPast.isNotEmpty()) {
+        HomeRow.NewOnChannelsPast -> if (showNowNewOnChannels && newOnChannelsPast.isNotEmpty()) {
             block("newonchannelspast") {
                 HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
                     HomeRail {
@@ -1679,7 +1692,7 @@ private fun HomeContent(
         }
         // "Nieuwe films" (Apple: `BentoTile.releasesFilms`, "Recent uitgebracht"): nieuw
         // uitgebrachte films van TMDB met dezelfde posterverrijking als elke andere poster.
-        HomeRow.ReleasesFilms -> if (state.newFilms.isNotEmpty()) {
+        HomeRow.ReleasesFilms -> if (showNowReleases && state.newFilms.isNotEmpty()) {
             block("releasesFilms") {
                 HomeSection(title = "Nieuwe films", subtitle = "Recent uitgebracht", count = state.newFilms.size) {
                     HomeRail {
@@ -1698,7 +1711,7 @@ private fun HomeContent(
         }
         // "Nieuwe series" (Apple: `BentoTile.releasesSeries`, "Recent uitgebracht"): hetzelfde
         // venster voor series (60 dagen).
-        HomeRow.ReleasesSeries -> if (state.newSeries.isNotEmpty()) {
+        HomeRow.ReleasesSeries -> if (showNowReleases && state.newSeries.isNotEmpty()) {
             block("releasesSeries") {
                 HomeSection(title = "Nieuwe series", subtitle = "Recent uitgebracht", count = state.newSeries.size) {
                     HomeRail {

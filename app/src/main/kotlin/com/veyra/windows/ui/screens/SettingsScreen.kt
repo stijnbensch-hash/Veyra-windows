@@ -704,6 +704,50 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
+                        // Apple's `VeyraNowSettingsView` > Kaarten: de schakelaars die de rijen
+                        // van Home aan- en uitzetten (nieuw uitgebracht, smaak, sport, nieuwe zenders).
+                        Card("Veyra Now") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Nieuw uitgebracht tonen",
+                                    selected = settings.showNowReleases,
+                                    onClick = { onSave(settings.copy(showNowReleases = !settings.showNowReleases)) },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                VeyraChip(
+                                    text = "Aanbevelingen op basis van je kijkgeschiedenis",
+                                    selected = settings.showNowTaste,
+                                    onClick = { onSave(settings.copy(showNowTaste = !settings.showNowTaste)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Sport en jouw teams",
+                                    selected = settings.showNowSport,
+                                    onClick = { onSave(settings.copy(showNowSport = !settings.showNowSport)) },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                VeyraChip(
+                                    text = "Nieuw op je zenders",
+                                    selected = settings.showNowNewOnChannels,
+                                    onClick = { onSave(settings.copy(showNowNewOnChannels = !settings.showNowNewOnChannels)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Welke soorten rijen Veyra Now op Home toont.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Indeling") {
                             Text(
                                 text = "Start met",

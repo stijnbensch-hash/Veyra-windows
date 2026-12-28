@@ -87,6 +87,14 @@ data class AppSettings(
     val showHeroOnHome: Boolean = true,
     /** "Kaartgrootte" van de brede Veyra Now-kaarten op Home (Apple: `VeyraNowCardSize.storageKey`). */
     val homeCardSize: HomeCardSize = HomeCardSize.Normal,
+    /** Instellingen > Home > Veyra Now > Kaarten: "Nieuw uitgebracht tonen" (Apple: `showReleases`). */
+    val showNowReleases: Boolean = true,
+    /** "Aanbevelingen op basis van je kijkgeschiedenis" (Apple: `showTaste`). */
+    val showNowTaste: Boolean = true,
+    /** "Sport en jouw teams" (Apple: `showSport`). */
+    val showNowSport: Boolean = true,
+    /** "Nieuw op je zenders" (Apple: `showNewOnChannels`, dekt beide zenderrijen). */
+    val showNowNewOnChannels: Boolean = true,
     /**
      * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
