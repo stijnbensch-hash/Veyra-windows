@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,6 +85,7 @@ import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.home.HomePresets
@@ -678,6 +680,30 @@ fun SettingsScreen(
                                 homeLayoutStore?.save(migrated)
                             }
                         }
+                        // Apple's `VeyraHomeSettingsView`: de eerste keuze op Home is "Kaartgrootte"
+                        // (`VeyraNowCardSize`: Klein 100%, Normaal 115%, Groot 135%).
+                        Card("Kaartgrootte") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                HomeCardSize.entries.forEach { size ->
+                                    VeyraChip(
+                                        text = size.label,
+                                        selected = settings.homeCardSize == size,
+                                        onClick = { onSave(settings.copy(homeCardSize = size)) },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Grootte van de brede kaarten van Veyra Now op Home.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Indeling") {
                             Text(
                                 text = "Start met",

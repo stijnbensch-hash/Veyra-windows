@@ -55,6 +55,7 @@ object SettingsSearch {
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
                 "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren", "Podcasts: nieuwe afleveringen",
+                "Kaartgrootte", "Klein", "Normaal", "Groot",
                 "Hero tonen op Home", "Hero",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
                 "IPTV films", "IPTV series",

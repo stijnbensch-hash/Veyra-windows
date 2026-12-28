@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
@@ -249,6 +252,9 @@ private sealed interface HomeLoad {
 
 private val WideCardWidth = 230.dp
 
+/** "Kaartgrootte" onder Home (Apple: `VeyraNowCardSize.growth`): schaalt de brede Veyra Now-kaarten. */
+private val LocalHomeCardScale = staticCompositionLocalOf { 1f }
+
 /**
  * De zijmarge van Home zoals Apple's Now-pagina op de Mac (`VeyraNowScreen.horizontalPadding` +
  * `VeyraHomeDensity.metric(24, regular: 14, compact: 10)`): 14 punten, niet de 36 van de andere
@@ -312,6 +318,8 @@ fun HomeScreen(
     onOpenSports: () -> Unit = {},
     /** "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`). */
     showHeroOnHome: Boolean = true,
+    /** "Kaartgrootte" (Apple: `VeyraNowCardSize`): schaalt de brede kaarten op Home. */
+    homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
@@ -874,6 +882,7 @@ fun HomeScreen(
             sportNow = sportNow,
             onOpenSports = onOpenSports,
             showHeroOnHome = showHeroOnHome,
+            homeCardSize = homeCardSize,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
@@ -929,6 +938,7 @@ private fun HomeContent(
     continueWatching: List<WatchProgressEntry>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
     showHeroOnHome: Boolean = true,
+    homeCardSize: HomeCardSize = HomeCardSize.Normal,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
@@ -1121,6 +1131,9 @@ private fun HomeContent(
     // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
+        // "Kaartgrootte" (Apple: `VeyraNowCardSize`): breedte en tekst van de brede kaarten.
+        val cardScale = homeCardSize.scale
+        CompositionLocalProvider(LocalHomeCardScale provides cardScale) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 60.dp),
@@ -1715,6 +1728,7 @@ private fun HomeContent(
         }
         }
         }
+        }
     }
 }
 
@@ -2267,6 +2281,7 @@ private fun WideCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    val scale = LocalHomeCardScale.current
     val artShape = VeyraPosterShape
     val barShape = RoundedCornerShape(14.dp)
     // Poster-DNA (Apple: `veyraPosterTint` + `VeyraPosterTintGlow`): kader, gloed en de zachte
@@ -2274,7 +2289,7 @@ private fun WideCard(
     val tint = rememberPosterTint(artUrl)
     Column(
         modifier = modifier
-            .width(WideCardWidth)
+            .width(WideCardWidth * scale)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
@@ -2479,13 +2494,13 @@ private fun WideCard(
                 ),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = (12 * scale).dp, vertical = (9 * scale).dp),
             ) {
                 Text(
                     text = title,
                     color = Color.White,
-                    fontSize = 15.sp,
-                    lineHeight = 19.sp,
+                    fontSize = (15 * scale).sp,
+                    lineHeight = (19 * scale).sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2504,8 +2519,8 @@ private fun WideCard(
                             Text(
                                 text = subtitle.orEmpty(),
                                 color = Color.White.copy(alpha = 0.60f),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
+                                fontSize = (12 * scale).sp,
+                                lineHeight = (16 * scale).sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -2518,7 +2533,7 @@ private fun WideCard(
                             Text(
                                 text = "$episodesLeft",
                                 color = VeyraColors.red,
-                                fontSize = 12.sp,
+                                fontSize = (12 * scale).sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                             )

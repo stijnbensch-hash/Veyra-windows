@@ -34,6 +34,21 @@ enum class CatalogLanguageFilter(val label: String) {
     All("Alle talen"),
 }
 
+/**
+ * "Kaartgrootte" onder Instellingen > Home (Apple: `VeyraNowCardSize`): hoe groot de brede
+ * kaarten van Veyra Now op Home zijn. De groeifactor werkt op breedte en tekst; "Normaal" (115%)
+ * is de maat waarin de kaarten gebouwd zijn.
+ */
+@Serializable
+enum class HomeCardSize(val label: String, val growth: Int) {
+    Small("Klein", 100),
+    Normal("Normaal", 115),
+    Large("Groot", 135);
+
+    /** De vermenigvuldiger ten opzichte van de gebouwde maat (Normaal = 1.0). */
+    val scale: Float get() = growth / 115f
+}
+
 /** Tijdnotatie in de hele app (Apple: `VeyraTimeFormat.Style`): zoals het apparaat, 24-uurs of 12-uurs. */
 @Serializable
 enum class TimeFormatStyle(val label: String) {
@@ -70,6 +85,8 @@ data class AppSettings(
      * kop en de rijen.
      */
     val showHeroOnHome: Boolean = true,
+    /** "Kaartgrootte" van de brede Veyra Now-kaarten op Home (Apple: `VeyraNowCardSize.storageKey`). */
+    val homeCardSize: HomeCardSize = HomeCardSize.Normal,
     /**
      * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.
