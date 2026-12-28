@@ -57,7 +57,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -87,7 +86,7 @@ fun SurpriseScreen(
     privacy: PrivacyGate? = null,
 ) {
     if (!client.hasToken) {
-        Column(Modifier.fillMaxSize().padding(ScreenPadding)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             VeyraSectionTitle("Verras me", subtitle = "Een paar titels die bij je passen, met de reden eronder")
             Spacer(Modifier.height(18.dp))
             VeyraEmptyState(
@@ -171,7 +170,7 @@ fun SurpriseScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding, vertical = ScreenPadding)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 VeyraSectionTitle(

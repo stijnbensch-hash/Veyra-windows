@@ -47,7 +47,6 @@ import com.veyra.windows.data.personal.ReplaySummary
 import com.veyra.windows.data.personal.WatchEvent
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
@@ -72,8 +71,8 @@ fun ReplayScreen(
     val summary = remember(events, shown) {
         shown?.let { Replay.summary(events, it) } ?: ReplaySummary()
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -147,7 +146,7 @@ fun ReplayScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -179,8 +178,8 @@ fun JournalScreen(
         )
         return
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -213,7 +212,7 @@ fun JournalScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(ScreenPadding))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -264,8 +263,8 @@ private fun JournalEditorPage(
 ) {
     var text by remember(entry.id) { mutableStateOf(journal.note(entry.id)?.text.orEmpty()) }
     var failed by remember(entry.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),

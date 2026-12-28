@@ -72,7 +72,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -949,7 +948,7 @@ private fun PodcastAddView(
     val providerChoices = own + fixed.filter { library.follows(it) } + fixed.filter { !library.follows(it) }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = ScreenPadding),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (message != null) {
@@ -1093,7 +1092,7 @@ private fun PodcastDetailView(
     val heard = episodes.count { library.isHeard(it, current.id) }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = ScreenPadding),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         VeyraChip(text = "Terug", onClick = onBack)
