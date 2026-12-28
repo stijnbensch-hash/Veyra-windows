@@ -309,6 +309,8 @@ fun VeyraRoot(
     kronixController.onDataChanged = personalChanged
     var favoriteSort by remember { mutableStateOf(personalPrefs.loadFavoriteSort()) }
     var openCollectionId by remember { mutableStateOf<String?>(null) }
+    // De officiële TMDB-filmreeks die op dat moment open staat ("Alles" in de Filmreeks-rij).
+    var openOfficialCollection by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
@@ -348,6 +350,7 @@ fun VeyraRoot(
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null
         selection = null
+        openOfficialCollection = null
         detail = it
     }
     val openSettings: () -> Unit = {
@@ -355,6 +358,7 @@ fun VeyraRoot(
         selection = null
         librarySeries = null
         openCollectionId = null
+        openOfficialCollection = null
         destination = VeyraDestination.Settings
     }
     val openSettingsAbout: () -> Unit = {
@@ -430,6 +434,7 @@ fun VeyraRoot(
     LaunchedEffect(privacyLocked, privacyGate.store.state) {
         if (privacyLocked) {
             detail?.let { if (privacyGate.hidesItem(it)) detail = null }
+            if (detail == null) openOfficialCollection = null
             openCollectionId?.let { if (privacyGate.isCollectionHidden(it)) openCollectionId = null }
             selection?.let { target ->
                 if (privacyGate.isTitleHidden(target.title) || privacyGate.isTitleHidden(target.query.title)) {
@@ -449,6 +454,7 @@ fun VeyraRoot(
         selection = null
         librarySeries = null
         openCollectionId = null
+        openOfficialCollection = null
     }
 
     fun goTo(target: VeyraDestination): Boolean {
@@ -461,6 +467,9 @@ fun VeyraRoot(
         return when {
             selection != null -> { selection = null; true }
             librarySeries != null -> { librarySeries = null; true }
+            // De reekspagina die vanaf een titelpagina is geopend sluit eerst; de titelpagina
+            // eronder blijft staan (zoals Apple's navigatiestapel).
+            openOfficialCollection != null -> { openOfficialCollection = null; true }
             detail != null -> { detail = null; true }
             openCollectionId != null -> { openCollectionId = null; true }
             destination != VeyraDestination.Home -> { destination = VeyraDestination.Home; true }
@@ -481,7 +490,7 @@ fun VeyraRoot(
     // De terugknop in de knoppenrij verschijnt zodra er iets te sluiten valt: een subscherm, een
     // collectie, een detail of een andere bestemming dan Home (Apple: `MacChromeBar.backButton`).
     val canGoBack = selection != null || librarySeries != null || detail != null ||
-        openCollectionId != null || destination != VeyraDestination.Home
+        openOfficialCollection != null || openCollectionId != null || destination != VeyraDestination.Home
 
     VeyraTheme(fontScale = settings.textSize.scale) {
         Box(
@@ -664,6 +673,18 @@ fun VeyraRoot(
                                     seriesContext = SeriesContext(selectedSeries.first, episodes)
                                 },
                             )
+                            openOfficialCollection != null -> OfficialCollectionScreen(
+                                collectionId = openOfficialCollection!!.first,
+                                name = openOfficialCollection!!.second,
+                                client = client,
+                                collections = collectionsStore,
+                                watchedKeys = remember(personalVersion, historyStore) { historyStore.watchedKeys() },
+                                version = personalVersion,
+                                onBack = { openOfficialCollection = null },
+                                onOpenItem = openItem,
+                                onPersonalChange = personalChanged,
+                                privacy = privacyGate,
+                            )
                             selectedItem != null -> DetailScreen(
                                 item = selectedItem,
                                 accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
@@ -700,6 +721,7 @@ fun VeyraRoot(
                                     )
                                     seriesContext = SeriesContext(seriesItem, episodes)
                                 },
+                                onOpenOfficialCollection = { id, name -> openOfficialCollection = id to name },
                                 privacy = privacyGate,
                             )
                             openCollectionId != null -> CollectionDetailScreen(

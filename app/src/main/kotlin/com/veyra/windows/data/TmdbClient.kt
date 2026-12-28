@@ -427,6 +427,39 @@ class TmdbClient(
             .distinctBy { it.id }
     }
 
+    /**
+     * De filmreeks van een serie (Apple: `VeyraFranchiseService.matchedCollection(forSeriesTitle:)`):
+     * koppelt via het deel vóór de dubbele punt van de titel ("Star Wars: ..." → "Star Wars"), zoekt
+     * in het Engels naar precies één reeks die exact "<naam> Collection" heet, en haalt de reeks
+     * daarna in de app-taal op. `null` als de titel geen dubbele punt heeft of er niets exact past.
+     */
+    suspend fun franchiseForSeries(seriesTitle: String): FilmCollection? {
+        val pieces = seriesTitle.split(":", limit = 2)
+        if (pieces.size != 2) return null
+        val prefix = pieces[0].trim()
+        if (prefix.length < 3) return null
+        val results = runCatching {
+            // Zoeken in het Engels: TMDB vertaalt de suffix van de collectienaam ("Star Wars
+            // Collectie", "Saga Spider-Man"), waardoor de vaste "<naam> Collection"-controle in
+            // de eigen taal nooit zou kloppen (zelfde reden als in Apple's service).
+            val body = get("search/collection", mapOf("query" to prefix, "page" to "1", "language" to "en-US"))
+            json.decodeFromString<TmdbCollectionSearchDto>(body).results
+        }.getOrNull().orEmpty()
+        val want = franchiseNormalized(prefix) + " collection"
+        val exact = results.filter { it.id > 0 && franchiseNormalized(it.name) == want }
+        if (exact.size != 1) return null
+        return collection(exact[0].id)
+    }
+
+    /** Apple's `VeyraFranchiseService.normalized`: kleine letters, zonder diakritische tekens, alleen cijfers en letters. */
+    private fun franchiseNormalized(text: String): String {
+        val folded = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.US)
+        val words = folded.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("")
+        return words.split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
     /** Wat TMDB aanbeveelt bij een film of serie ("Omdat je X keek", Apple: `VeyraRecommendationService`). */
     suspend fun recommendations(kind: MediaKind, id: Int): List<CatalogItem> {
         if (id <= 0) return emptyList()
@@ -610,7 +643,8 @@ class TmdbClient(
     private suspend fun get(path: String, query: Map<String, String>): String = withContext(Dispatchers.IO) {
         if (token.isBlank()) throw CatalogFailure("Stel eerst de TMDB-toegang in bij Instellingen.")
         val builder = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder()
-        if (language.isNotBlank()) builder.addQueryParameter("language", language)
+        // Een aanroep mag de taal zelf meegeven (de reekszoeker doet dat in het Engels); dan geen dubbele parameter.
+        if (language.isNotBlank() && "language" !in query) builder.addQueryParameter("language", language)
         if (region.isNotBlank() && path.startsWith("movie/")) builder.addQueryParameter("region", region)
         query.forEach { (key, value) -> builder.addQueryParameter(key, value) }
         val request = Request.Builder()

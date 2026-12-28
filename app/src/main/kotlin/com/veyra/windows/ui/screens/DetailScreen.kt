@@ -133,6 +133,8 @@ fun DetailScreen(
     onSelectSources: (CatalogItem) -> Unit,
     onSelectEpisode: (CatalogItem, LibraryItem) -> Unit,
     onEpisodes: (CatalogItem, List<LibraryItem>) -> Unit = { _, _ -> },
+    /** Opent de officiële TMDB-filmreeks van een titel ("Alles" in de Filmreeks-rij). */
+    onOpenOfficialCollection: (Int, String) -> Unit = { _, _ -> },
     privacy: PrivacyGate? = null,
     trakt: TraktController? = null,
     kronix: KronixController? = null,
@@ -173,11 +175,20 @@ fun DetailScreen(
         }.getOrNull()
         movieDetailsChecked = true
     }
+    // Filmreeks van de titel (Apple: `VeyraFranchiseRow`). Bij een film de eigen reeks uit het
+    // filmdetail; bij een serie via het deel vóór de dubbele punt van de titel, precies één
+    // "<naam> Collection" in het Engels (Apple: `VeyraFranchiseService`).
+    var seriesFranchise by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
     LaunchedEffect(item.key, client) {
-        if (item.kind != MediaKind.Movie || item.id <= 0 || !client.hasToken) return@LaunchedEffect
-        filmCollection = runCatching {
-            withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
-        }.getOrNull()
+        if (item.id <= 0 || !client.hasToken) return@LaunchedEffect
+        when (item.kind) {
+            MediaKind.Movie -> filmCollection = runCatching {
+                withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
+            }.getOrNull()
+            MediaKind.Series -> seriesFranchise = runCatching {
+                withContext(Dispatchers.IO) { client.franchiseForSeries(item.title) }
+            }.getOrNull()
+        }
     }
 
     // "Soortgelijke titels" onderaan de titelpagina, zoals Apple's `SimilarTitlesRow`.
@@ -313,6 +324,8 @@ fun DetailScreen(
             cast = cast,
             reviews = reviews,
             similarTitles = similarTitles,
+            franchise = seriesFranchise,
+            onOpenOfficialCollection = onOpenOfficialCollection,
             seasons = seriesSeasons,
             seasonsError = seasonsError,
             seasonEpisodes = seasonEpisodes,
@@ -496,16 +509,19 @@ fun DetailScreen(
             )
             TraktErrorBanner(trakt = trakt, history = history)
         Spacer(Modifier.height(22.dp))
+        // Apple's `VeyraFranchiseRow`: de andere delen van de reeks (deze film zelf hoort er niet
+        // bij), alleen als er meer dan één deel is en er na het weglaten nog iets overblijft.
         filmCollection?.let { collection ->
-            OfficialCollectionCard(
-                collection = collection,
-                collections = collections,
-                personalVersion = personalVersion,
-                onOpenItem = onOpenItem,
-                onPersonalChange = onPersonalChange,
-                privacy = privacy,
-            )
-            Spacer(Modifier.height(22.dp))
+            val others = if (item.id > 0) collection.items.filter { it.id != item.id } else collection.items
+            if (collection.items.size > 1 && others.isNotEmpty()) {
+                FranchiseRow(
+                    collection = collection.copy(items = others),
+                    onOpenItem = onOpenItem,
+                    onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
+                    privacy = privacy,
+                )
+                Spacer(Modifier.height(22.dp))
+            }
         }
         CastRowSection(cast = cast)
         if (cast.isNotEmpty()) {
@@ -819,6 +835,8 @@ private fun SeriesDetailPage(
     cast: List<CastPerson>,
     reviews: List<Review>,
     similarTitles: List<CatalogItem>,
+    franchise: FilmCollection?,
+    onOpenOfficialCollection: (Int, String) -> Unit,
     seasons: List<SeriesSeason>?,
     seasonsError: String?,
     seasonEpisodes: Map<Int, List<SeriesEpisode>>,
@@ -933,6 +951,16 @@ private fun SeriesDetailPage(
                     }
                 }
                 if (tab == SeriesTab.Details) {
+                    // Apple: op de detailpagina van een serie staat de filmreeks (als de titel
+                    // er een heeft) bovenaan, vóór de cast.
+                    franchise?.let { collection ->
+                        FranchiseRow(
+                            collection = collection,
+                            onOpenItem = onOpenItem,
+                            onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
+                            privacy = privacy,
+                        )
+                    }
                     CastRowSection(cast = cast)
                     if (cast.isNotEmpty()) Spacer(Modifier.height(4.dp))
                     ReviewsSection(reviews = reviews)
@@ -1799,27 +1827,60 @@ private fun episodeDisplayName(name: String?, number: Int): String? {
 
 /**
  * De officiële filmreeks als posterrij zoals Apple's `VeyraFranchiseRow`: "Filmreeks" met de naam
- * erbij als ondertitel, en de delen als posters van 130 dp (tussenruimte 38, Apple: `VeyraSpacing.rail`).
- * In afwachting van een officiële-collectie-pagina blijft "Bewaar als eigen collectie" er als actie
- * onder staan; Apples "Alles"-link en de reeks-koppeling voor series volgen later.
+ * erbij als ondertitel, de delen als posters van 130 dp (tussenruimte 38, Apple: `VeyraSpacing.rail`)
+ * en rechts "Alles" naar de reekspagina (waar ook "Bewaar als eigen collectie" staat). Bij een film
+ * is deze film er zelf al uit gelaten; bij een serie staan alle delen erin.
  */
 @Composable
-private fun OfficialCollectionCard(
+private fun FranchiseRow(
     collection: FilmCollection,
-    collections: CollectionsStore,
-    personalVersion: Int,
     onOpenItem: (CatalogItem) -> Unit,
-    onPersonalChange: () -> Unit,
+    onOpenAll: () -> Unit,
     privacy: PrivacyGate? = null,
 ) {
-    val alreadySaved = remember(personalVersion, collection.id) {
-        collections.all().any { it.copiedFromTmdbCollectionId == collection.id }
-    }
     val visibleItems = remember(collection.items, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleCatalog(collection.items, privacy)
     }
+    if (visibleItems.isEmpty()) return
     Column {
-        VeyraSectionTitle("Filmreeks", subtitle = collection.name)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VeyraSectionTitle(
+                text = "Filmreeks",
+                subtitle = collection.name,
+                modifier = Modifier.weight(1f),
+            )
+            // Apple's "Alles" in `VeyraSeeAllButtonStyle`: geen pil, een kale tekst die onder de
+            // muis cyaan wordt met een streep eronder.
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            Column(
+                modifier = Modifier
+                    .padding(bottom = 10.dp)
+                    .hoverable(interaction)
+                    .clickable(interactionSource = interaction, indication = null, onClick = onOpenAll),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "Alles",
+                    color = if (hovered) VeyraColors.cyan else Color.White.copy(alpha = 0.92f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                if (hovered) {
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(VeyraColors.cyan),
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(38.dp),
@@ -1833,14 +1894,5 @@ private fun OfficialCollectionCard(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        VeyraButton(
-            text = if (alreadySaved) "Al in je collecties" else "Bewaar als eigen collectie",
-            enabled = !alreadySaved && collection.items.isNotEmpty(),
-            onClick = {
-                collections.saveAsOwn(collection.name, collection.id, collection.items)
-                onPersonalChange()
-            },
-        )
     }
 }
