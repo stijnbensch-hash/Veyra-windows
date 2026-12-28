@@ -12,7 +12,7 @@ class NowQueueStoreTest {
     fun keyUsesTmdbIdWhenPresentOtherwiseNormalizedTitle() {
         assertEquals("tmdb-m-12", NowQueueStore.key(12, isMovie = true, title = "Heat"))
         assertEquals("tmdb-t-34", NowQueueStore.key(34, isMovie = false, title = "Dark"))
-        assertEquals("title-dark  ways", NowQueueStore.key(null, isMovie = false, title = "  Dark   Ways "))
+        assertEquals("title-dark ways", NowQueueStore.key(null, isMovie = false, title = "  Dark   Ways "))
         assertEquals("title-x", NowQueueStore.key(0, isMovie = true, title = "X"))
     }
 

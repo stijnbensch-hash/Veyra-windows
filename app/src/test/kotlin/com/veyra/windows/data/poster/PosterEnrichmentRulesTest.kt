@@ -83,7 +83,7 @@ class PosterEnrichmentRulesTest {
 
     @Test
     fun recheckFollowsTheAnnouncedOrUnknownInterval() {
-        val now = 100 * day
+        val now = utcMillis(LocalDate.of(2026, 6, 1))
         // Al digitaal verschenen: nooit opnieuw vragen.
         assertFalse(
             PosterEnrichmentRules.shouldRecheck(
