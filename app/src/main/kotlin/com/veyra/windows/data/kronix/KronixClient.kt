@@ -223,6 +223,17 @@ class KronixClient(
                 // mag het adres wel dragen om de kaart te tonen; op de draad gaan alleen titel en cijfer mee.
                 val value = JSONObject()
                 if (!change.deleted) {
+                    // De waarde van de rij die Kronix het laatst gaf blijft staan (lijstnaam, volgorde,
+                    // soort, lijstsleutel, positie); alleen wat dit toestel wijzigde gaat eroverheen.
+                    change.valueJSON?.let { raw ->
+                        runCatching { JSONObject(raw) }.getOrNull()?.let { source ->
+                            val keys = source.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                value.put(key, source.get(key))
+                            }
+                        }
+                    }
                     if (change.title.isNotEmpty()) value.put("title", change.title.take(200))
                     if (change.kind == "rating" && change.score != null) value.put("score", change.score)
                 }

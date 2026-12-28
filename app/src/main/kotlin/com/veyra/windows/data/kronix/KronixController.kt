@@ -29,6 +29,7 @@ import org.json.JSONObject
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.UUID
 
 /** Een TMDB-identiteit: `tmdb:movie:N` of `tmdb:tv:N`. */
 data class KronixRef(val id: Long, val isMovie: Boolean) {
@@ -181,6 +182,18 @@ class KronixController(
     var homeRails by mutableStateOf(KronixHomeRails())
         private set
 
+    /**
+     * De eigen lijsten bij Kronix (Apple: `VeyraKronixLists`), met wat erop staat. Alleen in het geheugen:
+     * `pullLibrary` vult ze uit de `list`- en `listEntry`-rijen van Kronix en wijzigingen van dit toestel
+     * gaan via de wachtrij terug.
+     */
+    var lists by mutableStateOf<List<KronixList>>(emptyList())
+        private set
+
+    private var listsLoaded = false
+    private val rawListValues = HashMap<String, JSONObject>()
+    private val rawEntryValues = HashMap<String, JSONObject>()
+
     /** Roept de app aan als er van buitenaf iets in de geschiedenis of lijsten veranderde (voor hertekenen). */
     var onDataChanged: () -> Unit = {}
 
@@ -287,6 +300,7 @@ class KronixController(
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
         homeRails = KronixHomeRails()
+        clearLists()
         refreshLinkState()
         social?.reset()
         message = "Kronix is ontkoppeld."
@@ -301,6 +315,7 @@ class KronixController(
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
         homeRails = KronixHomeRails()
+        clearLists()
         refreshLinkState()
         lastSync = null
         social?.reset()
@@ -465,6 +480,7 @@ class KronixController(
         applyFavorites(api.libraryRows("favorite"), pending)
         applyWatchlist(api.libraryRows("watchlist"), pending)
         applyRatings(api.libraryRows("rating"), pending)
+        applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
     }
 
     /** Alleen de lijsten opnieuw lezen (na een wijziging in de live feed), zonder de geschiedenis. */
@@ -474,6 +490,7 @@ class KronixController(
         applyFavorites(api.libraryRows("favorite"), pending)
         applyWatchlist(api.libraryRows("watchlist"), pending)
         applyRatings(api.libraryRows("rating"), pending)
+        applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
         flushLibrary()
         pendingOutbox = outbox.pendingCount()
     }
@@ -815,6 +832,178 @@ class KronixController(
         return KronixRef(item.id.toLong(), item.kind == MediaKind.Movie)
     }
 
+    // MARK: - Eigen lijsten (Apple: `VeyraKronixLists`)
+
+    /** De lijsten voor films en series (zonder muziekvideolijsten), in hun eigen volgorde. */
+    fun titleLists(): List<KronixList> = KronixListRule.titleLists(lists)
+
+    fun isOnAnyList(item: CatalogItem): Boolean {
+        val contentId = KronixListRule.contentIdFor(item) ?: return false
+        return titleLists().any { it.contains(contentId) }
+    }
+
+    /** Vult de lijsten uit Kronix; wachtende wijzigingen van dit toestel houden de stand in het geheugen. */
+    private fun applyLists(
+        listRows: List<KronixLibraryRow>,
+        entryRows: List<KronixLibraryRow>,
+        pending: List<KronixLibraryChange>,
+    ) {
+        val waiting = pending.any { it.kind == "list" || it.kind == "listEntry" }
+        if (waiting && listsLoaded) return
+        rawListValues.clear()
+        rawEntryValues.clear()
+        for (row in listRows) runCatching { JSONObject(row.valueJSON) }.getOrNull()?.let { rawListValues[row.key] = it }
+        for (row in entryRows) runCatching { JSONObject(row.valueJSON) }.getOrNull()?.let { rawEntryValues[row.key] = it }
+        lists = KronixListParsers.lists(listRows, entryRows)
+        listsLoaded = true
+    }
+
+    private fun clearLists() {
+        lists = emptyList()
+        listsLoaded = false
+        rawListValues.clear()
+        rawEntryValues.clear()
+    }
+
+    /** Maakt een nieuwe film- of serielijst en zet de titel er meteen in (Apple: "Maken en toevoegen"). */
+    fun createList(name: String, addItem: CatalogItem? = null): String? {
+        if (!linked) return null
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return null
+        val id = UUID.randomUUID().toString().lowercase()
+        val list = KronixList(
+            id = id,
+            name = clean,
+            order = (lists.maxOfOrNull { it.order } ?: -1.0) + 1.0,
+            kind = KronixListRule.TITLE_KIND,
+        )
+        lists = (lists + list).sortedWith(compareBy<KronixList>({ it.order }, { it.name }))
+        pushListRow(list)
+        addItem?.let { addToList(id, it) }
+        return id
+    }
+
+    fun addToList(listId: String, item: CatalogItem) {
+        val contentId = KronixListRule.contentIdFor(item) ?: return
+        val current = lists.firstOrNull { it.id == listId } ?: return
+        if (current.contains(contentId)) return
+        val position = (current.entries.maxOfOrNull { it.position } ?: 0.0) + 1.0
+        val key = KronixListRule.stableKey(listId, contentId)
+        val now = clock()
+        val title = item.title.trim().take(200)
+        val entry = KronixListEntry(
+            key = key,
+            contentId = contentId,
+            title = title,
+            position = position,
+            addedAt = now / 1000,
+        )
+        val updated = current.copy(kind = KronixListRule.TITLE_KIND, entries = current.entries + entry)
+        lists = lists.map { if (it.id == listId) updated else it }
+        if (current.kind.isNullOrEmpty()) pushListRow(updated)
+        val value = JSONObject()
+            .put("listKey", listId)
+            .put("title", title)
+            .put("position", position)
+            .put("clearLogo", "")
+            .put("metadataEdited", false)
+        queueLibrary(
+            KronixLibraryChange(
+                kind = "listEntry",
+                contentID = contentId,
+                title = title,
+                score = null,
+                updatedAt = now,
+                deleted = false,
+                itemKey = key,
+                valueJSON = value.toString(),
+            ),
+        )
+    }
+
+    fun removeFromList(listId: String, item: CatalogItem) {
+        val contentId = KronixListRule.contentIdFor(item) ?: return
+        val current = lists.firstOrNull { it.id == listId } ?: return
+        val removed = current.entries.filter { it.contentId == contentId }
+        if (removed.isEmpty()) return
+        lists = lists.map {
+            if (it.id == listId) current.copy(entries = current.entries.filterNot { entry -> entry.contentId == contentId }) else it
+        }
+        val now = clock()
+        for (entry in removed) {
+            queueLibrary(
+                KronixLibraryChange(
+                    kind = "listEntry",
+                    contentID = contentId,
+                    title = "",
+                    score = null,
+                    updatedAt = now,
+                    deleted = true,
+                    itemKey = entry.key,
+                ),
+            )
+        }
+    }
+
+    fun toggleList(listId: String, item: CatalogItem) {
+        val contentId = KronixListRule.contentIdFor(item) ?: return
+        val current = lists.firstOrNull { it.id == listId } ?: return
+        if (current.contains(contentId)) removeFromList(listId, item) else addToList(listId, item)
+    }
+
+    fun renameList(listId: String, newName: String) {
+        val clean = newName.trim().take(60)
+        if (clean.isEmpty()) return
+        val current = lists.firstOrNull { it.id == listId } ?: return
+        if (current.name == clean) return
+        val updated = current.copy(name = clean)
+        lists = lists.map { if (it.id == listId) updated else it }
+        pushListRow(updated)
+    }
+
+    fun deleteList(listId: String) {
+        val current = lists.firstOrNull { it.id == listId } ?: return
+        lists = lists.filterNot { it.id == listId }
+        val now = clock()
+        queueLibrary(
+            KronixLibraryChange("list", "", "", null, now, deleted = true, itemKey = listId),
+        )
+        for (entry in current.entries) {
+            queueLibrary(
+                KronixLibraryChange("listEntry", entry.contentId, "", null, now, deleted = true, itemKey = entry.key),
+            )
+        }
+        rawListValues.remove(listId)
+    }
+
+    /** De rij van één lijst naar Kronix, met de velden die dit toestel niet kent (logo, 18+-vlag) erin gelaten. */
+    private fun pushListRow(list: KronixList) {
+        val value = rawListValues[list.id]?.let { raw ->
+            runCatching { JSONObject(raw.toString()) }.getOrNull()
+        } ?: JSONObject()
+        value.put("name", list.name)
+        value.put("order", list.order)
+        if (list.kind.isNullOrEmpty()) {
+            value.remove("kind")
+        } else {
+            value.put("kind", list.kind)
+        }
+        if (!value.has("clearLogo")) value.put("clearLogo", "")
+        rawListValues[list.id] = value
+        queueLibrary(
+            KronixLibraryChange(
+                kind = "list",
+                contentID = "",
+                title = "",
+                score = null,
+                updatedAt = clock(),
+                deleted = false,
+                itemKey = list.id,
+                valueJSON = value.toString(),
+            ),
+        )
+    }
+
     private fun queueLibrary(change: KronixLibraryChange) {
         if (!linked) return
         outbox.addLibrary(listOf(change))
@@ -944,6 +1133,6 @@ class KronixController(
     companion object {
         // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
         private const val MAX_HISTORY_PAGES = 250
-        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating")
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry")
     }
 }

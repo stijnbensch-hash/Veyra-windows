@@ -79,6 +79,8 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesEpisode
 import com.veyra.windows.data.SeriesSeason
 import com.veyra.windows.data.kronix.KronixController
+import com.veyra.windows.data.kronix.KronixList
+import com.veyra.windows.data.kronix.KronixListRule
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
@@ -170,6 +172,7 @@ internal fun DetailActionRow(
     var showCollections by remember(item.key) { mutableStateOf(false) }
     var showTraktLists by remember(item.key) { mutableStateOf(false) }
     var showTitleMenu by remember(item.key) { mutableStateOf(false) }
+    var showLists by remember(item.key) { mutableStateOf(false) }
     var tasteVersion by remember(item.key) { mutableStateOf(0) }
     val tasteNow = remember(item.key, tasteVersion) { taste?.load() ?: SurpriseTaste() }
 
@@ -202,6 +205,11 @@ internal fun DetailActionRow(
     val showReset = isMovie && (localProgress != null || traktPlaybackId != null)
 
     val privacyMarked = privacy?.hasPIN == true && item.title.isNotBlank() && privacy.isTitleMarked(item.title)
+
+    // Eigen lijsten bij Kronix (Apple: `AddToListButton` + `VeyraAddToListSheet`), alleen met een koppeling.
+    val listContentId = remember(item.key) { KronixListRule.contentIdFor(item) }
+    val listOptions = kronix?.takeIf { it.linked }?.titleLists().orEmpty()
+    val onAnyList = listContentId != null && listOptions.any { it.contains(listContentId) }
     val titleMenuActions = buildList {
         // "Interessant" / "Niet interessant": hetzelfde oordeel als bij "Verras me", zodat een titel
         // die je afwijst daar niet meer terugkomt en een duim omhoog telt als genoteerd.
@@ -354,6 +362,22 @@ internal fun DetailActionRow(
     if (showTraktLists && trakt != null) {
         TraktListDialog(item = item, trakt = trakt, onDismiss = { showTraktLists = false })
     }
+    if (showLists && kronix != null && listContentId != null) {
+        KronixListPickerDialog(
+            item = item,
+            contentId = listContentId,
+            lists = listOptions,
+            onToggle = { listId ->
+                kronix.toggleList(listId, item)
+                onPersonalChange()
+            },
+            onCreate = { name ->
+                kronix.createList(name, item)
+                onPersonalChange()
+            },
+            onDismiss = { showLists = false },
+        )
+    }
     if (showTitleMenu) {
         TitleMenuDialog(
             title = item.title,
@@ -471,6 +495,15 @@ internal fun DetailActionRow(
             prominent = inCollection,
             onClick = { showCollections = true },
         )
+        // Toevoegen aan lijst (Apple: `AddToListButton`), alleen met Kronix als bron en een TMDB-nummer.
+        if (kronix?.linked == true && listContentId != null) {
+            VeyraIconButton(
+                icon = Icons.Filled.PlaylistAdd,
+                contentDescription = "Toevoegen aan lijst",
+                prominent = onAnyList,
+                onClick = { showLists = true },
+            )
+        }
         // Artwork kiezen (Apple: `VeyraArtworkPickerView`), naast de collectieknoppen.
         if (onOpenArtwork != null) {
             VeyraIconButton(
@@ -859,6 +892,86 @@ private fun CollectionPickRow(name: String, count: String, included: Boolean, on
                 overflow = TextOverflow.Ellipsis,
             )
             Text(text = count, color = VeyraColors.secondary, fontSize = 11.sp)
+        }
+    }
+}
+
+/** "Toevoegen aan lijst" (Apple: `VeyraAddToListSheet`): vinkjes per Kronix-lijst en een nieuwe erbij. */
+@Composable
+private fun KronixListPickerDialog(
+    item: CatalogItem,
+    contentId: String,
+    lists: List<KronixList>,
+    onToggle: (String) -> Unit,
+    onCreate: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var creating by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = dialogCard(520.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Toevoegen aan lijst", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = item.title,
+                color = VeyraColors.secondary,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text("Jouw lijsten", color = VeyraColors.secondary, fontSize = 12.sp)
+            if (lists.isEmpty()) {
+                Text(
+                    text = "Geen lijsten. Maak er hieronder een nieuwe.",
+                    color = VeyraColors.secondary,
+                    fontSize = 13.sp,
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    lists.forEach { list ->
+                        val count = if (list.entries.size == 1) "1 titel" else "${list.entries.size} titels"
+                        CollectionPickRow(
+                            name = list.name,
+                            count = count,
+                            included = list.contains(contentId),
+                            onClick = { onToggle(list.id) },
+                        )
+                    }
+                }
+                Text(
+                    text = "${item.title} kan op meerdere lijsten tegelijk staan.",
+                    color = VeyraColors.faint,
+                    fontSize = 12.sp,
+                )
+            }
+            if (creating) {
+                VeyraTextField(
+                    value = newName,
+                    onValueChange = { newName = it.take(60) },
+                    placeholder = "Naam",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                VeyraButton(
+                    text = "Maken en toevoegen",
+                    enabled = newName.trim().isNotEmpty(),
+                    onClick = {
+                        onCreate(newName)
+                        newName = ""
+                        creating = false
+                    },
+                )
+            } else {
+                VeyraButton(text = "+ Nieuwe lijst", onClick = { creating = true }, prominent = false)
+            }
+            VeyraButton(text = "Gereed", onClick = onDismiss, prominent = false)
         }
     }
 }
