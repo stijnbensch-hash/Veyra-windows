@@ -911,6 +911,8 @@ fun HomeScreen(
             showNowSport = showNowSport,
             showNowNewOnChannels = showNowNewOnChannels,
             showNowQueue = showNowQueue,
+            watchMemory = watchMemory,
+            version = version,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
@@ -974,6 +976,8 @@ private fun HomeContent(
     showNowSport: Boolean = true,
     showNowNewOnChannels: Boolean = true,
     showNowQueue: Boolean = true,
+    watchMemory: WatchMemoryStore? = null,
+    version: Int = 0,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
@@ -1024,6 +1028,37 @@ private fun HomeContent(
         return watchedStatus?.partialRemaining("tmdb:tv:$tmdb")?.takeIf { it > 0 }
     }
     val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    // "Je volgt" (Apple: `VeyraFollowingHomeRow`): gevolgde series die nog niet in "Verder kijken"
+    // staan, met de eerstvolgende uitzending op de geladen gidsrijen. Wat al in Verder kijken staat,
+    // hoort hier niet.
+    data class FollowedCard(
+        val entry: com.veyra.windows.data.personal.WatchMemoryEntry,
+        val row: HomeGuideRow?,
+        val programme: IptvProgramme?,
+    )
+    val continuingKeys = remember(continueWatching) {
+        continueWatching.mapNotNull {
+            val name = if (it.isEpisode) it.seriesTitle?.takeIf { t -> t.isNotBlank() } ?: it.title else it.title
+            if (name.isBlank()) null else TitleKey.normalized(name)
+        }.toSet()
+    }
+    val followedCards = remember(watchMemory, version, continuingKeys, guideRows, nowMillis) {
+        val entries = watchMemory?.all().orEmpty()
+            .filter { it.pinned && it.kind != "movie" && it.key !in continuingKeys }
+        entries.map { entry ->
+            var best: Pair<HomeGuideRow, IptvProgramme>? = null
+            for (row in guideRows) {
+                for (programme in row.programmes) {
+                    if (programme.end <= nowMillis) continue
+                    if (GuideLogic.followKey(programme.title) != entry.key) continue
+                    val current = best
+                    if (current == null || programme.start < current.second.start) best = row to programme
+                }
+            }
+            FollowedCard(entry, best?.first, best?.second)
+        }.sortedWith(compareBy<FollowedCard> { it.programme?.start ?: Long.MAX_VALUE }.thenBy { it.entry.title })
+    }
+    val guideTimeFormat = remember { DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", java.util.Locale.forLanguageTag("nl-NL")) }
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
 
@@ -1562,6 +1597,91 @@ private fun HomeContent(
                                 backdropIcon = Icons.Filled.SmartDisplay,
                                 onClick = { playNewProgramme(card) },
                             )
+                        }
+                    }
+                }
+            }
+        }
+        // "Je volgt" (Apple: `BentoTile.jeVolgt`, `VeyraFollowingHomeRow`): gevolgde titels die je
+        // nog niet kijkt, als kaart met de zender en de volgende uitzending (of "Geen uitzending
+        // gepland"). Nu bezig start de zender; anders opent de kaart de titelpagina als TMDB hem kent.
+        HomeRow.Following -> if (followedCards.isNotEmpty()) {
+            block("following") {
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = HomePagePadding)) {
+                    Text(
+                        text = "Je volgt",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        itemsIndexed(
+                            items = followedCards,
+                            key = { index, card -> "follow:${card.entry.key}:$index" },
+                        ) { _, card ->
+                            val airing = card.programme
+                            val row = card.row
+                            val live = airing != null && airing.start <= nowMillis
+                            Column(
+                                modifier = Modifier
+                                    .width(200.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(VeyraColors.surface)
+                                    .clickable {
+                                        when {
+                                            live && row != null && airing != null -> playProgramme(row.channel, airing, row.programmes)
+                                            (card.entry.tmdbId ?: 0L) > 0L -> onOpenItem(
+                                                CatalogItem(
+                                                    id = card.entry.tmdbId!!.toInt(),
+                                                    kind = MediaKind.Series,
+                                                    title = card.entry.title,
+                                                    overview = "",
+                                                    posterPath = null,
+                                                    backdropPath = null,
+                                                    year = null,
+                                                    rating = null,
+                                                ),
+                                            )
+                                            airing != null && row != null -> playProgramme(row.channel, airing, row.programmes)
+                                        }
+                                    }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = card.entry.title,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (airing != null && row != null) {
+                                    Text(
+                                        text = row.channel.name,
+                                        color = Color.White.copy(alpha = 0.60f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (live) "Nu bezig" else guideTimeFormat.format(
+                                            Instant.ofEpochMilli(airing.start).atZone(ZoneId.systemDefault()),
+                                        ),
+                                        color = VeyraColors.cyan,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Geen uitzending gepland",
+                                        color = Color.White.copy(alpha = 0.60f),
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
