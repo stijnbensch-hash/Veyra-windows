@@ -82,7 +82,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.PosterCard
-import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.RatingPickerRow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
@@ -1082,6 +1081,13 @@ private fun PersonalActionsCard(
  * alle films en de knop om hem als eigen collectie te bewaren. De officiële reeks blijft ongemoeid.
  */
 @Composable
+/**
+ * De officiële filmreeks als posterrij zoals Apple's `VeyraFranchiseRow`: "Filmreeks" met de naam
+ * erbij als ondertitel, en de delen als posters van 130 dp (tussenruimte 38, Apple: `VeyraSpacing.rail`).
+ * In afwachting van een officiële-collectie-pagina blijft "Bewaar als eigen collectie" er als actie
+ * onder staan; Apples "Alles"-link en de reeks-koppeling voor series volgen later.
+ */
+@Composable
 private fun OfficialCollectionCard(
     collection: FilmCollection,
     collections: CollectionsStore,
@@ -1096,63 +1102,29 @@ private fun OfficialCollectionCard(
     val visibleItems = remember(collection.items, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleCatalog(collection.items, privacy)
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .veyraCard(radius = 18.dp)
-            .padding(20.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "Filmreeks",
-                style = MaterialTheme.typography.h4,
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-            )
-            VeyraPill(text = "OFFICIËLE REEKS", color = VeyraColors.cyan)
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(collection.name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        if (collection.overview.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = collection.overview,
-                color = VeyraColors.secondary,
-                fontSize = 12.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 17.sp,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+    Column {
+        VeyraSectionTitle("Filmreeks", subtitle = collection.name)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(38.dp),
         ) {
             visibleItems.forEach { film ->
                 PosterCard(
                     item = film,
                     onClick = { onOpenItem(film) },
-                    modifier = Modifier.width(PosterCardWidth),
+                    modifier = Modifier.width(130.dp),
+                    genre = HomeLogic.genreLabel(film.kind, film.genreIds),
                 )
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            VeyraButton(
-                text = if (alreadySaved) "Al in je collecties" else "Bewaar als eigen collectie",
-                enabled = !alreadySaved && collection.items.isNotEmpty(),
-                onClick = {
-                    collections.saveAsOwn(collection.name, collection.id, collection.items)
-                    onPersonalChange()
-                },
-            )
-            Text(
-                text = "De officiële reeks blijft ongemoeid; je krijgt een eigen kopie om zelf te ordenen.",
-                color = VeyraColors.faint,
-                fontSize = 12.sp,
-            )
-        }
+        VeyraButton(
+            text = if (alreadySaved) "Al in je collecties" else "Bewaar als eigen collectie",
+            enabled = !alreadySaved && collection.items.isNotEmpty(),
+            onClick = {
+                collections.saveAsOwn(collection.name, collection.id, collection.items)
+                onPersonalChange()
+            },
+        )
     }
 }
