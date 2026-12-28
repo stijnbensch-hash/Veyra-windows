@@ -108,6 +108,7 @@ import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
+import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
@@ -178,8 +179,24 @@ import kotlin.math.roundToInt
 /** Een kaart in "Binnenkort": de herinnering met het achtergrondbeeld van TMDB waar dat er is. */
 private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?, val logoUrl: String? = null)
 
-/** Een kaart in "Collecties": de eigen of bewaarde filmreeks met zijn beeld. */
-private data class HomeCollectionCard(val id: String, val name: String, val count: Int, val artUrl: String?)
+/**
+ * Een kaart in "Collecties": de eigen of bewaarde filmreeks met zijn beeld en zijn titels (voor
+ * "Verder met je collecties", Apple: `VeyraContinueCollectionsSection`).
+ */
+private data class HomeCollectionCard(
+    val id: String,
+    val name: String,
+    val count: Int,
+    val artUrl: String?,
+    val items: List<CollectionItem> = emptyList(),
+)
+
+/** Eén kaart in "Verder met je collecties": hoeveel titels je al zag en welke titel de volgende is. */
+private data class ContinueCollectionCardData(
+    val card: HomeCollectionCard,
+    val watchedCount: Int,
+    val nextTitle: String?,
+)
 
 /** Een gekozen MDBList-lijst als plank op Home, met de titels al aangevuld via TMDB. */
 private data class HomeShelf(val id: Int, val name: String, val items: List<CatalogItem>)
@@ -520,6 +537,7 @@ fun HomeScreen(
                                 ?: collection.items.firstOrNull()?.backdropUrl?.takeIf { it.isNotBlank() }
                                 ?: derivedArt
                                 ?: collection.orderedItems.firstOrNull()?.posterUrl,
+                            items = collection.orderedItems,
                         )
                     }
                 }.awaitAll()
@@ -1357,6 +1375,36 @@ private fun HomeContent(
                                 subtitle = HomeLogic.collectionCount(card.count),
                                 onClick = { onOpenCollection(card.id) },
                             )
+                        }
+                    }
+                }
+            }
+        }
+        // "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection`): een collectie
+        // waarin je al minstens één titel zag en nog minstens één titel mist, met hoeveel je er
+        // van zag, de voortgangsbalk en de volgende titel die je nog moet zien.
+        HomeRow.ContinueCollections -> {
+            val candidates = state.collections.mapNotNull { card ->
+                val items = card.items
+                if (items.isEmpty()) return@mapNotNull null
+                val watchedCount = items.count { it.toCatalogItem().watchedState(watchedKeys) == WatchedState.Watched }
+                if (watchedCount <= 0 || watchedCount >= items.size) return@mapNotNull null
+                val next = items.firstOrNull { it.toCatalogItem().watchedState(watchedKeys) != WatchedState.Watched }
+                ContinueCollectionCardData(card, watchedCount, next?.title)
+            }
+            if (candidates.isNotEmpty()) {
+                block("continueCollections") {
+                    HomeSection(title = "Verder met je collecties", count = candidates.size) {
+                        HomeRail {
+                            itemsIndexed(
+                                items = candidates,
+                                key = { index, data -> "continue-collection:${data.card.id}:$index" },
+                            ) { _, data ->
+                                ContinueCollectionCard(
+                                    data = data,
+                                    onClick = { onOpenCollection(data.card.id) },
+                                )
+                            }
                         }
                     }
                 }
@@ -2642,4 +2690,112 @@ private fun continueDurationText(totalMinutes: Int): String {
     if (minutes < 60) return "$minutes min"
     val rest = minutes % 60
     return if (rest == 0) "${minutes / 60}u" else "${minutes / 60}u ${rest}min"
+}
+
+/**
+ * De kaart van "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection.card`): het
+ * collectiebeeld met donker verloop, de collectienaam in kapitalen, "x / y bekeken" in cyaan, de
+ * voortgangsbalk en de volgende titel. Een tik opent de collectie.
+ */
+@Composable
+private fun ContinueCollectionCard(
+    data: ContinueCollectionCardData,
+    onClick: () -> Unit,
+) {
+    val card = data.card
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = VeyraPosterShape
+    val fraction = if (card.count > 0) data.watchedCount.toFloat() / card.count else 0f
+    Box(
+        modifier = Modifier
+            .width(WideCardWidth)
+            .aspectRatio(16f / 9f)
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clip(shape)
+            .background(VeyraFrame.fill),
+    ) {
+        if (!card.artUrl.isNullOrBlank()) {
+            RemoteImage(
+                url = card.artUrl,
+                contentDescription = card.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.88f),
+                                Color.Black.copy(alpha = 0.55f),
+                                Color.Black.copy(alpha = 0.15f),
+                            ),
+                        ),
+                    ),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = card.name.uppercase(),
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${data.watchedCount} / ${card.count} bekeken",
+                color = VeyraColors.cyan,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.15f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(VeyraColors.cyan),
+                )
+            }
+            data.nextTitle?.takeIf { it.isNotBlank() }?.let { next ->
+                Text(
+                    text = "Volgende: $next",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (hovered) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(2.dp, VeyraFrame.active, shape),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(1.dp, VeyraFrame.resting, shape),
+            )
+        }
+    }
 }

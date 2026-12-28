@@ -29,6 +29,7 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     NewOnChannels("nieuwOpZenders", "Nieuw op je zenders", "Nieuwe series en seizoenen op je favoriete live-zenders"),
     NewOnChannelsPast("nieuwAfgelopen", "Nieuw afgelopen 2 weken", "Wat de afgelopen twee weken nieuw op je zenders stond"),
     Collections("collecties", "Collecties", "Je eigen filmcollecties"),
+    ContinueCollections("continueCollecties", "Verder met je collecties", "Collecties waarin je nog iets moet afkijken"),
     Shared("gedeeld", "Gedeeld door vrienden", "Aanbevelingen en lijsten van vrienden (Kronix)"),
     Friends("vrienden", "Wat vrienden kijken", "Per vriend wat ze keken en beoordeelden (Kronix)"),
     Watchlist("kijklijst", "Kijklijst", "Wat je bewaart om later te kijken"),
