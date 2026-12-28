@@ -231,6 +231,10 @@ private sealed interface HomeLoad {
         val providers: List<StreamingProvider> = emptyList(),
         /** "Trending" (Apple: `BentoTile.trending`): TMDB's weektrend, dezelfde lijst als de hero. */
         val trending: List<CatalogItem> = emptyList(),
+        /** "Nieuwe films" (Apple: `BentoTile.releasesFilms`, `VeyraTMDBReleases.movies`). */
+        val newFilms: List<CatalogItem> = emptyList(),
+        /** "Nieuwe series" (Apple: `BentoTile.releasesSeries`, `VeyraTMDBReleases.series`). */
+        val newSeries: List<CatalogItem> = emptyList(),
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -423,6 +427,10 @@ fun HomeScreen(
 
             coroutineScope {
                 val trendingTask = async { client.trending() }
+                // "Nieuwe films" en "Nieuwe series" (Apple: `VeyraTMDBReleases`): nieuw uitgebrachte
+                // titels van de laatste 45 (film) of 60 (serie) dagen, op populariteit.
+                val newFilmsTask = async { client.newReleases(MediaKind.Movie) }
+                val newSeriesTask = async { client.newReleases(MediaKind.Series) }
                 val providersTask = async {
                     runCatching { customStreaming ?: client.streamingProviders() }.getOrDefault(emptyList())
                 }
@@ -552,6 +560,8 @@ fun HomeScreen(
                     moreLikeTitle = moreLikeSeedTitle,
                     providers = providersTask.await(),
                     trending = trending.distinctBy { it.key }.take(18),
+                    newFilms = PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy),
+                    newSeries = PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy),
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1497,6 +1507,44 @@ private fun HomeContent(
                         itemsIndexed(items = state.trending, key = { index, item -> "trending:${item.key}:$index" }) { _, item ->
                             PosterCard(
                                 item = item,
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "Nieuwe films" (Apple: `BentoTile.releasesFilms`, "Recent uitgebracht"): nieuw
+        // uitgebrachte films van TMDB met dezelfde posterverrijking als elke andere poster.
+        HomeRow.ReleasesFilms -> if (state.newFilms.isNotEmpty()) {
+            block("releasesFilms") {
+                HomeSection(title = "Nieuwe films", subtitle = "Recent uitgebracht", count = state.newFilms.size) {
+                    HomeRail {
+                        itemsIndexed(items = state.newFilms, key = { index, item -> "release-film:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "Nieuwe series" (Apple: `BentoTile.releasesSeries`, "Recent uitgebracht"): hetzelfde
+        // venster voor series (60 dagen).
+        HomeRow.ReleasesSeries -> if (state.newSeries.isNotEmpty()) {
+            block("releasesSeries") {
+                HomeSection(title = "Nieuwe series", subtitle = "Recent uitgebracht", count = state.newSeries.size) {
+                    HomeRail {
+                        itemsIndexed(items = state.newSeries, key = { index, item -> "release-series:${item.key}:$index" }) { _, item ->
+                            PosterCard(
+                                item = item,
+                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                                 watched = item.watchedState(watchedKeys),
                                 onClick = { onOpenItem(item) },
                                 modifier = Modifier.width(PosterCardWidth),

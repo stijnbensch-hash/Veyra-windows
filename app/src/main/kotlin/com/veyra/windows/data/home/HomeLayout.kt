@@ -36,6 +36,8 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     Trending("trending", "Trending", "Populaire titels van dit moment"),
     Shelves("shelves", "Eigen planken", "Lijsten van MDBList als plank op Home"),
     MusicVideos("muziekvideos", "Muziekvideo's", "Clips uit je eigen bibliotheek en wat populair is"),
+    ReleasesFilms("releasesFilms", "Nieuwe films", "Nieuw uitgebrachte films (TMDB)"),
+    ReleasesSeries("releasesSeries", "Nieuwe series", "Nieuw uitgebrachte series (TMDB)"),
 }
 
 /**

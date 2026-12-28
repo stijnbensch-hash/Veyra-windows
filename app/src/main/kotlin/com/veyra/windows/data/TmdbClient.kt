@@ -1,5 +1,8 @@
 package com.veyra.windows.data
 
+import com.veyra.windows.data.catalog.CatalogFeed
+import com.veyra.windows.data.catalog.CatalogFilter
+import com.veyra.windows.data.catalog.CatalogSort
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
 import com.veyra.windows.data.poster.PosterEnrichmentRules
@@ -594,6 +597,17 @@ class TmdbClient(
 
     suspend fun popularSeries(page: Int = 1): List<CatalogItem> =
         requestPage("tv/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Series) }.languageFiltered()
+
+    /**
+     * Nieuw uitgebrachte titels (Apple: `VeyraTMDBReleases`): hetzelfde venster als "Nieuw" in de
+     * catalogus (45 dagen voor films, 60 dagen voor series), op populariteit, met de taalfilter.
+     */
+    suspend fun newReleases(kind: MediaKind, limit: Int = 18): List<CatalogItem> {
+        val query = CatalogFeed.query(kind, CatalogFilter(sort = CatalogSort.Newest), region)
+        return runCatching { catalogPage(kind, query.path, query.params, 1).items }
+            .getOrDefault(emptyList())
+            .take(limit)
+    }
 
     /**
      * Het clearlogo (transparant titellogo) van een titel, zoals Apple's `ClearLogoService`: TMDB's

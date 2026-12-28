@@ -51,7 +51,8 @@ class HomeLayoutTest {
         assertEquals(
             listOf(
                 "volgende", "podcasts", "podcastsNieuw", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
-                "continueCollecties", "gedeeld", "vrienden", "kijklijst", "trending", "shelves", "muziekvideos", "vandaag",
+                "continueCollecties", "gedeeld", "vrienden", "kijklijst", "trending", "shelves", "muziekvideos",
+                "releasesFilms", "releasesSeries", "vandaag",
                 "live", "queue", "voorJou", "meerzoals", "sport",
             ),
             normalized,
