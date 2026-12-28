@@ -30,9 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
@@ -924,7 +926,7 @@ private fun HomeContent(
                     onAction = { showAllContinue = true },
                 ) {
                     HomeRail {
-                        items(items = continueRow, key = { it.contentId }) { entry ->
+                        itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { _, entry ->
                             WideCard(
                                 artUrl = entry.backdropUrl,
                                 logoUrl = entry.logoUrl,
@@ -952,10 +954,10 @@ private fun HomeContent(
             block("upcoming") {
                 HomeSection(title = "Binnenkort", count = state.upcoming.size) {
                     HomeRail {
-                        items(
+                        itemsIndexed(
                             items = state.upcoming,
-                            key = { "upcoming:${it.entry.reminder.titleKey}" },
-                        ) { card ->
+                            key = { index, card -> "upcoming:${card.entry.reminder.titleKey}:$index" },
+                        ) { _, card ->
                             WideCard(
                                 artUrl = card.artUrl,
                                 logoUrl = card.logoUrl,
@@ -993,7 +995,7 @@ private fun HomeContent(
             block("queue") {
                 HomeSection(title = "Mijn rij", count = queue.size) {
                     HomeRail {
-                        items(items = queue, key = { "queue:${it.id}" }) { entry ->
+                        itemsIndexed(items = queue, key = { index, entry -> "queue:${entry.id}:$index" }) { _, entry ->
                             val index = queue.indexOf(entry)
                             WideCard(
                                 artUrl = entry.backdropUrl,
@@ -1017,7 +1019,7 @@ private fun HomeContent(
             block("recommended") {
                 HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
                     HomeRail {
-                        items(items = state.recommended, key = { "recommended:${it.key}" }) { item ->
+                        itemsIndexed(items = state.recommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
                             WideCard(
                                 artUrl = item.backdropUrl(780),
                                 title = item.title,
@@ -1034,7 +1036,7 @@ private fun HomeContent(
             block("morelike") {
                 HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = state.moreLike.size) {
                     HomeRail {
-                        items(items = state.moreLike, key = { "morelike:${it.key}" }) { item ->
+                        itemsIndexed(items = state.moreLike, key = { index, item -> "morelike:${item.key}:$index" }) { _, item ->
                             WideCard(
                                 artUrl = item.backdropUrl(780),
                                 title = item.title,
@@ -1054,7 +1056,7 @@ private fun HomeContent(
             block("streaming") {
                 HomeSection(title = "Streamingdiensten", count = providers.size) {
                     HomeRail {
-                        items(items = providers, key = { "stream:${it.id}" }) { provider ->
+                        itemsIndexed(items = providers, key = { index, provider -> "stream:${provider.id}:$index" }) { _, provider ->
                             WideCard(
                                 artUrl = provider.artUrl,
                                 title = provider.name,
@@ -1071,10 +1073,10 @@ private fun HomeContent(
             block("newonchannels") {
                 HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
                     HomeRail {
-                        items(
+                        itemsIndexed(
                             items = newOnChannelsUpcoming,
-                            key = { "newchan:${it.programme.id}" },
-                        ) { card ->
+                            key = { index, card -> "newchan:${card.programme.id}:$index" },
+                        ) { _, card ->
                             val live = card.programme.start <= nowMillis && nowMillis < card.programme.end
                             WideCard(
                                 artUrl = null,
@@ -1098,10 +1100,10 @@ private fun HomeContent(
             block("newonchannelspast") {
                 HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
                     HomeRail {
-                        items(
+                        itemsIndexed(
                             items = newOnChannelsPast,
-                            key = { "newpast:${it.programme.id}" },
-                        ) { card ->
+                            key = { index, card -> "newpast:${card.programme.id}:$index" },
+                        ) { _, card ->
                             WideCard(
                                 artUrl = null,
                                 title = card.programme.title,
@@ -1123,7 +1125,7 @@ private fun HomeContent(
                 // overzicht staat in de zijbalk.
                 HomeSection(title = "Collecties", count = state.collections.size) {
                     HomeRail {
-                        items(items = state.collections, key = { "collection:${it.id}" }) { card ->
+                        itemsIndexed(items = state.collections, key = { index, card -> "collection:${card.id}:$index" }) { _, card ->
                             WideCard(
                                 artUrl = card.artUrl,
                                 title = card.name,
@@ -1144,7 +1146,7 @@ private fun HomeContent(
                     subtitle = if (unread > 0) "$unread nieuw van vrienden" else null,
                 ) {
                     HomeRail {
-                        items(items = sharedItems, key = { "shared:${it.contentID}" }) { shared ->
+                        itemsIndexed(items = sharedItems, key = { index, shared -> "shared:${shared.contentID}:$index" }) { _, shared ->
                             val item = KronixSocialRule.mediaItem(shared.contentID, shared.title, shared.poster)
                             if (item != null) {
                                 SocialPosterCard(
@@ -1173,10 +1175,10 @@ private fun HomeContent(
             block("friends") {
                 HomeSection(title = "Wat vrienden kijken", count = friendsCards.size) {
                     HomeRail {
-                        items(
+                        itemsIndexed(
                             items = friendsCards,
-                            key = { "friend:${it.first.handle}:${it.third.key}:${it.second.activity.type}:${it.second.activity.at}" },
-                        ) { entry ->
+                            key = { index, entry -> "friend:${entry.first.handle}:${entry.third.key}:${entry.second.activity.type}:${entry.second.activity.at}:$index" },
+                        ) { _, entry ->
                             val (friend, row, item) = entry
                             val episodes = row.episodes.size
                             SocialPosterCard(
@@ -1202,7 +1204,7 @@ private fun HomeContent(
                 // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
                 // van een plank is `posters`, niet `wide`).
                 BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
-                    items(items = visible, key = { "mdb:${shelf.id}:${it.key}" }) { item ->
+                    itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
                         PosterCard(
                             item = item,
                             watched = item.watchedState(watchedKeys),
@@ -2196,7 +2198,7 @@ private fun ContinueWatchingGridPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
-            gridItems(items = items, key = { it.contentId }) { entry ->
+            gridItemsIndexed(items = items, key = { index, entry -> "continue-grid:${entry.contentId}:$index" }) { _, entry ->
                 ContinueGridCard(
                     entry = entry,
                     seasonMark = SeasonMark.resolved(

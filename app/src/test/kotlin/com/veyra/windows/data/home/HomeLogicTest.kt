@@ -133,6 +133,24 @@ class HomeLogicTest {
     }
 
     @Test
+    fun mergeRemindersKeepsOneCardPerTitleEvenWhenDerivedRepeats() {
+        // Kronix' agenda kan meerdere afleveringen van dezelfde serie bevatten; de eerstvolgende telt.
+        val derived = listOf(
+            reminder("serie-1", "Latere aflevering", "2027-01-20", episode = "S02E02"),
+            reminder("serie-1", "Eerstvolgende", "2027-01-10", episode = "S02E01"),
+            reminder("serie-2", "Zonder datum", null),
+            reminder("film-1", "Film", "2027-01-15", movie = true),
+        )
+        val merged = HomeLogic.mergeReminders(emptyList(), derived)
+        assertEquals(listOf("serie-1", "film-1", "serie-2"), merged.map { it.titleKey })
+        assertEquals("Eerstvolgende", merged.first().title)
+        // De rij "Binnenkort" krijgt zo unieke sleutels per kaart.
+        val upcoming = HomeLogic.upcoming(merged, LocalDate.of(2026, 12, 28))
+        assertEquals(upcoming.size, upcoming.map { it.reminder.titleKey }.distinct().size)
+        assertEquals("Eerstvolgende", upcoming.first { it.reminder.titleKey == "serie-1" }.reminder.title)
+    }
+
+    @Test
     fun upcomingSkipsPastRemindersAndLabelsTheDate() {
         val today = LocalDate.of(2026, 12, 27)
         val items = listOf(

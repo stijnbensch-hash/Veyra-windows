@@ -231,11 +231,28 @@ object HomeLogic {
 
     /**
      * Voegt herinneringen samen: wat de gebruiker zelf bewaarde blijft staan, wat uit de kijklijst
-     * volgde (de eerstvolgende aflevering van een serie) komt erbij als er nog geen herinnering is.
+     * of Kronix' agenda volgde (de eerstvolgende aflevering van een serie) komt erbij als er nog
+     * geen herinnering is.
+     *
+     * Eén herinnering per titel (`titleKey`), want de rij "Binnenkort" toont per titel één kaart
+     * en de opslag bewaart er ook maar één. Kronix' agenda kan meerdere afleveringen van dezelfde
+     * serie bevatten; daar wint de eerstvolgende datum (en zonder datum achteraan), zodat er geen
+     * dubbele kaarten en dubbele LazyColumn-sleutels ontstaan.
      */
     fun mergeReminders(stored: List<NowReminder>, derived: List<NowReminder>): List<NowReminder> {
-        val keys = stored.map { it.titleKey }.toSet()
-        return stored + derived.filterNot { it.titleKey in keys }
+        val kept = LinkedHashMap<String, NowReminder>()
+        for (reminder in stored) kept.putIfAbsent(reminder.titleKey, reminder)
+        val upcoming = derived
+            .filterNot { it.titleKey in kept }
+            .sortedWith(
+                compareBy<NowReminder>(
+                    { it.date == null },
+                    { it.date ?: LocalDate.MAX },
+                    { it.createdAt },
+                ),
+            )
+            .distinctBy { it.titleKey }
+        return kept.values.toList() + upcoming
     }
 
     /** De rijen van "Binnenkort": herinneringen vanaf vandaag op datum, met de dag als label. */
