@@ -218,6 +218,7 @@ fun SettingsScreen(
     var backupMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var restorePath by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
     var backupTick by remember { mutableIntStateOf(0) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val backups = remember(backupTick, personalVersion, backupManager) { backupManager.backups() }
@@ -1333,6 +1334,49 @@ fun SettingsScreen(
                             cacheMessage?.let { text ->
                                 Spacer(Modifier.height(8.dp))
                                 Text(text, color = VeyraColors.green, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        // Apple's DataSettingsView: "Wis kijkgeschiedenis op dit apparaat" (met
+                        // bevestiging), na de cache. Verder kijken en de geschiedenis op Home
+                        // verversen meteen via onPersonalChange.
+                        Card("Kijkgeschiedenis") {
+                            Text(
+                                text = "Op dit apparaat staan ${historyStore.count()} kijkbeurten. Wissen haalt ze hier weg; wat al naar Trakt of Kronix ging blijft daar staan.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VeyraButton(
+                                    text = "Wis kijkgeschiedenis op dit apparaat",
+                                    prominent = false,
+                                    onClick = { confirmClearHistory = true },
+                                )
+                            }
+                            if (confirmClearHistory) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Alle kijkbeurten op dit apparaat wissen? Dit kan niet ongedaan worden gemaakt.",
+                                    color = VeyraColors.secondary,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    VeyraButton(
+                                        text = "Ja, wissen",
+                                        onClick = {
+                                            historyStore.clear()
+                                            confirmClearHistory = false
+                                            onPersonalChange()
+                                        },
+                                    )
+                                    VeyraButton(
+                                        text = "Annuleren",
+                                        prominent = false,
+                                        onClick = { confirmClearHistory = false },
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(14.dp))

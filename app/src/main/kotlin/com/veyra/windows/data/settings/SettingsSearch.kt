@@ -178,7 +178,7 @@ object SettingsSearch {
             listOf(
                 "Cache", "Kijkgeschiedenis", "Synchroniseer via iCloud",
                 "Deel kijkvoortgang via je mediaserver", "Technische afspeelmetingen bijhouden",
-                "Afbeeldingscache", "Afbeeldingscache wissen", "Persoonlijk",
+                "Afbeeldingscache", "Afbeeldingscache wissen", "Wis kijkgeschiedenis op dit apparaat", "Persoonlijk",
             ),
         )
         page(
