@@ -121,6 +121,8 @@ fun TraktScreen(
     var historyPage by remember { mutableIntStateOf(1) }
     var historyHasMore by remember { mutableStateOf(true) }
     var historyLoading by remember { mutableStateOf(false) }
+    // Apple's `searchable` in `TraktLibraryView`: een filter binnen de actieve bibliotheektab.
+    var libraryFilter by remember { mutableStateOf("") }
 
     LaunchedEffect(controller.linked) {
         if (controller.linked && !controller.library.loaded && !controller.library.loading) controller.loadLibrary()
@@ -317,7 +319,7 @@ fun TraktScreen(
                             VeyraChip(
                                 text = entry.title,
                                 selected = tab == entry,
-                                onClick = { tab = entry },
+                                onClick = { tab = entry; libraryFilter = "" },
                             )
                         }
                         VeyraChip(text = if (library.loading) "Verversen…" else "Verversen", onClick = {
@@ -346,11 +348,21 @@ fun TraktScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(error, color = VeyraColors.amber, fontSize = 12.sp)
                         }
+                        val query = libraryFilter.trim()
+                        if (tab != TraktTab.Lists) {
+                            VeyraTextField(
+                                value = libraryFilter,
+                                onValueChange = { libraryFilter = it.take(80) },
+                                placeholder = "Zoek in ${tab.title.lowercase()}",
+                                modifier = Modifier.widthIn(max = 360.dp),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
                         when (tab) {
                             TraktTab.Watchlist -> TraktRowsList(
-                                titles = library.watchlist,
-                                emptyTitle = "Je Trakt-kijklijst is leeg",
-                                emptyMessage = "Zet titels op je Trakt-kijklijst en ververs deze pagina.",
+                                titles = filterTraktTitles(library.watchlist, query),
+                                emptyTitle = traktEmptyTitle(query, library.watchlist) ?: "Je Trakt-kijklijst is leeg",
+                                emptyMessage = traktEmptyMessage(query, library.watchlist) ?: "Zet titels op je Trakt-kijklijst en ververs deze pagina.",
                                 onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
                                 actions = { title ->
                                     VeyraChip(
@@ -364,9 +376,9 @@ fun TraktScreen(
                                 },
                             )
                             TraktTab.Continue -> TraktRowsList(
-                                titles = library.continueWatching,
-                                emptyTitle = "Niets om verder te kijken",
-                                emptyMessage = "Series en films waarmee je op Trakt bezig bent, staan hier.",
+                                titles = filterTraktTitles(library.continueWatching, query),
+                                emptyTitle = traktEmptyTitle(query, library.continueWatching) ?: "Niets om verder te kijken",
+                                emptyMessage = traktEmptyMessage(query, library.continueWatching) ?: "Series en films waarmee je op Trakt bezig bent, staan hier.",
                                 onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
                                 actions = { title ->
                                     if (title.playbackId != null) {
@@ -378,9 +390,9 @@ fun TraktScreen(
                                 },
                             )
                             TraktTab.History -> TraktRowsList(
-                                titles = library.history + extraHistory,
-                                emptyTitle = "Nog geen geschiedenis op Trakt",
-                                emptyMessage = "Wat je op Trakt of in Veyra uitkeek en uploadt, komt hier te staan.",
+                                titles = filterTraktTitles(library.history + extraHistory, query),
+                                emptyTitle = traktEmptyTitle(query, library.history + extraHistory) ?: "Nog geen geschiedenis op Trakt",
+                                emptyMessage = traktEmptyMessage(query, library.history + extraHistory) ?: "Wat je op Trakt of in Veyra uitkeek en uploadt, komt hier te staan.",
                                 onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
                                 actions = { title ->
                                     VeyraChip(
@@ -411,9 +423,9 @@ fun TraktScreen(
                                 } else null,
                             )
                             TraktTab.Ratings -> TraktRowsList(
-                                titles = library.ratings,
-                                emptyTitle = "Nog geen beoordelingen",
-                                emptyMessage = "Geef titels een cijfer op de titelpagina of op Trakt; ze komen hier bij elkaar.",
+                                titles = filterTraktTitles(library.ratings, query),
+                                emptyTitle = traktEmptyTitle(query, library.ratings) ?: "Nog geen beoordelingen",
+                                emptyMessage = traktEmptyMessage(query, library.ratings) ?: "Geef titels een cijfer op de titelpagina of op Trakt; ze komen hier bij elkaar.",
                                 onOpen = { title -> title.toCatalogItem()?.let(onOpenItem) },
                                 actions = { title ->
                                     VeyraChip(
@@ -495,6 +507,19 @@ fun TraktScreen(
 }
 
 private fun TraktTitle.key(): String = "$kind:${tmdbId ?: title}:${season ?: 0}:${number ?: 0}:${showTmdbId ?: 0}"
+
+private fun filterTraktTitles(titles: List<TraktTitle>, query: String): List<TraktTitle> {
+    if (query.isEmpty()) return titles
+    return titles.filter {
+        it.title.contains(query, ignoreCase = true) || it.year?.toString() == query
+    }
+}
+
+private fun traktEmptyTitle(query: String, source: List<TraktTitle>): String? =
+    if (query.isNotEmpty() && source.isNotEmpty()) "Geen treffers" else null
+
+private fun traktEmptyMessage(query: String, source: List<TraktTitle>): String? =
+    if (query.isNotEmpty() && source.isNotEmpty()) "Geen treffer voor “$query”." else null
 
 @Composable
 private fun TraktRowsList(
