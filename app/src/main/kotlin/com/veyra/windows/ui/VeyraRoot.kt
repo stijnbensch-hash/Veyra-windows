@@ -756,6 +756,13 @@ fun VeyraRoot(
                                     onOpenMusic = { destination = VeyraDestination.Music },
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
+                                    iptvStore = iptvStore,
+                                    iptvRepository = iptvRepository,
+                                    onPlayLive = { request, onFinished ->
+                                        liveOnFinished = onFinished
+                                        liveStartedAt = System.currentTimeMillis()
+                                        playing = request
+                                    },
                                     onReady = onHomeReady,
                                 )
                                 VeyraDestination.Now -> VeyraNowScreen(

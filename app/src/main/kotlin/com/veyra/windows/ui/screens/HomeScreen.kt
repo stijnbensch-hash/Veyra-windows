@@ -58,7 +58,17 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
+import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
+import com.veyra.windows.data.home.NewOnChannelsRule
+import com.veyra.windows.data.iptv.ChannelMatching
+import com.veyra.windows.data.iptv.GuideLogic
+import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvProgramme
+import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.iptv.LiveCatchUp
+import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.mdblist.MdbListController
@@ -70,6 +80,8 @@ import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.playback.PlayableSource
+import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
@@ -92,13 +104,19 @@ import com.veyra.windows.ui.VeyraNowRailHeader
 import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Een kaart in "Binnenkort": de herinnering met het achtergrondbeeld van TMDB waar dat er is. */
 private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?)
@@ -108,6 +126,17 @@ private data class HomeCollectionCard(val id: String, val name: String, val coun
 
 /** Een gekozen MDBList-lijst als plank op Home, met de titels al aangevuld via TMDB. */
 private data class HomeShelf(val id: Int, val name: String, val items: List<CatalogItem>)
+
+/**
+ * Eén kaart in "Nieuw op je zenders" / "Nieuw afgelopen 2 weken" (Apple: `VeyraNewProgramme` in
+ * `VeyraHomeGroups.nowScreenHomeGroups`): de nieuwe reeks met de zender en de gids van die zender,
+ * zodat de kaart live of via terugkijken te starten is.
+ */
+private data class HomeNewOnChannelsCard(
+    val programme: HomeNewProgramme,
+    val channel: IptvChannel,
+    val programmes: List<IptvProgramme>,
+)
 
 /** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
 private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
@@ -150,6 +179,9 @@ fun HomeScreen(
     onOpenMusic: () -> Unit = {},
     social: KronixSocialController? = null,
     kronixActive: Boolean = false,
+    iptvStore: IptvStore? = null,
+    iptvRepository: IptvRepository? = null,
+    onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
 ) {
     LaunchedEffect(client.hasToken) { if (!client.hasToken) onReady() }
@@ -336,6 +368,62 @@ fun HomeScreen(
     }
     LaunchedEffect(state) { if (state !is HomeLoad.Loading) onReady() }
 
+    // "Nieuw op je zenders" en "Nieuw afgelopen 2 weken" (Apple: `VeyraNewOnChannelsRule` +
+    // `nowScreenHomeGroups`): nieuwe series en seizoenen op de favoriete live-zenders, uit de eigen
+    // programmagids. Alleen met IPTV-favorieten; zonder favorieten of providers blijven de rijen weg.
+    val favoriteChannels = iptvStore?.state?.favoriteChannelIds.orEmpty()
+    val iptvProvidersKey = iptvStore?.state?.providers.orEmpty()
+        .filter { it.enabled }
+        .joinToString("|") { "${it.id}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.guideUrl}:${it.backupPlaylistUrl}" }
+    var newOnChannels by remember { mutableStateOf<List<HomeNewOnChannelsCard>>(emptyList()) }
+    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, iptvProvidersKey, privacyLocked, privacyState) {
+        val store = iptvStore
+        val repository = iptvRepository
+        val favorites = favoriteChannels.toSet()
+        if (store == null || repository == null || favorites.isEmpty()) {
+            newOnChannels = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            val providers = PrivacyFilter.visibleProviders(store.state.providers.filter { it.enabled }, privacy)
+            if (providers.isEmpty()) {
+                newOnChannels = emptyList()
+            } else {
+                try {
+                    val at = System.currentTimeMillis()
+                    val channels = withContext(Dispatchers.IO) {
+                        val load = repository.allChannels(providers, now = at)
+                        PrivacyFilter.visibleChannels(load.channels, privacy).filter { it.id in favorites }
+                    }
+                    if (channels.isEmpty()) {
+                        newOnChannels = emptyList()
+                    } else {
+                        val priority = channels.flatMap { channel ->
+                            buildSet {
+                                channel.tvgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { add(it) }
+                                addAll(IptvRepository.channelGuideKeys(channel))
+                            }
+                        }
+                        val guide = withContext(Dispatchers.IO) {
+                            repository.guide(providers, channels, now = at, priority = priority)
+                        }.programmes
+                        val lineup = channels.map { channel -> channel to guide[channel.id].orEmpty() }
+                        val found = NewOnChannelsRule.items(lineup, System.currentTimeMillis())
+                        newOnChannels = found.mapNotNull { programme ->
+                            val channel = channels.firstOrNull { it.id == programme.channelId } ?: return@mapNotNull null
+                            HomeNewOnChannelsCard(programme, channel, guide[channel.id].orEmpty())
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Een netwerkstoring zegt niets: laat staan wat er al stond (Apple laat de bewaarde lijst ook staan).
+                }
+            }
+            delay(5 * 60_000L)
+        }
+    }
+
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
         is HomeLoad.Failed -> Box(Modifier.fillMaxSize().padding(ScreenPadding)) {
@@ -361,6 +449,9 @@ fun HomeScreen(
             onOpenMusic = onOpenMusic,
             social = social,
             kronixActive = kronixActive,
+            newOnChannels = newOnChannels,
+            iptvStore = iptvStore,
+            onPlayLive = onPlayLive,
         )
     }
 }
@@ -380,9 +471,92 @@ private fun HomeContent(
     onOpenMusic: () -> Unit = {},
     social: KronixSocialController? = null,
     kronixActive: Boolean = false,
+    newOnChannels: List<HomeNewOnChannelsCard> = emptyList(),
+    iptvStore: IptvStore? = null,
+    onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
+    val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
+    val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
+
+    fun playNewProgramme(card: HomeNewOnChannelsCard) {
+        val store = iptvStore ?: return
+        val play = onPlayLive ?: return
+        val channel = card.channel
+        val programme = card.programmes.firstOrNull { it.id == card.programme.programmeId }
+            ?: card.programmes.firstOrNull { it.title == card.programme.title && it.start == card.programme.start }
+            ?: IptvProgramme(
+                channelId = channel.id,
+                title = card.programme.title,
+                start = card.programme.start,
+                end = card.programme.end,
+                season = card.programme.season.takeIf { it >= 1 },
+                episode = card.programme.episode,
+            )
+        val at = System.currentTimeMillis()
+        val name = ChannelMatching.displayName(ChannelMatching.baseName(channel.name))
+        val catchUp = if (programme.end <= at) LiveCatchUp.source(channel, programme, at) else null
+        if (catchUp != null) {
+            // Terugkijken op een al afgelopen uitzending, zoals Apple's `playID` ("catchup:…").
+            val request = PlaybackRequest(
+                source = PlayableSource(
+                    id = "live-catchup-${channel.id}-${programme.start}",
+                    serverId = "iptv-${channel.providerId}",
+                    serverName = channel.providerName,
+                    name = programme.title,
+                    description = listOfNotNull(name, "Terugkijken").joinToString(" · "),
+                    url = catchUp.url,
+                    releaseName = programme.title,
+                    group = "IPTV",
+                ),
+                title = programme.title,
+                subtitle = listOfNotNull(name, programme.subtitle.takeIf { it.isNotBlank() }).joinToString(" · "),
+                queryTitle = programme.title,
+                posterUrl = programme.iconUrl ?: channel.logoUrl,
+                contentId = "live-catchup:${channel.id}:${programme.start}",
+                isLive = true,
+            )
+            store.rememberChannel(channel.id)
+            play(request) { watchedSeconds ->
+                if (LiveCatchUp.countsAsWatched(programme, watchedSeconds)) {
+                    store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, programme))
+                }
+            }
+            return
+        }
+        val joinedAt = at
+        val current = GuideLogic.nowNext(card.programmes, at).now
+        val request = PlaybackRequest(
+            source = PlayableSource(
+                id = "live-${channel.id}",
+                serverId = "iptv-${channel.providerId}",
+                serverName = channel.providerName,
+                name = name,
+                description = listOfNotNull(channel.group, "Live").joinToString(" · "),
+                url = channel.streamUrl,
+                releaseName = current?.title ?: name,
+                group = "IPTV",
+            ),
+            title = current?.title ?: name,
+            subtitle = listOfNotNull(
+                name,
+                current?.let { "${clockOf(it.start)}–${clockOf(it.end)}" },
+            ).joinToString(" · "),
+            queryTitle = name,
+            posterUrl = current?.iconUrl ?: channel.logoUrl,
+            contentId = "live:${channel.id}",
+            isLive = true,
+            epgProgrammes = card.programmes,
+        )
+        store.rememberChannel(channel.id)
+        play(request) { watchedSeconds ->
+            if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
+                store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
+            }
+        }
+    }
 
     // De planken "Gedeeld met jou" en "Wat vrienden kijken" (Apple: `VeyraSharedItemsSection` en
     // `VeyraFriendsActivitySection`): alleen met Kronix als bron en zodra er iets is.
@@ -483,6 +657,49 @@ private fun HomeContent(
                                 title = item.title,
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (newOnChannelsUpcoming.isNotEmpty()) {
+            item(key = "newonchannels") {
+                HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
+                    HomeRail {
+                        items(
+                            items = newOnChannelsUpcoming,
+                            key = { "newchan:${it.programme.id}" },
+                        ) { card ->
+                            val live = card.programme.start <= nowMillis && nowMillis < card.programme.end
+                            WideCard(
+                                artUrl = null,
+                                title = card.programme.title,
+                                subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                captionTag = "Nieuw op je zenders",
+                                captionTrailing = if (live) "Nu" else newProgrammeTime(card.programme.start, now.toLocalDate()),
+                                onClick = { playNewProgramme(card) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (newOnChannelsPast.isNotEmpty()) {
+            item(key = "newonchannelspast") {
+                HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
+                    HomeRail {
+                        items(
+                            items = newOnChannelsPast,
+                            key = { "newpast:${it.programme.id}" },
+                        ) { card ->
+                            WideCard(
+                                artUrl = null,
+                                title = card.programme.title,
+                                subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                captionTag = "Nieuw afgelopen 2 weken",
+                                captionTrailing = newProgrammeTime(card.programme.start, now.toLocalDate()),
+                                onClick = { playNewProgramme(card) },
                             )
                         }
                     }
@@ -610,6 +827,25 @@ private fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() 
 }
 
 @Composable
+/** "HH:mm" voor het tijdslot van een live-uitzending. */
+private fun clockOf(ms: Long): String =
+    DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+
+/**
+ * Wanneer een nieuwe uitzending begint, zoals Apple's kaart bovenaan rechts toont: "Vandaag 20:30",
+ * "Morgen 20:30" of anders "di 5 jan 20:30".
+ */
+private fun newProgrammeTime(start: Long, today: LocalDate): String {
+    val at = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault())
+    val date = at.toLocalDate()
+    val clock = DateTimeFormatter.ofPattern("HH:mm").format(at)
+    return when (date) {
+        today -> "Vandaag $clock"
+        today.plusDays(1) -> "Morgen $clock"
+        else -> DateTimeFormatter.ofPattern("EEE d MMM", Locale("nl", "NL")).format(at) + " $clock"
+    }
+}
+
 private fun rememberCurrentTime(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
