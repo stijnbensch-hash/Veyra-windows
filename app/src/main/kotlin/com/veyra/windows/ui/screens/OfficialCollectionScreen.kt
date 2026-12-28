@@ -378,11 +378,13 @@ private fun FadedBackdrop(url: String?, contentDescription: String) {
  * bekeken is, de titel eronder en de statusregel.
  */
 @Composable
-private fun JourneyCard(
+internal fun JourneyCard(
     film: CatalogItem,
     watched: Boolean,
     isNext: Boolean,
     onClick: () -> Unit,
+    // Apple's `journeyCard`: bij chronologisch een volgnummer ("01") i.p.v. het jaar.
+    label: String = film.year.orEmpty(),
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -400,7 +402,7 @@ private fun JourneyCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = film.year.orEmpty(),
+            text = label,
             color = VeyraColors.secondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,

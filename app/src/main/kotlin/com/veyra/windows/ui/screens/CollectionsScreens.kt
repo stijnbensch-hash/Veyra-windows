@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -78,6 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 
@@ -823,6 +826,30 @@ fun CollectionDetailScreen(
         }
         Spacer(Modifier.height(16.dp))
 
+        // Verplaatsen en verwijderen per titel blijven bereikbaar in de kop van het raster/de lijst
+        // (Apple zet ze in het contextmenu; Windows heeft die menuvorm niet).
+        val moveLeft: (CollectionItem) -> Unit = { entry ->
+            if (collection.sortMode == CollectionSortMode.Chronological) {
+                collections.moveChronology(entry.id, collectionId, -1)
+            } else {
+                collections.moveItem(entry.id, collectionId, -1)
+            }
+            onPersonalChange()
+        }
+        val moveRight: (CollectionItem) -> Unit = { entry ->
+            if (collection.sortMode == CollectionSortMode.Chronological) {
+                collections.moveChronology(entry.id, collectionId, 1)
+            } else {
+                collections.moveItem(entry.id, collectionId, 1)
+            }
+            onPersonalChange()
+        }
+        val nextEntry = ordered.firstOrNull { entry ->
+            val item = entry.toCatalogItem()
+            val state = item.watchedState(watchedKeys)
+            !(item.kind == MediaKind.Movie && state == WatchedState.Watched)
+        }
+
         if (ordered.isEmpty()) {
             // Apple's `emptyState`: "Geen films. Voeg films toe via “Toevoegen aan collectie” op een filmpagina."
             VeyraEmptyState(
@@ -830,81 +857,172 @@ fun CollectionDetailScreen(
                 message = "Voeg films toe via “Toevoegen aan collectie” op een filmpagina.",
                 modifier = Modifier.widthIn(max = 640.dp),
             )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 148.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+        } else if (collection.sortMode == CollectionSortMode.ReleaseDate || collection.sortMode == CollectionSortMode.Chronological) {
+            // Apple's `timeline`: de tijdlijn op releasedatum (of volgorde) met kaarten van 100 breed,
+            // 14 uit elkaar en 6 langs de randen; chronologisch toont een volgnummer i.p.v. het jaar.
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             ) {
-                items(ordered, key = { it.id }) { entry ->
-                    CollectionEntryCell(
-                        entry = entry,
-                        watched = entry.toCatalogItem().watchedState(watchedKeys),
-                        canMove = canMove,
-                        pendingDelete = pendingDelete == entry.id,
-                        onOpen = { onOpenItem(entry.toCatalogItem()) },
-                        onMoveLeft = {
-                            if (collection.sortMode == CollectionSortMode.Chronological) {
-                                collections.moveChronology(entry.id, collectionId, -1)
-                            } else {
-                                collections.moveItem(entry.id, collectionId, -1)
-                            }
-                            onPersonalChange()
-                        },
-                        onMoveRight = {
-                            if (collection.sortMode == CollectionSortMode.Chronological) {
-                                collections.moveChronology(entry.id, collectionId, 1)
-                            } else {
-                                collections.moveItem(entry.id, collectionId, 1)
-                            }
-                            onPersonalChange()
-                        },
-                        onAskDelete = { pendingDelete = entry.id },
-                        onCancelDelete = { pendingDelete = null },
-                        onConfirmDelete = {
-                            collections.removeItem(entry.id, collectionId)
-                            pendingDelete = null
-                            onPersonalChange()
-                        },
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    ordered.forEachIndexed { index, entry ->
+                        val item = entry.toCatalogItem()
+                        val watchedItem = item.watchedState(watchedKeys) == WatchedState.Watched
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            JourneyCard(
+                                film = item,
+                                watched = watchedItem,
+                                isNext = entry.id == nextEntry?.id,
+                                onClick = { onOpenItem(item) },
+                                label = if (collection.sortMode == CollectionSortMode.Chronological) {
+                                    "%02d".format(index + 1)
+                                } else {
+                                    item.year.orEmpty()
+                                },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            CollectionItemControls(
+                                entry = entry,
+                                canMove = canMove,
+                                pendingDelete = pendingDelete == entry.id,
+                                onMoveLeft = { moveLeft(entry) },
+                                onMoveRight = { moveRight(entry) },
+                                onAskDelete = { pendingDelete = entry.id },
+                                onCancelDelete = { pendingDelete = null },
+                                onConfirmDelete = {
+                                    collections.removeItem(entry.id, collectionId)
+                                    pendingDelete = null
+                                    onPersonalChange()
+                                },
+                            )
+                        }
+                    }
                 }
+                Spacer(Modifier.height(16.dp))
+            }
+        } else {
+            // Apple's `numberedList` (handmatig, titel, toevoegvolgorde): nummer, kleine poster
+            // (44 × 64), titel met statusregel en een vinkje als hij bekeken is.
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ordered.forEachIndexed { index, entry ->
+                    val item = entry.toCatalogItem()
+                    val watchedItem = item.watchedState(watchedKeys) == WatchedState.Watched
+                    val isNext = entry.id == nextEntry?.id
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = "%02d".format(index + 1),
+                            color = if (isNext) VeyraColors.cyan else VeyraColors.secondary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(36.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 64.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(VeyraColors.surface)
+                                .clickable { onOpenItem(item) },
+                        ) {
+                            RemoteImage(
+                                url = item.posterUrl(),
+                                contentDescription = item.title,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                            if (watchedItem) {
+                                PosterWatchedMark(
+                                    state = WatchedState.Watched,
+                                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f).clickable { onOpenItem(item) },
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (watchedItem) "BEKEKEN" else if (isNext) "VOLGENDE" else "ONBEKEKEN",
+                                color = if (isNext && !watchedItem) VeyraColors.cyan else VeyraColors.secondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                            )
+                        }
+                        if (watchedItem) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Bekeken",
+                                tint = VeyraColors.cyan,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        CollectionItemControls(
+                            entry = entry,
+                            canMove = canMove,
+                            pendingDelete = pendingDelete == entry.id,
+                            onMoveLeft = { moveLeft(entry) },
+                            onMoveRight = { moveRight(entry) },
+                            onAskDelete = { pendingDelete = entry.id },
+                            onCancelDelete = { pendingDelete = null },
+                            onConfirmDelete = {
+                                collections.removeItem(entry.id, collectionId)
+                                pendingDelete = null
+                                onPersonalChange()
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
 }
 
 @Composable
-private fun CollectionEntryCell(
+private fun CollectionItemControls(
     entry: CollectionItem,
-    watched: WatchedState,
     canMove: Boolean,
     pendingDelete: Boolean,
-    onOpen: () -> Unit,
     onMoveLeft: () -> Unit,
     onMoveRight: () -> Unit,
     onAskDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     onConfirmDelete: () -> Unit,
 ) {
-    Column {
-        PosterCard(item = entry.toCatalogItem(), onClick = onOpen, watched = watched)
-        Spacer(Modifier.height(6.dp))
-        if (pendingDelete) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Weg?", color = VeyraColors.secondary, fontSize = 11.sp)
-                VeyraChip(text = "Ja", selected = true, onClick = onConfirmDelete)
-                VeyraChip(text = "Nee", onClick = onCancelDelete)
+    if (pendingDelete) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Weg?", color = VeyraColors.secondary, fontSize = 11.sp)
+            VeyraChip(text = "Ja", selected = true, onClick = onConfirmDelete)
+            VeyraChip(text = "Nee", onClick = onCancelDelete)
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (canMove) {
+                VeyraChip(text = "‹", onClick = onMoveLeft)
+                VeyraChip(text = "›", onClick = onMoveRight)
             }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (canMove) {
-                    VeyraChip(text = "‹", onClick = onMoveLeft)
-                    VeyraChip(text = "›", onClick = onMoveRight)
-                }
-                VeyraChip(text = "✕", onClick = onAskDelete)
-            }
+            VeyraChip(text = "✕", onClick = onAskDelete)
         }
     }
 }
