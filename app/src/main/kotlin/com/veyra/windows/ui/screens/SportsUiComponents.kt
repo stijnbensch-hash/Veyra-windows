@@ -3,6 +3,7 @@ package com.veyra.windows.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -17,13 +18,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,14 +57,14 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
 
-/** De tabbladen van een competitie- of teamdetail (Apple: `VeyraSportsDetailTab`). */
-enum class SportsTab(val title: String) {
-    Schedule("Programma"),
-    Season("Seizoen"),
-    Standings("Stand"),
-    Rankings("Ranking"),
-    Roster("Selectie"),
-    News("Nieuws"),
+/** De tabbladen van een competitie- of teamdetail (Apple: `VeyraSportsDetailTab`), met hun icoon. */
+enum class SportsTab(val title: String, val icon: ImageVector) {
+    Schedule("Programma", Icons.Filled.CalendarMonth),
+    Season("Seizoen", Icons.Filled.ViewList),
+    Standings("Stand", Icons.Filled.FormatListNumbered),
+    Rankings("Ranking", Icons.Filled.EmojiEvents),
+    Roster("Selectie", Icons.Filled.Group),
+    News("Nieuws", Icons.Filled.Newspaper),
 }
 
 /** Het teamlogo in een rustig glazen plaatje; zonder logo een neutrale sportbeker. */
@@ -134,31 +143,48 @@ fun SportsSectionLabel(title: String, modifier: Modifier = Modifier, live: Boole
     }
 }
 
-/** De knoppenbalk van een detailscherm (Programma, Stand, Ranking, ...), zoals Apple's `VeyraSportsTabBar`. */
+/**
+ * De knoppenbalk van een detailscherm (Programma, Stand, Ranking, ...), zoals Apple's
+ * `VeyraSportsTabBar`: een horizontaal scrollende rij capsules met icoon en naam (16 semivetzwart),
+ * gekozen in vol cyaan met zwarte tekst, anders wit op 10% wit; 10 uit elkaar en 16×9 binnenmarge.
+ */
 @Composable
 fun SportsTabBar(tabs: List<SportsTab>, selected: SportsTab, onSelect: (SportsTab) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         tabs.forEach { tab ->
             val isSelected = tab == selected
             val interaction = remember { MutableInteractionSource() }
             val hovered by interaction.collectIsHoveredAsState()
-            Box(
+            Row(
                 modifier = Modifier
                     .hoverable(interaction)
                     .clip(RoundedCornerShape(50))
                     .background(
                         if (isSelected) VeyraColors.cyan
                         else if (hovered) Color.White.copy(alpha = 0.15f)
-                        else Color.White.copy(alpha = 0.08f),
+                        else Color.White.copy(alpha = 0.10f),
                     )
                     .clickable(interactionSource = interaction, indication = null) { onSelect(tab) }
-                    .padding(horizontal = 15.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = null,
+                    tint = if (isSelected) Color.Black else Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
                 Text(
                     text = tab.title,
                     color = if (isSelected) Color.Black else Color.White,
-                    fontSize = 13.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }
