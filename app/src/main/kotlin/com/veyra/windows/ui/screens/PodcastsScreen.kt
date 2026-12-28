@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +32,11 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Slider
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,6 +69,7 @@ import com.veyra.windows.data.podcast.PodcastSearchClient
 import com.veyra.windows.data.podcast.PodcastSearchResult
 import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.ScreenPadding
@@ -70,7 +77,6 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraPill
-import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.rememberRemoteBitmap
 import kotlinx.coroutines.CancellationException
@@ -78,11 +84,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class PodcastSection(val title: String) {
-    Home("Home"),
-    Library("Mijn podcasts"),
-    Add("Toevoegen"),
-    Playing("Nu bezig"),
+private enum class PodcastSection(val title: String, val icon: ImageVector) {
+    Home("Home", Icons.Filled.Home),
+    Library("Mijn podcasts", Icons.Filled.GridView),
+    Add("Toevoegen", Icons.Filled.AddCircle),
+    Playing("Nu bezig", Icons.Filled.GraphicEq),
 }
 
 private fun nextOrder(order: PodcastOrder): PodcastOrder = when (order) {
@@ -106,7 +112,7 @@ private fun PodcastArtwork(
     val bitmap = rememberRemoteBitmap(url)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(VeyraPosterShape)
             .background(VeyraColors.surface),
         contentAlignment = Alignment.Center,
     ) {
@@ -145,35 +151,49 @@ fun PodcastsScreen(
     var section by remember { mutableStateOf(PodcastSection.Home) }
     var openPodcast by remember { mutableStateOf<Podcast?>(null) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
-        VeyraScreenHeader(
-            title = "Podcasts",
-            subtitle = "Verder luisteren, nieuw van jouw podcasts, toevoegen en afspelen",
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    // Apple's Mac-indeling: zijbalk van 220 breed met de secties, daarnaast de pagina met 16 marge.
+    Row(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.width(220.dp).fillMaxHeight().padding(vertical = 16.dp),
         ) {
-            PodcastSection.entries.forEach { entry ->
-                VeyraChip(
-                    text = entry.title,
-                    selected = section == entry && openPodcast == null,
-                    onClick = {
-                        openPodcast = null
-                        section = entry
-                    },
-                )
-            }
-            VeyraChip(
-                text = if (search.isAvailable) "Zoeken aan" else "Zoeken niet ingesteld",
-                onClick = onOpenSettings,
+            Text(
+                text = "Podcasts",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
+            Spacer(Modifier.height(12.dp))
+            PodcastSection.entries.forEach { entry ->
+                val selected = section == entry && openPodcast == null
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            openPodcast = null
+                            section = entry
+                        }
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = entry.icon,
+                        contentDescription = null,
+                        tint = if (selected) VeyraColors.cyan else Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = entry.title,
+                        color = if (selected) VeyraColors.cyan else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.12f)))
+        Box(Modifier.weight(1f).fillMaxHeight().padding(16.dp)) {
             val chosen = openPodcast
             if (chosen != null) {
                 PodcastDetailView(
@@ -204,11 +224,9 @@ fun PodcastsScreen(
                     )
                     PodcastSection.Library -> PodcastLibraryView(
                         store = store,
-                        player = player,
                         library = library,
                         onOpenPodcast = { openPodcast = it },
                         onOpenAdd = { section = PodcastSection.Add },
-                        onOpenPlaying = { section = PodcastSection.Playing },
                     )
                     PodcastSection.Add -> PodcastAddView(
                         store = store,
@@ -252,8 +270,8 @@ fun PodcastMiniBar(
             .fillMaxWidth()
             .widthIn(max = 820.dp)
             .clip(RoundedCornerShape(14.dp))
-            .veyraCard(radius = 14.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(VeyraColors.surface)
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -698,8 +716,9 @@ private fun PodcastHome(
 private fun PodcastHeading(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.h3,
         color = Color.White,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 8.dp),
     )
 }
@@ -795,16 +814,11 @@ private fun PodcastConfirmCard(
 @Composable
 private fun PodcastLibraryView(
     store: PodcastStore,
-    player: PodcastPlayer,
     library: PodcastLibrary,
     onOpenPodcast: (Podcast) -> Unit,
     onOpenAdd: () -> Unit,
-    onOpenPlaying: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    var quickBusy by remember { mutableStateOf(false) }
-    var quickMessage by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(library.podcasts.map { it.id }) {
         for (podcast in library.podcasts) {
@@ -827,38 +841,10 @@ private fun PodcastLibraryView(
     val ordered = remember(library, episodes, version) { library.ordered(episodes) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 12.dp),
-        ) {
-            VeyraButton(
-                text = "Verder spelen",
-                enabled = !quickBusy,
-                onClick = {
-                    if (quickBusy) return@VeyraButton
-                    quickBusy = true
-                    quickMessage = null
-                    scope.launch {
-                        try {
-                            val found = store.quickPlay()
-                            if (found == null) quickMessage = "Alles beluisterd" else {
-                                player.play(found.second, found.first)
-                                onOpenPlaying()
-                            }
-                        } finally {
-                            quickBusy = false
-                        }
-                    }
-                },
-            )
-            val message = quickMessage
-            if (message != null) Text(message, color = VeyraColors.ice, fontSize = 13.sp)
-        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
             modifier = Modifier.fillMaxSize().padding(bottom = 86.dp),
         ) {
             gridItems(ordered, key = { it.id }) { podcast ->
@@ -876,8 +862,8 @@ private fun PodcastLibraryView(
                     Text(
                         podcast.title,
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Normal,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -887,7 +873,7 @@ private fun PodcastLibraryView(
                         Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))) {
                             if (fraction > 0f) Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(VeyraColors.cyan))
                         }
-                        Text("$heard van ${list.size} beluisterd", color = VeyraColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$heard van ${list.size} beluisterd", color = VeyraColors.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -981,7 +967,7 @@ private fun PodcastAddView(
                 )
                 VeyraButton(text = "Zoek", enabled = !busy && term.isNotBlank(), onClick = { find() })
             }
-            Text("Aanbieders", style = MaterialTheme.typography.h4, color = Color.White)
+            Text("Aanbieders", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1237,9 +1223,9 @@ private fun PodcastPlayingView(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .widthIn(max = 820.dp)
+                .widthIn(max = 900.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = ScreenPadding),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
@@ -1261,8 +1247,9 @@ private fun PodcastPlayingView(
                 }
                 Text(
                     current.episode.title,
-                    style = MaterialTheme.typography.h2,
                     color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
                 Text(current.podcast.title, color = VeyraColors.cyan, fontSize = 14.sp)
