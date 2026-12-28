@@ -325,7 +325,8 @@ fun HomeScreen(
             val kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie
             val id = entry.tmdbId!!.toInt()
             val backdrop = entry.backdropUrl ?: runCatching { client.details(kind, id)?.backdropUrl(780) }.getOrNull()
-            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, entry.title) }.getOrNull()
+            val logoTitle = entry.seriesTitle?.takeIf { it.isNotBlank() } ?: entry.title
+            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, logoTitle) }.getOrNull()
             resolved[entry.contentId] = backdrop to logo
         }
         continueArt = resolved
@@ -344,7 +345,9 @@ fun HomeScreen(
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
     LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders) {
-        state = HomeLoad.Loading
+        // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
+        // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
+        if (state !is HomeLoad.Ready) state = HomeLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites?.all().orEmpty(), privacy)
             val watchList = PrivacyFilter.visibleSaved(watchlist?.all().orEmpty(), privacy)
