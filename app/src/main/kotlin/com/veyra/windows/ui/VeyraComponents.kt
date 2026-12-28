@@ -32,7 +32,9 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,6 +49,8 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -297,6 +301,9 @@ fun VeyraTextField(
     /** Enter in het veld (bijv. een vraag versturen); zonder opgave doet Enter niets bijzonders. */
     onSubmit: (() -> Unit)? = null,
 ) {
+    // "Een oogje om je wachtwoord of sleutel te zien terwijl je hem invult" (Apple): een
+    // geheime waarde blijft standaard als bolletjes staan; het oog toont hem zolang je kijkt.
+    var revealed by remember(isSecret) { mutableStateOf(false) }
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -306,7 +313,7 @@ fun VeyraTextField(
         maxLines = if (singleLine) 1 else Int.MAX_VALUE,
         keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Default),
         keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
-        visualTransformation = if (isSecret) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (isSecret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         textStyle = TextStyle(
             color = Color.White,
             fontSize = 15.sp,
@@ -315,23 +322,43 @@ fun VeyraTextField(
         cursorBrush = SolidColor(VeyraColors.cyan),
         modifier = modifier,
         decorationBox = { innerTextField ->
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.White.copy(alpha = 0.055f))
                     .border(1.dp, VeyraFrame.resting, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (value.isEmpty()) {
-                    Text(
-                        text = placeholder,
-                        color = VeyraColors.faint,
-                        fontSize = 15.sp,
-                        fontFamily = FontFamily.SansSerif,
-                    )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = VeyraColors.faint,
+                            fontSize = 15.sp,
+                            fontFamily = FontFamily.SansSerif,
+                        )
+                    }
+                    innerTextField()
                 }
-                innerTextField()
+                if (isSecret) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { revealed = !revealed }
+                            .padding(2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (revealed) "Verberg" else "Toon",
+                            tint = Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
         },
     )
