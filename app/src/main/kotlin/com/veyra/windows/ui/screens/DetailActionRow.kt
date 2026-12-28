@@ -38,7 +38,9 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shuffle
@@ -71,6 +73,7 @@ import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.JournalStore
+import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -115,6 +118,8 @@ internal fun DetailActionRow(
     trakt: TraktController? = null,
     kronix: KronixController? = null,
     journal: JournalStore? = null,
+    /** "Mijn rij" (Apple: `VeyraNowQueue`): "Zet in mijn rij" / "Haal uit mijn rij" in het titelmenu. */
+    queue: NowQueueStore? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -158,6 +163,28 @@ internal fun DetailActionRow(
 
     val privacyMarked = privacy?.hasPIN == true && item.title.isNotBlank() && privacy.isTitleMarked(item.title)
     val titleMenuActions = buildList {
+        // "Zet in mijn rij" / "Haal uit mijn rij" (Apple: `VeyraTitleMenuItems`).
+        val queueStore = queue
+        if (queueStore != null && item.title.isNotBlank()) {
+            val queueId = NowQueueStore.key(item.id.toLong().takeIf { it > 0 }, isMovie, item.title)
+            val queued = queueStore.contains(queueId)
+            add(
+                TitleMenuAction(
+                    label = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
+                    icon = if (queued) Icons.Filled.RemoveCircleOutline else Icons.Filled.PlaylistAdd,
+                ) {
+                    val privateEntry = privacy?.let { it.hasAnyMarker && !it.isLocked } == true
+                    queueStore.toggle(
+                        title = item.title,
+                        tmdbId = item.id.toLong().takeIf { it > 0 },
+                        isMovie = isMovie,
+                        backdropUrl = item.backdropUrl(780),
+                        privateEntry = privateEntry,
+                    )
+                    onPersonalChange()
+                },
+            )
+        }
         if (privacy?.hasPIN == true) {
             add(
                 TitleMenuAction(

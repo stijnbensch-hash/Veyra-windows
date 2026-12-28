@@ -31,11 +31,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +55,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -87,6 +92,8 @@ import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
+import com.veyra.windows.data.personal.NowQueueEntry
+import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
@@ -201,6 +208,8 @@ fun HomeScreen(
     history: WatchHistoryStore? = null,
     reminders: NowRemindersStore? = null,
     collections: CollectionsStore? = null,
+    /** "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde. */
+    queue: NowQueueStore? = null,
     version: Int = 0,
     privacy: PrivacyGate? = null,
     /** Je eigen lijst streamingdiensten; zonder eigen lijst de standaardlijst van TMDB. */
@@ -269,6 +278,16 @@ fun HomeScreen(
 
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
+    // "Mijn rij": de volgorde en inhoud veranderen ter plekke (omhoog, omlaag, weghalen); een
+    // eigen teller laat Home opnieuw lezen zonder de rest van het scherm te herladen.
+    var queueVersion by remember { mutableIntStateOf(0) }
+    val queueEntries = remember(queue, version, queueVersion, privacyLocked, privacyState) {
+        val entries = queue?.all().orEmpty()
+        val locked = privacy?.isLocked == true
+        entries.filter { entry ->
+            !(entry.privateEntry && locked) && privacy?.isTitleHidden(entry.title) != true
+        }
+    }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
     LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming) {
@@ -545,6 +564,33 @@ fun HomeScreen(
             onOpenStreaming = onOpenStreaming,
             mdbList = mdbList,
             watchedKeys = watchedKeys,
+            queue = queueEntries,
+            onQueueOpen = { entry ->
+                val tmdbId = entry.tmdbId
+                if (tmdbId != null && tmdbId > 0) {
+                    onOpenItem(
+                        CatalogItem(
+                            id = tmdbId.toInt(),
+                            kind = if (entry.isMovie) MediaKind.Movie else MediaKind.Series,
+                            title = entry.title,
+                            overview = "",
+                            posterPath = null,
+                            backdropPath = null,
+                            year = null,
+                            rating = null,
+                            backdropUrlOverride = entry.backdropUrl,
+                        ),
+                    )
+                }
+            },
+            onQueueRemove = { id ->
+                queue?.remove(id)
+                queueVersion++
+            },
+            onQueueMove = { id, offset ->
+                queue?.move(id, offset)
+                queueVersion++
+            },
         )
     }
 }
@@ -572,6 +618,10 @@ private fun HomeContent(
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     mdbList: MdbListController? = null,
     watchedKeys: Set<String> = emptySet(),
+    queue: List<NowQueueEntry> = emptyList(),
+    onQueueOpen: (NowQueueEntry) -> Unit = {},
+    onQueueRemove: (String) -> Unit = {},
+    onQueueMove: (String, Int) -> Unit = {},
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -798,6 +848,32 @@ private fun HomeContent(
                     onOpenGuide = { onNavigate(VeyraDestination.Live) },
                     modifier = Modifier.padding(horizontal = HomePagePadding),
                 )
+            }
+        }
+        // "Mijn rij" (Apple: `homeBlocks` zet `now-queue` na de gids en vóór de getimede rijen):
+        // een korte lijst titels die je straks wilt kijken, met het nummer op het beeld en
+        // omhoog/omlaag/weghalen erop; de kaart opent de titel.
+        if (queue.isNotEmpty()) {
+            block("queue") {
+                HomeSection(title = "Mijn rij", count = queue.size) {
+                    HomeRail {
+                        items(items = queue, key = { "queue:${it.id}" }) { entry ->
+                            val index = queue.indexOf(entry)
+                            WideCard(
+                                artUrl = entry.backdropUrl ?: entry.logoUrl,
+                                title = entry.title,
+                                subtitle = entry.detail,
+                                queueNumber = index + 1,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < queue.lastIndex,
+                                onMoveUp = { onQueueMove(entry.id, -1) },
+                                onMoveDown = { onQueueMove(entry.id, 1) },
+                                onRemove = { onQueueRemove(entry.id) },
+                                onClick = { onQueueOpen(entry) },
+                            )
+                        }
+                    }
+                }
             }
         }
         if (state.recommended.isNotEmpty()) {
@@ -1392,6 +1468,13 @@ private fun WideCard(
     captionTrailing: String? = null,
     /** "premiere" of "finale": de aflevering opent of sluit haar seizoen (Apple: `VeyraSeasonMarkBadge`). */
     seasonMark: String? = null,
+    /** "Mijn rij": het volgnummer op het beeld, met de knoppen om de titel te verplaatsen of weg te halen. */
+    queueNumber: Int? = null,
+    canMoveUp: Boolean = true,
+    canMoveDown: Boolean = true,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
     progress: Float? = null,
     /** De ijsblauwe kijkbalk onderaan het beeld (Apple: `VeyraHairline` met `playProgress`). */
     watchProgress: Float? = null,
@@ -1415,7 +1498,9 @@ private fun WideCard(
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() || SeasonMark.title(seasonMark) != null) {
+        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() || SeasonMark.title(seasonMark) != null ||
+            queueNumber != null || onRemove != null
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1438,6 +1523,23 @@ private fun WideCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                // "Mijn rij": de titel een plek omhoog of omlaag zetten (Apple: contextmenu "Omhoog"/"Omlaag").
+                if (onMoveUp != null) {
+                    QueueArrowButton(
+                        icon = Icons.Filled.KeyboardArrowUp,
+                        description = "Omhoog",
+                        enabled = canMoveUp,
+                        onClick = onMoveUp,
+                    )
+                }
+                if (onMoveDown != null) {
+                    QueueArrowButton(
+                        icon = Icons.Filled.KeyboardArrowDown,
+                        description = "Omlaag",
+                        enabled = canMoveDown,
+                        onClick = onMoveDown,
+                    )
+                }
                 if (!captionTrailing.isNullOrBlank()) {
                     Text(
                         text = captionTrailing,
@@ -1492,11 +1594,50 @@ private fun WideCard(
                         ),
                 )
             }
-            if (watched != WatchedState.None) {
+            if (watched != WatchedState.None && queueNumber == null) {
                 PosterWatchedMark(
                     state = watched,
                     modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                 )
+            }
+            // "Mijn rij": volgnummer linksboven en weghalen rechtsboven op het beeld
+            // (Apple: `cardArt(number: index + 1)` met het kruisje eroverheen).
+            if (queueNumber != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "$queueNumber",
+                        color = VeyraColors.cyan,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (onRemove != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .clickable(onClick = onRemove),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Haal uit mijn rij",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
             // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
             PosterTintGlow(tint = tint, modifier = Modifier.fillMaxSize())
@@ -1578,6 +1719,30 @@ private fun WideCard(
                 }
             }
         }
+    }
+}
+
+/** Een klein rond pijltje om een titel in "Mijn rij" omhoog of omlaag te zetten. */
+@Composable
+private fun QueueArrowButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = Color.White.copy(alpha = if (enabled) 0.85f else 0.25f),
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 

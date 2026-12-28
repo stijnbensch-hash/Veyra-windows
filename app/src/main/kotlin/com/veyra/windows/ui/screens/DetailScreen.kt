@@ -70,6 +70,7 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.JournalStore
+import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -142,6 +143,8 @@ fun DetailScreen(
     kronix: KronixController? = null,
     mdbList: MdbListController? = null,
     journal: JournalStore? = null,
+    /** "Mijn rij" (Apple: `VeyraNowQueue`) voor "Zet in mijn rij" in het titelmenu. */
+    queue: NowQueueStore? = null,
     progressStore: WatchProgressStore? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); leeg of null valt terug op de geschiedenis. */
     watchedStatusKeys: Set<String>? = null,
@@ -516,6 +519,7 @@ fun DetailScreen(
                 trakt = trakt,
                 kronix = kronix,
                 journal = journal,
+                queue = queue,
                 privacy = privacy,
             )
             TraktErrorBanner(trakt = trakt, history = history)
@@ -870,6 +874,7 @@ private fun SeriesDetailPage(
                             trakt = trakt,
                             kronix = kronix,
                             journal = journal,
+                            queue = queue,
                             privacy = privacy,
                             seasons = seasons.orEmpty(),
                             randomEpisode = randomEpisode,
