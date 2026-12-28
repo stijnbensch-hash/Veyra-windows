@@ -539,6 +539,9 @@ fun DetailScreen(
                 hiddenTitles = hiddenTitles,
                 watchMemory = watchMemory,
                 onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
+                onOpenOfficialCollection = filmCollection
+                    ?.takeIf { it.items.size > 1 }
+                    ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
                 privacy = privacy,
             )
             if (showSimilar) {
@@ -942,6 +945,9 @@ private fun SeriesDetailPage(
                             hiddenTitles = hiddenTitles,
                             watchMemory = watchMemory,
                             onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
+                            onOpenOfficialCollection = filmCollection
+                                ?.takeIf { it.items.size > 1 }
+                                ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
                             privacy = privacy,
                             seasons = seasons.orEmpty(),
                             randomEpisode = randomEpisode,

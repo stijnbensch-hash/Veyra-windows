@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lock
@@ -142,6 +143,8 @@ internal fun DetailActionRow(
     watchMemory: WatchMemoryStore? = null,
     /** "Vergelijkbaar": opent het venster met soortgelijke titels (Apple: `VeyraSimilarAfterWatch.browse`). */
     onOpenSimilar: (() -> Unit)? = null,
+    /** De officiële TMDB-collectie van deze titel openen (Apple: de collectieknop in de knoppenrij). */
+    onOpenOfficialCollection: (() -> Unit)? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -456,6 +459,15 @@ internal fun DetailActionRow(
             prominent = inCollection,
             onClick = { showCollections = true },
         )
+        // Officiële collectie (Apple: `rectangle.stack.fill` naast de artworkknop), alleen als de titel
+        // tot een TMDB-collectie hoort.
+        if (onOpenOfficialCollection != null) {
+            VeyraIconButton(
+                icon = Icons.Filled.CollectionsBookmark,
+                contentDescription = "Collectie",
+                onClick = onOpenOfficialCollection,
+            )
+        }
         // Delen (Apple: `KronixShareTitleButton`, het vliegtuigje), alleen met Kronix als bron.
         if (social != null && kronix?.linked == true && shareContentID != null) {
             VeyraIconButton(
