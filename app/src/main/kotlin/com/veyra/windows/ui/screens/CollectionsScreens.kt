@@ -785,6 +785,15 @@ fun CollectionDetailScreen(
         }
         Spacer(Modifier.height(12.dp))
 
+        // Apple's `journey()`: "VOLGORDE" in cyaan boven de volgorde en de titels.
+        Text(
+            text = "VOLGORDE",
+            color = VeyraColors.cyan.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.5.sp,
+        )
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CollectionSortMode.entries.forEach { mode ->
                 VeyraChip(
@@ -815,9 +824,10 @@ fun CollectionDetailScreen(
         Spacer(Modifier.height(16.dp))
 
         if (ordered.isEmpty()) {
+            // Apple's `emptyState`: "Geen films. Voeg films toe via “Toevoegen aan collectie” op een filmpagina."
             VeyraEmptyState(
-                title = "Nog geen titels",
-                message = "Open een film of serie en kies deze collectie op de titelpagina om hem hier toe te voegen.",
+                title = "Geen films",
+                message = "Voeg films toe via “Toevoegen aan collectie” op een filmpagina.",
                 modifier = Modifier.widthIn(max = 640.dp),
             )
         } else {
