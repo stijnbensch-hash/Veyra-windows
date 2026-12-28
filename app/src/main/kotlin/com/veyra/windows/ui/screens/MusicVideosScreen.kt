@@ -34,7 +34,11 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicVideo
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,10 +49,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,10 +90,10 @@ import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-private enum class MusicVideoTab(val label: String) {
-    Discover("Ontdek"),
-    Lists("Lijsten"),
-    Search("Zoeken"),
+private enum class MusicVideoTab(val label: String, val icon: ImageVector) {
+    Discover("Ontdek", Icons.Filled.Explore),
+    Lists("Lijsten", Icons.Filled.FormatListBulleted),
+    Search("Zoeken", Icons.Filled.Search),
 }
 
 private fun MusicVideoList.isSystemList(): Boolean =
@@ -189,25 +193,61 @@ fun MusicVideosScreen(
                 }
             }
 
-            else -> Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 26.dp)) {
+            else -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 18.dp)) {
+                // Apple's `VeyraMusicLibraryPage`: muzieknoot-icoon en "Muziekvideo's" 38 bold
+                // rond, daaronder de tabs als pillen van 15 semivetzwart (gekozen: cyaan met
+                // donker label, anders cyaan 16% met cyaan kader).
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    VeyraSectionTitle(
-                        text = "Muziekvideo's",
-                        subtitle = "Clips uit je eigen bibliotheek en wat er nu populair is.",
+                    Icon(
+                        imageVector = Icons.Filled.MusicVideo,
+                        contentDescription = null,
+                        tint = VeyraColors.cyan,
+                        modifier = Modifier.size(34.dp),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MusicVideoTab.entries.forEach { entry ->
-                            VeyraButton(
-                                text = entry.label,
-                                onClick = {
+                    Text(
+                        text = "Muziekvideo's",
+                        color = Color.White,
+                        fontSize = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MusicVideoTab.entries.forEach { entry ->
+                        val selected = tab == entry
+                        val shape = RoundedCornerShape(50)
+                        Row(
+                            modifier = Modifier
+                                .clip(shape)
+                                .background(
+                                    if (selected) VeyraColors.cyan else VeyraColors.cyan.copy(alpha = 0.16f),
+                                    shape,
+                                )
+                                .border(1.dp, VeyraColors.cyan.copy(alpha = 0.5f), shape)
+                                .clickable {
                                     tab = entry
                                     if (entry != MusicVideoTab.Search) store.clearSearch()
-                                },
-                                modifier = if (tab == entry) Modifier else Modifier.alpha(0.55f),
+                                }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            val tint = if (selected) VeyraColors.background else Color.White
+                            Icon(
+                                imageVector = entry.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = entry.label,
+                                color = tint,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
                             )
                         }
                     }
