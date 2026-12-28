@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -99,6 +102,7 @@ import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.ScreenPadding
+import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraDestination
 import com.veyra.windows.ui.VeyraEmptyState
@@ -122,6 +126,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Een kaart in "Binnenkort": de herinnering met het achtergrondbeeld van TMDB waar dat er is. */
 private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?)
@@ -505,6 +510,8 @@ private fun HomeContent(
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
+    // "Alles" bij Verder kijken: Apple's volledige raster (`VeyraContinueWatchingGridView`).
+    var showAllContinue by remember { mutableStateOf(false) }
     val nowMillis = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
@@ -608,6 +615,15 @@ private fun HomeContent(
         }.take(KronixSocialRule.FRIENDS_CARDS_LIMIT)
     }
 
+    if (showAllContinue) {
+        ContinueWatchingGridPage(
+            items = continueWatching,
+            onPlay = onContinueWatching,
+            onBack = { showAllContinue = false },
+        )
+        return
+    }
+
     // De blokafstanden van Apple's Now-pagina (`VeyraNowScreen`): 38 punten tussen twee rijen
     // (`VStack(spacing: 38)`), onder de hero 10 (`padding(.top, hero == nil ? 38 : 10)`) en
     // onderaan 60 (`padding(.bottom, 60)`). Een blok dat niet getoond wordt laat geen gat achter.
@@ -639,7 +655,12 @@ private fun HomeContent(
         }
         if (continueWatching.isNotEmpty()) {
             block("continue") {
-                HomeSection(title = "Verder kijken", count = continueWatching.size) {
+                // Apple: `onAll: { showAllContinue = true }` — de "Alles"-knop opent het volledige raster.
+                HomeSection(
+                    title = "Verder kijken",
+                    count = continueWatching.size,
+                    onAction = { showAllContinue = true },
+                ) {
                     HomeRail {
                         items(items = continueWatching, key = { it.contentId }) { entry ->
                             WideCard(
@@ -1509,4 +1530,138 @@ private fun SocialPosterCard(
             )
         }
     }
+}
+
+/** Het volledige raster achter de "Alles"-knop van Verder kijken (Apple: `VeyraContinueWatchingGridView`). */
+@Composable
+private fun ContinueWatchingGridPage(
+    items: List<WatchProgressEntry>,
+    onPlay: (WatchProgressEntry) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = HomePagePadding, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            VeyraBackButton(onClick = onBack)
+            VeyraScreenHeader(title = "Verder kijken (${items.size})")
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 300.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(28.dp),
+        ) {
+            gridItems(items = items, key = { it.contentId }) { entry ->
+                ContinueGridCard(entry = entry, onClick = { onPlay(entry) })
+            }
+        }
+    }
+}
+
+/**
+ * Eén kaart in het Verder-kijken-raster, zoals Apple's `VeyraBentoContinueMiniContent`: 16:9-beeld
+ * in de postervorm met donker verloop onderin en de ijsblauwe kijkbalk op de onderrand, daaronder
+ * een bijschrift van 40 punten met de titel in wit en de meta (soort · nog X min) in cyaan.
+ */
+@Composable
+private fun ContinueGridCard(
+    entry: WatchProgressEntry,
+    onClick: () -> Unit,
+) {
+    val artUrl = entry.backdropUrl ?: entry.posterUrl
+    val title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title
+    val tint = rememberPosterTint(artUrl)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .shadow(
+                    elevation = if (hovered) 16.dp else 0.dp,
+                    shape = VeyraPosterShape,
+                    clip = false,
+                    ambientColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.cyan.copy(alpha = 0.32f),
+                    spotColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.red.copy(alpha = 0.20f),
+                )
+                .clip(VeyraPosterShape)
+                .background(VeyraFrame.fill),
+        ) {
+            RemoteImage(
+                url = artUrl,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.45f),
+                        0.22f to Color.Transparent,
+                        0.78f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.10f),
+                    ),
+                ),
+            )
+            PosterTintGlow(tint = tint, modifier = Modifier.align(Alignment.BottomCenter))
+            VeyraHairline(
+                progress = entry.fraction.coerceIn(0f, 1f),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = continueMetaText(entry),
+                color = VeyraColors.cyan,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** De meta onder een Verder-kijken-kaart (Apple: `ContinueItem.shortMetaText`). */
+private fun continueMetaText(entry: WatchProgressEntry): String {
+    val parts = mutableListOf(if (!entry.isEpisode) "Film" else entry.episodeCode ?: "Aflevering")
+    val remainingMinutes = ((entry.durationSeconds - entry.positionSeconds) / 60.0).roundToInt()
+    if (entry.durationSeconds > 0 && entry.positionSeconds > 0 && remainingMinutes > 0) {
+        parts += "nog ${continueDurationText(remainingMinutes)}"
+    } else if (entry.fraction > 0f) {
+        parts += "${(entry.fraction * 100).roundToInt()}%"
+    }
+    return parts.joinToString(" · ")
+}
+
+/** Duur als tekst (Apple: `VeyraDuration.text`): "43 min", "1u", "1u 12min". */
+private fun continueDurationText(totalMinutes: Int): String {
+    val minutes = totalMinutes.coerceAtLeast(0)
+    if (minutes < 60) return "$minutes min"
+    val rest = minutes % 60
+    return if (rest == 0) "${minutes / 60}u" else "${minutes / 60}u ${rest}min"
 }
