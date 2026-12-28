@@ -134,6 +134,8 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.PulseBadge
+import com.veyra.windows.ui.PulseKind
 import com.veyra.windows.ui.PosterWatchedMark
 import com.veyra.windows.ui.StartedMark
 import com.veyra.windows.ui.WatchedState
@@ -1045,6 +1047,7 @@ private fun HomeContent(
                                 // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
                                 watchProgress = entry.fraction.coerceIn(0f, 1f),
                                 episodesLeft = episodesLeft(entry),
+                                pulseKind = if (entry.isEpisode) PulseKind.Series else PulseKind.Movie,
                                 onClick = { onContinueWatching(entry) },
                             )
                         }
@@ -1128,6 +1131,7 @@ private fun HomeContent(
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
+                                pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
                             )
                         }
                     }
@@ -1145,6 +1149,7 @@ private fun HomeContent(
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
+                                pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
                             )
                         }
                     }
@@ -1886,6 +1891,8 @@ private fun WideCard(
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
+    /** Een titelkaart: de ondertitel is een Pulse-badge (Apple: `VeyraPulseBadge` op de kaart). */
+    pulseKind: PulseKind? = null,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
     episodesLeft: Int? = null,
     onClick: () -> Unit,
@@ -2120,15 +2127,23 @@ private fun WideCard(
                 if (!subtitle.isNullOrBlank() || showEpisodesLeft) {
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = subtitle.orEmpty(),
-                            color = Color.White.copy(alpha = 0.60f),
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (pulseKind != null && !subtitle.isNullOrBlank()) {
+                            PulseBadge(
+                                kind = pulseKind,
+                                text = subtitle,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Text(
+                                text = subtitle.orEmpty(),
+                                color = Color.White.copy(alpha = 0.60f),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         // Apple's `cardBar`: het aantal resterende afleveringen in rood, achter de
                         // ondertitel op dezelfde regel. "Resterende afleveringen verbergen" laat het weg.
                         if (showEpisodesLeft) {

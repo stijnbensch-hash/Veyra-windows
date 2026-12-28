@@ -109,6 +109,8 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.PulseBadge
+import com.veyra.windows.ui.PulseKind
 import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
@@ -1706,30 +1708,11 @@ private fun durationText(totalMinutes: Int): String {
  */
 @Composable
 private fun RuntimePulseBadge(minutes: Int) {
-    val shape = RoundedCornerShape(50)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(VeyraColors.cyan.copy(alpha = 0.16f), shape)
-            .border(1.25.dp, VeyraColors.cyan.copy(alpha = 0.55f), shape)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Movie,
-            contentDescription = null,
-            tint = VeyraColors.cyan,
-            modifier = Modifier.size(12.dp),
-        )
-        Text(
-            text = durationText(minutes),
-            color = Color.White.copy(alpha = 0.95f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-        )
-    }
+    PulseBadge(
+        kind = PulseKind.Movie,
+        text = durationText(minutes),
+        fontSize = 13,
+    )
 }
 
 /** De "Vergelijkbaar"-rij (Apple: `SimilarTitlesRow`): posters 130 dp, 38 tussenruimte, hooguit 18. */

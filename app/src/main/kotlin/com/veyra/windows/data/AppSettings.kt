@@ -97,6 +97,8 @@ data class AppSettings(
     val hideEpisodeSpoilers: Boolean = false,
     /** "Uitslag verbergen tot tik" (Apple: `hideScoreSpoilersKey`, standaard uit): stand vervaagt tot een tik. */
     val hideScoreSpoilers: Boolean = false,
+    /** "Veyra Pulse-badges tonen" (Apple: `pulseBadgesKey`, standaard aan): icoon + tekst in een glazen pil. */
+    val showPulseBadges: Boolean = true,
     /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */
     val showReviews: Boolean = true,
     /** "Oorspronkelijke taal" (Apple: `TMDBCatalogLanguageFilter.key`, standaard Nederlands en Engels). */

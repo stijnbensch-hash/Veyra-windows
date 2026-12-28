@@ -20,6 +20,8 @@ object GeneralDisplaySettings {
     var hideEpisodeSpoilers by mutableStateOf(false)
     /** Apple: `hideScoreSpoilersKey`, standaard uit: wedstrijdstanden vervagen tot je erop tikt. */
     var hideScoreSpoilers by mutableStateOf(false)
+    /** Apple: `pulseBadgesKey`, standaard aan: contextuele labels als icoon + tekst in een glazen pil. */
+    var showPulseBadges by mutableStateOf(true)
     /** Apple: `showReviewsKey`, standaard aan: TMDB-recensies onderaan het detailscherm. */
     var showReviews by mutableStateOf(true)
 
@@ -30,6 +32,7 @@ object GeneralDisplaySettings {
         hideEpisodeSpoilers: Boolean,
         showReviews: Boolean = true,
         hideScoreSpoilers: Boolean = false,
+        showPulseBadges: Boolean = true,
     ) {
         this.showReleaseYear = showReleaseYear
         this.hideTitlesUnderPosters = hideTitlesUnderPosters
@@ -37,5 +40,6 @@ object GeneralDisplaySettings {
         this.hideEpisodeSpoilers = hideEpisodeSpoilers
         this.showReviews = showReviews
         this.hideScoreSpoilers = hideScoreSpoilers
+        this.showPulseBadges = showPulseBadges
     }
 }

@@ -875,6 +875,13 @@ fun SettingsScreen(
                                         onSave(settings.copy(showUpcoming = !settings.showUpcoming))
                                     },
                                 )
+                                VeyraChip(
+                                    text = "Veyra Pulse-badges tonen",
+                                    selected = settings.showPulseBadges,
+                                    onClick = {
+                                        onSave(settings.copy(showPulseBadges = !settings.showPulseBadges))
+                                    },
+                                )
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(
@@ -902,7 +909,7 @@ fun SettingsScreen(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "Verder kijken toont titels die je begonnen bent; Aantal tegels begrenst hoeveel er verschijnen (meest recente behouden). Binnenkort toont de volgende aflevering — en de uitzenddatum — voor series waar je bij bent.",
+                                text = "Verder kijken toont titels die je begonnen bent; Aantal tegels begrenst hoeveel er verschijnen (meest recente behouden). Binnenkort toont de volgende aflevering — en de uitzenddatum — voor series waar je bij bent. Veyra Pulse-badges tonen zet de metagegevens op de kaarten en de speelduur op de detailpagina als icoon en tekst in een glazen pil; uit is een kale cyaan tekst.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
