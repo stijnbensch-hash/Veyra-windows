@@ -1231,7 +1231,9 @@ private fun HomeHeader(now: LocalDateTime, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.weight(1f))
-        ClockPill(now = now)
+        // Apple's `header(cards:)`: de datumregel houdt 56 punten rechts vrij voor de sluitknop
+        // (`padding(.trailing, 56)`), ook op Home waar die knop weg is (Apple: `showsClose == false`).
+        ClockPill(now = now, modifier = Modifier.padding(end = 56.dp))
     }
 }
 
@@ -1242,11 +1244,11 @@ private fun HomeHeader(now: LocalDateTime, modifier: Modifier = Modifier) {
  * met vaste cijferbreedte en de datum in 11,5 punten cyaan.
  */
 @Composable
-private fun ClockPill(now: LocalDateTime) {
+private fun ClockPill(now: LocalDateTime, modifier: Modifier = Modifier) {
     val side = 50.dp
     val shape = VeyraMenuPillShape
     Row(
-        modifier = Modifier
+        modifier = modifier
             .height(side)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.06f), shape)
@@ -1334,8 +1336,9 @@ private fun HomeHero(
                 modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
             )
         }
-        // De klok rechtsboven op het beeld (Apple: `controls()` over de volscherm-hero).
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding)) {
+        // De klok rechtsboven op het beeld (Apple: `heroHeader` → `header(cards:)` met dezelfde
+        // 56 punten rechts vrij voor de sluitknop als in de gewone kop).
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding + 56.dp)) {
             ClockPill(now = now)
         }
     }
