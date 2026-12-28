@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.TimeFormatStyle
+import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -344,6 +346,22 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Weergave") {
+                            Text(
+                                text = "Tijdnotatie: geldt voor alle tijden in de app (Apple: Algemeen → Tijdnotatie): Home, tv-gids, sport, geschiedenis en afspelen.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TimeFormatStyle.entries.forEach { option ->
+                                    VeyraChip(
+                                        text = option.label,
+                                        selected = settings.timeFormat == option,
+                                        onClick = { onSave(settings.copy(timeFormat = option)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                             Text(
                                 text = "Tekstgrootte voor de hele app. Standaard volgt de schaal van Windows (DPI); kies hier een grotere of kleinere maat.",
                                 style = MaterialTheme.typography.body2,
@@ -1720,5 +1738,6 @@ private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
 private fun formatBackupDate(path: Path): String {
     val millis = runCatching { java.nio.file.Files.getLastModifiedTime(path).toMillis() }.getOrDefault(0L)
     val dateTime = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
-    return java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.forLanguageTag("nl-NL")).format(dateTime)
+    val nl = Locale.forLanguageTag("nl-NL")
+    return java.time.format.DateTimeFormatter.ofPattern("d MMM ${VeyraClock.pattern(nl)}", nl).format(dateTime)
 }

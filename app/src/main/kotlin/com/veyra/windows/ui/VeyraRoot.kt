@@ -41,6 +41,7 @@ import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.settings.GeneralDisplaySettings
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
@@ -420,6 +421,10 @@ fun VeyraRoot(
             hideEpisodesRemaining = settings.hideEpisodesRemaining,
             hideEpisodeSpoilers = settings.hideEpisodeSpoilers,
         )
+    }
+    // Instellingen > Algemeen > Tijdnotatie (Apple: `VeyraTimeFormat`): 24-uurs, 12-uurs of het apparaat.
+    LaunchedEffect(settings.timeFormat) {
+        VeyraClock.configure(settings.timeFormat)
     }
     // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.
     LaunchedEffect(settings.hideClearLogo) {

@@ -1,5 +1,6 @@
 package com.veyra.windows.data.home
 
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.NowLogic
@@ -53,7 +54,6 @@ object HomeLogic {
     const val WATCHLIST_LIMIT = 20
 
     private val nl = Locale.forLanguageTag("nl-NL")
-    private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", nl)
     private val dateFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", nl)
     private val dayMonthFormat = DateTimeFormatter.ofPattern("EEE d MMM", nl)
 
@@ -194,8 +194,8 @@ object HomeLogic {
         return null
     }
 
-    /** De klok in de kop van Home: "HH:mm". */
-    fun clockText(now: LocalDateTime): String = clockFormat.format(now)
+    /** De klok in de kop van Home, in de gekozen tijdnotatie (Apple: `VeyraTimeFormat`). */
+    fun clockText(now: LocalDateTime): String = VeyraClock.formatter(nl).format(now)
 
     /**
      * De datum in de kop van Home: "zondag 27 december". Zonder hoofdletter, zoals Apple's
@@ -217,8 +217,8 @@ object HomeLogic {
         return when {
             dateOnly && at.toLocalDate() == today -> "Vandaag"
             dateOnly && at.toLocalDate() == today.plusDays(1) -> "Morgen"
-            at.toLocalDate() == today -> clockFormat.format(at)
-            at.toLocalDate() == today.plusDays(1) -> "Morgen ${clockFormat.format(at)}"
+            at.toLocalDate() == today -> VeyraClock.formatter(nl).format(at)
+            at.toLocalDate() == today.plusDays(1) -> "Morgen ${VeyraClock.formatter(nl).format(at)}"
             else -> dayMonthFormat.format(at)
         }
     }

@@ -70,6 +70,7 @@ class AppSettingsTest {
         assertFalse(defaults.hideTitlesUnderPosters)
         assertFalse(defaults.hideEpisodesRemaining)
         assertFalse(defaults.hideEpisodeSpoilers)
+        assertEquals(TimeFormatStyle.System, defaults.timeFormat)
         val dir = Files.createTempDirectory("veyra-settings-enrichment")
         val file = dir.resolve("settings.json")
         val vaultFile = dir.resolve("secrets.json")
@@ -87,6 +88,7 @@ class AppSettingsTest {
             hideTitlesUnderPosters = true,
             hideEpisodesRemaining = true,
             hideEpisodeSpoilers = true,
+            timeFormat = TimeFormatStyle.Clock12,
         )
         store.save(changed)
         assertEquals(changed, store.load())

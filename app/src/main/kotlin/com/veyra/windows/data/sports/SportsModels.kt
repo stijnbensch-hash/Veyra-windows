@@ -1,5 +1,6 @@
 package com.veyra.windows.data.sports
 
+import com.veyra.windows.data.settings.VeyraClock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -287,11 +288,10 @@ data class StoredFavoriteTeam(
 object SportsFormat {
     private val locale = Locale.Builder().setLanguage("nl").setRegion("NL").build()
 
-    private val hourMinute = DateTimeFormatter.ofPattern("HH:mm", locale)
     private val weekdayDayMonth = DateTimeFormatter.ofPattern("EEE d MMM", locale)
 
     fun time(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(epochMillis).atZone(zone).format(hourMinute)
+        Instant.ofEpochMilli(epochMillis).atZone(zone).format(VeyraClock.formatter(locale))
 
     /** "za 27 dec" */
     fun dayShort(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =

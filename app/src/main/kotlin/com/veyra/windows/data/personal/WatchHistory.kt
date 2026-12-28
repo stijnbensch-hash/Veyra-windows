@@ -1,5 +1,6 @@
 package com.veyra.windows.data.personal
 
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.playback.PlaybackRequest
@@ -274,7 +275,7 @@ data class HistoryMoment(
     val heading: String get() = seriesTitle?.takeIf { it.isNotBlank() } ?: title
 
     fun clock(zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(at).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+        Instant.ofEpochMilli(at).atZone(zone).format(VeyraClock.formatter(Locale.getDefault()))
 }
 
 /** Eén dag uit de tijdlijn (Apple: `VeyraHistoryDay`, Google TV: `HistoryDay`). */

@@ -27,6 +27,14 @@ enum class AppTextSize(val label: String, val scale: Float) {
     ExtraLarge("Extra groot", 1.38f),
 }
 
+/** Tijdnotatie in de hele app (Apple: `VeyraTimeFormat.Style`): zoals het apparaat, 24-uurs of 12-uurs. */
+@Serializable
+enum class TimeFormatStyle(val label: String) {
+    System("Automatisch (apparaat)"),
+    Clock24("24-uurs (18:30)"),
+    Clock12("12-uurs (6:30 p.m.)"),
+}
+
 /**
  * Instellingen die nu al bestaan. Volgt Apple's `GeneralSettings`/`DataSettings` op de punten die deze
  * reeksen nodig hebben: de TMDB-toegang, de taal/regio waarin de catalogus antwoordt, de tekstgrootte
@@ -80,6 +88,8 @@ data class AppSettings(
     val hideEpisodesRemaining: Boolean = false,
     /** "Afleveringsspoilers verbergen" (Apple: `hideEpisodeSpoilersKey`, standaard uit). */
     val hideEpisodeSpoilers: Boolean = false,
+    /** "Tijdnotatie" (Apple: `VeyraTimeFormat.key`, standaard zoals het apparaat). */
+    val timeFormat: TimeFormatStyle = TimeFormatStyle.System,
 )
 
 /**

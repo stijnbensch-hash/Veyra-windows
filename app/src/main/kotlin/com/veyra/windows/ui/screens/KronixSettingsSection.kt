@@ -29,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.kronix.KronixConfiguration
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixDeviceCode
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.VeyraButton
@@ -117,8 +118,12 @@ fun KronixSettingsSection(controller: KronixController) {
                     )
                 }
                 controller.lastSync?.let { at ->
+                    val nl = Locale.forLanguageTag("nl-NL")
+                    val stamp = java.time.Instant.ofEpochMilli(at)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM ${VeyraClock.pattern(nl)}", nl))
                     Text(
-                        text = "Laatst gesynchroniseerd: ${SimpleDateFormat("d MMM HH:mm", Locale.forLanguageTag("nl-NL")).format(Date(at))}",
+                        text = "Laatst gesynchroniseerd: $stamp",
                         color = VeyraColors.faint,
                         fontSize = 12.sp,
                     )

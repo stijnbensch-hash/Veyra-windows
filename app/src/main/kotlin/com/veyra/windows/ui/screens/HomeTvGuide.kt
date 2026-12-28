@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,10 +71,10 @@ private val GuideLogoTileWidth = (72f / 132f * 208f).dp
 private fun guideCardWidth(minutes: Long): androidx.compose.ui.unit.Dp =
     (minutes.coerceAtLeast(1L) * 4f).coerceIn(136f, 520f).dp
 
-private val guideClockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.forLanguageTag("nl-NL"))
+private val guideLocale = Locale.forLanguageTag("nl-NL")
 
 private fun guideClock(ms: Long): String =
-    guideClockFormat.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+    VeyraClock.formatter(guideLocale).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
 /** Het verloop van cyaan naar rood over de rij (Apple: `VeyraGuideTint.mix`). */
 private fun guideTint(t: Float): Color {

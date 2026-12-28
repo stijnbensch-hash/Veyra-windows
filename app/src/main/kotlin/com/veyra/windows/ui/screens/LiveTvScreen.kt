@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +100,7 @@ private data class FilterOption(val key: String, val title: String)
 private data class SelectedProgramme(val channel: IptvChannel, val programme: IptvProgramme)
 
 private fun timeText(ms: Long): String =
-    DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+    VeyraClock.formatEpoch(ms)
 
 private fun dayText(ms: Long): String =
     DateTimeFormatter.ofPattern("EEE d MMM", Locale("nl", "NL")).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
