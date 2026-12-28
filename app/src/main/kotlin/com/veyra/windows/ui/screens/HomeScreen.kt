@@ -325,6 +325,8 @@ fun HomeScreen(
     showNowTaste: Boolean = true,
     showNowSport: Boolean = true,
     showNowNewOnChannels: Boolean = true,
+    /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
+    showNowQueue: Boolean = true,
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
@@ -892,6 +894,7 @@ fun HomeScreen(
             showNowTaste = showNowTaste,
             showNowSport = showNowSport,
             showNowNewOnChannels = showNowNewOnChannels,
+            showNowQueue = showNowQueue,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
@@ -952,6 +955,7 @@ private fun HomeContent(
     showNowTaste: Boolean = true,
     showNowSport: Boolean = true,
     showNowNewOnChannels: Boolean = true,
+    showNowQueue: Boolean = true,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
@@ -1328,7 +1332,7 @@ private fun HomeContent(
         // "Mijn rij" (Apple: `homeBlocks` zet `now-queue` na de gids en vóór de getimede rijen):
         // een korte lijst titels die je straks wilt kijken, met het nummer op het beeld en
         // omhoog/omlaag/weghalen erop; de kaart opent de titel.
-        HomeRow.Queue -> if (queue.isNotEmpty()) {
+        HomeRow.Queue -> if (showNowQueue && queue.isNotEmpty()) {
             block("queue") {
                 HomeSection(title = "Mijn rij", count = queue.size) {
                     HomeRail {

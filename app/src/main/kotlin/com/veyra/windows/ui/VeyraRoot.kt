@@ -908,6 +908,7 @@ fun VeyraRoot(
                                     showNowTaste = settings.showNowTaste,
                                     showNowSport = settings.showNowSport,
                                     showNowNewOnChannels = settings.showNowNewOnChannels,
+                                    showNowQueue = settings.showNowQueue,
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,
                                     showUpcoming = settings.showUpcoming,

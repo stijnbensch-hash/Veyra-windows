@@ -95,6 +95,8 @@ data class AppSettings(
     val showNowSport: Boolean = true,
     /** "Nieuw op je zenders" (Apple: `showNewOnChannels`, dekt beide zenderrijen). */
     val showNowNewOnChannels: Boolean = true,
+    /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
+    val showNowQueue: Boolean = true,
     /**
      * "Enkel favoriete zenders tonen" (Apple: `GeneralSettingsDefaults.liveFavoritesOnlyKey`):
      * de TV-gids op Home toont dan alleen je favoriete zenders. Zonder favorieten blijft de rij weg.

@@ -741,6 +741,17 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Volgende uit je rij als kaart tonen",
+                                    selected = settings.showNowQueue,
+                                    onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "Welke soorten rijen Veyra Now op Home toont.",
                                 style = MaterialTheme.typography.body2,

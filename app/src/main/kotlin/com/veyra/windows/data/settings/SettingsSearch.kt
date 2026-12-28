@@ -58,6 +58,7 @@ object SettingsSearch {
                 "Kaartgrootte", "Klein", "Normaal", "Groot",
                 "Nieuw uitgebracht tonen", "Aanbevelingen op basis van je kijkgeschiedenis",
                 "Sport en jouw teams", "Nieuw op je zenders",
+                "Volgende uit je rij als kaart tonen", "Mijn rij",
                 "Hero tonen op Home", "Hero",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
                 "IPTV films", "IPTV series",
