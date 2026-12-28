@@ -39,6 +39,7 @@ import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
@@ -377,6 +378,11 @@ fun VeyraRoot(
             language = settings.language,
             region = settings.region,
         )
+    }
+    // Posterverrijking (trendinglinten, bioscoop, "keert terug" en het digitale-release-teken)
+    // hangt aan dezelfde TMDB-client en bewaart de digitale releasedata naast de overige gegevens.
+    LaunchedEffect(client, settings.region, dataDir) {
+        PosterEnrichmentStore.configure(client, settings.region, dataDir.resolve("poster-enrichment.json"))
     }
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null

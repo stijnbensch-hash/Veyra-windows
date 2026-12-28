@@ -2,6 +2,7 @@ package com.veyra.windows.data
 
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
+import com.veyra.windows.data.poster.PosterEnrichmentRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -248,6 +249,33 @@ private data class TmdbItemDto(
 private data class TmdbGenreDto(val id: Int = 0, val name: String? = null)
 
 @Serializable
+private data class TmdbIdDto(val id: Int = 0)
+
+@Serializable
+private data class TmdbIdsPage(val results: List<TmdbIdDto> = emptyList())
+
+@Serializable
+private data class TmdbSeriesStatusDto(val status: String? = null)
+
+@Serializable
+private data class TmdbReleaseDatesPayload(
+    val results: List<TmdbReleaseDatesEntry> = emptyList(),
+)
+
+@Serializable
+private data class TmdbReleaseDatesEntry(
+    val iso_3166_1: String = "",
+    val release_dates: List<TmdbReleaseDate> = emptyList(),
+)
+
+@Serializable
+private data class TmdbReleaseDate(
+    val type: Int? = null,
+    val release_date: String? = null,
+    val certification: String? = null,
+)
+
+@Serializable
 private data class TmdbImagesDto(val logos: List<TmdbLogoDto> = emptyList())
 
 @Serializable
@@ -355,6 +383,7 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         // De lijstvragen geven `genre_ids`; de detailvraag (`movie/{id}`) geeft `genres` met dezelfde nummers.
         genreIds = genre_ids.ifEmpty { genres.map { it.id }.filter { it > 0 } },
         runtimeMinutes = runtime?.takeIf { it > 0 },
+        releaseDate = date?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -384,6 +413,46 @@ class TmdbClient(
 
     suspend fun trending(): List<CatalogItem> =
         requestPage("trending/all/week").mapNotNull { it.toItem() }
+
+    /**
+     * De id's van TMDB's trending-lijst van vandaag (Apple: `PosterEnrichmentDataStore`, "day"),
+     * in TMDB's volgorde zodat de positie de rangschikking "#N Vandaag" geeft.
+     */
+    suspend fun trendingIds(kind: MediaKind): List<Int> {
+        val path = if (kind == MediaKind.Movie) "trending/movie/day" else "trending/tv/day"
+        val body = get(path, emptyMap())
+        return json.decodeFromString<TmdbIdsPage>(body).results.map { it.id }.filter { it > 0 }
+    }
+
+    /** Films die nu in de bioscoop draaien in [region] (Apple: `/movie/now_playing`). */
+    suspend fun nowPlayingMovieIds(region: String): List<Int> {
+        val body = get("movie/now_playing", mapOf("region" to region))
+        return json.decodeFromString<TmdbIdsPage>(body).results.map { it.id }.filter { it > 0 }
+    }
+
+    /** Of TMDB deze serie "Returning Series" noemt; `null` bij een fout (Apple: `/tv/{id}`). */
+    suspend fun seriesIsReturning(tvId: Int): Boolean? {
+        val body = get("tv/$tvId", emptyMap())
+        return json.decodeFromString<TmdbSeriesStatusDto>(body).status == "Returning Series"
+    }
+
+    /**
+     * De releasedatums van een film uit TMDB's `release_dates` (Apple: `TMDBReleaseDatesPayload`):
+     * dezelfde ene aanvraag voedt het leeftijdsclassificatie- en het digitale-release-teken.
+     */
+    suspend fun releaseDates(movieId: Int): List<PosterEnrichmentRules.Release>? = runCatching {
+        val body = get("movie/$movieId/release_dates", emptyMap())
+        json.decodeFromString<TmdbReleaseDatesPayload>(body).results.flatMap { entry ->
+            entry.release_dates.mapNotNull { release ->
+                val type = release.type ?: return@mapNotNull null
+                PosterEnrichmentRules.Release(
+                    country = entry.iso_3166_1,
+                    type = type,
+                    date = PosterEnrichmentRules.parseDate(release.release_date),
+                )
+            }
+        }
+    }.getOrNull()
 
     suspend fun popularMovies(page: Int = 1): List<CatalogItem> =
         requestPage("movie/popular", mapOf("page" to page.toString())).mapNotNull { it.toItem(MediaKind.Movie) }
@@ -856,7 +925,9 @@ class TmdbClient(
         val builder = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder()
         // Een aanroep mag de taal zelf meegeven (de reekszoeker doet dat in het Engels); dan geen dubbele parameter.
         if (language.isNotBlank() && "language" !in query) builder.addQueryParameter("language", language)
-        if (region.isNotBlank() && path.startsWith("movie/")) builder.addQueryParameter("region", region)
+        if (region.isNotBlank() && path.startsWith("movie/") && "region" !in query) {
+            builder.addQueryParameter("region", region)
+        }
         query.forEach { (key, value) -> builder.addQueryParameter(key, value) }
         val request = Request.Builder()
             .url(builder.build())

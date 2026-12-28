@@ -24,6 +24,8 @@ data class CatalogItem(
     val genreIds: List<Int> = emptyList(),
     /** Speelduur in minuten als TMDB die meegaf (alleen de detailvraag `movie/{id}`/`tv/{id}` heeft hem). */
     val runtimeMinutes: Int? = null,
+    /** Ruwe releasedatum ("yyyy-MM-dd") zoals TMDB die meegaf, voor het "Nieuw"-lint op de poster. */
+    val releaseDate: String? = null,
 ) {
     val key: String get() = "${kind.name}-$id"
 

@@ -17,10 +17,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -33,9 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.poster.PosterEnrichmentRules
+import com.veyra.windows.data.poster.PosterEnrichmentStore
+import com.veyra.windows.data.poster.PosterRibbonKind
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal fun formatRating(value: Double): String {
@@ -59,6 +73,10 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     genre: String? = null,
     watched: WatchedState = WatchedState.None,
+    /** Naam van de mediaserver waarop deze titel staat als TMDB hem niet kent (Apple: `sourceLabel`). */
+    sourceLabel: String? = null,
+    /** Deze titel is nu te spelen via een gekoppelde mediaserver (Apple: `streamAvailable`). */
+    streamAvailable: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -73,6 +91,24 @@ fun PosterCard(
     ).joinToString(" · ")
     // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
     val tint = rememberPosterTint(item.posterUrl())
+    // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
+    // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
+    LaunchedEffect(item.id, item.kind, item.releaseDate) {
+        PosterEnrichmentStore.loadIfNeeded(item)
+    }
+    val isMovie = item.kind == MediaKind.Movie
+    val ribbon = PosterEnrichmentRules.ribbon(
+        isMovie = isMovie,
+        inCinema = PosterEnrichmentStore.isInCinema(item.id),
+        rank = PosterEnrichmentStore.trendingRank(item.id, isMovie),
+        isFresh = PosterEnrichmentRules.isFresh(item.releaseDate, System.currentTimeMillis()),
+        returning = PosterEnrichmentStore.isReturning(item.id),
+    )
+    val digitalRelease = if (isMovie) {
+        PosterEnrichmentStore.digitalDate(item.id)?.takeIf { PosterEnrichmentStore.digitalAvailable(item.id) }
+    } else {
+        null
+    }
     Column(
         modifier = modifier
             .hoverable(interaction)
@@ -98,13 +134,73 @@ fun PosterCard(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
+            // Trendlint bovenaan de poster, gecentreerd over de volle breedte (Apple: `VeyraPosterRibbon`).
+            ribbon?.let { kind ->
+                PosterRibbonBadge(
+                    kind = kind,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter),
+                )
+            }
             // Kijkstand rechtsboven (Apple: `traktWatchedCheckmark`, marge 7): ✓ cyaan als bekeken.
+            // Staat er een lint, dan hangt het merkteken eronder in plaats van erover.
             PosterWatchedMark(
                 state = watched,
                 modifier = Modifier
-                    .align(androidx.compose.ui.Alignment.TopEnd)
-                    .padding(7.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(top = if (ribbon != null) 24.dp else 7.dp, end = 7.dp),
             )
+            // Linksboven: digitaal-release-teken en de bronnaam als TMDB de titel niet kent
+            // (Apple: `VeyraDigitalReleaseMark` + `sourceLabel`), samen in één kolom.
+            if (digitalRelease != null || !sourceLabel.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
+                ) {
+                    if (digitalRelease != null) {
+                        DigitalReleaseMark(digitalRelease)
+                    }
+                    sourceLabel?.takeIf { it.isNotBlank() }?.let { label ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = label.uppercase(),
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+            // Rechtsonder: "deze kun je nu starten" (Apple: `VeyraStreamBadge`).
+            if (streamAvailable) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(VeyraColors.cyan)
+                        .border(0.5.dp, Color.Black.copy(alpha = 0.18f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = "Stream beschikbaar",
+                        tint = Color.Black,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
             // Zachte donkere voet onder de poster, zodat de pil op lichte beelden leesbaar blijft.
             Box(
                 modifier = Modifier
@@ -186,5 +282,77 @@ fun PosterCard(
                 )
             }
         }
+    }
+}
+
+private val posterRibbonPurple = Color(red = 0.69f, green = 0.32f, blue = 0.87f)
+private val posterRibbonGrey = Color(red = 0.50f, green = 0.50f, blue = 0.54f)
+
+/**
+ * Het trendlint bovenaan de poster (Apple: `VeyraPosterRibbon`): onderaan afgeronde hoeken, een
+ * gedempte donkere vulling met de kleur van het lint erover, en witte vette tekst. De kleuren
+ * volgen Apple: rood voor "In de bioscoop", cyaan voor de rangschikking, groen voor "Nieuw",
+ * paars voor "Keert terug" en grijs voor "Trending".
+ */
+@Composable
+private fun PosterRibbonBadge(kind: PosterRibbonKind, modifier: Modifier = Modifier) {
+    val text = when (kind) {
+        PosterRibbonKind.InCinema -> "In de bioscoop"
+        is PosterRibbonKind.Rank -> "#${kind.rank} Vandaag"
+        PosterRibbonKind.Fresh -> "Nieuw"
+        PosterRibbonKind.Returning -> "Keert terug"
+        PosterRibbonKind.Trending -> "Trending"
+    }
+    val accent = when (kind) {
+        PosterRibbonKind.InCinema -> VeyraColors.red
+        is PosterRibbonKind.Rank -> VeyraColors.cyan
+        PosterRibbonKind.Fresh -> VeyraColors.green
+        PosterRibbonKind.Returning -> posterRibbonPurple
+        PosterRibbonKind.Trending -> posterRibbonGrey
+    }
+    val shape = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
+    Box(
+        modifier = modifier
+            .padding(horizontal = 22.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.72f))
+            .background(accent.copy(alpha = 0.45f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private val digitalReleaseFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("nl-NL"))
+
+/**
+ * Het digitale-release-teken linksboven op de poster (Apple: `VeyraDigitalReleaseMark`): een
+ * gedempt rondje met een scherm-afspeelicoon, alleen voor films die al digitaal verschenen zijn.
+ */
+@Composable
+private fun DigitalReleaseMark(date: java.time.LocalDate) {
+    val label = "Digitaal verschenen op ${date.format(digitalReleaseFormatter)}"
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .border(1.dp, VeyraFrame.quiet, CircleShape)
+            .padding(3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.SmartDisplay,
+            contentDescription = label,
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(10.dp),
+        )
     }
 }
