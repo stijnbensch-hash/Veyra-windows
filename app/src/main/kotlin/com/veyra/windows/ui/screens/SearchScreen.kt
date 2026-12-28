@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,18 +58,27 @@ import com.veyra.windows.ui.VeyraSearchField
 import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private sealed interface SearchLoad {
     object Idle : SearchLoad
     object Loading : SearchLoad
-    data class Ready(val items: List<CatalogItem>) : SearchLoad
+    data class Ready(
+        val items: List<CatalogItem>,
+        val page: Int,
+        val totalPages: Int,
+        val loadingMore: Boolean = false,
+    ) : SearchLoad
+
     data class Failed(val message: String) : SearchLoad
 }
 
 /**
  * Zoeken zoals Apple's SearchView: een zoekbalk bovenaan, je recente zoekopdrachten zolang het
  * veld leeg is, en resultaten uit TMDB's `search/multi` met de knoppen "Films (n)"/"Series (n)"
- * waaruit je één raster tegelijk kiest.
+ * waaruit je één raster tegelijk kiest. Het raster gebruikt Apple's postermaten (192, kolom 26,
+ * rij 22) en vraagt de volgende pagina pas wanneer de voet in beeld komt, zoals Apple's
+ * `loadMoreIfNeeded`.
  */
 @Composable
 fun SearchScreen(
@@ -81,6 +92,7 @@ fun SearchScreen(
     var state by remember(client) { mutableStateOf<SearchLoad>(SearchLoad.Idle) }
     var kind by remember { mutableStateOf(SearchKind.Films) }
     var recent by remember { mutableStateOf(history?.load().orEmpty()) }
+    val scope = rememberCoroutineScope()
 
     val trimmed = query.trim()
 
@@ -92,7 +104,8 @@ fun SearchScreen(
         delay(350)
         state = SearchLoad.Loading
         state = try {
-            SearchLoad.Ready(client.search(trimmed))
+            val result = client.searchPage(trimmed, 1)
+            SearchLoad.Ready(result.items, result.page, result.totalPages)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -109,13 +122,35 @@ fun SearchScreen(
         }
     }
 
+    val loadMore: () -> Unit = {
+        val current = state as? SearchLoad.Ready
+        if (current != null && !current.loadingMore && current.page < current.totalPages) {
+            state = current.copy(loadingMore = true)
+            scope.launch {
+                try {
+                    val next = client.searchPage(trimmed, current.page + 1)
+                    val latest = state as? SearchLoad.Ready ?: current
+                    state = latest.copy(
+                        items = (latest.items + next.items).distinctBy { it.key },
+                        page = next.page,
+                        totalPages = next.totalPages,
+                        loadingMore = false,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Stil negeren: de eerste pagina resultaten blijven gewoon zichtbaar.
+                    val latest = state as? SearchLoad.Ready ?: current
+                    state = latest.copy(loadingMore = false)
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
         Spacer(Modifier.height(24.dp))
-        VeyraSectionTitle(
-            text = "Zoeken",
-            subtitle = if (history != null) "TMDB · recent onthouden" else "TMDB",
-        )
-        Spacer(Modifier.height(14.dp))
+        VeyraSectionTitle(text = "Zoeken")
+        Spacer(Modifier.height(24.dp))
         if (!client.hasToken) {
             VeyraEmptyState(
                 title = "Verbind TMDB",
@@ -129,10 +164,10 @@ fun SearchScreen(
         VeyraSearchField(
             value = query,
             onValueChange = { query = it },
-            placeholder = "Zoek films en series",
+            placeholder = "Zoek films, series en muziekvideo's",
             modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(24.dp))
 
         if (trimmed.isEmpty()) {
             if (recent.isNotEmpty()) {
@@ -196,14 +231,15 @@ fun SearchScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(24.dp))
                     val shown = SearchLogic.forKind(visible, selectedKind)
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 150.dp),
+                        // Apple's VeyraPosterMetrics (regulier: 192, kolomafstand 26, rijafstand 22).
+                        columns = GridCells.Adaptive(minSize = 192.dp),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = ScreenPadding),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(26.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp),
                     ) {
                         items(items = shown, key = { it.key }) { item ->
                             PosterCard(
@@ -211,6 +247,12 @@ fun SearchScreen(
                                 onClick = { onOpenItem(item) },
                                 genre = HomeLogic.genreLabel(item.kind, item.genreIds),
                             )
+                        }
+                        if (current.page < current.totalPages) {
+                            item(key = "load-more", span = { GridItemSpan(maxLineSpan) }) {
+                                LaunchedEffect(current.page) { loadMore() }
+                                Spacer(Modifier.height(8.dp))
+                            }
                         }
                     }
                 }
@@ -226,7 +268,7 @@ private fun RecentSearches(
     onPick: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -234,8 +276,8 @@ private fun RecentSearches(
             Text(
                 text = "RECENT",
                 color = VeyraColors.cyan,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.sp,
                 modifier = Modifier.weight(1f),
             )

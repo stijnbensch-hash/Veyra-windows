@@ -441,6 +441,25 @@ class TmdbClient(
     }
 
     /**
+     * Eén pagina van TMDB's `search/multi`, met paginanummer en totaal, zoals Apple's
+     * `VeyraSearchService.page`: het zoekraster vraagt de volgende pagina pas als je onderaan komt.
+     */
+    suspend fun searchPage(query: String, page: Int = 1): CatalogPageResult {
+        val text = query.trim()
+        if (text.length < 2) return CatalogPageResult(emptyList(), page, page)
+        val body = get(
+            "search/multi",
+            mapOf("query" to text, "include_adult" to "false", "page" to page.toString()),
+        )
+        val dto = json.decodeFromString<TmdbPage<TmdbItemDto>>(body)
+        return CatalogPageResult(
+            items = dto.results.mapNotNull { it.toItem() },
+            page = dto.page.takeIf { it > 0 } ?: page,
+            totalPages = dto.total_pages.takeIf { it > 0 } ?: page,
+        )
+    }
+
+    /**
      * De officiële filmreeks waar een film bij hoort (bijv. Alien → Alien Collection), met alle films
      * op releasedatum. `null` als de film in geen reeks zit of de reeks niet bestaat.
      */
