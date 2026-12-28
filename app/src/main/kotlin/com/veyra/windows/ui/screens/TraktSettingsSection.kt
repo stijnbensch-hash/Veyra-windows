@@ -133,7 +133,7 @@ fun TraktSettingsSection(
         if (controller.linked) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 VeyraChip(
-                    text = if (uploadHistory) "' Kijkgeschiedenis uploaden" else "Kijkgeschiedenis uploaden",
+                    text = if (uploadHistory) "✓ Kijkgeschiedenis uploaden" else "Kijkgeschiedenis uploaden",
                     selected = uploadHistory,
                     onClick = {
                         uploadHistory = !uploadHistory
@@ -141,7 +141,7 @@ fun TraktSettingsSection(
                     },
                 )
                 VeyraChip(
-                    text = if (importHistory) "' Kijkgeschiedenis importeren" else "Kijkgeschiedenis importeren",
+                    text = if (importHistory) "✓ Kijkgeschiedenis importeren" else "Kijkgeschiedenis importeren",
                     selected = importHistory,
                     onClick = {
                         importHistory = !importHistory

@@ -81,7 +81,7 @@ private fun TraktTitle.subtitleLine(): String {
     val detail = listOfNotNull(
         code,
         year?.toString(),
-        rating?.let { "& $it" },
+        rating?.let { "$it/10" },
         progress?.takeIf { it > 0 }?.let { "${it.toInt()}% gezien" },
         at?.take(10),
     )

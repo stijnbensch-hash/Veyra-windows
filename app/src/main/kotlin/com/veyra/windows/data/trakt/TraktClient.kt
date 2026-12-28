@@ -207,7 +207,7 @@ class TraktClient(
         call(api, "sync/watchlist" + (if (include) "" else "/remove"), "POST", JSONObject().put(key, JSONArray().put(item)), access)
     }
 
-    /** Zet je cijfer (1 10) voor een film of serie op Trakt, of haalt het weg met `null`. */
+    /** Zet je cijfer (1–10) voor een film of serie op Trakt, of haalt het weg met `null`. */
     fun setRating(access: String, isMovie: Boolean, tmdbId: Long, rating: Int?) {
         val key = if (isMovie) "movies" else "shows"
         val item = JSONObject().put("ids", JSONObject().put("tmdb", tmdbId))
