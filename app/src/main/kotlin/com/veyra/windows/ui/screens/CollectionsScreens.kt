@@ -77,6 +77,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 
 /** Telt de bekeken films van een collectie op `watchedKeys` (gelijk aan `CollectionsStore.watchedCount`). */
 private fun collectionsWatchedCount(collection: VeyraCollection, watchedKeys: Set<String>): Int =
@@ -711,17 +714,56 @@ fun CollectionDetailScreen(
                 else -> "$movieItems films · $watched bekeken"
             },
         )
-        if (collection.items.isNotEmpty() && movieItems > 0 && watched == movieItems) {
-            Spacer(Modifier.height(10.dp))
-            VeyraPill(
-                text = "COLLECTIE VOLTOOID · $watched/$movieItems bekeken",
-                color = VeyraColors.cyan,
-                background = VeyraColors.cyan.copy(alpha = 0.14f),
-            )
-        }
         collection.description?.let { description ->
             Spacer(Modifier.height(8.dp))
             Text(description, style = MaterialTheme.typography.body1, color = VeyraColors.secondary)
+        }
+        // Apple's `stage()`: de telling in cyaan, daaronder de voortgangsbalk (6 hoog, max 260 breed)
+        // en dan "OPNIEUW BEKIJKEN" (alles gezien) of "GA VERDER" (naar de eerstvolgende open film).
+        val fullyWatched = movieItems > 0 && watched == movieItems
+        val nextMovie = ordered.firstOrNull {
+            it.kind == MediaKind.Movie && it.tmdbId != null && "tmdb:movie:${it.tmdbId}" !in watchedKeys
+        }
+        if (movieItems > 0) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = if (fullyWatched) "COLLECTIE VOLTOOID · $watched/$movieItems bekeken"
+                else "$movieItems films · $watched bekeken",
+                color = VeyraColors.cyan,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 260.dp)
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.15f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(watched.toFloat() / movieItems)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(VeyraColors.cyan),
+                )
+            }
+            val actionItem = when {
+                fullyWatched -> ordered.firstOrNull { it.kind == MediaKind.Movie }
+                else -> nextMovie
+            }
+            if (actionItem != null) {
+                Spacer(Modifier.height(10.dp))
+                VeyraButton(
+                    text = if (fullyWatched) "OPNIEUW BEKIJKEN" else "GA VERDER",
+                    onClick = { onOpenItem(actionItem.toCatalogItem()) },
+                    icon = if (fullyWatched) Icons.Filled.Replay else Icons.Filled.PlayArrow,
+                    modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                )
+            }
         }
         Spacer(Modifier.height(14.dp))
 
