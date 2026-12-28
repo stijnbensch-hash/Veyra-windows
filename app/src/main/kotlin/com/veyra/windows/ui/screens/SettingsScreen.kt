@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -659,6 +661,9 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    SettingsPage.Licenses -> LicensesContent()
+                    SettingsPage.PrivacyPolicy -> PrivacyPolicyContent()
                 }
                 Spacer(Modifier.height(ScreenPadding))
             }
@@ -818,6 +823,17 @@ private fun SettingsRoot(
                     fontSize = 14.sp,
                 )
             }
+            Spacer(Modifier.height(6.dp))
+            SettingsFooterLink(
+                icon = Icons.Filled.Description,
+                label = "Licenties",
+                onClick = { onOpen(SettingsPage.Licenses) },
+            )
+            SettingsFooterLink(
+                icon = Icons.Filled.PrivacyTip,
+                label = "Privacybeleid",
+                onClick = { onOpen(SettingsPage.PrivacyPolicy) },
+            )
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -990,6 +1006,50 @@ private fun SettingsPageCard(
     }
 }
 
+/**
+ * De twee kleine regels onder de versie op het overzicht (Apple: `SettingsView`'s footer):
+ * "Licenties" en "Privacybeleid", met icoon, grijze tekst en een pijltje naar rechts.
+ */
+@Composable
+private fun SettingsFooterLink(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 640.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = VeyraColors.cyan.copy(alpha = if (hovered) 0.95f else 0.65f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = if (hovered) 0.80f else 0.50f),
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.30f),
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
 /** Een zoekresultaat als kaart: de gevonden instelling en de pagina waar hij staat (Apple: `searchResults`). */
 @Composable
 private fun SettingsSearchCard(entry: SettingsSearchEntry, onClick: () -> Unit) {
@@ -1077,6 +1137,8 @@ private fun settingsSubtitle(page: SettingsPage): String = when (page) {
     SettingsPage.Shortcuts -> "Sneltoetsen in de app"
     SettingsPage.About -> "Versie en updates"
     SettingsPage.More -> "Pagina's buiten de zijbalk"
+    SettingsPage.Licenses -> "Open-sourcecomponenten en hun teksten"
+    SettingsPage.PrivacyPolicy -> "Wat Veyra met gegevens doet"
 }
 
 private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
@@ -1097,4 +1159,6 @@ private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
     SettingsPage.Shortcuts -> Icons.Filled.Category
     SettingsPage.About -> Icons.Filled.Info
     SettingsPage.More -> Icons.Filled.MoreHoriz
+    SettingsPage.Licenses -> Icons.Filled.Description
+    SettingsPage.PrivacyPolicy -> Icons.Filled.PrivacyTip
 }

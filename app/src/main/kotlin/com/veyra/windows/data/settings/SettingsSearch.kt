@@ -22,6 +22,8 @@ enum class SettingsPage(val title: String) {
     Shortcuts("Sneltoetsen"),
     About("Over"),
     More("Meer"),
+    Licenses("Licenties"),
+    PrivacyPolicy("Privacybeleid"),
 }
 
 data class SettingsSearchEntry(
@@ -160,6 +162,19 @@ object SettingsSearch {
             listOf(
                 "Meer", "Veyra Now", "Kijklijst", "Bibliotheek", "Collecties", "Trakt", "Simkl",
                 "Sociaal", "Kronix",
+            ),
+        )
+        page(
+            SettingsPage.Licenses,
+            listOf(
+                "Licenties", "Open-source", "Licentie", "TMDB", "libmpv", "FFmpeg", "dav1d", "zimg",
+                "libzvbi", "Broncode",
+            ),
+        )
+        page(
+            SettingsPage.PrivacyPolicy,
+            listOf(
+                "Privacybeleid", "Privacy", "Gegevens", "Tracking", "Discord", "Trakt-privacybeleid",
             ),
         )
     }
