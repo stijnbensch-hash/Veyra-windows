@@ -31,7 +31,21 @@ object KronixHomeRule {
             val key = titleKey(item) ?: return
             val position = index[key]
             if (position != null) {
-                if (item.updatedAt > merged[position].updatedAt) merged[position] = item
+                if (item.updatedAt > merged[position].updatedAt) {
+                    // De nieuwere lokale kaart wint voor de voortgang, maar de gegevens die alleen
+                    // Kronix' rail kent (aflevering, ondertitel, beeld, logo, "N te gaan") blijven.
+                    val previous = merged[position]
+                    merged[position] = item.copy(
+                        subtitle = item.subtitle ?: previous.subtitle,
+                        seriesTitle = item.seriesTitle ?: previous.seriesTitle,
+                        season = item.season ?: previous.season,
+                        episode = item.episode ?: previous.episode,
+                        posterUrl = item.posterUrl ?: previous.posterUrl,
+                        backdropUrl = item.backdropUrl ?: previous.backdropUrl,
+                        logoUrl = item.logoUrl ?: previous.logoUrl,
+                        episodesLeft = item.episodesLeft ?: previous.episodesLeft,
+                    )
+                }
             } else {
                 index[key] = merged.size
                 merged += item
