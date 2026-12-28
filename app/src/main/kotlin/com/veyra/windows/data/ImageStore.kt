@@ -53,6 +53,11 @@ object ImageStore {
     fun peek(url: String, headers: Map<String, String> = emptyMap()): ImageBitmap? =
         synchronized(memory) { memory[key(url, headers)] }
 
+    /** Wist de bewaarde beelden in het geheugen (Instellingen > Data > Afbeeldingscache wissen). */
+    fun clearMemory() {
+        synchronized(memory) { memory.clear() }
+    }
+
     suspend fun load(url: String, headers: Map<String, String> = emptyMap()): ImageBitmap? {
         val cacheKey = key(url, headers)
         peek(url, headers)?.let { return it }

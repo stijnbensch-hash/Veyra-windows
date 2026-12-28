@@ -41,9 +41,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Instellingen > Live tv: IPTV-providers toevoegen en beheren (Apple: `IPTVConfigurationStore`
- * + het Live tv-deel van Instellingen). Een M3U-playlist of Xtream-portal; de inloggegevens staan
- * alleen in `%APPDATA%\Veyra\iptv.json` en komen nooit in een melding.
+ * Instellingen > IPTV: IPTV-providers toevoegen en beheren (Apple: `IPTVAccountsView`). Een
+ * M3U-playlist of Xtream-portal; de inloggegevens staan alleen in `%APPDATA%\Veyra\iptv.json` en
+ * komen nooit in een melding.
  */
 @Composable
 fun IptvSettingsSection(
@@ -123,7 +123,7 @@ fun IptvSettingsSection(
             .veyraCard(radius = 18.dp)
             .padding(20.dp),
     ) {
-        Text("Live tv", style = MaterialTheme.typography.h4, color = Color.White)
+        Text("IPTV", style = MaterialTheme.typography.h4, color = Color.White)
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Voeg een M3U-playlist of Xtream-portal toe voor live zenders en de tv-gids. De gids komt van xmltv.php (Xtream) of de url-tvg in de playlist; je kunt ook zelf een XMLTV-adres opgeven. Inloggegevens blijven op deze pc in iptv.json.",

@@ -3,24 +3,30 @@ package com.veyra.windows.data.settings
 import java.text.Normalizer
 import java.util.Locale
 
-/** De pagina's die Instellingen op Windows heeft (Apple: `SettingsDestination`). */
+/**
+ * De pagina's van Instellingen, in dezelfde indeling en met dezelfde namen als Apple's
+ * `SettingsDestination` (iPhone, iPad en Mac). De laatste regels zijn Windows-eigen pagina's die
+ * niet in Apple's menu staan maar wel bereikbaar blijven via zoeken.
+ */
 enum class SettingsPage(val title: String) {
-    General("Algemeen"),
-    Playback("Afspelen"),
-    Home("Home"),
-    Sources("Bronnen"),
-    LiveTv("Live tv"),
-    Sports("Sport"),
-    Privacy("Privé"),
-    Trakt("Trakt"),
-    Simkl("Simkl"),
     Kronix("Kronix"),
-    MdbList("MDBList"),
-    Podcasts("Podcasts"),
+    Home("Home"),
+    General("Algemeen"),
+    Metadata("Metadata"),
+    Playback("Afspelen"),
+    Subtitles("Ondertitels"),
+    SourceAppearance("Bronverschijning"),
     Lighting("Verlichting"),
+    MediaServers("Mediaservers"),
+    Iptv("IPTV"),
+    LiveTvSettings("Live TV instellingen"),
+    Account("Account"),
+    Privacy("Privé"),
     Data("Data"),
+    Backup("Backup"),
+    Podcasts("Podcasts"),
     Shortcuts("Sneltoetsen"),
-    About("Over"),
+    About("Over Veyra"),
     More("Meer"),
     Licenses("Licenties"),
     PrivacyPolicy("Privacybeleid"),
@@ -38,11 +44,34 @@ data class SettingsSearchEntry(
  */
 object SettingsSearch {
     private val entries: List<SettingsSearchEntry> = buildList {
+        page(SettingsPage.Kronix, listOf("Kronix-koppeling", "Koppelen", "Koppel met Kronix", "Apparaten", "Synchroniseren", "Nu synchroniseren", "Verbinding verbreken"))
+        page(
+            SettingsPage.Home,
+            listOf(
+                "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
+                "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
+            ),
+        )
         page(
             SettingsPage.General,
             listOf(
-                "TMDB", "TMDB API Read Access Token", "Taal", "Regio", "Tekstgrootte", "Klein", "Standaard",
-                "Middel", "Groot", "Extra groot", "Meldingen", "Meldingen aan", "Herinneringen melden",
+                "Tijdnotatie", "Openingsanimatie", "Oorspronkelijke taal", "Recensies tonen",
+                "Afleveringsspoilers verbergen", "Uitslag verbergen tot tik", "Zender kiezen bij tik",
+                "Favoriete teams", "Getoonde sporten", "Releasejaar tonen", "Titel onder poster verbergen",
+                "Resterende afleveringen verbergen", "Tekstgrootte", "Menubalk automatisch verbergen",
+                "Klein", "Standaard", "Middel", "Groot", "Extra groot", "Taal", "Regio",
+                "Meldingen", "Meldingen aan", "Herinneringen melden",
+                "Sport", "Jouw teams", "Team zoeken", "Competities", "Weergave", "ESPN", "TheSportsDB",
+            ),
+        )
+        page(
+            SettingsPage.Metadata,
+            listOf(
+                "Posterverrijking", "Trendlabels", "Leeftijdsclassificatie", "Digitaal verschenen",
+                "Ratings", "Ratingsymbolen", "Clearlogo verbergen", "MDBList",
+                "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
+                "Populaire lijsten", "Lijst zoeken", "mdblist.com", "IMDb", "Rotten Tomatoes",
+                "Metacritic", "Letterboxd",
             ),
         )
         page(
@@ -50,132 +79,122 @@ object SettingsSearch {
             listOf(
                 "Volgende aflevering automatisch afspelen", "Aftelklok", "Skipknoppen tonen",
                 "Skipmarkers online ophalen", "Intro automatisch overslaan", "Recap automatisch overslaan",
-                "Aftiteling automatisch overslaan", "Preview automatisch overslaan", "Ondertitels",
-                "Ondertitelmodus", "Ondertiteltaal", "Audiotaal", "Slechthorenden",
-                "OpenSubtitles", "SubDL", "SubSource", "TheIntroDB", "Volume",
+                "Aftiteling automatisch overslaan", "Preview automatisch overslaan",
+                "Eerste bron automatisch selecteren", "Audiotaal", "Volume", "TheIntroDB",
             ),
         )
         page(
-            SettingsPage.Home,
+            SettingsPage.Subtitles,
             listOf(
-                "Home", "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
-                "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
+                "Standaardtaal", "Ondertitelmodus", "Ondertiteltaal", "Slechthorenden",
+                "OpenSubtitles", "SubDL", "SubSource", "Ondertitelbronnen",
             ),
         )
         page(
-            SettingsPage.Sources,
-            listOf(
-                "Mediaservers", "Jellyfin", "Emby", "Plex", "Trellis", "WebDAV", "Server toevoegen",
-                "Formaatfilters", "Bronvolgorde", "Standaardvolgorde",
-            ),
-        )
-        page(
-            SettingsPage.LiveTv,
-            listOf(
-                "IPTV-providers", "Live tv", "M3U", "Xtream", "Playlist", "Gids", "XMLTV",
-            ),
-        )
-        page(
-            SettingsPage.Sports,
-            listOf(
-                "Jouw teams", "Team zoeken", "Competities", "Weergave", "Sport", "ESPN", "TheSportsDB",
-                "Favoriete teams", "Uitslag verbergen",
-            ),
-        )
-        page(
-            SettingsPage.Privacy,
-            listOf(
-                "Pincode", "Pincode instellen", "Ontgrendelen", "Vergrendelen", "Nu vergrendelen",
-                "Privé", "Privé-bronnen", "Privé-titels", "Mediaservers", "IPTV-providers",
-                "Categorieën", "Collecties", "Pincode vergeten", "Pincode verwijderen",
-            ),
-        )
-        page(
-            SettingsPage.Trakt,
-            listOf(
-                "Trakt", "Trakt-koppeling", "Koppelen", "Client-id", "Client-geheim", "Trakt-app",
-                "Kijkgeschiedenis synchroniseren", "Synchroniseren", "Import", "Export", "auth.trakt.tv",
-            ),
-        )
-        page(
-            SettingsPage.Simkl,
-            listOf(
-                "Simkl", "Simkl-koppeling", "Koppelen", "Client-id", "Simkl-app", "simkl.com/pin",
-                "Kijkvoortgang automatisch delen", "Aan het kijken", "Wil ik kijken", "Synchroniseren",
-            ),
-        )
-        page(
-            SettingsPage.Kronix,
-            listOf(
-                "Kronix", "Kronix-koppeling", "Koppelen", "Koppel met Kronix", "Apparaten",
-                "Synchroniseren", "Nu synchroniseren", "Verbinding verbreken",
-                "Kijkgeschiedenis synchroniseren", "Hervatpunten", "Favorieten", "Kijklijst",
-                "Cijfers", "Live feed", "Profiel",
-            ),
-        )
-        page(
-            SettingsPage.MdbList,
-            listOf(
-                "MDBList", "MDBList API-sleutel", "MDBList loskoppelen", "Planken op Home", "Mijn lijsten",
-                "Populaire lijsten", "Lijst zoeken", "mdblist.com",
-            ),
-        )
-        page(
-            SettingsPage.Podcasts,
-            listOf(
-                "Podcasts", "Podcast Index", "Podcast Index API-sleutel", "Podcast Index geheim",
-                "Abonneren", "feedadres", "Verder luisteren", "slaaptimer", "wachtrij", "Videopodcasts",
-            ),
+            SettingsPage.SourceAppearance,
+            listOf("Bronvolgorde", "Formaatfilters", "Standaardvolgorde", "Bronnamen"),
         )
         page(
             SettingsPage.Lighting,
             listOf(
-                "Verlichting", "Philips Hue", "Hue", "Bridges zoeken", "Koppelen", "Ontkoppelen",
+                "Philips Hue", "Hue", "Bridges zoeken", "Koppelen", "Ontkoppelen",
                 "Beeldkleuren volgen", "Intensiteit", "Maximale helderheid", "Bij pauzeren",
                 "Na het kijken", "Lichtsynchronisatie testen", "Lampen één voor één controleren",
                 "Automatisch starten bij afspelen", "Lampen aan bij openen, uit bij sluiten",
             ),
         )
         page(
+            SettingsPage.MediaServers,
+            listOf(
+                "Jellyfin", "Emby", "Plex", "Trellis", "WebDAV", "Server toevoegen",
+            ),
+        )
+        page(
+            SettingsPage.Iptv,
+            listOf(
+                "Live tv en VOD via Xtream of M3U", "IPTV-providers", "M3U", "Xtream", "Playlist",
+                "Gids", "XMLTV",
+            ),
+        )
+        page(
+            SettingsPage.LiveTvSettings,
+            listOf(
+                "Gidsthema", "Landcode voor zendernaam verbergen", "Afspeelmotor", "Buffering",
+                "Catch-up-tijdcorrectie", "Zenderlijst verversen", "Programmagids verversen",
+                "Automatisch alles opnieuw laden", "Kanaalcache",
+            ),
+        )
+        page(
+            SettingsPage.Account,
+            listOf(
+                "Trakt", "Trakt-koppeling", "Client-id", "Client-geheim", "Trakt-app",
+                "Kijkgeschiedenis synchroniseren", "Synchroniseren", "Import", "Export", "auth.trakt.tv",
+                "Simkl", "Simkl-koppeling", "Simkl-app", "simkl.com/pin", "Kijkvoortgang automatisch delen",
+                "Aan het kijken", "Wil ik kijken", "TMDB", "TMDB API Read Access Token",
+                "OMDb", "fanart.tv", "TheIntroDB",
+            ),
+        )
+        page(
+            SettingsPage.Privacy,
+            listOf(
+                "Pincode", "Pincode instellen", "Ontgrendelen", "Vergrendelen", "Nu vergrendelen",
+                "Privé-titels", "Privé-bronnen", "Mediaservers", "IPTV-providers",
+                "Categorieën", "Collecties", "Pincode vergeten", "Pincode verwijderen",
+            ),
+        )
+        page(
             SettingsPage.Data,
             listOf(
-                "Persoonlijk en back-up", "Back-up", "Maak back-up", "Herstel uit back-up",
-                "Favorieten", "Kijklijst", "Kijkgeschiedenis", "Cijfers", "Collecties", "Herinneringen",
+                "Cache", "Kijkgeschiedenis", "Synchroniseer via iCloud",
+                "Deel kijkvoortgang via je mediaserver", "Technische afspeelmetingen bijhouden",
+                "Afbeeldingscache", "Afbeeldingscache wissen", "Persoonlijk",
+            ),
+        )
+        page(
+            SettingsPage.Backup,
+            listOf(
+                "Back-up", "Maak back-up", "Herstel uit back-up", "Favorieten", "Kijklijst",
+                "Kijkgeschiedenis", "Cijfers", "Collecties", "Herinneringen",
+            ),
+        )
+        page(
+            SettingsPage.Podcasts,
+            listOf(
+                "Podcast Index", "Podcast Index API-sleutel", "Podcast Index geheim",
+                "Abonneren", "feedadres", "Verder luisteren", "slaaptimer", "wachtrij", "Videopodcasts",
             ),
         )
         page(
             SettingsPage.Shortcuts,
             listOf(
-                "Sneltoetsen", "Zoeken", "Instellingen", "Home", "Veyra Now", "Films", "Series",
+                "Zoeken", "Home", "Veyra Now", "Films", "Series",
                 "Bibliotheek", "Vastleggen", "Terug", "Vergrendelen",
             ),
         )
         page(
             SettingsPage.About,
             listOf(
-                "Over Veyra", "Versie", "Reeksen", "Instellingenbestand", "Credential Manager",
+                "Versie", "Reeksen", "Instellingenbestand", "Credential Manager",
                 "Updates", "Bijwerken", "Nieuwe versie", "Controleren op updates", "GitHub",
             ),
         )
         page(
             SettingsPage.More,
             listOf(
-                "Meer", "Veyra Now", "Kijklijst", "Bibliotheek", "Collecties", "Trakt", "Simkl",
+                "Veyra Now", "Kijklijst", "Bibliotheek", "Collecties", "Trakt", "Simkl",
                 "Sociaal", "Kronix",
             ),
         )
         page(
             SettingsPage.Licenses,
             listOf(
-                "Licenties", "Open-source", "Licentie", "TMDB", "libmpv", "FFmpeg", "dav1d", "zimg",
+                "Open-source", "Licentie", "TMDB", "libmpv", "FFmpeg", "dav1d", "zimg",
                 "libzvbi", "Broncode",
             ),
         )
         page(
             SettingsPage.PrivacyPolicy,
-            listOf(
-                "Privacybeleid", "Privacy", "Gegevens", "Tracking", "Discord", "Trakt-privacybeleid",
-            ),
+            listOf("Privacy", "Gegevens", "Tracking", "Discord", "Trakt-privacybeleid"),
         )
     }
 

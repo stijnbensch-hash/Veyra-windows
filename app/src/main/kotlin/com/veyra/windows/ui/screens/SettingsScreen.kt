@@ -27,30 +27,32 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.automirrored.filled.StarHalf
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +74,13 @@ import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.AppTextSize
+import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.podcast.PodcastStore
 import com.veyra.windows.data.simkl.SimklController
@@ -186,13 +190,67 @@ fun SettingsScreen(
     var restorePath by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
     var backupTick by remember { mutableIntStateOf(0) }
+    var cacheMessage by remember { mutableStateOf<String?>(null) }
     val backups = remember(backupTick, personalVersion, backupManager) { backupManager.backups() }
     val personalSummary = remember(backupTick, personalVersion, backupManager) { backupManager.snapshot().summary }
+
+    val saveSettings: () -> Unit = {
+        val cleaned = AppSettings(
+            tmdbReadAccessToken = token.trim(),
+            language = language.trim().ifEmpty { "nl-NL" },
+            region = region.trim().uppercase().ifEmpty { "NL" },
+            textSize = textSize,
+            notificationsEnabled = notificationsEnabled,
+            notifyReminders = notifyReminders,
+            startupAnimation = startupAnimation,
+        )
+        saved = onSave(cleaned)
+        if (saved == true) {
+            token = cleaned.tmdbReadAccessToken
+            language = cleaned.language
+            region = cleaned.region
+        }
+    }
 
     val openPage: (SettingsPage) -> Unit = { target ->
         page = target
         searchQuery = ""
     }
+
+    val hiddenServers = accounts.count { privacyGate.isServerHidden(it.id) }
+    val visibleServers = accounts.size - hiddenServers
+    val serverStatus = when {
+        visibleServers == 0 -> if (hiddenServers > 0) "$hiddenServers verborgen (Privé)" else "Niet gekoppeld"
+        else -> "$visibleServers gekoppeld"
+    }
+    val hiddenProviders = iptvStore.state.providers.count { privacyGate.isProviderHidden(it.id) }
+    val visibleProviders = iptvStore.state.providers.size - hiddenProviders
+    val iptvStatus = when {
+        visibleProviders == 0 -> if (hiddenProviders > 0) "$hiddenProviders verborgen (Privé)" else "Niet ingesteld"
+        else -> "$visibleProviders provider(s)"
+    }
+    val iptvStatusColor = if (visibleProviders == 0) VeyraColors.secondary else VeyraColors.cyan
+    val hueCredentials by HueLightStore.credentials.collectAsState()
+    val hueSettings by HueLightStore.settings.collectAsState()
+    val hueConfigurations by HueLightStore.configurations.collectAsState()
+    val huePaired = hueCredentials != null
+    val lightsStatus = when {
+        !huePaired -> "Niet gekoppeld"
+        !hueSettings.isEnabled -> "Gekoppeld, staat uit"
+        else -> hueConfigurations.firstOrNull { it.id == hueSettings.configurationId }?.name
+            ?: hueConfigurations.firstOrNull()?.name
+            ?: "Gekoppeld"
+    }
+    val lightsStatusColor = if (huePaired) VeyraColors.cyan else VeyraColors.secondary
+    val latestBackup = remember(backups) {
+        backups.maxByOrNull { runCatching { java.nio.file.Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }
+    }
+    val backupStatus = if (latestBackup == null) {
+        "Aan, nog niets opgestuurd"
+    } else {
+        "Bijgewerkt " + formatBackupDate(latestBackup)
+    }
+    val backupStatusColor = VeyraColors.cyan
 
     val currentPage = page
     if (currentPage == null) {
@@ -200,14 +258,16 @@ fun SettingsScreen(
             searchQuery = searchQuery,
             onSearchChange = { searchQuery = it.take(80) },
             searchResults = searchResults,
-            accountsCount = accounts.size,
-            iptvCount = iptvStore.state.providers.size,
-            backupCount = backups.size,
+            serverStatus = serverStatus,
+            serverStatusColor = VeyraColors.cyan,
+            iptvStatus = iptvStatus,
+            iptvStatusColor = iptvStatusColor,
+            backupStatus = backupStatus,
+            backupStatusColor = backupStatusColor,
             traktLinked = trakt.linked,
-            simklConnected = simkl.connected,
             kronixLinked = kronix.linked,
-            kronixConfigured = kronix.configured,
-            mdbListHasKey = mdbList.hasKey,
+            lightsStatus = lightsStatus,
+            lightsStatusColor = lightsStatusColor,
             onOpen = openPage,
         )
         return
@@ -236,28 +296,6 @@ fun SettingsScreen(
             Column(Modifier.widthIn(max = 760.dp)) {
                 when (currentPage) {
                     SettingsPage.General -> {
-                        Card("TMDB") {
-                            Text(
-                                text = "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel staat op Windows in de Windows Credential Manager en komt niet in settings.json.",
-                                style = MaterialTheme.typography.body2,
-                                color = VeyraColors.secondary,
-                            )
-                            Spacer(Modifier.height(14.dp))
-                            VeyraTextField(
-                                value = token,
-                                onValueChange = { token = it; saved = null },
-                                placeholder = "TMDB API Read Access Token (v4)",
-                                modifier = Modifier.fillMaxWidth(),
-                                isSecret = true,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Leeg laten betekent: geen catalogus.",
-                                color = VeyraColors.faint,
-                                fontSize = 12.sp,
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
                         Card("Taal en regio") {
                             Text(
                                 text = "Taal waarin TMDB titels en omschrijvingen geeft (bijv. nl-NL) en regio voor films (bijv. NL).",
@@ -343,6 +381,12 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        SportsSettingsSection(
+                            store = sportsStore,
+                            directory = sportsTeamDirectory,
+                            sportsDb = sportsDb,
+                        )
                         Spacer(Modifier.height(18.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -350,23 +394,7 @@ fun SettingsScreen(
                         ) {
                             VeyraButton(
                                 text = "Bewaren",
-                                onClick = {
-                                    val cleaned = AppSettings(
-                                        tmdbReadAccessToken = token.trim(),
-                                        language = language.trim().ifEmpty { "nl-NL" },
-                                        region = region.trim().uppercase().ifEmpty { "NL" },
-                                        textSize = textSize,
-                                        notificationsEnabled = notificationsEnabled,
-                                        notifyReminders = notifyReminders,
-                                        startupAnimation = startupAnimation,
-                                    )
-                                    saved = onSave(cleaned)
-                                    if (saved == true) {
-                                        token = cleaned.tmdbReadAccessToken
-                                        language = cleaned.language
-                                        region = cleaned.region
-                                    }
-                                },
+                                onClick = saveSettings,
                             )
                             VeyraButton(text = "Terug", onClick = onBack)
                             when (saved) {
@@ -377,10 +405,31 @@ fun SettingsScreen(
                         }
                     }
 
+                    SettingsPage.Metadata -> {
+                        Card("Ratings") {
+                            MdbListSettingsSection(controller = mdbList)
+                        }
+                    }
+
                     SettingsPage.Playback -> {
                         PlaybackSettingsSection(
                             settings = playbackSettings,
                             onSettingsChange = onPlaybackSettingsChange,
+                        )
+                    }
+
+                    SettingsPage.Subtitles -> {
+                        SubtitlesSettingsSection(
+                            settings = playbackSettings,
+                            onSettingsChange = onPlaybackSettingsChange,
+                        )
+                    }
+
+                    SettingsPage.SourceAppearance -> {
+                        SourceAppearanceSettingsSection(
+                            formatFilters = formatFilters,
+                            onFormatFiltersChange = onFormatFiltersChange,
+                            sourceOrderStore = sourceOrderStore,
                         )
                     }
 
@@ -394,27 +443,20 @@ fun SettingsScreen(
                         }
                     }
 
-                    SettingsPage.Sources -> {
+                    SettingsPage.MediaServers -> {
                         ServerSettingsSection(
                             accounts = accounts,
                             serverStorePath = serverStorePath,
                             onAccountsChange = onAccountsChange,
-                            formatFilters = formatFilters,
-                            onFormatFiltersChange = onFormatFiltersChange,
-                            sourceOrderStore = sourceOrderStore,
                         )
                     }
 
-                    SettingsPage.LiveTv -> {
+                    SettingsPage.Iptv -> {
                         IptvSettingsSection(store = iptvStore, repository = iptvRepository)
                     }
 
-                    SettingsPage.Sports -> {
-                        SportsSettingsSection(
-                            store = sportsStore,
-                            directory = sportsTeamDirectory,
-                            sportsDb = sportsDb,
-                        )
+                    SettingsPage.LiveTvSettings -> {
+                        LiveTvSettingsSection(store = iptvStore, repository = iptvRepository)
                     }
 
                     SettingsPage.Privacy -> {
@@ -428,7 +470,47 @@ fun SettingsScreen(
                         )
                     }
 
-                    SettingsPage.Trakt -> {
+                    SettingsPage.Kronix -> {
+                        Card("Kronix-koppeling") {
+                            KronixSettingsSection(controller = kronix)
+                        }
+                    }
+
+                    SettingsPage.Account -> {
+                        Card("TMDB") {
+                            Text(
+                                text = "Veyra haalt posters, achtergronden, titels en omschrijvingen uit TMDB. Een API Read Access Token (v4) maak je aan in een gratis TMDB-account. De sleutel staat op Windows in de Windows Credential Manager en komt niet in settings.json.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            VeyraTextField(
+                                value = token,
+                                onValueChange = { token = it; saved = null },
+                                placeholder = "TMDB API Read Access Token (v4)",
+                                modifier = Modifier.fillMaxWidth(),
+                                isSecret = true,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Leeg laten betekent: geen catalogus.",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                VeyraButton(text = "Bewaren", onClick = saveSettings)
+                                when (saved) {
+                                    true -> Text("Bewaard in $settingsPath", color = VeyraColors.green, fontSize = 12.sp)
+                                    false -> Text("Bewaren lukte niet. Controleer of de schijf schrijfbaar is.", color = VeyraColors.red, fontSize = 12.sp)
+                                    null -> Unit
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Trakt-koppeling") {
                             TraktSettingsSection(
                                 controller = trakt,
@@ -436,23 +518,9 @@ fun SettingsScreen(
                                 onSyncDone = onPersonalChange,
                             )
                         }
-                    }
-
-                    SettingsPage.Simkl -> {
+                        Spacer(Modifier.height(14.dp))
                         Card("Simkl-koppeling") {
                             SimklSettingsSection(controller = simkl)
-                        }
-                    }
-
-                    SettingsPage.Kronix -> {
-                        Card("Kronix-koppeling") {
-                            KronixSettingsSection(controller = kronix)
-                        }
-                    }
-
-                    SettingsPage.MdbList -> {
-                        Card("MDBList") {
-                            MdbListSettingsSection(controller = mdbList)
                         }
                     }
 
@@ -469,9 +537,29 @@ fun SettingsScreen(
                     }
 
                     SettingsPage.Data -> {
-                        Card("Persoonlijk en back-up") {
+                        Card("Cache") {
                             Text(
-                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
+                                text = "Veyra bewaart posters en achtergronden in het geheugen zolang de app open is. Wissen haalt alleen die beelden weg; ze worden opnieuw geladen zodra ze weer in beeld komen.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            VeyraButton(
+                                text = "Afbeeldingscache wissen",
+                                onClick = {
+                                    ImageStore.clearMemory()
+                                    cacheMessage = "Afbeeldingscache gewist."
+                                },
+                            )
+                            cacheMessage?.let { text ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(text, color = VeyraColors.green, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card("Persoonlijk") {
+                            Text(
+                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaar je bij Backup.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -480,6 +568,16 @@ fun SettingsScreen(
                                 text = "Op dit apparaat: $personalSummary",
                                 color = VeyraColors.faint,
                                 fontSize = 12.sp,
+                            )
+                        }
+                    }
+
+                    SettingsPage.Backup -> {
+                        Card("Back-up") {
+                            Text(
+                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
                             )
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -700,14 +798,16 @@ private fun SettingsRoot(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     searchResults: List<SettingsSearchEntry>,
-    accountsCount: Int,
-    iptvCount: Int,
-    backupCount: Int,
+    serverStatus: String,
+    serverStatusColor: Color,
+    iptvStatus: String,
+    iptvStatusColor: Color,
+    backupStatus: String,
+    backupStatusColor: Color,
     traktLinked: Boolean,
-    simklConnected: Boolean,
     kronixLinked: Boolean,
-    kronixConfigured: Boolean,
-    mdbListHasKey: Boolean,
+    lightsStatus: String,
+    lightsStatusColor: Color,
     onOpen: (SettingsPage) -> Unit,
 ) {
     Box(
@@ -720,8 +820,9 @@ private fun SettingsRoot(
             modifier = Modifier
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+                .padding(horizontal = 20.dp)
+                .padding(top = 12.dp, bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             SettingsHeader()
             SettingsSearchField(value = searchQuery, onValueChange = onSearchChange)
@@ -734,7 +835,7 @@ private fun SettingsRoot(
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        searchResults.take(40).forEach { entry ->
+                        searchResults.forEach { entry ->
                             SettingsSearchCard(entry = entry, onClick = { onOpen(entry.page) })
                         }
                     }
@@ -743,11 +844,7 @@ private fun SettingsRoot(
                 SettingsSection("Kronix") {
                     SettingsPageCard(
                         page = SettingsPage.Kronix,
-                        status = when {
-                            !kronixConfigured -> "Niet ingesteld"
-                            kronixLinked -> "Verbonden"
-                            else -> "Niet gekoppeld"
-                        },
+                        status = if (kronixLinked) "Verbonden" else "Niet gekoppeld",
                         statusColor = if (kronixLinked) VeyraColors.cyan else VeyraColors.secondary,
                         onClick = { onOpen(SettingsPage.Kronix) },
                     )
@@ -755,75 +852,52 @@ private fun SettingsRoot(
                 SettingsSection("Weergave") {
                     SettingsPageCard(SettingsPage.Home, onClick = { onOpen(SettingsPage.Home) })
                     SettingsPageCard(SettingsPage.General, onClick = { onOpen(SettingsPage.General) })
-                    SettingsPageCard(SettingsPage.Sports, onClick = { onOpen(SettingsPage.Sports) })
+                    SettingsPageCard(SettingsPage.Metadata, onClick = { onOpen(SettingsPage.Metadata) })
                 }
                 SettingsSection("Afspelen") {
                     SettingsPageCard(SettingsPage.Playback, onClick = { onOpen(SettingsPage.Playback) })
-                    SettingsPageCard(SettingsPage.Podcasts, onClick = { onOpen(SettingsPage.Podcasts) })
-                    SettingsPageCard(SettingsPage.Lighting, onClick = { onOpen(SettingsPage.Lighting) })
+                    SettingsPageCard(SettingsPage.Subtitles, onClick = { onOpen(SettingsPage.Subtitles) })
+                    SettingsPageCard(SettingsPage.SourceAppearance, onClick = { onOpen(SettingsPage.SourceAppearance) })
+                    SettingsPageCard(
+                        page = SettingsPage.Lighting,
+                        status = lightsStatus,
+                        statusColor = lightsStatusColor,
+                        onClick = { onOpen(SettingsPage.Lighting) },
+                    )
                 }
                 SettingsSection("Bronnen") {
                     SettingsPageCard(
-                        page = SettingsPage.Sources,
-                        status = if (accountsCount == 0) "Niet gekoppeld" else "$accountsCount gekoppeld",
-                        statusColor = if (accountsCount == 0) VeyraColors.secondary else VeyraColors.cyan,
-                        onClick = { onOpen(SettingsPage.Sources) },
+                        page = SettingsPage.MediaServers,
+                        status = serverStatus,
+                        statusColor = serverStatusColor,
+                        onClick = { onOpen(SettingsPage.MediaServers) },
                     )
                     SettingsPageCard(
-                        page = SettingsPage.LiveTv,
-                        status = if (iptvCount == 0) "Niet ingesteld" else "$iptvCount provider(s)",
-                        statusColor = if (iptvCount == 0) VeyraColors.secondary else VeyraColors.cyan,
-                        onClick = { onOpen(SettingsPage.LiveTv) },
+                        page = SettingsPage.Iptv,
+                        status = iptvStatus,
+                        statusColor = iptvStatusColor,
+                        onClick = { onOpen(SettingsPage.Iptv) },
                     )
+                    SettingsPageCard(SettingsPage.LiveTvSettings, onClick = { onOpen(SettingsPage.LiveTvSettings) })
                 }
                 SettingsSection("Account") {
                     SettingsPageCard(
-                        page = SettingsPage.Trakt,
+                        page = SettingsPage.Account,
                         status = if (traktLinked) "Trakt verbonden" else "Trakt niet gekoppeld",
                         statusColor = if (traktLinked) VeyraColors.cyan else VeyraColors.secondary,
-                        onClick = { onOpen(SettingsPage.Trakt) },
-                    )
-                    SettingsPageCard(
-                        page = SettingsPage.Simkl,
-                        status = if (simklConnected) "Simkl verbonden" else "Simkl niet gekoppeld",
-                        statusColor = if (simklConnected) VeyraColors.cyan else VeyraColors.secondary,
-                        onClick = { onOpen(SettingsPage.Simkl) },
-                    )
-                    SettingsPageCard(
-                        page = SettingsPage.MdbList,
-                        status = if (mdbListHasKey) "Gekoppeld" else "Niet gekoppeld",
-                        statusColor = if (mdbListHasKey) VeyraColors.cyan else VeyraColors.secondary,
-                        onClick = { onOpen(SettingsPage.MdbList) },
+                        onClick = { onOpen(SettingsPage.Account) },
                     )
                     SettingsPageCard(SettingsPage.Privacy, onClick = { onOpen(SettingsPage.Privacy) })
+                    SettingsPageCard(SettingsPage.Data, onClick = { onOpen(SettingsPage.Data) })
                     SettingsPageCard(
-                        page = SettingsPage.Data,
-                        status = if (backupCount == 0) "" else "$backupCount back-up(s)",
-                        statusColor = VeyraColors.cyan,
-                        onClick = { onOpen(SettingsPage.Data) },
+                        page = SettingsPage.Backup,
+                        status = backupStatus,
+                        statusColor = backupStatusColor,
+                        onClick = { onOpen(SettingsPage.Backup) },
                     )
-                    SettingsPageCard(SettingsPage.Shortcuts, onClick = { onOpen(SettingsPage.Shortcuts) })
-                    SettingsPageCard(SettingsPage.About, onClick = { onOpen(SettingsPage.About) })
-                    SettingsPageCard(SettingsPage.More, onClick = { onOpen(SettingsPage.More) })
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = VeyraColors.cyan.copy(alpha = 0.65f),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "Veyra ${AppInfo.VERSION} (reeks ${AppInfo.SERIES})",
-                    color = Color.White.copy(alpha = 0.50f),
-                    fontSize = 14.sp,
-                )
-            }
-            Spacer(Modifier.height(6.dp))
+            SettingsVersionInformation(onClick = { onOpen(SettingsPage.About) })
             SettingsFooterLink(
                 icon = Icons.Filled.Description,
                 label = "Licenties",
@@ -834,8 +908,32 @@ private fun SettingsRoot(
                 label = "Privacybeleid",
                 onClick = { onOpen(SettingsPage.PrivacyPolicy) },
             )
-            Spacer(Modifier.height(28.dp))
         }
+    }
+}
+
+/** De versieregel onderaan, zoals Apple's `versionInformation`: `Veyra 0.20.0 (20)`. */
+@Composable
+private fun SettingsVersionInformation(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Info,
+            contentDescription = null,
+            tint = VeyraColors.cyan.copy(alpha = 0.65f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "Veyra ${AppInfo.VERSION} (${AppInfo.SERIES})",
+            color = Color.White.copy(alpha = 0.50f),
+            fontSize = 14.sp,
+        )
     }
 }
 
@@ -905,7 +1003,7 @@ private fun SettingsSearchField(value: String, onValueChange: (String) -> Unit) 
         }
         if (value.isNotEmpty()) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = Icons.Filled.Cancel,
                 contentDescription = "Wissen",
                 tint = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier
@@ -916,19 +1014,18 @@ private fun SettingsSearchField(value: String, onValueChange: (String) -> Unit) 
     }
 }
 
-/** Eén sectie in het overzicht: een gespatieerde kop in hoofdletters en de kaarten eronder. */
+/** Eén sectie in het overzicht: een gespatieerde kop in hoofdletters en de kaarten eronder (Apple: 14 punten ertussen). */
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
             text = title.uppercase(Locale.forLanguageTag("nl-NL")),
             color = VeyraColors.secondary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 2.sp,
-            modifier = Modifier.padding(start = 4.dp),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
     }
 }
 
@@ -1016,28 +1113,24 @@ private fun SettingsFooterLink(
     label: String,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 640.dp)
             .clip(RoundedCornerShape(10.dp))
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = VeyraColors.cyan.copy(alpha = if (hovered) 0.95f else 0.65f),
+            tint = VeyraColors.cyan.copy(alpha = 0.65f),
             modifier = Modifier.size(16.dp),
         )
         Text(
             text = label,
-            color = Color.White.copy(alpha = if (hovered) 0.80f else 0.50f),
+            color = Color.White.copy(alpha = 0.50f),
             fontSize = 14.sp,
             modifier = Modifier.weight(1f),
         )
@@ -1121,19 +1214,21 @@ private fun SettingsDetailHeader(page: SettingsPage, onBack: () -> Unit) {
 
 private fun settingsSubtitle(page: SettingsPage): String = when (page) {
     SettingsPage.Kronix -> "Kijkgeschiedenis, verder kijken, kijklijst en vrienden"
-    SettingsPage.Home -> "Planken en streamingdiensten op het hoofdmenu"
-    SettingsPage.General -> "Startscherm, tekstgrootte en meldingen"
-    SettingsPage.Sports -> "Teams, competities en weergave"
-    SettingsPage.Playback -> "Bronkeuze, ondertitels en overslaan-segmenten"
-    SettingsPage.Podcasts -> "Podcast Index en afleveringen"
+    SettingsPage.Home -> "Planken op het hoofdmenu"
+    SettingsPage.General -> "Startscherm, sport en kaartweergave"
+    SettingsPage.Metadata -> "Ratings op film- en seriepagina's"
+    SettingsPage.Playback -> "Bronkeuze, taal en oversla-segmenten"
+    SettingsPage.Subtitles -> "Taal en OpenSubtitles"
+    SettingsPage.SourceAppearance -> "Tekstopmaak en badges bij bronkeuze"
     SettingsPage.Lighting -> "Hue-lampen mee laten gaan met het beeld"
-    SettingsPage.Sources -> "Jellyfin en andere eigen servers"
-    SettingsPage.LiveTv -> "Gids, providers en zenders"
-    SettingsPage.Trakt -> "Kijklijst, geschiedenis en beoordelingen"
-    SettingsPage.Simkl -> "Kijklijst en kijkvoortgang"
-    SettingsPage.MdbList -> "Cijfers en lijsten op Home"
+    SettingsPage.MediaServers -> "Jellyfin en andere eigen servers"
+    SettingsPage.Iptv -> "Live TV en VOD via Xtream of M3U"
+    SettingsPage.LiveTvSettings -> "Gids, player, buffer en kanaalcache"
+    SettingsPage.Account -> "Trakt, TMDB en API-sleutels"
     SettingsPage.Privacy -> "Pincode en privé-bronnen"
-    SettingsPage.Data -> "Cache, kijkgeschiedenis en back-up"
+    SettingsPage.Data -> "Cache, kijkgeschiedenis en metingen"
+    SettingsPage.Backup -> "Instellingen en geschiedenis op je mediaserver"
+    SettingsPage.Podcasts -> "Podcast Index en afleveringen"
     SettingsPage.Shortcuts -> "Sneltoetsen in de app"
     SettingsPage.About -> "Versie en updates"
     SettingsPage.More -> "Pagina's buiten de zijbalk"
@@ -1144,21 +1239,30 @@ private fun settingsSubtitle(page: SettingsPage): String = when (page) {
 private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
     SettingsPage.Kronix -> Icons.Filled.Sync
     SettingsPage.Home -> Icons.Filled.Home
-    SettingsPage.General -> Icons.Filled.Settings
-    SettingsPage.Sports -> Icons.Filled.EmojiEvents
+    SettingsPage.General -> Icons.Filled.Tune
+    SettingsPage.Metadata -> Icons.AutoMirrored.Filled.StarHalf
     SettingsPage.Playback -> Icons.Filled.PlayCircleOutline
-    SettingsPage.Podcasts -> Icons.Filled.Headphones
+    SettingsPage.Subtitles -> Icons.Filled.Subtitles
+    SettingsPage.SourceAppearance -> Icons.Filled.LocalOffer
     SettingsPage.Lighting -> Icons.Filled.Lightbulb
-    SettingsPage.Sources -> Icons.Filled.VideoLibrary
-    SettingsPage.LiveTv -> Icons.Filled.LiveTv
-    SettingsPage.Trakt -> Icons.Filled.Refresh
-    SettingsPage.Simkl -> Icons.Filled.Bookmark
-    SettingsPage.MdbList -> Icons.Filled.BarChart
+    SettingsPage.MediaServers -> Icons.Filled.Dns
+    SettingsPage.Iptv -> Icons.Filled.SettingsInputAntenna
+    SettingsPage.LiveTvSettings -> Icons.Filled.Tune
+    SettingsPage.Account -> Icons.Filled.AccountCircle
     SettingsPage.Privacy -> Icons.Filled.Lock
-    SettingsPage.Data -> Icons.Filled.Collections
+    SettingsPage.Data -> Icons.Filled.Storage
+    SettingsPage.Backup -> Icons.Filled.Backup
+    SettingsPage.Podcasts -> Icons.Filled.Headphones
     SettingsPage.Shortcuts -> Icons.Filled.Category
     SettingsPage.About -> Icons.Filled.Info
     SettingsPage.More -> Icons.Filled.MoreHoriz
     SettingsPage.Licenses -> Icons.Filled.Description
     SettingsPage.PrivacyPolicy -> Icons.Filled.PrivacyTip
+}
+
+/** De datum na "Bijgewerkt" onder Backup, in de korte vorm van Apple (`datum .abbreviated, tijd .shortened`). */
+private fun formatBackupDate(path: Path): String {
+    val millis = runCatching { java.nio.file.Files.getLastModifiedTime(path).toMillis() }.getOrDefault(0L)
+    val dateTime = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
+    return java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.forLanguageTag("nl-NL")).format(dateTime)
 }

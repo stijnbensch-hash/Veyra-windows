@@ -103,49 +103,13 @@ fun PlaybackSettingsSection(
             }
         }
 
-        GroupLabel("Ondertitels")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            SubtitleMode.entries.forEach { mode ->
-                VeyraChip(
-                    text = mode.label,
-                    selected = settings.subtitleMode == mode,
-                    onClick = { onSettingsChange(settings.copy(subtitleMode = mode)) },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Ondertiteltaal", color = VeyraColors.faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            PlaybackLanguage.entries.forEach { language ->
-                VeyraChip(
-                    text = language.label,
-                    selected = settings.subtitleLanguage == language,
-                    onClick = { onSettingsChange(settings.copy(subtitleLanguage = language)) },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Audiotaal", color = VeyraColors.faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
+        GroupLabel("Audiotaal")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             PlaybackLanguage.entries.forEach { language ->
                 VeyraChip(
                     text = language.label,
                     selected = settings.audioLanguage == language,
                     onClick = { onSettingsChange(settings.copy(audioLanguage = language)) },
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("Slechthorenden", color = VeyraColors.faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            HearingPreference.entries.forEach { preference ->
-                VeyraChip(
-                    text = preference.label,
-                    selected = settings.subtitleHearing == preference,
-                    onClick = { onSettingsChange(settings.copy(subtitleHearing = preference)) },
                 )
             }
         }
@@ -157,6 +121,81 @@ fun PlaybackSettingsSection(
                     text = "$percent%",
                     selected = settings.volume == percent,
                     onClick = { onSettingsChange(settings.copy(volume = percent)) },
+                )
+            }
+        }
+
+        GroupLabel("Intro- en aftitelinggegevens")
+        Text(
+            text = "De sleutel staat in de Windows Credential Manager en komt niet in playback-settings.json.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        VeyraTextField(
+            value = settings.introDbApiKey,
+            onValueChange = { onSettingsChange(settings.copy(introDbApiKey = it.trim())) },
+            placeholder = "TheIntroDB API-sleutel (optioneel)",
+            modifier = Modifier.fillMaxWidth(),
+            isSecret = true,
+        )
+    }
+}
+
+/**
+ * Instellingen > Ondertitels (Apple: `SubtitlePreferencesView`): standaardtaal, slechthorenden en
+ * de online bronnen. De sleutels staan in de Windows Credential Manager en komen niet in
+ * playback-settings.json.
+ */
+@Composable
+fun SubtitlesSettingsSection(
+    settings: PlaybackSettings,
+    onSettingsChange: (PlaybackSettings) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+    ) {
+        Text("Ondertitels", style = MaterialTheme.typography.h4, color = Color.White)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Taal, slechthorenden en de online bronnen. Deze keuzes gelden voor de speler; de spelerbalk toont de sporen en de ondertitelvertraging.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+
+        GroupLabel("Ondertitelmodus")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            SubtitleMode.entries.forEach { mode ->
+                VeyraChip(
+                    text = mode.label,
+                    selected = settings.subtitleMode == mode,
+                    onClick = { onSettingsChange(settings.copy(subtitleMode = mode)) },
+                )
+            }
+        }
+
+        GroupLabel("Ondertiteltaal")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            PlaybackLanguage.entries.forEach { language ->
+                VeyraChip(
+                    text = language.label,
+                    selected = settings.subtitleLanguage == language,
+                    onClick = { onSettingsChange(settings.copy(subtitleLanguage = language)) },
+                )
+            }
+        }
+
+        GroupLabel("Slechthorenden")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            HearingPreference.entries.forEach { preference ->
+                VeyraChip(
+                    text = preference.label,
+                    selected = settings.subtitleHearing == preference,
+                    onClick = { onSettingsChange(settings.copy(subtitleHearing = preference)) },
                 )
             }
         }
@@ -188,14 +227,6 @@ fun PlaybackSettingsSection(
             value = settings.subSourceKey,
             onValueChange = { onSettingsChange(settings.copy(subSourceKey = it.trim())) },
             placeholder = "SubSource API-sleutel",
-            modifier = Modifier.fillMaxWidth(),
-            isSecret = true,
-        )
-        Spacer(Modifier.height(8.dp))
-        VeyraTextField(
-            value = settings.introDbApiKey,
-            onValueChange = { onSettingsChange(settings.copy(introDbApiKey = it.trim())) },
-            placeholder = "TheIntroDB API-sleutel (optioneel)",
             modifier = Modifier.fillMaxWidth(),
             isSecret = true,
         )
