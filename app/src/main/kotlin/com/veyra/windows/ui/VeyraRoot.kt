@@ -941,6 +941,8 @@ fun VeyraRoot(
                                     onOpenSports = { destination = VeyraDestination.Sports },
                                     podcasts = podcastStore,
                                     onPlayPodcast = { podcast, progress -> podcastPlayer.play(progress.episode, podcast) },
+                                    onOpenIptvFilm = { film -> selection = PlaybackTarget.iptvFilm(film) },
+                                    onOpenIptvSeries = { show -> selection = PlaybackTarget.iptvSeries(show) },
                                     onPlayLive = { request, onFinished ->
                                         liveOnFinished = onFinished
                                         liveStartedAt = System.currentTimeMillis()

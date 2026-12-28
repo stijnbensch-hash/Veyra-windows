@@ -102,6 +102,22 @@ data class PlaybackTarget(
             )
         }
 
+        /** Een film uit de videotheek van een IPTV-provider: de bronzoeker zoekt hem bij die provider. */
+        fun iptvFilm(film: com.veyra.windows.data.iptv.IptvFilm): PlaybackTarget = PlaybackTarget(
+            title = film.title,
+            subtitle = listOfNotNull(film.year?.toString(), "Film", film.providerName).joinToString(" · ").ifEmpty { null },
+            posterUrl = film.poster,
+            query = TitleQuery(title = film.title, year = film.year, tmdbId = film.tmdbId),
+        )
+
+        /** Een serie uit de seriebibliotheek van een IPTV-provider, voor de bronzoeker. */
+        fun iptvSeries(show: com.veyra.windows.data.iptv.IptvSeries): PlaybackTarget = PlaybackTarget(
+            title = show.title,
+            subtitle = listOfNotNull(show.year?.toString(), "Serie", show.providerName).joinToString(" · ").ifEmpty { null },
+            posterUrl = show.poster,
+            query = TitleQuery(title = show.title, year = show.year, isSeries = true, tmdbId = show.tmdbId),
+        )
+
         fun catalogEpisode(catalog: CatalogItem, episode: LibraryItem): PlaybackTarget {
             val season = episode.season
             val number = episode.episode

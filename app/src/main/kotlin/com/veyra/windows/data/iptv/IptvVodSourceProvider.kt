@@ -95,6 +95,72 @@ object IptvVodSourceProvider {
         }
     }
 
+    /**
+     * De nieuw toegevoegde films over de ingeschakelde Xtream-providers (Apple:
+     * `VeyraIPTVNewSource.films`): de laatst toegevoegde eerst, zonder de verborgen categorieën,
+     * elke titel één keer en hoogstens [limit]. Een kapotte provider laat de andere staan.
+     */
+    suspend fun recentFilms(
+        providers: List<IptvProvider>,
+        hiddenCategories: Set<String> = emptySet(),
+        limit: Int = 20,
+        now: Long = System.currentTimeMillis(),
+    ): List<IptvFilm> {
+        val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) return emptyList()
+        val lists = coroutineScope {
+            xtream.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        filmsList(provider, force = false, now = now).filter {
+                            val category = it.categoryId
+                            category.isNullOrEmpty() || "${provider.id}:$category" !in hiddenCategories
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        return lists.flatten()
+            .distinctBy { it.id }
+            .sortedWith(compareByDescending<IptvFilm> { it.added }.thenByDescending { it.id })
+            .take(limit)
+    }
+
+    /** De nieuw toegevoegde series over de ingeschakelde Xtream-providers (Apple: `VeyraIPTVNewSource.series`). */
+    suspend fun recentSeries(
+        providers: List<IptvProvider>,
+        hiddenCategories: Set<String> = emptySet(),
+        limit: Int = 20,
+        now: Long = System.currentTimeMillis(),
+    ): List<IptvSeries> {
+        val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) return emptyList()
+        val lists = coroutineScope {
+            xtream.map { provider ->
+                async(Dispatchers.IO) {
+                    try {
+                        seriesList(provider, force = false, now = now).filter {
+                            val category = it.categoryId
+                            category.isNullOrEmpty() || "${provider.id}:$category" !in hiddenCategories
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        return lists.flatten()
+            .distinctBy { it.id }
+            .sortedWith(compareByDescending<IptvSeries> { it.added }.thenByDescending { it.id })
+            .take(limit)
+    }
+
     fun invalidate(providerId: String) {
         filmCache.keys.removeIf { it.startsWith("$providerId|") }
         seriesCache.keys.removeIf { it.startsWith("$providerId|") }

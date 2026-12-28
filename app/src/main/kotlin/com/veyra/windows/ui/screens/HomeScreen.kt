@@ -95,6 +95,10 @@ import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvFilm
+import com.veyra.windows.data.iptv.IptvSeries
+import com.veyra.windows.data.iptv.IptvSourceType
+import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
@@ -305,6 +309,9 @@ fun HomeScreen(
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
     podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
+    /** "IPTV films" en "IPTV series" op Home (Apple: `BentoTile.iptvFilms` / `.iptvSeries`). */
+    onOpenIptvFilm: (IptvFilm) -> Unit = {},
+    onOpenIptvSeries: (IptvSeries) -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
@@ -764,6 +771,31 @@ fun HomeScreen(
             podcast to progress
         }
     }
+    // "IPTV films" en "IPTV series" (Apple: `BentoTile.iptvFilms` / `.iptvSeries`,
+    // `VeyraIPTVNewSource`): de nieuw toegevoegde films en series van de ingeschakelde
+    // Xtream-providers, de laatst toegevoegde eerst, zonder verborgen categorieën. Een tik
+    // opent de bronzoeker voor die titel.
+    val iptvStateValue = iptvStore?.state
+    val iptvProviders = iptvStateValue?.providers.orEmpty()
+    val iptvHidden = iptvStateValue?.hiddenCategories.orEmpty().toSet()
+    val iptvKey = remember(iptvProviders, iptvHidden) {
+        iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
+            "#" + iptvHidden.sorted().joinToString(",")
+    }
+    var iptvRecentFilms by remember { mutableStateOf<List<IptvFilm>>(emptyList()) }
+    var iptvRecentSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
+    LaunchedEffect(iptvKey) {
+        val xtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        if (xtream.isEmpty()) {
+            iptvRecentFilms = emptyList()
+            iptvRecentSeries = emptyList()
+            return@LaunchedEffect
+        }
+        val films = runCatching { IptvVodSourceProvider.recentFilms(xtream, iptvHidden) }.getOrDefault(emptyList())
+        val series = runCatching { IptvVodSourceProvider.recentSeries(xtream, iptvHidden) }.getOrDefault(emptyList())
+        iptvRecentFilms = films
+        iptvRecentSeries = series
+    }
 
     when (val current = state) {
         HomeLoad.Loading -> VeyraLoading("Catalogus laden…")
@@ -813,6 +845,10 @@ fun HomeScreen(
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
             onPlayPodcast = onPlayPodcast,
+            iptvFilms = iptvRecentFilms,
+            iptvSeries = iptvRecentSeries,
+            onOpenIptvFilm = onOpenIptvFilm,
+            onOpenIptvSeries = onOpenIptvSeries,
             onPlayLive = onPlayLive,
             providers = current.providers,
             streamingLogosWhite = streamingLogosWhite,
@@ -881,6 +917,10 @@ private fun HomeContent(
     podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     podcastNew: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
+    iptvFilms: List<IptvFilm> = emptyList(),
+    iptvSeries: List<IptvSeries> = emptyList(),
+    onOpenIptvFilm: (IptvFilm) -> Unit = {},
+    onOpenIptvSeries: (IptvSeries) -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
     streamingLogosWhite: Boolean = false,
@@ -1304,6 +1344,58 @@ private fun HomeContent(
         // Streamingdiensten (Apple: `nowScreenHomeGroups` groep `home-streaming`, op Home na de
         // aanbevelingen en vóór "Nieuw op je zenders"): het TMDB-logo past in de kaart, geen label
         // boven de kaart en de dienstnaam in de tekstbalk.
+        // "IPTV films" (Apple: `BentoTile.iptvFilms`, "Nieuw toegevoegd"): de laatst toegevoegde
+        // films van de Xtream-providers als posters met de provider als bronlabel.
+        HomeRow.IptvFilms -> if (iptvFilms.isNotEmpty()) {
+            block("iptvFilms") {
+                HomeSection(title = "IPTV films", subtitle = "Nieuw toegevoegd", count = iptvFilms.size) {
+                    HomeRail {
+                        itemsIndexed(items = iptvFilms, key = { index, film -> "iptv-film:${film.id}:$index" }) { _, film ->
+                            PosterCard(
+                                item = iptvCatalogItem(
+                                    title = film.title,
+                                    kind = MediaKind.Movie,
+                                    tmdbId = film.tmdbId,
+                                    year = film.year?.toString(),
+                                    rating = film.rating,
+                                    poster = film.poster,
+                                ),
+                                sourceLabel = film.providerName,
+                                onClick = { onOpenIptvFilm(film) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // "IPTV series" (Apple: `BentoTile.iptvSeries`, "Nieuw toegevoegd"): hetzelfde voor de
+        // seriebibliotheek van de providers.
+        HomeRow.IptvSeries -> if (iptvSeries.isNotEmpty()) {
+            block("iptvSeries") {
+                HomeSection(title = "IPTV series", subtitle = "Nieuw toegevoegd", count = iptvSeries.size) {
+                    HomeRail {
+                        itemsIndexed(items = iptvSeries, key = { index, show -> "iptv-series:${show.id}:$index" }) { _, show ->
+                            val item = iptvCatalogItem(
+                                title = show.title,
+                                kind = MediaKind.Series,
+                                tmdbId = show.tmdbId,
+                                year = show.year?.toString(),
+                                rating = show.rating,
+                                poster = show.poster,
+                            )
+                            PosterCard(
+                                item = item,
+                                sourceLabel = show.providerName,
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenIptvSeries(show) },
+                                modifier = Modifier.width(PosterCardWidth),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         HomeRow.Streaming -> if (providers.isNotEmpty()) {
             block("streaming") {
                 HomeSection(title = "Streamingdiensten", count = providers.size) {
@@ -2847,3 +2939,23 @@ private fun ContinueCollectionCard(
         }
     }
 }
+
+/** Een IPTV-film of -serie als cataloguskaart voor [PosterCard] (zonder TMDB-id blijft de kaart anoniem). */
+private fun iptvCatalogItem(
+    title: String,
+    kind: MediaKind,
+    tmdbId: Long?,
+    year: String?,
+    rating: Double?,
+    poster: String?,
+): CatalogItem = CatalogItem(
+    id = tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
+    kind = kind,
+    title = title,
+    overview = "",
+    posterPath = null,
+    backdropPath = null,
+    year = year,
+    rating = rating,
+    posterUrlOverride = poster?.takeIf { it.startsWith("http") },
+)
