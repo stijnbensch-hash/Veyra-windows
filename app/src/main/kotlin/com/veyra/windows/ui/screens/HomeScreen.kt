@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +47,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,6 +86,7 @@ import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.VeyraNowRailHeader
 import com.veyra.windows.ui.VeyraScreenHeader
+import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -97,21 +102,19 @@ private data class HomeUpcomingCard(val entry: HomeUpcoming, val artUrl: String?
 /** Een kaart in "Collecties": de eigen of bewaarde filmreeks met zijn beeld. */
 private data class HomeCollectionCard(val id: String, val name: String, val count: Int, val artUrl: String?)
 
-/** Een "Omdat je ... keek"-rij uit je smaak (Apple: `VeyraNowRail`). */
-private data class HomeTasteRail(val label: String, val items: List<CatalogItem>)
-
 /** Een gekozen MDBList-lijst als plank op Home, met de titels al aangevuld via TMDB. */
 private data class HomeShelf(val id: Int, val name: String, val items: List<CatalogItem>)
+
+/** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
+private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
 
 private sealed interface HomeLoad {
     object Loading : HomeLoad
     data class Ready(
+        val spotlight: List<HomeSpotlight>,
         val upcoming: List<HomeUpcomingCard>,
         val collections: List<HomeCollectionCard>,
-        val tasteRails: List<HomeTasteRail>,
-        val trending: List<CatalogItem>,
-        val movies: List<CatalogItem>,
-        val series: List<CatalogItem>,
+        val recommended: List<CatalogItem>,
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -208,18 +211,13 @@ fun HomeScreen(
 
             coroutineScope {
                 val trendingTask = async { client.trending() }
-                val moviesTask = async { client.popularMovies() }
-                val seriesTask = async { client.popularSeries() }
                 val tasteTasks = seeds.map { seed ->
                     async {
                         val items = runCatching {
                             client.recommendations(seed.kind, seed.tmdbId.toInt())
                         }.getOrDefault(emptyList())
-                        val visible = PrivacyFilter.visibleCatalog(items, privacy)
-                        HomeTasteRail(
-                            label = NowLogic.becauseLabel(seed.title),
-                            items = NowLogic.filterUnseen(visible, seen).take(HomeLogic.RAIL_LIMIT),
-                        )
+                        PrivacyFilter.visibleCatalog(items, privacy)
+                            .let { NowLogic.filterUnseen(it, seen) }
                     }
                 }
                 val airingTasks = watchSeries.map { saved ->
@@ -229,11 +227,26 @@ fun HomeScreen(
                     }
                 }
 
-                val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
-                val movies = PrivacyFilter.visibleCatalog(moviesTask.await(), privacy)
-                val series = PrivacyFilter.visibleCatalog(seriesTask.await(), privacy)
-                val tasteRails = tasteTasks.awaitAll().filter { it.items.isNotEmpty() }
+                // "Aanbevolen voor jou" (Apple: één rij, `voorJouItems`): de aanbevelingen van alle
+                // smaakzaden samengevoegd, dubbels eruit en beperkt tot 20.
+                val recommended = tasteTasks.awaitAll().flatten()
+                    .distinctBy { it.key }
+                    .take(HomeLogic.RECOMMENDED_LIMIT)
                 val derived = airingTasks.awaitAll().filterNotNull()
+
+                // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
+                // het opgezochte clearlogo en de genrenamen.
+                val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
+                val spotlight = HomeLogic.spotlight(trending).map { item ->
+                    async {
+                        val logo = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+                        HomeSpotlight(
+                            item = item,
+                            logoUrl = logo,
+                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                        )
+                    }
+                }.awaitAll()
 
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
                 val merged = HomeLogic.mergeReminders(storedReminders, derived)
@@ -276,12 +289,10 @@ fun HomeScreen(
                 }.awaitAll()
 
                 HomeLoad.Ready(
+                    spotlight = spotlight,
                     upcoming = upcomingCards,
                     collections = collectionCards,
-                    tasteRails = tasteRails,
-                    trending = trending,
-                    movies = movies,
-                    series = series,
+                    recommended = recommended,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -339,9 +350,6 @@ private fun HomeContent(
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
-    val trending = PrivacyFilter.visibleCatalog(state.trending, privacy)
-    val movies = PrivacyFilter.visibleCatalog(state.movies, privacy)
-    val series = PrivacyFilter.visibleCatalog(state.series, privacy)
 
     // De planken "Gedeeld met jou" en "Wat vrienden kijken" (Apple: `VeyraSharedItemsSection` en
     // `VeyraFriendsActivitySection`): alleen met Kronix als bron en zodra er iets is.
@@ -367,11 +375,17 @@ private fun HomeContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 28.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
-        item(key = "header") {
-            HomeHeader(now = now)
+        if (state.spotlight.isNotEmpty()) {
+            item(key = "hero") {
+                HomeHero(items = state.spotlight, onOpenItem = onOpenItem, now = now)
+            }
+        } else {
+            item(key = "header") {
+                HomeHeader(now = now, modifier = Modifier.padding(horizontal = ScreenPadding))
+            }
         }
         if (continueWatching.isNotEmpty()) {
             item(key = "continue") {
@@ -431,16 +445,18 @@ private fun HomeContent(
                 }
             }
         }
-        items(items = state.tasteRails, key = { "taste:${it.label}" }) { rail ->
-            HomeSection(title = rail.label, count = rail.items.size) {
-                HomeRail {
-                    items(items = rail.items, key = { "${rail.label}:${it.key}:${it.title}" }) { item ->
-                        WideCard(
-                            artUrl = item.backdropUrl(780),
-                            title = item.title,
-                            subtitle = HomeLogic.recommendationDetail(item),
-                            onClick = { onOpenItem(item) },
-                        )
+        if (state.recommended.isNotEmpty()) {
+            item(key = "recommended") {
+                HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
+                    HomeRail {
+                        items(items = state.recommended, key = { "recommended:${it.key}" }) { item ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = HomeLogic.recommendationDetail(item),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
                     }
                 }
             }
@@ -501,65 +517,6 @@ private fun HomeContent(
                 }
             }
         }
-        if (trending.isNotEmpty()) {
-            item(key = "trending") {
-                HomeSection(title = "Trending nu", count = trending.size) {
-                    HomeRail {
-                        items(items = trending, key = { "trending:${it.key}" }) { item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = listOfNotNull(
-                                    item.year,
-                                    HomeLogic.genreLabel(item.kind, item.genreIds).takeIf { it.isNotBlank() },
-                                ).joinToString(" · "),
-                                onClick = { onOpenItem(item) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (movies.isNotEmpty()) {
-            item(key = "movies") {
-                HomeSection(
-                    title = "Populaire films",
-                    count = movies.size,
-                    onAction = { onNavigate(VeyraDestination.Movies) },
-                ) {
-                    HomeRail {
-                        items(items = movies, key = { "movies:${it.key}" }) { item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        if (series.isNotEmpty()) {
-            item(key = "series") {
-                HomeSection(
-                    title = "Populaire series",
-                    count = series.size,
-                    onAction = { onNavigate(VeyraDestination.Series) },
-                ) {
-                    HomeRail {
-                        items(items = series, key = { "series:${it.key}" }) { item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
         items(items = shelves, key = { "mdb:${it.id}" }) { shelf ->
             val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
             if (visible.isNotEmpty()) {
@@ -579,7 +536,11 @@ private fun HomeContent(
         }
         if (musicVideos != null) {
             item(key = "musicvideos") {
-                MusicVideoHomeShelf(store = musicVideos, onOpen = onOpenMusic)
+                MusicVideoHomeShelf(
+                    store = musicVideos,
+                    onOpen = onOpenMusic,
+                    modifier = Modifier.padding(horizontal = ScreenPadding),
+                )
             }
         }
     }
@@ -620,9 +581,9 @@ private fun rememberCurrentTime(): LocalDateTime {
  * snelknoppenrij die hier eerder stond was dus een tweede menu op één scherm.
  */
 @Composable
-private fun HomeHeader(now: LocalDateTime) {
+private fun HomeHeader(now: LocalDateTime, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.weight(1f))
@@ -676,6 +637,218 @@ private fun ClockPill(now: LocalDateTime) {
 }
 
 /**
+ * De hero bovenaan Home: één doorlopend beeld van rand tot rand (Apple: `VeyraHeroSpotlightView`
+ * met `textOnImage` en `fadesIntoPage` op de Now-pagina). De tekst staat linksonder op het beeld,
+ * de klok rechtsboven en het beeld vloeit onderaan weg in de pagina. Geen kaart en geen zware
+ * verduistering: het artwork houdt zijn eigen kleuren, alleen een zachte scrim onder de tekst.
+ */
+private val HeroHeight = 600.dp
+
+@Composable
+private fun HomeHero(items: List<HomeSpotlight>, onOpenItem: (CatalogItem) -> Unit, now: LocalDateTime) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    var index by remember(items) { mutableStateOf(0) }
+    val safeIndex = if (items.isEmpty()) 0 else index.coerceIn(0, items.lastIndex)
+
+    LaunchedEffect(items.size, items, hovered) {
+        if (items.size <= 1 || hovered) return@LaunchedEffect
+        while (true) {
+            delay(HomeLogic.ROTATION_SECONDS * 1000L)
+            index = HomeLogic.nextIndex(index.coerceIn(0, items.lastIndex), items.size)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HeroHeight)
+            .hoverable(interaction),
+    ) {
+        Crossfade(targetState = safeIndex, animationSpec = tween(1200)) { shown ->
+            val spot = items[shown.coerceIn(0, items.lastIndex)]
+            HeroSlide(spot = spot, onOpen = { onOpenItem(spot.item) })
+        }
+        if (items.size > 1) {
+            HeroArrow(
+                symbol = "‹",
+                onClick = { index = safeIndexOf(index - 1, items.size) },
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+            )
+            HeroArrow(
+                symbol = "›",
+                onClick = { index = safeIndexOf(index + 1, items.size) },
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+            )
+        }
+        // De klok rechtsboven op het beeld (Apple: `controls()` over de volscherm-hero).
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = ScreenPadding)) {
+            ClockPill(now = now)
+        }
+    }
+}
+
+private fun safeIndexOf(index: Int, size: Int): Int =
+    if (size <= 0) 0 else ((index % size) + size) % size
+
+@Composable
+private fun HeroArrow(symbol: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.12f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = symbol, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * Eén beeld van de hero (Apple: `plainTextOnImageSlide`): het artwork van rand tot rand, met
+ * "Bekijken" als cyaan tekstlink, de gegevensregel (jaar · genre · soort), een korte samenvatting
+ * en het clearlogo onderaan. Het beeld dooft onderaan weg in de pagina en heeft alleen een zachte
+ * scrim onder de tekst, zodat de kleuren van de foto zelf blijven.
+ */
+@Composable
+private fun HeroSlide(spot: HomeSpotlight, onOpen: () -> Unit) {
+    val item = spot.item
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onOpen,
+            ),
+    ) {
+        RemoteImage(
+            url = item.backdropUrl(),
+            contentDescription = item.title,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
+        // Zachte scrim vanaf links, zodat het logo en de tekst op elk beeld leesbaar blijven.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.38f),
+                        Color.Black.copy(alpha = 0.12f),
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+        )
+        // Het beeld dooft onderaan weg in de pagina, met een lichte verdonkering onder de tekst.
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(HeroHeight * 0.42f)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f), VeyraColors.background),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = ScreenPadding, end = 120.dp, bottom = 24.dp)
+                .widthIn(max = 520.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onOpen,
+                ),
+            ) {
+                Text(
+                    text = "Bekijken",
+                    color = VeyraColors.cyan,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "›",
+                    color = VeyraColors.cyan,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            item.rating?.let { rating ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "★ ${formatRating(rating)}",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            val kind = if (item.kind == MediaKind.Movie) "Film" else "Serie"
+            Text(
+                text = buildAnnotatedString {
+                    val parts = listOfNotNull(item.year, spot.genre.takeIf { it.isNotBlank() }, kind)
+                    parts.forEachIndexed { i, part ->
+                        if (i > 0) append(" · ")
+                        val accent = i == 0 || i == parts.lastIndex
+                        withStyle(SpanStyle(color = if (accent) VeyraColors.cyan else Color.White.copy(alpha = 0.85f))) {
+                            append(part)
+                        }
+                    }
+                },
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.overview.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = item.overview,
+                    color = Color.White.copy(alpha = 0.80f),
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            val logo = spot.logoUrl
+            if (logo != null) {
+                RemoteImage(
+                    url = logo,
+                    contentDescription = item.title,
+                    modifier = Modifier.width(280.dp).height(72.dp),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                )
+            } else {
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
  * Een rij op Home met de kop van Apple's Now-pagina (`VeyraNowScreen.header`): witte titel,
  * aantal in een cyaan capsule, de knop "Alles" en een rustende lijn. Een ondertitel staat er
  * klein onder, zoals bij "Gedeeld met jou".
@@ -688,7 +861,7 @@ private fun HomeSection(
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column {
+    Column(Modifier.padding(horizontal = ScreenPadding)) {
         VeyraNowRailHeader(
             title = title,
             count = count,
