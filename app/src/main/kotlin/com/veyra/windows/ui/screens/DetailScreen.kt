@@ -358,10 +358,16 @@ fun DetailScreen(
                     )
                 onSelectEpisode(item, episode.toLibraryItem(item))
             },
+            client = client,
             privacy = privacy,
             trakt = trakt,
             kronix = kronix,
             journal = journal,
+            queue = queue,
+            taste = taste,
+            hiddenTitles = hiddenTitles,
+            watchMemory = watchMemory,
+            artwork = artwork,
             history = history,
             watchedStatusKeys = watchedStatusKeys,
             randomEpisode = { seasons -> pickRandomEpisode(client, item.id, seasons) },
@@ -567,150 +573,22 @@ fun DetailScreen(
                 privacy = privacy,
             )
             if (showSimilar) {
-                Dialog(onDismissRequest = { showSimilar = false }) {
-                    val dialogShape = RoundedCornerShape(24.dp)
-                    Column(
-                        modifier = Modifier
-                            .width(760.dp)
-                            .height(560.dp)
-                            .clip(dialogShape)
-                            .background(VeyraColors.surface)
-                            .border(1.dp, VeyraFrame.resting, dialogShape)
-                            .padding(20.dp),
-                    ) {
-                        Text(
-                            text = "Vergelijkbaar met ${item.title}",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 120.dp),
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(18.dp),
-                        ) {
-                            items(similarTitles, key = { it.key }) { similar ->
-                                PosterCard(
-                                    item = similar,
-                                    onClick = {
-                                        showSimilar = false
-                                        onOpenItem(similar)
-                                    },
-                                    modifier = Modifier.width(120.dp),
-                                    genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
-                                    watched = similar.watchedState(watchedKeys),
-                                    streamAvailable = ShelfSourceIndex.hasSource(similar),
-                                )
-                            }
-                        }
-                    }
-                }
+                SimilarTitlesDialog(
+                    item = item,
+                    similarTitles = similarTitles,
+                    watchedKeys = watchedKeys,
+                    onDismiss = { showSimilar = false },
+                    onOpenItem = onOpenItem,
+                )
             }
             if (showArtwork) {
-                Dialog(onDismissRequest = { showArtwork = false }) {
-                    val dialogShape = RoundedCornerShape(24.dp)
-                    val options = artworkOptions
-                    Column(
-                        modifier = Modifier
-                            .width(820.dp)
-                            .height(600.dp)
-                            .clip(dialogShape)
-                            .background(VeyraColors.surface)
-                            .border(1.dp, VeyraFrame.resting, dialogShape)
-                            .padding(20.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Beeld kiezen · ${item.title}",
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            VeyraButton(
-                                text = "Gebruik automatisch",
-                                onClick = {
-                                    artwork?.clear(item.kind, item.id)
-                                    onPersonalChange()
-                                    showArtwork = false
-                                },
-                                prominent = false,
-                            )
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        if (options == null) {
-                            Text(
-                                text = "Beelden laden…",
-                                color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 15.sp,
-                            )
-                        } else {
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 180.dp),
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                item(key = "backdrop-title", span = { GridItemSpan(maxLineSpan) }) {
-                                    Text("Achtergrond", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                items(options.backdrops, key = { "b:$it" }) { path ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(16f / 9f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                artwork?.set(item.kind, item.id, ArtworkType.Backdrop, path)
-                                                onPersonalChange()
-                                                showArtwork = false
-                                            },
-                                    ) {
-                                        RemoteImage(
-                                            url = TmdbImages.url(path, 780),
-                                            contentDescription = "Achtergrond",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                    }
-                                }
-                                item(key = "poster-title", span = { GridItemSpan(maxLineSpan) }) {
-                                    Text("Poster", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                items(options.posters, key = { "p:$it" }) { path ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(2f / 3f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                artwork?.set(item.kind, item.id, ArtworkType.Poster, path)
-                                                onPersonalChange()
-                                                showArtwork = false
-                                            },
-                                    ) {
-                                        RemoteImage(
-                                            url = TmdbImages.url(path, 342),
-                                            contentDescription = "Poster",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                ArtworkPickerDialog(
+                    item = item,
+                    options = artworkOptions,
+                    artwork = artwork,
+                    onPersonalChange = onPersonalChange,
+                    onDismiss = { showArtwork = false },
+                )
             }
             TraktErrorBanner(trakt = trakt, history = history)
         Spacer(Modifier.height(22.dp))
@@ -975,10 +853,16 @@ private fun SeriesDetailPage(
     onSelectSources: () -> Unit,
     onOpenEpisode: (SeriesEpisode) -> Unit,
     onOpenContinue: (ContinueTarget) -> Unit,
+    client: TmdbClient,
     privacy: PrivacyGate?,
     trakt: TraktController?,
     kronix: KronixController?,
     journal: JournalStore?,
+    queue: NowQueueStore?,
+    taste: SurpriseTasteStore?,
+    hiddenTitles: HiddenTitlesStore?,
+    watchMemory: WatchMemoryStore?,
+    artwork: ArtworkOverrideStore?,
     history: WatchHistoryStore,
     watchedStatusKeys: Set<String>?,
     randomEpisode: suspend (List<SeriesSeason>) -> SeriesEpisode?,
@@ -1004,6 +888,16 @@ private fun SeriesDetailPage(
 ) {
     val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
+    var showSimilar by remember(item.key) { mutableStateOf(false) }
+    var showArtwork by remember(item.key) { mutableStateOf(false) }
+    var artworkOptions by remember(item.key) { mutableStateOf<TitleArtworkOptions?>(null) }
+    LaunchedEffect(showArtwork, item.key) {
+        if (showArtwork && artworkOptions == null) {
+            artworkOptions = withContext(Dispatchers.IO) {
+                runCatching { client.titleArtwork(item.kind, item.id) }.getOrNull()
+            }
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (wide) {
@@ -1069,7 +963,7 @@ private fun SeriesDetailPage(
                             hiddenTitles = hiddenTitles,
                             watchMemory = watchMemory,
                             onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
-                            onOpenOfficialCollection = filmCollection
+                            onOpenOfficialCollection = franchise
                                 ?.takeIf { it.items.size > 1 }
                                 ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
                             onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
@@ -1151,6 +1045,24 @@ private fun SeriesDetailPage(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 16.dp, top = 50.dp),
+        )
+    }
+    if (showSimilar) {
+        SimilarTitlesDialog(
+            item = item,
+            similarTitles = similarTitles,
+            watchedKeys = watchedKeys,
+            onDismiss = { showSimilar = false },
+            onOpenItem = onOpenItem,
+        )
+    }
+    if (showArtwork) {
+        ArtworkPickerDialog(
+            item = item,
+            options = artworkOptions,
+            artwork = artwork,
+            onPersonalChange = onPersonalChange,
+            onDismiss = { showArtwork = false },
         )
     }
 }
@@ -2080,6 +1992,169 @@ private fun FranchiseRow(
                     genre = HomeLogic.genreLabel(film.kind, film.genreIds),
                     watched = film.watchedState(watchedKeys),
                 )
+            }
+        }
+    }
+}
+
+/** Het venster "Vergelijkbaar met ..." met de soortgelijke titels in een raster. */
+@Composable
+private fun SimilarTitlesDialog(
+    item: CatalogItem,
+    similarTitles: List<CatalogItem>,
+    watchedKeys: Set<String>,
+    onDismiss: () -> Unit,
+    onOpenItem: (CatalogItem) -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val dialogShape = RoundedCornerShape(24.dp)
+        Column(
+            modifier = Modifier
+                .width(760.dp)
+                .height(560.dp)
+                .clip(dialogShape)
+                .background(VeyraColors.surface)
+                .border(1.dp, VeyraFrame.resting, dialogShape)
+                .padding(20.dp),
+        ) {
+            Text(
+                text = "Vergelijkbaar met ${item.title}",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(14.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 120.dp),
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                items(similarTitles, key = { it.key }) { similar ->
+                    PosterCard(
+                        item = similar,
+                        onClick = {
+                            onDismiss()
+                            onOpenItem(similar)
+                        },
+                        modifier = Modifier.width(120.dp),
+                        genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
+                        watched = similar.watchedState(watchedKeys),
+                        streamAvailable = ShelfSourceIndex.hasSource(similar),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Het venster "Beeld kiezen" met de TMDB-achtergronden en -posters. */
+@Composable
+private fun ArtworkPickerDialog(
+    item: CatalogItem,
+    options: TitleArtworkOptions?,
+    artwork: ArtworkOverrideStore?,
+    onPersonalChange: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val dialogShape = RoundedCornerShape(24.dp)
+        Column(
+            modifier = Modifier
+                .width(820.dp)
+                .height(600.dp)
+                .clip(dialogShape)
+                .background(VeyraColors.surface)
+                .border(1.dp, VeyraFrame.resting, dialogShape)
+                .padding(20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Beeld kiezen · ${item.title}",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                VeyraButton(
+                    text = "Gebruik automatisch",
+                    onClick = {
+                        artwork?.clear(item.kind, item.id)
+                        onPersonalChange()
+                        onDismiss()
+                    },
+                    prominent = false,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            if (options == null) {
+                Text(
+                    text = "Beelden laden…",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 15.sp,
+                )
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 180.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    item(key = "backdrop-title", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("Achtergrond", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    items(options.backdrops, key = { "b:$it" }) { path ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    artwork?.set(item.kind, item.id, ArtworkType.Backdrop, path)
+                                    onPersonalChange()
+                                    onDismiss()
+                                },
+                        ) {
+                            RemoteImage(
+                                url = TmdbImages.url(path, 780),
+                                contentDescription = "Achtergrond",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+                    item(key = "poster-title", span = { GridItemSpan(maxLineSpan) }) {
+                        Text("Poster", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    items(options.posters, key = { "p:$it" }) { path ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    artwork?.set(item.kind, item.id, ArtworkType.Poster, path)
+                                    onPersonalChange()
+                                    onDismiss()
+                                },
+                        ) {
+                            RemoteImage(
+                                url = TmdbImages.url(path, 342),
+                                contentDescription = "Poster",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

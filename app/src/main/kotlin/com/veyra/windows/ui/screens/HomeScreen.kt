@@ -711,7 +711,7 @@ private fun HomeContent(
     queue: List<NowQueueEntry> = emptyList(),
     onQueueOpen: (NowQueueEntry) -> Unit = {},
     onQueueRemove: (String) -> Unit = {},
-    onQueueMove: (String, Int) -> Unit = {},
+    onQueueMove: (String, Int) -> Unit = { _, _ -> },
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
