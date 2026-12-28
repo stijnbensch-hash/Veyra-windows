@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -209,7 +214,13 @@ private fun SimklRowsList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(if (entry.isMovie) "▭" else "▤", color = VeyraColors.cyan, fontSize = 14.sp)
+                // Apple's `SimklEntryLabel`: film- of televisie-icoon links naast de titel.
+                Icon(
+                    imageVector = if (entry.isMovie) Icons.Filled.Movie else Icons.Filled.Tv,
+                    contentDescription = null,
+                    tint = VeyraColors.secondary,
+                    modifier = Modifier.size(20.dp),
+                )
                 Column(Modifier.weight(1f)) {
                     Text(entry.displayTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(simklDetailLine(entry, tab), color = VeyraColors.faint, fontSize = 12.sp)

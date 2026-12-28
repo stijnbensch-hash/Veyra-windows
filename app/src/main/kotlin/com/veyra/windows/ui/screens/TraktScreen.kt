@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -415,6 +420,17 @@ private fun TraktRowsList(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                // Apple's `TraktEntryLabel`: film- of televisie-icoon links, daar de titel en de onderregel.
+                Icon(
+                    imageVector = when (title.kind) {
+                        "movie" -> Icons.Filled.Movie
+                        "show", "episode" -> Icons.Filled.Tv
+                        else -> Icons.Filled.Movie
+                    },
+                    contentDescription = null,
+                    tint = VeyraColors.secondary,
+                    modifier = Modifier.size(20.dp),
+                )
                 Column(Modifier.weight(1f)) {
                     Text(title.title.ifBlank { "Zonder titel" }, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(title.subtitleLine(), color = VeyraColors.faint, fontSize = 12.sp)
