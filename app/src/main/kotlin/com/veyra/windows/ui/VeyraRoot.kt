@@ -33,6 +33,7 @@ import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
+import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.StreamingProvider
@@ -271,6 +272,7 @@ fun VeyraRoot(
     }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
+    val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
     val backupManager = remember {
         PersonalBackupManager(
             favorites = favoritesStore,
@@ -952,9 +954,11 @@ fun VeyraRoot(
                                     watchlist = watchlistStore,
                                     history = historyStore,
                                     shownStore = surpriseShownStore,
+                                    tasteStore = surpriseTasteStore,
                                     version = personalVersion,
                                     onOpenItem = openItem,
                                     onOpenSettings = openSettings,
+                                    onClose = { goBack() },
                                     privacy = privacyGate,
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(

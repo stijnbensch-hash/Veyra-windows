@@ -2,6 +2,7 @@ package com.veyra.windows.data.ask
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -242,5 +243,48 @@ object Surprise {
             }
         }
         return SurprisePlan(suggestions, picked.map { it.key })
+    }
+}
+
+
+/**
+ * Onthoudt wat je bij "Verras me" interessant of niet interessant vond (Apple:
+ * `VeyraTasteProfile.recordInterest`), in `surprise-taste.json`. "Niet interessant" houdt de titel
+ * uit volgende lijstjes; "Interessant" telt als genoteerd. Alleen een sleutel per titel, geen cijfers.
+ */
+@Serializable
+data class SurpriseTaste(val liked: List<String> = emptyList(), val disliked: List<String> = emptyList())
+
+class SurpriseTasteStore(val file: Path) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    fun load(): SurpriseTaste = runCatching {
+        if (!Files.exists(file)) return@runCatching SurpriseTaste()
+        json.decodeFromString<SurpriseTaste>(Files.readString(file))
+    }.getOrDefault(SurpriseTaste())
+
+    /** Noteert een oordeel: interessant haalt de titel van de niet-interessant-lijst en andersom. */
+    fun record(key: String, liked: Boolean): SurpriseTaste {
+        val current = load()
+        val next = if (liked) {
+            SurpriseTaste(
+                liked = (current.liked + key).distinct(),
+                disliked = current.disliked.filterNot { it == key },
+            )
+        } else {
+            SurpriseTaste(
+                liked = current.liked.filterNot { it == key },
+                disliked = (current.disliked + key).distinct(),
+            )
+        }
+        runCatching {
+            file.parent?.let { Files.createDirectories(it) }
+            Files.writeString(file, json.encodeToString(next))
+        }
+        return next
     }
 }

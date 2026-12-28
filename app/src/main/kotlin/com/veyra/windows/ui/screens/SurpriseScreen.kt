@@ -11,17 +11,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.CircularProgressIndicator
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,21 +55,20 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.ask.AskEngine
 import com.veyra.windows.data.ask.AskFilter
 import com.veyra.windows.data.ask.Surprise
+import com.veyra.windows.data.ask.SurprisePlan
 import com.veyra.windows.data.ask.SurpriseRecommendation
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseSuggestion
+import com.veyra.windows.data.ask.SurpriseTasteStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.theme.VeyraFrame
-import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
-import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
@@ -67,11 +76,21 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
+/** De kandidaten die bij het laden van Verras me zijn opgehaald, zodat een vervanger zonder netwerk kan. */
+private data class SurpriseBase(
+    val recommendations: List<SurpriseRecommendation>,
+    val shelfItems: List<CatalogItem>,
+    val fallbacks: List<CatalogItem>,
+    val weights: Map<String, Double>,
+    val seen: Set<String>,
+)
+
 /**
- * Verras me (Apple: `VeyraSurprisePanel`, Google TV: `SurpriseOverlay`): een paar passende,
- * gevarieerde titels met de echte reden eronder. De kandidaten komen uit TMDB-aanbevelingen op wat
- * je keek of bewaarde, aangevuld met je eigen favorieten en kijklijst. Wat je al zag, al toonde of
- * privé markeerde blijft weg. Alles lokaal gekozen; er wordt niets verstuurd.
+ * Verras me (Apple: `VeyraSurprisePanel`): vijf passende, gevarieerde titels als een verticale
+ * lijst met poster (56 breed), soort · genre · score, de reden in cyaan en een chevron, met per titel
+ * "Interessant" / "Niet interessant" en onderaan "Andere suggesties" en "Sluiten". De kandidaten
+ * komen uit TMDB-aanbevelingen op wat je keek of bewaarde, aangevuld met je eigen favorieten en
+ * kijklijst. Wat je al zag, al toonde, niet interessant vond of privé markeerde blijft weg.
  */
 @Composable
 fun SurpriseScreen(
@@ -80,9 +99,11 @@ fun SurpriseScreen(
     watchlist: SavedTitlesStore,
     history: WatchHistoryStore,
     shownStore: SurpriseShownStore,
+    tasteStore: SurpriseTasteStore,
     version: Int,
     onOpenItem: (CatalogItem) -> Unit,
     onOpenSettings: () -> Unit,
+    onClose: () -> Unit,
     privacy: PrivacyGate? = null,
 ) {
     if (!client.hasToken) {
@@ -106,6 +127,21 @@ fun SurpriseScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var suggestions by remember { mutableStateOf<List<SurpriseSuggestion>>(emptyList()) }
+    var base by remember { mutableStateOf<SurpriseBase?>(null) }
+    var liked by remember { mutableStateOf(tasteStore.load().liked.toSet()) }
+    var disliked by remember { mutableStateOf(tasteStore.load().disliked.toSet()) }
+
+    fun planFrom(source: SurpriseBase, count: Int, blocked: Set<String>): SurprisePlan =
+        Surprise.plan(
+            count = count,
+            recommendations = source.recommendations,
+            shelfTitles = source.shelfItems,
+            fallbackTitles = source.fallbacks,
+            genreWeights = source.weights,
+            isWatched = { item -> NowLogic.isSeen(item, source.seen) },
+            isBlocked = { item -> privacy?.isTitleMarked(item.title) == true || item.key in blocked },
+            recentlyShown = shownStore.shown(),
+        )
 
     LaunchedEffect(client, reloadToken, version, privacyLocked, privacyState) {
         loading = true
@@ -149,16 +185,9 @@ fun SurpriseScreen(
 
             val shelfItems = (fav + wl).filter { (it.tmdbId ?: 0) > 0 }.map { it.toCatalogItem() }
             val weights = Surprise.genreWeights(shelfItems)
-            val plan = Surprise.plan(
-                count = 5,
-                recommendations = recommendations,
-                shelfTitles = shelfItems,
-                fallbackTitles = fallbacks,
-                genreWeights = weights,
-                isWatched = { item -> NowLogic.isSeen(item, seen) },
-                isBlocked = { item -> privacy?.isTitleMarked(item.title) == true },
-                recentlyShown = shownStore.shown(),
-            )
+            val loaded = SurpriseBase(recommendations, shelfItems, fallbacks, weights, seen)
+            base = loaded
+            val plan = planFrom(loaded, 5, disliked)
             shownStore.remember(plan.pickedKeys)
             suggestions = plan.suggestions
             loading = false
@@ -170,49 +199,111 @@ fun SurpriseScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                VeyraSectionTitle(
-                    "Verras me",
-                    subtitle = "Uit je smaak en je planken; wat je al zag of wegklikte blijft weg.",
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 900.dp).fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            // Kop: dobbelsteen in cyaan, "Verras me" 28 bold, en rechts de sluitknop (xmark.circle.fill).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Filled.Casino, contentDescription = null, tint = VeyraColors.cyan, modifier = Modifier.size(22.dp))
+                Text("Verras me", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.Filled.Cancel,
+                    contentDescription = "Sluiten",
+                    tint = Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier.size(26.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClose),
                 )
             }
-            VeyraButton(
-                text = if (loading) "Veyra zoekt…" else "Andere suggesties",
-                onClick = { reloadToken++ },
-                enabled = !loading,
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-        when {
-            loading && suggestions.isEmpty() -> VeyraLoading("Veyra zoekt een paar titels…")
-            error != null -> VeyraEmptyState(
-                title = "Er ging iets mis",
-                message = error ?: "Verras me kon niet worden geladen.",
-                modifier = Modifier.widthIn(max = 640.dp),
-            ) {
-                VeyraButton("Opnieuw proberen", { reloadToken++ })
-            }
-            suggestions.isEmpty() && !loading -> VeyraEmptyState(
-                title = "Nog geen suggesties",
-                message = "Veyra leert nog wat je mooi vindt. Zet een paar favorieten op je lijst of kijk iets, dan volgt hier vanzelf een lijstje.",
-                modifier = Modifier.widthIn(max = 640.dp),
-            )
-            else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 196.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(suggestions, key = { it.item.key }) { suggestion ->
-                    SurpriseCard(suggestion, onOpenItem)
+
+            when {
+                error != null -> VeyraEmptyState(
+                    title = "Er ging iets mis",
+                    message = error ?: "Verras me kon niet worden geladen.",
+                    modifier = Modifier.widthIn(max = 640.dp),
+                ) {
+                    VeyraButton("Opnieuw proberen", { reloadToken++ })
                 }
+                suggestions.isEmpty() && loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(vertical = 24.dp),
+                ) {
+                    CircularProgressIndicator(color = VeyraColors.cyan, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    Text("Veyra zoekt een paar titels…", color = Color.White.copy(alpha = 0.7f), fontSize = 17.sp)
+                }
+                suggestions.isEmpty() && !loading -> Text(
+                    text = "Nog geen suggesties. Veyra leert nog wat je mooi vindt.",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 17.sp,
+                )
+                else -> suggestions.forEach { suggestion ->
+                    val key = suggestion.item.key
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SurpriseListRow(suggestion, onClick = { onOpenItem(suggestion.item) })
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SurpriseRowButton(
+                                text = if (key in liked) "Genoteerd" else "Interessant",
+                                icon = Icons.Filled.ThumbUp,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    val next = tasteStore.record(key, true)
+                                    liked = next.liked.toSet()
+                                    disliked = next.disliked.toSet()
+                                },
+                            )
+                            SurpriseRowButton(
+                                text = "Niet interessant",
+                                icon = Icons.Filled.ThumbDown,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    // Niet interessant: voorgoed weg en meteen een vervanger, zoals Apple.
+                                    val next = tasteStore.record(key, false)
+                                    liked = next.liked.toSet()
+                                    disliked = next.disliked.toSet()
+                                    suggestions = suggestions.filterNot { it.item.key == key }
+                                    val currentBase = base
+                                    if (currentBase != null) {
+                                        val existing = suggestions.map { it.item.key }.toSet()
+                                        val replacement = planFrom(currentBase, 1, disliked + existing).suggestions.firstOrNull()
+                                        if (replacement != null) {
+                                            suggestions = suggestions + replacement
+                                            shownStore.remember(listOf(replacement.item.key))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Onderaan: "Andere suggesties" en "Sluiten", elk de halve breedte.
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!loading || suggestions.isNotEmpty()) {
+                    SurpriseRowButton(
+                        text = "Andere suggesties",
+                        icon = Icons.Filled.Refresh,
+                        modifier = Modifier.weight(1f),
+                        enabled = !loading,
+                        onClick = { reloadToken++ },
+                    )
+                }
+                SurpriseRowButton(
+                    text = "Sluiten",
+                    icon = Icons.Filled.Cancel,
+                    modifier = Modifier.weight(1f),
+                    onClick = onClose,
+                )
             }
         }
     }
 }
 
+/** Apple's `meta`: "Film · Misdaad · ★ 7,4". */
 private fun surpriseMeta(item: CatalogItem): String {
     val genre = item.genreIds.firstOrNull()?.let { id ->
         AskFilter.slugForGenreId(id, item.kind == MediaKind.Movie)
@@ -224,36 +315,34 @@ private fun surpriseMeta(item: CatalogItem): String {
     ).joinToString(" · ")
 }
 
+/** Eén suggestie: poster 56×84, titel 17 semiveld, meta 14 wit 65%, reden 14 cyaan, chevron rechts. */
 @Composable
-private fun SurpriseCard(suggestion: SurpriseSuggestion, onOpenItem: (CatalogItem) -> Unit) {
+private fun SurpriseListRow(suggestion: SurpriseSuggestion, onClick: () -> Unit) {
     val item = suggestion.item
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = VeyraPosterShape
-    Column(
+    val shape = RoundedCornerShape(16.dp)
+    val fill = Brush.linearGradient(
+        listOf(VeyraColors.cyan.copy(alpha = 0.12f), VeyraColors.cyan.copy(alpha = 0.04f)),
+    )
+    Row(
         modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(fill, shape)
+            .border(1.dp, if (hovered) VeyraColors.cyan else Color.White.copy(alpha = 0.10f), shape)
             .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = { onOpenItem(item) }),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(shape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            VeyraColors.cyan.copy(alpha = 0.14f),
-                            VeyraColors.surface,
-                            VeyraColors.red.copy(alpha = 0.10f),
-                        ),
-                    ),
-                )
-                .border(
-                    width = if (hovered) 1.5.dp else 0.5.dp,
-                    brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
-                    shape = shape,
-                ),
+                .width(56.dp)
+                .height(84.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(VeyraColors.surface),
         ) {
             RemoteImage(
                 url = item.posterUrl(),
@@ -262,35 +351,82 @@ private fun SurpriseCard(suggestion: SurpriseSuggestion, onOpenItem: (CatalogIte
                 contentScale = ContentScale.Crop,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 18.sp,
-        )
-        Spacer(Modifier.height(2.dp))
-        val meta = surpriseMeta(item)
-        if (meta.isNotEmpty()) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = meta,
-                color = VeyraColors.secondary,
-                fontSize = 11.sp,
-                maxLines = 1,
+                text = item.title,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = surpriseMeta(item)
+            if (meta.isNotEmpty()) {
+                Text(
+                    text = meta,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = suggestion.reason,
+                color = VeyraColors.cyan,
+                fontSize = 14.sp,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = VeyraColors.cyan.copy(alpha = 0.8f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** Apple's `VeyraSurpriseRowStyle`: donkere kaart, cyaan kader onder de muis, nooit een wit vlak. */
+@Composable
+private fun SurpriseRowButton(
+    text: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(16.dp)
+    val fill = Brush.linearGradient(
+        listOf(VeyraColors.cyan.copy(alpha = 0.12f), VeyraColors.cyan.copy(alpha = 0.04f)),
+    )
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(fill, shape)
+            .border(1.dp, if (hovered && enabled) VeyraColors.cyan else Color.White.copy(alpha = 0.10f), shape)
+            .hoverable(interaction, enabled = enabled)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
-            text = suggestion.reason,
-            color = VeyraColors.cyan,
-            fontSize = 12.sp,
-            maxLines = 3,
+            text = text,
+            color = Color.White.copy(alpha = if (enabled) 1f else 0.5f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 16.sp,
         )
     }
 }
