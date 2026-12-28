@@ -20,6 +20,7 @@ enum class SettingsPage(val title: String) {
     Data("Data"),
     Shortcuts("Sneltoetsen"),
     About("Over"),
+    More("Meer"),
 }
 
 data class SettingsSearchEntry(
@@ -144,6 +145,13 @@ object SettingsSearch {
             listOf(
                 "Over Veyra", "Versie", "Reeksen", "Instellingenbestand", "Credential Manager",
                 "Updates", "Bijwerken", "Nieuwe versie", "Controleren op updates", "GitHub",
+            ),
+        )
+        page(
+            SettingsPage.More,
+            listOf(
+                "Meer", "Veyra Now", "Kijklijst", "Bibliotheek", "Collecties", "Trakt", "Simkl",
+                "Sociaal", "Kronix",
             ),
         )
     }

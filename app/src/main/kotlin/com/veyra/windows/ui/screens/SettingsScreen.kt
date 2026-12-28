@@ -60,6 +60,9 @@ import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.UpdaterSection
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
+import com.veyra.windows.ui.MoreDestinations
+import com.veyra.windows.ui.VeyraDestination
+import com.veyra.windows.ui.VeyraNavItem
 import com.veyra.windows.ui.VeyraScreenHeader
 import com.veyra.windows.ui.VeyraTextField
 import java.nio.file.Path
@@ -102,6 +105,7 @@ fun SettingsScreen(
     onQuitApplication: () -> Unit = {},
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
+    onNavigate: (VeyraDestination) -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingsPage.General) }
     var searchQuery by remember { mutableStateOf("") }
@@ -606,6 +610,25 @@ fun SettingsScreen(
                         Spacer(Modifier.height(16.dp))
                         Card("Updates") {
                             UpdaterSection(controller = updater, onQuit = onQuitApplication)
+                        }
+                    }
+
+                    SettingsPage.More -> {
+                        Card("Meer pagina's") {
+                            Text(
+                                text = "Deze pagina's staan niet in de zijbalk (Apple houdt ze hier): ze zijn er wel, via deze lijst en de Ctrl-sneltoetsen.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            MoreDestinations.forEach { item ->
+                                VeyraNavItem(
+                                    icon = item.icon,
+                                    label = item.title,
+                                    selected = false,
+                                    onClick = { onNavigate(item) },
+                                )
+                            }
                         }
                     }
                 }

@@ -1,13 +1,8 @@
 package com.veyra.windows.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -19,14 +14,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.veyra.windows.theme.VeyraFrame
 
 /**
  * Dezelfde indeling en volgorde als Apple's macOS-zijbalk (`MacContentView.sidebarSections`):
  * Home, Films, Series, Favorieten, Geschiedenis, Sport, Live TV, Zoeken en Instellingen, met
  * onderaan de acties Muziek, Podcasts, Vraag Veyra en Verras me. De extra Windows-pagina's
- * (Veyra Now, Kijklijst, Bibliotheek, Collecties, Trakt, Simkl en Sociaal) staan in een eigen
- * groep eronder zodat ze bereikbaar blijven.
+ * (Veyra Now, Kijklijst, Bibliotheek, Collecties, Trakt, Simkl en Sociaal) staan niet hier;
+ * die zijn bereikbaar via Instellingen → Meer.
  */
 private val AppleSidebarDestinations = listOf(
     VeyraDestination.Home,
@@ -40,16 +34,9 @@ private val AppleSidebarDestinations = listOf(
     VeyraDestination.Settings,
 )
 
-private val ExtraDestinations = listOf(
-    VeyraDestination.Now,
-    VeyraDestination.Watchlist,
-    VeyraDestination.Library,
-    VeyraDestination.Collections,
-    VeyraDestination.Trakt,
-    VeyraDestination.Simkl,
-    VeyraDestination.Social,
-)
-
+// De extra Windows-pagina's (Veyra Now, Kijklijst, Bibliotheek, Collecties, Trakt, Simkl en
+// Sociaal) staan niet in de zijbalk -- Apple kent alleen de negen bestemmingen hierboven. Ze
+// zijn bereikbaar via Instellingen → Meer en via de Ctrl-sneltoetsen (zie VeyraRoot.kt).
 private val ActionDestinations = listOf(
     VeyraDestination.Music,
     VeyraDestination.Podcasts,
@@ -89,23 +76,6 @@ fun VeyraSidebar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             AppleSidebarDestinations.forEach { item ->
-                VeyraNavItem(
-                    icon = item.icon,
-                    label = item.title,
-                    selected = destination == item,
-                    onClick = { onSelect(item) },
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .height(1.dp)
-                    .background(Color.White.copy(alpha = 0.08f)),
-            )
-            Spacer(Modifier.height(10.dp))
-            ExtraDestinations.forEach { item ->
                 VeyraNavItem(
                     icon = item.icon,
                     label = item.title,

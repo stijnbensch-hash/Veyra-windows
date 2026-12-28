@@ -927,6 +927,7 @@ fun VeyraRoot(
                                         ok
                                     },
                                     onBack = { destination = VeyraDestination.Home },
+                                    onNavigate = { target -> destination = target },
                                 )
                                 VeyraDestination.Music -> MusicVideosScreen(
                                     store = musicVideoStore,

@@ -51,6 +51,21 @@ enum class VeyraDestination(val title: String, val icon: ImageVector) {
     Settings("Instellingen", Icons.Filled.Settings),
 }
 
+/**
+ * De extra Windows-pagina's die niet in de zijbalk staan (Apple kent alleen de negen hierboven).
+ * Ze zijn bereikbaar via Instellingen → Meer en via de Ctrl-sneltoetsen. Trakt, Simkl en Sociaal
+ * (Kronix) hebben daarnaast hun eigen instellingenpagina.
+ */
+val MoreDestinations = listOf(
+    VeyraDestination.Now,
+    VeyraDestination.Watchlist,
+    VeyraDestination.Library,
+    VeyraDestination.Collections,
+    VeyraDestination.Trakt,
+    VeyraDestination.Simkl,
+    VeyraDestination.Social,
+)
+
 val VeyraDestination.placeholderMessage: String
     get() = when (this) {
         VeyraDestination.Live ->
