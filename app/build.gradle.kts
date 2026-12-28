@@ -70,8 +70,8 @@ tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.c
 
 // Het buildnummer: elke push geeft een eigen versienummer (0.<buildnummer>.0) en reeks, zodat een
 // nieuwe installateur altijd een hogere versie heeft dan de vorige en de updatecontrole hem
-// herkent. De uitgifte-workflow geeft `-PveyraBuildNumber=${{ github.run_number - 10 }}` mee
-// (reeks 21 bij run 31); lokaal is het 21.
+// herkent. De uitgifte-workflow berekent in een pwsh-stap `VEYRA_BUILD_NUMBER` uit
+// `GITHUB_RUN_NUMBER` (reeks 21 bij run 32); lokaal is het 21.
 val veyraBuildNumber = (
     (project.findProperty("veyraBuildNumber") as String?)?.trim()?.takeIf { it.isNotEmpty() }
         ?: System.getenv("VEYRA_BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }

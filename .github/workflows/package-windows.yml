@@ -30,9 +30,16 @@ jobs:
           java-version: '21'
           cache: gradle
 
+      - name: Buildnummer berekenen (elke push ophogen; reeks 21 bij run 32)
+        shell: pwsh
+        run: |
+          $build = [int]$env:GITHUB_RUN_NUMBER - 11
+          if ($build -lt 21) { $build = 21 }
+          "VEYRA_BUILD_NUMBER=$build" >> $env:GITHUB_ENV
+
       - name: Unit-tests
         shell: pwsh
-        run: .\gradlew.bat --no-daemon :app:test -PveyraBuildNumber=${{ github.run_number - 10 }}
+        run: .\gradlew.bat --no-daemon :app:test
 
       - name: libmpv (LGPL, x64) ophalen voor de speler
         shell: pwsh
@@ -55,7 +62,7 @@ jobs:
 
       - name: EXE- en MSI-installateur bouwen
         shell: pwsh
-        run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi -PveyraBuildNumber=${{ github.run_number - 10 }}
+        run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi
 
       - name: Controleren dat libmpv in de gebouwde app zit
         shell: pwsh
