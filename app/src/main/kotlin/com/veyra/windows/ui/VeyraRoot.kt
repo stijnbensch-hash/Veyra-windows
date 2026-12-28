@@ -405,6 +405,10 @@ fun VeyraRoot(
     LaunchedEffect(client, settings.region, dataDir) {
         PosterEnrichmentStore.configure(client, settings.region, dataDir.resolve("poster-enrichment.json"))
     }
+    // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.
+    LaunchedEffect(settings.hideClearLogo) {
+        ArtworkOverrides.hideClearLogo = settings.hideClearLogo
+    }
     // Instellingen > Metadata > Posterverrijking: bron en schakelaars voor de posterbadges.
     LaunchedEffect(
         settings.posterEnrichmentMode,

@@ -68,6 +68,8 @@ data class AppSettings(
     val posterShowTrending: Boolean = true,
     /** Digitaal-verschenen-teken bij films (Apple: `showDigitalReleaseKey`, standaard aan). */
     val posterShowDigitalRelease: Boolean = true,
+    /** "Clearlogo verbergen" (Apple: `ArtworkClearLogo.hideKey`, standaard uit): overal de titeltekst. */
+    val hideClearLogo: Boolean = false,
 )
 
 /**

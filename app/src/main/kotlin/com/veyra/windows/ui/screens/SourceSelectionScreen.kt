@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
@@ -507,9 +508,10 @@ private fun SourceHeader(title: String, description: String, logoUrl: String?, w
 @Composable
 private fun Clearlogo(title: String, logoUrl: String?, width: Dp, height: Dp, fontSize: Int) {
     Box(Modifier.size(width, height), contentAlignment = Alignment.CenterEnd) {
-        if (logoUrl != null) {
+        val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+        if (logo != null) {
             RemoteImage(
-                url = logoUrl,
+                url = logo,
                 contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Fit,

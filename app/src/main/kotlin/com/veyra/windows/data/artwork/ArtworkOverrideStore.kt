@@ -1,5 +1,8 @@
 package com.veyra.windows.data.artwork
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.veyra.windows.data.MediaKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -90,6 +93,13 @@ class ArtworkOverrideStore(val file: Path) {
 object ArtworkOverrides {
     @Volatile
     var store: ArtworkOverrideStore? = null
+
+    /**
+     * "Clearlogo verbergen" (Apple: `ArtworkClearLogo.hideKey`, Instellingen > Metadata > Artwork):
+     * overal de gewone titeltekst in plaats van het clearlogo. In snapshot-state zodat elk scherm
+     * meteen bijtekent.
+     */
+    var hideClearLogo by mutableStateOf(false)
 
     fun path(kind: MediaKind, tmdbId: Int, type: ArtworkType): String? =
         store?.path(kind, tmdbId, type)

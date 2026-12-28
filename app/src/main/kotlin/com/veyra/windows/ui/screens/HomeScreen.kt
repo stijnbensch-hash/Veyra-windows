@@ -78,6 +78,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -1552,7 +1553,7 @@ private fun HeroSlide(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val logo = spot.logoUrl
+            val logo = if (ArtworkOverrides.hideClearLogo) null else spot.logoUrl
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -1876,10 +1877,11 @@ private fun WideCard(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            if (logoFit || (artUrl == null && logoUrl != null)) {
+            val clearLogo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+            if (logoFit || (artUrl == null && clearLogo != null)) {
                 // Een streaminglogo of clearlogo is een merk op een transparante ondergrond: passend
                 // in de kaart (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
-                val logo = artUrl ?: logoUrl
+                val logo = artUrl ?: clearLogo
                 if (logo != null) {
                     RemoteImage(
                         url = logo,
@@ -2237,7 +2239,7 @@ private fun ContinueGridCard(
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
     val title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title
-    val logoUrl = entry.logoUrl
+    val logoUrl = if (ArtworkOverrides.hideClearLogo) null else entry.logoUrl
     val left = entry.episodesLeft?.takeIf { it > 0 }
     val tint = rememberPosterTint(artUrl)
     val interaction = remember { MutableInteractionSource() }

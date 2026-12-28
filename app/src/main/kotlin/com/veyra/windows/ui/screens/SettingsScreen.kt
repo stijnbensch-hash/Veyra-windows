@@ -485,6 +485,34 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
+                        // Apple's `ArtworkSettingsSettingsView` (Instellingen > Metadata > Artwork):
+                        // "Clearlogo verbergen" toont overal de gewone titeltekst. De
+                        // titelweergave- en taalvoorkeurkeuzes bestaan op Windows nog niet.
+                        Card("Artwork") {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Clearlogo verbergen",
+                                    selected = settings.hideClearLogo,
+                                    onClick = { onSave(settings.copy(hideClearLogo = !settings.hideClearLogo)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Toont de gewone titeltekst",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Clearlogo verbergen toont overal de gewone titeltekst: detail, hero, Home, Veyra Now en collecties.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
                         Card("Ratings") {
                             MdbListSettingsSection(controller = mdbList)
                         }

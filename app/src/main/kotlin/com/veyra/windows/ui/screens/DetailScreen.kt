@@ -81,6 +81,7 @@ import com.veyra.windows.data.Review
 import com.veyra.windows.data.SeriesEpisode
 import com.veyra.windows.data.SeriesSeason
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.JournalStore
@@ -445,7 +446,7 @@ fun DetailScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val logo = logoUrl
+            val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -1207,9 +1208,10 @@ private fun SeriesHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (logoUrl != null) {
+            val logo = if (ArtworkOverrides.hideClearLogo) null else logoUrl
+            if (logo != null) {
                 RemoteImage(
-                    url = logoUrl,
+                    url = logo,
                     contentDescription = item.title,
                     modifier = Modifier.width(360.dp).height(80.dp),
                     contentScale = ContentScale.Fit,
