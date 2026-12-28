@@ -1136,6 +1136,7 @@ fun VeyraRoot(
                                     settings = settings,
                                     client = client,
                                     watchMemory = watchMemoryStore,
+                                    nowQueue = nowQueueStore,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),
                                     accounts = accounts,

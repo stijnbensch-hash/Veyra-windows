@@ -162,6 +162,8 @@ fun SettingsScreen(
     openAboutRequest: Int = 0,
     /** Kijkgeheugen, voor "Kijkgeheugen wissen" onder Home > Veyra Now (Apple: `VeyraNowSettingsView` > Kijkgeheugen). */
     watchMemory: com.veyra.windows.data.personal.WatchMemoryStore? = null,
+    /** "Mijn rij", voor het aantal titels en "Rij leegmaken" (Apple: `VeyraNowSettingsView` > Mijn rij). */
+    nowQueue: com.veyra.windows.data.personal.NowQueueStore? = null,
     updater: UpdateController,
     trakt: TraktController,
     simkl: SimklController,
@@ -183,6 +185,8 @@ fun SettingsScreen(
     var page by remember { mutableStateOf<SettingsPage?>(null) }
     var memoryRevision by remember { mutableIntStateOf(0) }
     val memoryEntries = remember(watchMemory, personalVersion, memoryRevision) { watchMemory?.all().orEmpty() }
+    var queueRevision by remember { mutableIntStateOf(0) }
+    val queueEntries = remember(nowQueue, personalVersion, queueRevision) { nowQueue?.all().orEmpty() }
     var searchQuery by remember { mutableStateOf("") }
     LaunchedEffect(openPrivacyRequest) {
         if (openPrivacyRequest > 0) {
@@ -753,6 +757,31 @@ fun SettingsScreen(
                                     text = "Volgende uit je rij als kaart tonen",
                                     selected = settings.showNowQueue,
                                     onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Mijn rij",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (queueEntries.isEmpty()) "Je rij is leeg." else "${queueEntries.size} titel(s) in je rij.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            if (queueEntries.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                VeyraButton(
+                                    text = "Rij leegmaken",
+                                    prominent = false,
+                                    onClick = {
+                                        nowQueue?.clear()
+                                        queueRevision += 1
+                                        onPersonalChange()
+                                    },
                                 )
                             }
                             Spacer(Modifier.height(12.dp))
