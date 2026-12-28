@@ -127,6 +127,7 @@ import com.veyra.windows.ui.screens.MusicVideosScreen
 import com.veyra.windows.ui.screens.OfficialCollectionScreen
 import com.veyra.windows.ui.screens.PlaceholderScreen
 import com.veyra.windows.ui.screens.SociaalScreen
+import com.veyra.windows.ui.screens.PersonDetailScreen
 import com.veyra.windows.ui.screens.PlayerScreen
 import com.veyra.windows.ui.screens.PodcastMiniBar
 import com.veyra.windows.ui.screens.PodcastsScreen
@@ -355,6 +356,8 @@ fun VeyraRoot(
     var openCollectionId by remember { mutableStateOf<String?>(null) }
     // De officiële TMDB-filmreeks die op dat moment open staat ("Alles" in de Filmreeks-rij).
     var openOfficialCollection by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    // De persoonspagina die op dat moment open staat (castrij → Apple's `PersonDetailView`).
+    var openPerson by remember { mutableStateOf<Pair<Int, String>?>(null) }
     // De pagina van een streamingdienst (vanaf de dienstenrij op Home). Blijft open onder een
     // titelpagina, zodat Terug vanaf die titel terugkeert naar de dienst, zoals Apple's stapel.
     var openStreamingProvider by remember { mutableStateOf<StreamingProvider?>(null) }
@@ -452,6 +455,7 @@ fun VeyraRoot(
         librarySeries = null
         selection = null
         openOfficialCollection = null
+        openPerson = null
         detail = it
     }
     val openSettings: () -> Unit = {
@@ -535,7 +539,10 @@ fun VeyraRoot(
     LaunchedEffect(privacyLocked, privacyGate.store.state) {
         if (privacyLocked) {
             detail?.let { if (privacyGate.hidesItem(it)) detail = null }
-            if (detail == null) openOfficialCollection = null
+            if (detail == null) {
+                openOfficialCollection = null
+                openPerson = null
+            }
             openCollectionId?.let { if (privacyGate.isCollectionHidden(it)) openCollectionId = null }
             selection?.let { target ->
                 if (privacyGate.isTitleHidden(target.title) || privacyGate.isTitleHidden(target.query.title)) {
@@ -556,6 +563,7 @@ fun VeyraRoot(
         librarySeries = null
         openCollectionId = null
         openOfficialCollection = null
+        openPerson = null
         openStreamingProvider = null
     }
 
@@ -572,6 +580,7 @@ fun VeyraRoot(
             // De reekspagina die vanaf een titelpagina is geopend sluit eerst; de titelpagina
             // eronder blijft staan (zoals Apple's navigatiestapel).
             openOfficialCollection != null -> { openOfficialCollection = null; true }
+            openPerson != null -> { openPerson = null; true }
             detail != null -> { detail = null; true }
             openStreamingProvider != null -> { openStreamingProvider = null; true }
             openCollectionId != null -> { openCollectionId = null; true }
@@ -593,7 +602,7 @@ fun VeyraRoot(
     // De terugknop in de knoppenrij verschijnt zodra er iets te sluiten valt: een subscherm, een
     // collectie, een detail of een andere bestemming dan Home (Apple: `MacChromeBar.backButton`).
     val canGoBack = selection != null || librarySeries != null || detail != null ||
-        openOfficialCollection != null || openStreamingProvider != null || openCollectionId != null ||
+        openOfficialCollection != null || openPerson != null || openStreamingProvider != null || openCollectionId != null ||
         destination != VeyraDestination.Home
 
     VeyraTheme(fontScale = settings.textSize.scale) {
@@ -804,6 +813,15 @@ fun VeyraRoot(
                                 onPersonalChange = personalChanged,
                                 privacy = privacyGate,
                             )
+                            openPerson != null -> PersonDetailScreen(
+                                personId = openPerson!!.first,
+                                name = openPerson!!.second,
+                                client = client,
+                                onBack = { openPerson = null },
+                                onOpenItem = openItem,
+                                privacy = privacyGate,
+                                watchedKeys = watchedStatusKeys,
+                            )
                             selectedItem != null -> DetailScreen(
                                 item = selectedItem,
                                 accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
@@ -846,6 +864,7 @@ fun VeyraRoot(
                                     seriesContext = SeriesContext(seriesItem, episodes)
                                 },
                                 onOpenOfficialCollection = { id, name -> openOfficialCollection = id to name },
+                                onOpenPerson = { person -> openPerson = person.id to person.name },
                                 privacy = privacyGate,
                                 watchedStatusKeys = watchedStatusKeys,
                             )

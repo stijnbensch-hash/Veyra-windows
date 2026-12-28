@@ -409,6 +409,117 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
  * uit Info.plist); een eigen sleutel in Instellingen gaat daarvóór. Alleen lezen; er wordt niets naar
  * de kijker teruggeschreven.
  */
+/** De persoon achter een castkaart (Apple: `TMDBPersonDetails`). */
+data class PersonDetails(
+    val id: Int,
+    val name: String,
+    val biography: String?,
+    val profileUrl: String?,
+    val birthday: String?,
+    val deathday: String?,
+    val placeOfBirth: String?,
+    val knownForDepartment: String?,
+) {
+    /** Leeftijd (of leeftijd bij overlijden) uit `birthday`/`deathday` ("yyyy-MM-dd"); `null` als die ontbreekt. */
+    val age: Int? get() {
+        val birth = parseDay(birthday) ?: return null
+        val end = parseDay(deathday) ?: LocalDate.now()
+        return java.time.Period.between(birth, end).years
+    }
+
+    private fun parseDay(raw: String?): LocalDate? = runCatching {
+        val text = raw?.trim()?.takeIf { it.length >= 10 } ?: return null
+        LocalDate.parse(text.take(10))
+    }.getOrNull()
+}
+
+/** Eén titel uit de filmografie van een persoon (Apple: `TMDBPersonCredit`): film of serie, rol of functie. */
+data class PersonCredit(
+    val id: Int,
+    val isMovie: Boolean,
+    val title: String,
+    val character: String?,
+    val job: String?,
+    val posterPath: String?,
+    val date: String?,
+    val voteAverage: Double?,
+    val voteCount: Int?,
+    val popularity: Double?,
+    val genreIds: List<Int> = emptyList(),
+) {
+    val year: String? get() = date?.takeIf { it.length >= 4 }?.take(4)?.takeIf { it.all(Char::isDigit) }
+    /** Rol als acteur, anders de crewfunctie (regisseur, producer, ...). */
+    val roleLabel: String? get() = character?.takeIf { it.isNotBlank() } ?: job?.takeIf { it.isNotBlank() }
+    val posterUrl: String? get() = TmdbImages.url(posterPath, 342)
+
+    fun toCatalogItem(): CatalogItem = CatalogItem(
+        id = id,
+        kind = if (isMovie) MediaKind.Movie else MediaKind.Series,
+        title = title,
+        overview = "",
+        posterPath = posterPath,
+        backdropPath = null,
+        year = year,
+        rating = voteAverage?.takeIf { it > 0.0 },
+        genreIds = genreIds,
+        releaseDate = date,
+    )
+}
+
+@Serializable
+private data class TmdbPersonDetailsDto(
+    val id: Int = 0,
+    val name: String? = null,
+    val biography: String? = null,
+    val profile_path: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    val place_of_birth: String? = null,
+    val known_for_department: String? = null,
+)
+
+@Serializable
+private data class TmdbCombinedCreditsDto(
+    val cast: List<TmdbPersonCreditDto> = emptyList(),
+    val crew: List<TmdbPersonCreditDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbPersonCreditDto(
+    val id: Int = 0,
+    val media_type: String? = null,
+    val title: String? = null,
+    val name: String? = null,
+    val character: String? = null,
+    val job: String? = null,
+    val poster_path: String? = null,
+    val release_date: String? = null,
+    val first_air_date: String? = null,
+    val vote_average: Double? = null,
+    val vote_count: Int? = null,
+    val popularity: Double? = null,
+    val genre_ids: List<Int> = emptyList(),
+) {
+    fun toCredit(): PersonCredit? {
+        val movie = media_type == "movie" || (media_type == null && title != null)
+        val display = (if (movie) title ?: name else name ?: title)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val date = if (movie) release_date ?: first_air_date else first_air_date ?: release_date
+        return PersonCredit(
+            id = id,
+            isMovie = movie,
+            title = display,
+            character = character?.trim()?.takeIf { it.isNotEmpty() },
+            job = job?.trim()?.takeIf { it.isNotEmpty() },
+            posterPath = poster_path?.trim()?.takeIf { it.isNotEmpty() },
+            date = date?.trim()?.takeIf { it.isNotEmpty() },
+            voteAverage = vote_average?.takeIf { it > 0.0 },
+            voteCount = vote_count,
+            popularity = popularity,
+            genreIds = genre_ids,
+        )
+    }
+}
+
 class TmdbClient(
     private val token: String,
     private val language: String = "nl-NL",
@@ -723,6 +834,63 @@ class TmdbClient(
                     },
                 )
             }
+        }.getOrDefault(emptyList())
+    }
+
+
+    /**
+     * Persoon voor de persoonspagina (Apple: `PersonService.details`). Zonder Nederlandse biografie
+     * valt hij terug op de Engelse, want TMDB vertaalt die niet voor iedereen.
+     */
+    suspend fun personDetails(id: Int): PersonDetails? {
+        if (id <= 0) return null
+        val path = "person/$id"
+        fun parse(body: String): PersonDetails? = runCatching {
+            val dto = json.decodeFromString<TmdbPersonDetailsDto>(body)
+            val name = dto.name?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            PersonDetails(
+                id = dto.id.takeIf { it > 0 } ?: id,
+                name = name,
+                biography = dto.biography?.trim()?.takeIf { it.isNotEmpty() },
+                profileUrl = TmdbImages.url(dto.profile_path, 632),
+                birthday = dto.birthday?.trim()?.takeIf { it.isNotEmpty() },
+                deathday = dto.deathday?.trim()?.takeIf { it.isNotEmpty() },
+                placeOfBirth = dto.place_of_birth?.trim()?.takeIf { it.isNotEmpty() },
+                knownForDepartment = dto.known_for_department?.trim()?.takeIf { it.isNotEmpty() },
+            )
+        }.getOrNull()
+        val localized = runCatching { parse(get(path, emptyMap())) }.getOrNull()
+        if (localized?.biography != null) return localized
+        val english = runCatching { parse(get(path, mapOf("language" to "en-US"))) }.getOrNull()
+        return when {
+            localized == null -> english
+            english == null -> localized
+            else -> localized.copy(
+                biography = english.biography,
+                profileUrl = localized.profileUrl ?: english.profileUrl,
+                birthday = localized.birthday ?: english.birthday,
+                deathday = localized.deathday ?: english.deathday,
+                placeOfBirth = localized.placeOfBirth ?: english.placeOfBirth,
+                knownForDepartment = localized.knownForDepartment ?: english.knownForDepartment,
+            )
+        }
+    }
+
+    /**
+     * De volledige filmografie van een persoon (Apple: `PersonService.combinedCredits`): cast gaat
+     * vóór crew op titel-id + soort (één titel kan twee keer voorkomen), nieuwste datum eerst.
+     */
+    suspend fun personCredits(id: Int): List<PersonCredit> {
+        if (id <= 0) return emptyList()
+        return runCatching {
+            val dto = json.decodeFromString<TmdbCombinedCreditsDto>(get("person/$id/combined_credits", emptyMap()))
+            val seen = HashSet<String>()
+            val merged = ArrayList<PersonCredit>()
+            for (credit in (dto.cast + dto.crew).mapNotNull { it.toCredit() }) {
+                val key = "${if (credit.isMovie) "movie" else "tv"}-${credit.id}"
+                if (seen.add(key)) merged.add(credit)
+            }
+            merged.sortedByDescending { it.date.orEmpty() }
         }.getOrDefault(emptyList())
     }
 

@@ -173,6 +173,8 @@ fun DetailScreen(
     progressStore: WatchProgressStore? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); leeg of null valt terug op de geschiedenis. */
     watchedStatusKeys: Set<String>? = null,
+    /** Opent de persoonspagina van een castkaart (Apple: `CastRow` → `PersonDetailView`). */
+    onOpenPerson: ((CastPerson) -> Unit)? = null,
 ) {
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
@@ -373,6 +375,7 @@ fun DetailScreen(
             artwork = artwork,
             history = history,
             watchedStatusKeys = watchedStatusKeys,
+            onOpenPerson = onOpenPerson,
             randomEpisode = { seasons -> pickRandomEpisode(client, item.id, seasons) },
             logoUrl = logoUrl,
             mdbScores = mdbScores,
@@ -610,7 +613,7 @@ fun DetailScreen(
                 Spacer(Modifier.height(22.dp))
             }
         }
-        CastRowSection(cast = cast)
+        CastRowSection(cast = cast, onOpenPerson = onOpenPerson)
         if (cast.isNotEmpty()) {
             Spacer(Modifier.height(22.dp))
         }
@@ -669,7 +672,7 @@ private fun WatchedBadge(text: String = "Bekeken") {
 
 /** De cast-rij boven "Vergelijkbaar" (Apple: `CastRow`): portretten van 84 dp met naam en rol. */
 @Composable
-private fun CastRowSection(cast: List<CastPerson>) {
+private fun CastRowSection(cast: List<CastPerson>, onOpenPerson: ((CastPerson) -> Unit)? = null) {
     if (cast.isEmpty()) return
     VeyraSectionTitle("Cast")
     Row(
@@ -678,7 +681,9 @@ private fun CastRowSection(cast: List<CastPerson>) {
     ) {
         cast.forEach { person ->
             Column(
-                modifier = Modifier.width(108.dp),
+                modifier = Modifier
+                    .width(108.dp)
+                    .then(if (onOpenPerson != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable { onOpenPerson(person) } else Modifier),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CastPortrait(person)
@@ -868,6 +873,7 @@ private fun SeriesDetailPage(
     artwork: ArtworkOverrideStore?,
     history: WatchHistoryStore,
     watchedStatusKeys: Set<String>?,
+    onOpenPerson: ((CastPerson) -> Unit)?,
     randomEpisode: suspend (List<SeriesSeason>) -> SeriesEpisode?,
     logoUrl: String?,
     mdbScores: MdbScores?,
@@ -1027,7 +1033,7 @@ private fun SeriesDetailPage(
                             watchedKeys = watchedKeys,
                         )
                     }
-                    CastRowSection(cast = cast)
+                    CastRowSection(cast = cast, onOpenPerson = onOpenPerson)
                     if (cast.isNotEmpty()) Spacer(Modifier.height(4.dp))
                     ReviewsSection(reviews = reviews)
                     if (reviews.isNotEmpty()) Spacer(Modifier.height(4.dp))
