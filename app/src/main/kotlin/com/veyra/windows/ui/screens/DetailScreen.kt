@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.runtime.Composable
@@ -89,7 +91,6 @@ import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
-import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -195,13 +196,15 @@ fun DetailScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        // Apple's titelpagina begint met een schermvullende backdrop waar de clearlogo en de
-        // ronde terugknop overheen liggen; de rest van de pagina staat eronder op de paginamarge.
+        // Apple's titelpagina: het achtergrondbeeld staat bovenaan en loopt 120 punten door onder
+        // zijn vak, waar het in de pagina vervaagt (Apple: `backdrop` + `veyraHeroBackdropBlend`).
+        // Titel, cijfers en tekst staan in een eigen kolom dááronder, op die uitvloeiende staart.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -210,123 +213,109 @@ fun DetailScreen(
             RemoteImage(
                 url = item.backdropUrl(),
                 contentDescription = item.title,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(500.dp)
+                    .align(Alignment.Center),
                 contentScale = ContentScale.Crop,
             )
+            // Het beeld dooft onderaan uit in de paginagloed (Apple's 5-stop masker).
             Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF070B11).copy(alpha = 0.30f),
-                            Color.Transparent,
-                            Color(0xFF070B11).copy(alpha = 0.92f),
+                Modifier
+                    .fillMaxWidth()
+                    .height(500.dp)
+                    .align(Alignment.Center)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.Transparent,
+                                VeyraColors.background.copy(alpha = 0.15f),
+                                VeyraColors.background.copy(alpha = 0.70f),
+                                VeyraColors.background,
+                            ),
                         ),
                     ),
-                ),
             )
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF070B11).copy(alpha = 0.55f), Color.Transparent, Color.Transparent),
-                    ),
-                ),
-            )
-            VeyraBackButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(24.dp),
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = ScreenPadding, end = ScreenPadding, bottom = 26.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    VeyraPill(
-                        text = if (item.kind == MediaKind.Movie) "FILM" else "SERIE",
-                        color = VeyraColors.cyan,
-                    )
-                    item.year?.let { year ->
-                        // Apple's `veyraYearStyle` op de Mac: jaar in cyaan, 18 punten medium.
-                        Text(
-                            text = year,
-                            color = VeyraColors.cyan.copy(alpha = 0.85f),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    if (watched) {
-                        VeyraPill(text = "GEZIEN", color = VeyraColors.green)
-                    }
-                    item.rating?.let { rating ->
-                        VeyraPill(text = "★ ${formatRating(rating)}", color = VeyraColors.amber)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                val logo = logoUrl
-                if (logo != null) {
-                    RemoteImage(
-                        url = logo,
-                        contentDescription = item.title,
-                        modifier = Modifier.width(360.dp).height(110.dp),
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.BottomStart,
-                    )
-                } else {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.h1,
-                        color = Color.White,
-                    )
-                }
-            }
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-        Spacer(Modifier.height(16.dp))
-        // De genres in cyaan, zoals Apple's `VeyraGenreLine`: hooguit drie, gescheiden door " · ".
-        val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
-        if (genreLine.isNotBlank()) {
-            Text(
-                text = genreLine,
-                color = VeyraColors.cyan,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-        val scores = mdbScores
-        if (scores != null && (scores.chips.isNotEmpty() || (scores.tmdb == null && item.rating != null))) {
-            MdbScoresRow(scores = scores, fallbackTmdbRating = item.rating)
-            Spacer(Modifier.height(12.dp))
-        }
-        if (item.overview.isNotBlank()) {
-            Text(
-                text = item.overview,
-                style = MaterialTheme.typography.body1,
-                color = VeyraColors.secondary,
-                lineHeight = 22.sp,
-            )
-        } else {
-            Text(
-                text = "TMDB heeft nog geen omschrijving in deze taal.",
-                style = MaterialTheme.typography.body1,
-                color = VeyraColors.secondary,
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina):
-        // Afspelen/Selecteer bron, dan favoriet, kijklijst en delen als ronde glasknoppen.
+            val logo = logoUrl
+            if (logo != null) {
+                RemoteImage(
+                    url = logo,
+                    contentDescription = item.title,
+                    modifier = Modifier
+                        .width(if (item.kind == MediaKind.Movie) 320.dp else 360.dp)
+                        .height(80.dp),
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomStart,
+                )
+            } else {
+                Text(
+                    text = item.title,
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            // Cijfers van IMDb, TMDB, Tomatometer, Metacritic, Trakt, Popcornmeter, Letterboxd en
+            // MAL als icoon+cijfer-rij (Apple: `MetadataRatingsView`), direct onder de clearlogo.
+            MetadataRatingsRow(scores = mdbScores, fallbackTmdbRating = item.rating)
+
+            // Het jaar in cyaan en de bekeken-badge (Apple: `veyraYearStyle` + `VeyraWatchedBadge`).
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item.year?.let { year ->
+                    Text(
+                        text = year,
+                        color = VeyraColors.cyan.copy(alpha = 0.85f),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (watched) {
+                    WatchedBadge()
+                }
+            }
+
+            // De genres in cyaan, zoals Apple's `VeyraGenreLine`: hooguit drie, gescheiden door " · ".
+            val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
+            if (genreLine.isNotBlank()) {
+                Text(
+                    text = genreLine,
+                    color = VeyraColors.cyan,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (item.overview.isNotBlank()) {
+                Text(
+                    text = item.overview,
+                    style = MaterialTheme.typography.body1,
+                    color = VeyraColors.secondary,
+                )
+            } else {
+                Text(
+                    text = "Geen Nederlandse beschrijving beschikbaar.",
+                    style = MaterialTheme.typography.body1,
+                    color = VeyraColors.secondary,
+                )
+            }
+
+            // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina).
         DetailActionBar(
             item = item,
             enabledAccountCount = enabled.size,
@@ -432,31 +421,32 @@ fun DetailScreen(
         val visibleSimilar = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key }
         if (visibleSimilar.isNotEmpty()) {
             Spacer(Modifier.height(28.dp))
-            VeyraSectionTitle("Soortgelijke titels")
+            VeyraSectionTitle("Vergelijkbaar")
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(38.dp),
             ) {
-                visibleSimilar.take(12).forEach { similar ->
+                visibleSimilar.take(18).forEach { similar ->
                     PosterCard(
                         item = similar,
                         onClick = { onOpenItem(similar) },
-                        modifier = Modifier.width(PosterCardWidth),
+                        modifier = Modifier.width(130.dp),
                         genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "TMDB-id: ${item.id}",
-            color = VeyraColors.faint,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
         Spacer(Modifier.height(ScreenPadding))
         }
+    }
+        // De ronde terugknop zweeft linksboven over de pagina (Apple: `.overlay` + `ignoresSafeArea`).
+        VeyraBackButton(
+            onClick = onBack,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = 50.dp),
+        )
     }
 }
 
@@ -506,9 +496,10 @@ private fun DetailActionBar(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (item.kind == MediaKind.Movie) {
             VeyraButton(
-                text = if (enabledAccountCount == 0) "Mediaservers beheren" else "Afspelen",
+                text = if (enabledAccountCount == 0) "Mediaservers beheren" else "Play",
                 onClick = { if (enabledAccountCount == 0) onOpenSettings() else onSelectSources() },
-                modifier = Modifier.widthIn(min = 240.dp).width(360.dp),
+                modifier = Modifier.fillMaxWidth(),
+                icon = if (enabledAccountCount == 0) null else Icons.Filled.PlayArrow,
             )
         }
         Row(
@@ -553,6 +544,90 @@ private fun DetailActionBar(
                 )
             }
         }
+    }
+}
+
+/**
+ * De cijferrij onder de clearlogo zoals Apple's `MetadataRatingsView`: voor elke bron het icoon
+ * (hier een monogram, want Veyra Windows heeft geen merken-icons) en het cijfer in vette,
+ * afgeronde cijfers. Volgorde en opmaak als Apple: IMDb, TMDB, Tomatometer, Metacritic, Trakt,
+ * Popcornmeter, Letterboxd, MAL; percentages met "%", de rest met één decimaal.
+ */
+@Composable
+private fun MetadataRatingsRow(scores: MdbScores?, fallbackTmdbRating: Double?) {
+    data class Entry(val monogram: String, val color: Color, val value: String)
+    val entries = buildList {
+        scores?.imdb?.let { add(Entry("IM", Color(0xFFF5C518), MdbScores.rating(it))) }
+        (scores?.tmdb ?: fallbackTmdbRating)?.let { add(Entry("TM", Color(0xFF01B4E4), MdbScores.rating(it))) }
+        scores?.tomatometer?.let { add(Entry("RT", Color(0xFFFA320A), "$it%")) }
+        scores?.metacritic?.let { add(Entry("MC", Color.White, "$it")) }
+        scores?.trakt?.let { add(Entry("TR", Color(0xFFED1C24), MdbScores.rating(it))) }
+        scores?.popcornmeter?.let { add(Entry("PM", Color(0xFFFF8A00), "$it%")) }
+        scores?.letterboxd?.let { add(Entry("LB", Color(0xFF00E054), MdbScores.rating(it))) }
+        scores?.mal?.let { add(Entry("MA", Color(0xFF2E51A2), MdbScores.rating(it))) }
+    }
+    if (entries.isEmpty()) return
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        entries.forEach { entry ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(VeyraColors.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = entry.monogram,
+                        color = entry.color,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = entry.value,
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** De "Bekeken"-badge naast het jaar (Apple: `VeyraWatchedBadge` in cyaan met een vinkje). */
+@Composable
+private fun WatchedBadge() {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(VeyraColors.surface)
+            .border(1.dp, VeyraColors.cyan.copy(alpha = 0.9f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Check,
+            contentDescription = null,
+            tint = VeyraColors.cyan,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = "Bekeken",
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }
 
