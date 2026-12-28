@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.artwork.ArtworkLanguage
 import com.veyra.windows.data.artwork.ArtworkTitleDisplay
 import com.veyra.windows.data.MediaKind
@@ -221,6 +222,9 @@ fun SettingsScreen(
     var restorePath by remember { mutableStateOf("") }
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmClearHistory by remember { mutableStateOf(false) }
+    var historyMessage by remember { mutableStateOf<String?>(null) }
+    var historyRevision by remember { mutableStateOf(0) }
+    var confirmClearTrakt by remember { mutableStateOf(false) }
     var backupTick by remember { mutableIntStateOf(0) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
     val backups = remember(backupTick, personalVersion, backupManager) { backupManager.backups() }
@@ -1403,18 +1407,65 @@ fun SettingsScreen(
                         // bevestiging), na de cache. Verder kijken en de geschiedenis op Home
                         // verversen meteen via onPersonalChange.
                         Card("Kijkgeschiedenis") {
+                            val count = historyRevision.let { historyStore.count() }
                             Text(
-                                text = "Op dit apparaat staan ${historyStore.count()} kijkbeurten. Wissen haalt ze hier weg; wat al naar Trakt of Kronix ging blijft daar staan.",
+                                text = "Op dit apparaat staan $count kijkbeurten. Wissen haalt ze hier weg; wat al naar Trakt of Kronix ging blijft daar staan.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 VeyraButton(
+                                    text = "Exporteer kijkgeschiedenis",
+                                    prominent = false,
+                                    onClick = {
+                                        val file = AppPaths.dataDir().resolve("Veyra-kijkgeschiedenis.jsonl")
+                                        runCatching {
+                                            file.parent?.let { java.nio.file.Files.createDirectories(it) }
+                                            java.nio.file.Files.writeString(file, historyStore.exportJsonLines())
+                                        }.fold(
+                                            onSuccess = { historyMessage = "Bewaard als ${file.fileName}" },
+                                            onFailure = { historyMessage = "Bewaren lukte niet. Controleer of de schijf schrijfbaar is." },
+                                        )
+                                    },
+                                )
+                                VeyraButton(
+                                    text = "Importeer kijkgeschiedenis…",
+                                    prominent = false,
+                                    onClick = {
+                                        val chosen = runCatching {
+                                            val chooser = javax.swing.JFileChooser()
+                                            chooser.dialogTitle = "Kies een kijkgeschiedenisbestand (.jsonl)"
+                                            if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                                chooser.selectedFile
+                                            } else {
+                                                null
+                                            }
+                                        }.getOrNull() ?: return@VeyraButton
+                                        val text = runCatching { chosen.readText() }.getOrNull()
+                                        if (text.isNullOrEmpty()) {
+                                            historyMessage = "Dit bestand kon niet worden gelezen."
+                                        } else {
+                                            val added = historyStore.importJsonLines(text)
+                                            historyMessage = if (added > 0) {
+                                                "$added kijkbeurten geïmporteerd."
+                                            } else {
+                                                "Niets nieuws gevonden in dit bestand."
+                                            }
+                                            historyRevision += 1
+                                            if (added > 0) onPersonalChange()
+                                        }
+                                    },
+                                )
+                                VeyraButton(
                                     text = "Wis kijkgeschiedenis op dit apparaat",
                                     prominent = false,
                                     onClick = { confirmClearHistory = true },
                                 )
+                            }
+                            historyMessage?.let { message ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(message, color = VeyraColors.green, fontSize = 12.sp)
                             }
                             if (confirmClearHistory) {
                                 Spacer(Modifier.height(8.dp))
@@ -1430,6 +1481,7 @@ fun SettingsScreen(
                                         onClick = {
                                             historyStore.clear()
                                             confirmClearHistory = false
+                                            historyRevision += 1
                                             onPersonalChange()
                                         },
                                     )
@@ -1437,6 +1489,37 @@ fun SettingsScreen(
                                         text = "Annuleren",
                                         prominent = false,
                                         onClick = { confirmClearHistory = false },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            VeyraButton(
+                                text = "Wis geïmporteerde Trakt-gegevens",
+                                prominent = false,
+                                onClick = { confirmClearTrakt = true },
+                            )
+                            if (confirmClearTrakt) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Wat uit Trakt is binnengehaald wissen? Wat op dit apparaat is gekeken blijft staan.",
+                                    color = VeyraColors.secondary,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    VeyraButton(
+                                        text = "Ja, wissen",
+                                        onClick = {
+                                            historyStore.removeTraktImported()
+                                            confirmClearTrakt = false
+                                            historyRevision += 1
+                                            onPersonalChange()
+                                        },
+                                    )
+                                    VeyraButton(
+                                        text = "Annuleren",
+                                        prominent = false,
+                                        onClick = { confirmClearTrakt = false },
                                     )
                                 }
                             }

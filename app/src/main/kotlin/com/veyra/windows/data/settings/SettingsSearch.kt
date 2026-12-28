@@ -184,6 +184,7 @@ object SettingsSearch {
                 "Cache", "Kijkgeschiedenis", "Synchroniseer via iCloud",
                 "Deel kijkvoortgang via je mediaserver", "Technische afspeelmetingen bijhouden",
                 "Afbeeldingscache", "Afbeeldingscache wissen", "Wis kijkgeschiedenis op dit apparaat", "Persoonlijk",
+                "Exporteer kijkgeschiedenis", "Importeer kijkgeschiedenis", "Wis geïmporteerde Trakt-gegevens",
             ),
         )
         page(

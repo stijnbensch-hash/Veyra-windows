@@ -65,6 +65,11 @@ class WatchHistoryStore(
         prettyPrint = true
         encodeDefaults = true
     }
+    /** Eén regel per kijkbeurt voor het export-/importbestand (Apple: JSON Lines). */
+    private val lineJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
     private val events: MutableList<WatchEvent> = load().toMutableList()
 
     private fun load(): List<WatchEvent> = runCatching {
@@ -230,6 +235,54 @@ class WatchHistoryStore(
         events.clear()
         events.addAll(clean)
         save()
+    }
+
+    /** De hele geschiedenis als JSON-regels, één kijkbeurt per regel (Apple: `exportJSONLines`). */
+    @Synchronized
+    fun exportJsonLines(): String = events.joinToString("\n") { lineJson.encodeToString(it) }
+
+    /**
+     * Leest een eerder geëxporteerd bestand met JSON-regels (Apple: `importJSONLines`). Bekende
+     * kijkbeurten worden overgeslagen; wat binnenkomt telt als import en gaat nooit naar Trakt.
+     * Geeft het aantal toegevoegde kijkbeurten terug.
+     */
+    @Synchronized
+    fun importJsonLines(text: String): Int {
+        if (text.isBlank()) return 0
+        val knownIds = events.map { it.id }.toMutableSet()
+        val contentAt = events.map { "${it.contentId}@${it.startedAt}" }.toMutableSet()
+        val fresh = ArrayList<WatchEvent>()
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val parsed = runCatching { lineJson.decodeFromString<WatchEvent>(line) }.getOrNull() ?: continue
+            if (parsed.id.isBlank() || parsed.title.isBlank() || parsed.contentId.isBlank()) continue
+            if (!knownIds.add(parsed.id)) continue
+            if (!contentAt.add("${parsed.contentId}@${parsed.startedAt}")) continue
+            fresh.add(
+                parsed.copy(
+                    source = "import",
+                    syncedToTrakt = true,
+                    syncedToKronix = true,
+                ),
+            )
+        }
+        if (fresh.isEmpty()) return 0
+        events.addAll(fresh)
+        events.sortByDescending { it.startedAt }
+        while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)
+        save()
+        return fresh.size
+    }
+
+    /** Wist alleen wat uit Trakt is binnengehaald; wat op dit apparaat is gekeken blijft staan. */
+    @Synchronized
+    fun removeTraktImported(): Int {
+        val before = events.size
+        events.removeAll { it.source == WatchEvent.SOURCE_TRAKT }
+        val removed = before - events.size
+        if (removed > 0) save()
+        return removed
     }
 
     /** De kijkbeurten per dag, nieuwste dag eerst (Apple: `VeyraHistoryTimeline.days`). */
