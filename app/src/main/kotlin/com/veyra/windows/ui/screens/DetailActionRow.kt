@@ -140,6 +140,8 @@ internal fun DetailActionRow(
     hiddenTitles: HiddenTitlesStore? = null,
     /** Kijkgeheugen ("Volg deze film"/"Volg deze serie", Apple: `VeyraWatchMemory`). */
     watchMemory: WatchMemoryStore? = null,
+    /** "Vergelijkbaar": opent het venster met soortgelijke titels (Apple: `VeyraSimilarAfterWatch.browse`). */
+    onOpenSimilar: (() -> Unit)? = null,
     privacy: PrivacyGate? = null,
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
@@ -234,6 +236,15 @@ internal fun DetailActionRow(
                     hiddenVersion++
                     onPersonalChange()
                 },
+            )
+        }
+        // "Vergelijkbaar" (Apple: `VeyraTitleMenuItems`).
+        if (onOpenSimilar != null) {
+            add(
+                TitleMenuAction(
+                    label = "Vergelijkbaar",
+                    icon = Icons.Filled.Collections,
+                ) { onOpenSimilar() },
             )
         }
         // "Volg deze film"/"Volg deze serie" / "Niet meer volgen" (Apple: `VeyraTitleMenuItems`).

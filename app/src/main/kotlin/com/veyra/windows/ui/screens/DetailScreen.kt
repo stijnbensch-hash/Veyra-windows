@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -63,6 +66,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.CastPerson
 import com.veyra.windows.data.FilmCollection
@@ -161,6 +165,7 @@ fun DetailScreen(
 ) {
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
+    var showSimilar by remember(item.key) { mutableStateOf(false) }
     // De volledige TMDB-gegevens van een film (Apple: `movieDetails` met `runtime`, `overview` en `genres`):
     // de lijst-items van TMDB dragen die niet mee, de detailvraag wel.
     var movieDetails by remember(item.key) { mutableStateOf<CatalogItem?>(null) }
@@ -533,8 +538,53 @@ fun DetailScreen(
                 taste = taste,
                 hiddenTitles = hiddenTitles,
                 watchMemory = watchMemory,
+                onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
                 privacy = privacy,
             )
+            if (showSimilar) {
+                Dialog(onDismissRequest = { showSimilar = false }) {
+                    val dialogShape = RoundedCornerShape(24.dp)
+                    Column(
+                        modifier = Modifier
+                            .width(760.dp)
+                            .height(560.dp)
+                            .clip(dialogShape)
+                            .background(VeyraColors.surface)
+                            .border(1.dp, VeyraFrame.resting, dialogShape)
+                            .padding(20.dp),
+                    ) {
+                        Text(
+                            text = "Vergelijkbaar met ${item.title}",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 120.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            items(similarTitles, key = { it.key }) { similar ->
+                                PosterCard(
+                                    item = similar,
+                                    onClick = {
+                                        showSimilar = false
+                                        onOpenItem(similar)
+                                    },
+                                    modifier = Modifier.width(120.dp),
+                                    genre = HomeLogic.genreLabel(similar.kind, similar.genreIds),
+                                    watched = similar.watchedState(watchedKeys),
+                                    streamAvailable = ShelfSourceIndex.hasSource(similar),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             TraktErrorBanner(trakt = trakt, history = history)
         Spacer(Modifier.height(22.dp))
         // Apple's `VeyraFranchiseRow`: de andere delen van de reeks (deze film zelf hoort er niet
@@ -891,6 +941,7 @@ private fun SeriesDetailPage(
                             taste = taste,
                             hiddenTitles = hiddenTitles,
                             watchMemory = watchMemory,
+                            onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
                             privacy = privacy,
                             seasons = seasons.orEmpty(),
                             randomEpisode = randomEpisode,
