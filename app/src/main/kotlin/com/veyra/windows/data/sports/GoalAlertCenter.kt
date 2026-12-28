@@ -1,0 +1,187 @@
+package com.veyra.windows.data.sports
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.theme.VeyraColors
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+
+/** Eén melding bovenin beeld bij een wedstrijd van een favoriet team (Apple: `VeyraGoalAlertCenter.Toast`). */
+data class GoalAlert(val id: Long, val title: String, val subtitle: String)
+
+/** De zuivere regel die uit twee opeenvolgende scorestanden een melding maakt. */
+object GoalAlertDetector {
+    data class Draft(val title: String, val subtitle: String)
+
+    fun scoreLine(match: SportsMatch, home: Int, away: Int, hideScores: Boolean): String =
+        if (hideScores) "${match.home.name} – ${match.away.name}"
+        else "${match.home.name} $home – $away ${match.away.name}"
+
+    /**
+     * Wat er sinds de vorige ronde gebeurde. `prevPhase`/`prevScore` zijn `null` bij de eerste
+     * waarneming van een wedstrijd: dan wordt alleen de stand onthouden en komt er geen melding.
+     */
+    fun detect(
+        match: SportsMatch,
+        favoriteIds: Set<String>,
+        prevPhase: SportsMatch.Phase?,
+        prevScore: Pair<Int, Int>?,
+        hideScores: Boolean,
+    ): Draft? {
+        val homeFav = match.home.id in favoriteIds
+        val awayFav = match.away.id in favoriteIds
+        if (!homeFav && !awayFav) return null
+        if (prevPhase == null) return null
+        val home = match.homeScore?.trim()?.toIntOrNull()
+        val away = match.awayScore?.trim()?.toIntOrNull()
+        if (prevPhase == SportsMatch.Phase.Scheduled && match.phase == SportsMatch.Phase.Live) {
+            return Draft("Begint nu", match.rankedTitle)
+        }
+        if (prevScore != null && home != null && away != null && match.phase == SportsMatch.Phase.Live) {
+            val homeDelta = home - prevScore.first
+            val awayDelta = away - prevScore.second
+            if (homeDelta > 0 && homeFav) return goal(match, match.home, homeDelta, home, away, hideScores)
+            if (awayDelta > 0 && awayFav) return goal(match, match.away, awayDelta, home, away, hideScores)
+        }
+        if (prevPhase == SportsMatch.Phase.Live && match.phase == SportsMatch.Phase.Finished) {
+            val subtitle = if (home != null && away != null) scoreLine(match, home, away, hideScores) else match.rankedTitle
+            return Draft("Eindstand", subtitle)
+        }
+        return null
+    }
+
+    private fun goal(
+        match: SportsMatch,
+        team: SportsTeam,
+        delta: Int,
+        home: Int,
+        away: Int,
+        hideScores: Boolean,
+    ): Draft {
+        val title = when (match.league.sport) {
+            SportCategory.Football -> "Doelpunt voor ${team.name}"
+            SportCategory.AmericanFootball ->
+                if (delta >= 6) "Touchdown voor ${team.name}" else "Field goal voor ${team.name}"
+            SportCategory.Basketball -> "Score voor ${team.name}"
+        }
+        return Draft(title, scoreLine(match, home, away, hideScores))
+    }
+}
+
+/**
+ * Volgt tijdens het gebruik de wedstrijden van favoriete teams en meldt een doelpunt, touchdown,
+ * begin of eindstand (Apple: `VeyraGoalAlertCenter`). Alleen gewone ESPN-scoreverzoeken; niets
+ * anders gaat de deur uit. De balk staat op de app-root, dus ook boven de speler.
+ */
+class GoalAlertCenter(private val client: EspnSportsClient) {
+    var alert: GoalAlert? by mutableStateOf(null)
+        private set
+
+    private var nextId = 1L
+    private val lastPhases = HashMap<String, SportsMatch.Phase>()
+    private val lastScores = HashMap<String, Pair<Int, Int>>()
+
+    fun dismiss(id: Long) {
+        if (alert?.id == id) alert = null
+    }
+
+    private fun show(draft: GoalAlertDetector.Draft) {
+        alert = GoalAlert(nextId++, draft.title, draft.subtitle)
+    }
+
+    suspend fun run(store: SportsStore) {
+        while (true) {
+            val state = store.state
+            if (!state.goalAlerts) {
+                delay(60_000)
+                continue
+            }
+            val favorites = state.favoriteTeams
+            if (favorites.isEmpty()) {
+                delay(120_000)
+                continue
+            }
+            runCatching { poll(store, state, favorites) }
+            delay(45_000)
+        }
+    }
+
+    private suspend fun poll(store: SportsStore, state: SportsPersistedState, favorites: List<StoredFavoriteTeam>) {
+        val favoriteIds = favorites.mapTo(HashSet()) { it.id }
+        val knownLeagues = favorites.mapNotNull { it.leagueId }.toSet()
+        val namespaces = favorites.mapTo(HashSet()) { it.id.substringBeforeLast(':', missingDelimiterValue = "") }
+        val leagues = store.enabledLeagues().filter { league ->
+            league.id in knownLeagues ||
+                (knownLeagues.isEmpty() && SportsLeague.teamNamespace(league.path) in namespaces)
+        }
+        if (leagues.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val results = coroutineScope {
+            leagues.map { league -> async { runCatching { client.scoreboard(league, now) }.getOrNull() } }.awaitAll()
+        }
+        val matches = results.filterNotNull().flatten()
+            .filter { it.home.id in favoriteIds || it.away.id in favoriteIds }
+            .distinctBy { it.id }
+        var latest: GoalAlertDetector.Draft? = null
+        for (match in matches) {
+            val phase = lastPhases[match.id]
+            val score = lastScores[match.id]
+            val current = match.homeScore?.trim()?.toIntOrNull()?.let { h ->
+                match.awayScore?.trim()?.toIntOrNull()?.let { a -> h to a }
+            }
+            GoalAlertDetector.detect(match, favoriteIds, phase, score, state.hideScores)?.let { latest = it }
+            lastPhases[match.id] = match.phase
+            if (current != null) lastScores[match.id] = current
+        }
+        latest?.let(::show)
+    }
+}
+
+/** De meldingsbalk bovenin (Apple: `veyraGoalAlertOverlay`). Verdwijnt na zes seconden. */
+@Composable
+fun GoalAlertOverlay(center: GoalAlertCenter) {
+    val current = center.alert ?: return
+    LaunchedEffect(current.id) {
+        delay(6_000)
+        center.dismiss(current.id)
+    }
+    Box(
+        modifier = Modifier.fillMaxSize().padding(top = 26.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val shape = RoundedCornerShape(16.dp)
+        Column(
+            modifier = Modifier
+                .clip(shape)
+                .background(Color(0xE6161820), shape)
+                .border(1.5.dp, VeyraColors.cyan, shape)
+                .padding(horizontal = 22.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(current.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(current.subtitle, color = VeyraColors.cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

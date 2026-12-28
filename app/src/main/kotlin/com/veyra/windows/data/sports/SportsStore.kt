@@ -27,6 +27,8 @@ data class SportsPersistedState(
     val enabledLeagueIds: List<String>? = null,
     val extraTeamBadges: Boolean = true,
     val hideScores: Boolean = false,
+    /** Doelpuntmelding tijdens het kijken (Apple: `VeyraGoalAlertCenter.enabledKey`), standaard aan. */
+    val goalAlerts: Boolean = true,
 )
 
 class SportsStore(val path: Path = AppPaths.dataDir().resolve("sports.json")) {
@@ -174,6 +176,10 @@ class SportsStore(val path: Path = AppPaths.dataDir().resolve("sports.json")) {
     fun hideScores(): Boolean = state.hideScores
 
     fun setHideScores(enabled: Boolean) = update { it.copy(hideScores = enabled) }
+
+    fun goalAlerts(): Boolean = state.goalAlerts
+
+    fun setGoalAlerts(enabled: Boolean) = update { it.copy(goalAlerts = enabled) }
 }
 
 /** Het team zoals het in de favorietenlijst bewaard wordt (id + naam + afkorting + logo). */

@@ -288,6 +288,11 @@ fun SportsSettingsSection(
                 selected = state.hideScores,
                 onClick = { store.setHideScores(!state.hideScores) },
             )
+            VeyraChip(
+                text = "Doelpuntmelding tijdens het kijken",
+                selected = state.goalAlerts,
+                onClick = { store.setGoalAlerts(!state.goalAlerts) },
+            )
             if (onToggleHideScoreSpoilers != null) {
                 VeyraChip(
                     text = "Uitslag verbergen tot tik",

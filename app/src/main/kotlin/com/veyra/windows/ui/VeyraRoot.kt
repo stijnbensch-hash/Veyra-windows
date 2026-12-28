@@ -104,6 +104,8 @@ import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceResolver
 import com.veyra.windows.data.search.SearchHistoryStore
 import com.veyra.windows.data.sports.EspnSportsClient
+import com.veyra.windows.data.sports.GoalAlertCenter
+import com.veyra.windows.data.sports.GoalAlertOverlay
 import com.veyra.windows.data.sports.SportsBadgeStore
 import com.veyra.windows.data.sports.SportsHighlight
 import com.veyra.windows.data.sports.SportsMatch
@@ -243,6 +245,8 @@ fun VeyraRoot(
     val iptvStore = remember { IptvStore() }
     val sportsStore = remember { SportsStore() }
     val espnClient = remember { EspnSportsClient() }
+    val goalAlertCenter = remember { GoalAlertCenter(espnClient) }
+    LaunchedEffect(goalAlertCenter) { goalAlertCenter.run(sportsStore) }
     val sportsDbClient = remember { TheSportsDbClient() }
     val sportsBadgeStore = remember { SportsBadgeStore() }
     val sportsTeamDirectory = remember { SportsTeamDirectory(espnClient) }
@@ -1353,6 +1357,7 @@ fun VeyraRoot(
                     onOpenSettings = ::openPrivacySettings,
                 )
             }
+            GoalAlertOverlay(center = goalAlertCenter)
         }
     }
 }
