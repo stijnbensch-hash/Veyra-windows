@@ -18,16 +18,20 @@ object GeneralDisplaySettings {
     var hideEpisodesRemaining by mutableStateOf(false)
     /** Apple: `hideEpisodeSpoilersKey`, standaard uit: beeld en beschrijving van ongeziene afleveringen vervagen. */
     var hideEpisodeSpoilers by mutableStateOf(false)
+    /** Apple: `showReviewsKey`, standaard aan: TMDB-recensies onderaan het detailscherm. */
+    var showReviews by mutableStateOf(true)
 
     fun configure(
         showReleaseYear: Boolean,
         hideTitlesUnderPosters: Boolean,
         hideEpisodesRemaining: Boolean,
         hideEpisodeSpoilers: Boolean,
+        showReviews: Boolean = true,
     ) {
         this.showReleaseYear = showReleaseYear
         this.hideTitlesUnderPosters = hideTitlesUnderPosters
         this.hideEpisodesRemaining = hideEpisodesRemaining
         this.hideEpisodeSpoilers = hideEpisodeSpoilers
+        this.showReviews = showReviews
     }
 }

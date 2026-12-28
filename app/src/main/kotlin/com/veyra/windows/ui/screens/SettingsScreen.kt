@@ -432,6 +432,18 @@ fun SettingsScreen(
                                 selected = settings.hideEpisodeSpoilers,
                                 onClick = { onSave(settings.copy(hideEpisodeSpoilers = !settings.hideEpisodeSpoilers)) },
                             )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "Recensies tonen zet de TMDB-recensies onderaan het detailscherm aan of uit (Apple: Algemeen → Recensies tonen).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = "Recensies tonen",
+                                selected = settings.showReviews,
+                                onClick = { onSave(settings.copy(showReviews = !settings.showReviews)) },
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Meldingen") {

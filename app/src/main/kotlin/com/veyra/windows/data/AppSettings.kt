@@ -88,6 +88,8 @@ data class AppSettings(
     val hideEpisodesRemaining: Boolean = false,
     /** "Afleveringsspoilers verbergen" (Apple: `hideEpisodeSpoilersKey`, standaard uit). */
     val hideEpisodeSpoilers: Boolean = false,
+    /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */
+    val showReviews: Boolean = true,
     /** "Tijdnotatie" (Apple: `VeyraTimeFormat.key`, standaard zoals het apparaat). */
     val timeFormat: TimeFormatStyle = TimeFormatStyle.System,
 )

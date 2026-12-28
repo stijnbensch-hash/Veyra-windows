@@ -736,7 +736,7 @@ private fun CastPortrait(person: CastPerson) {
 /** De recensies van kijkers (Apple: `ReviewsSection`): hooguit zes kaarten, uitklapbaar. */
 @Composable
 private fun ReviewsSection(reviews: List<Review>) {
-    if (reviews.isEmpty()) return
+    if (!GeneralDisplaySettings.showReviews || reviews.isEmpty()) return
     var expanded by remember { mutableStateOf<Set<Int>>(emptySet()) }
     VeyraSectionTitle("Recensies")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
