@@ -46,7 +46,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
@@ -93,7 +92,8 @@ fun SeriesEpisodesScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(ScreenPadding),
+            // Apple's `VeyraSeriesEpisodes`: `.padding(VeyraSeriesMetrics.spacing)`, buiten tvOS 8.
+            .padding(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             VeyraBackButton(onBack)

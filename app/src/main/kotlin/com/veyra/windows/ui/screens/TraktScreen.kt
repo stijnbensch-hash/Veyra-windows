@@ -39,7 +39,6 @@ import com.veyra.windows.data.trakt.TraktList
 import com.veyra.windows.data.trakt.TraktTitle
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -115,8 +114,9 @@ fun TraktScreen(
         if (controller.linked && !controller.library.loaded && !controller.library.loading) controller.loadLibrary()
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    // Apple's lijstpagina's (`VeyraList`): 16 langs de randen, 16 boven en onder.
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         VeyraSectionTitle(
             text = openList?.name ?: "Trakt",
             subtitle = when {
@@ -384,7 +384,7 @@ fun TraktScreen(
                 }
             }
         }
-        Spacer(Modifier.height(ScreenPadding))
+        Spacer(Modifier.height(16.dp))
     }
 }
 

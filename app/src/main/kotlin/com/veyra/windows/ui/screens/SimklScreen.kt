@@ -38,7 +38,6 @@ import com.veyra.windows.data.simkl.SimklEntry
 import com.veyra.windows.data.simkl.SimklTitles
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.ScreenPadding
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -78,8 +77,9 @@ fun SimklScreen(
         if (controller.connected) controller.refreshIfNeeded()
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = ScreenPadding)) {
-        Spacer(Modifier.height(ScreenPadding))
+    // Apple's lijstpagina's (`VeyraList`): 16 langs de randen, 16 boven en onder.
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
         VeyraSectionTitle(
             text = "Simkl",
             subtitle = when {
@@ -196,7 +196,7 @@ private fun SimklRowsList(
     onOpenItem: (CatalogItem) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = ScreenPadding),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         entries.forEach { entry ->
