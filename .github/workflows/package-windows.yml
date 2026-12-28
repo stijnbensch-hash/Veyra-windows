@@ -32,7 +32,7 @@ jobs:
 
       - name: Unit-tests
         shell: pwsh
-        run: .\gradlew.bat --no-daemon :app:test -PveyraBuildNumber=${{ github.run_number }}
+        run: .\gradlew.bat --no-daemon :app:test -PveyraBuildNumber=${{ github.run_number - 10 }}
 
       - name: libmpv (LGPL, x64) ophalen voor de speler
         shell: pwsh
@@ -55,7 +55,7 @@ jobs:
 
       - name: EXE- en MSI-installateur bouwen
         shell: pwsh
-        run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi -PveyraBuildNumber=${{ github.run_number }}
+        run: .\gradlew.bat --no-daemon :app:packageExe :app:packageMsi -PveyraBuildNumber=${{ github.run_number - 10 }}
 
       - name: Controleren dat libmpv in de gebouwde app zit
         shell: pwsh

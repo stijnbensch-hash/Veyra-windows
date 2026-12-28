@@ -12,13 +12,9 @@ class AppInfoTest {
         val build = listOf(File("build.gradle.kts"), File("app/build.gradle.kts")).firstOrNull { it.isFile }
         assertNotNull(build, "build.gradle.kts niet gevonden vanuit de testmap")
         val text = build.readText()
-        val base = Regex("val veyraBaseVersion = \"([^\"]+)\"").find(text)?.groupValues?.get(1)
-        assertNotNull(base, "veyraBaseVersion ontbreekt in ${build.path}")
-        assertEquals(base, AppInfo.VERSION.substringBeforeLast('.'))
-        assertTrue(
-            Regex("""\d+\.\d+\.\d+""").matches(AppInfo.VERSION),
-            "De versie (${AppInfo.VERSION}) is geen driecijferig versienummer",
-        )
+        val match = Regex("""0\.(\d+)\.0""").matchEntire(AppInfo.VERSION)
+        assertNotNull(match, "De versie (${AppInfo.VERSION}) is geen 0.<buildnummer>.0")
+        assertEquals(match.groupValues[1].toInt(), AppInfo.SERIES, "De reeks wijkt af van het buildnummer")
         assertTrue(
             text.contains("packageVersion = veyraVersion"),
             "packageVersion in ${build.path} gebruikt niet veyraVersion",

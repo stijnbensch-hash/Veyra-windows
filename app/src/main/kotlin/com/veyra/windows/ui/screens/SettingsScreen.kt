@@ -724,7 +724,7 @@ fun SettingsScreen(
                     SettingsPage.About -> {
                         Card("Over Veyra") {
                             Text(
-                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me, Simkl en MDBList, podcasts, muziekvideo's, Philips Hue, Kronix, sociaal, uitstraling en geschiedenis) brengt reeks 20 de app gelijk aan Apple's Mac-app op de titelpagina, de spelerbalk, de bronkeuze en Home als Now-pagina: streamingdiensten, Verder kijken, Binnenkort, Aanbevolen voor jou, Meer zoals, Nieuw op je zenders, Nieuw afgelopen 2 weken en Collecties, met poster-tint uit het beeld.",
+                                text = "Veyra voor Windows ${AppInfo.VERSION} (reeks ${AppInfo.SERIES}). Na de eerdere reeksen (catalogus, mediaservers, speler, persoonlijke lijsten en back-up, Live tv, Sport, Privé, verpakking en uitgifte, Trakt, Vraag Veyra en Verras me, Simkl en MDBList, podcasts, muziekvideo's, Philips Hue, Kronix, sociaal, uitstraling en geschiedenis) bracht reeks 20 de app gelijk aan Apple's Mac-app op de titelpagina, de spelerbalk, de bronkeuze en Home als Now-pagina: streamingdiensten, Verder kijken, Binnenkort, Aanbevolen voor jou, Meer zoals, Nieuw op je zenders, Nieuw afgelopen 2 weken en Collecties, met poster-tint uit het beeld. Reeks 21 maakt het instellingenmenu gelijk aan Apple's SettingsView.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -912,7 +912,7 @@ private fun SettingsRoot(
     }
 }
 
-/** De versieregel onderaan, zoals Apple's `versionInformation`: `Veyra 0.20.0 (20)`. */
+/** De versieregel onderaan, zoals Apple's `versionInformation`: `Veyra 0.21.0 (21)`. */
 @Composable
 private fun SettingsVersionInformation(onClick: () -> Unit) {
     Row(
