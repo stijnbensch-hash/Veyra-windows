@@ -119,7 +119,6 @@ import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.VeyraPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -650,19 +649,6 @@ fun PlayerScreen(
                     .padding(top = 10.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (loadedSubtitle != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VeyraPill(text = "ONDERTITEL", color = VeyraColors.cyan)
-                        Text(
-                            text = "${loadedSubtitle?.displayName}${if (settings.subtitleDelaySeconds != 0.0) " · ${formatDelay(settings.subtitleDelaySeconds)}" else ""}",
-                            color = Color.White.copy(alpha = 0.82f),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                }
                 val displayPosition = draggedFraction?.let { it * state.durationSeconds } ?: state.positionSeconds
                 if (request.isLive) {
                     Text(
@@ -712,7 +698,7 @@ fun PlayerScreen(
                             Text(
                                 text = code,
                                 color = VeyraColors.cyan,
-                                fontSize = 22.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                             )
@@ -744,8 +730,14 @@ fun PlayerScreen(
                     }
                     PlayerIconButton("10 seconden terug", Icons.Default.Replay10) { seekBy(-10.0) }
                     PlayerIconButton("10 seconden vooruit", Icons.Default.Forward10) { seekBy(10.0) }
-                    if (onNextEpisode != null && nextEpisodeLabel != null && ended) {
-                        PlayerIconButton("Volgende aflevering", Icons.Default.SkipNext) { onNextEpisode() }
+                    if (onToggleFullscreen != null) {
+                        PlayerIconButton(
+                            description = if (fullscreenToggle) "Volledig scherm sluiten" else "Volledig scherm",
+                            icon = if (fullscreenToggle) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                        ) {
+                            fullscreenToggle = !fullscreenToggle
+                            onToggleFullscreen()
+                        }
                     }
 
                     // Volume: op de Mac regelt het systeem het, op Windows hoort het bij de spelerbalk.
@@ -834,16 +826,6 @@ fun PlayerScreen(
                                     )
                                 }
                             }
-                        }
-                    }
-
-                    if (onToggleFullscreen != null) {
-                        PlayerIconButton(
-                            description = if (fullscreenToggle) "Volledig scherm sluiten" else "Volledig scherm",
-                            icon = if (fullscreenToggle) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        ) {
-                            fullscreenToggle = !fullscreenToggle
-                            onToggleFullscreen()
                         }
                     }
 
@@ -1125,7 +1107,7 @@ private fun PlayerIconButton(
             imageVector = icon,
             contentDescription = description,
             tint = Color.White,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(15.dp),
         )
     }
 }
