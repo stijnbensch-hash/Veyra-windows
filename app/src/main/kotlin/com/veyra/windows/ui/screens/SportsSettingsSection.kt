@@ -61,6 +61,8 @@ fun SportsSettingsSection(
     sportsDb: TheSportsDbClient,
     hideScoreSpoilers: Boolean = false,
     onToggleHideScoreSpoilers: (() -> Unit)? = null,
+    chooseChannelOnTap: Boolean = true,
+    onToggleChooseChannelOnTap: (() -> Unit)? = null,
 ) {
     val state = store.state
     var query by remember { mutableStateOf("") }
@@ -291,6 +293,13 @@ fun SportsSettingsSection(
                     text = "Uitslag verbergen tot tik",
                     selected = hideScoreSpoilers,
                     onClick = onToggleHideScoreSpoilers,
+                )
+            }
+            if (onToggleChooseChannelOnTap != null) {
+                VeyraChip(
+                    text = "Zender kiezen bij tik",
+                    selected = chooseChannelOnTap,
+                    onClick = onToggleChooseChannelOnTap,
                 )
             }
         }

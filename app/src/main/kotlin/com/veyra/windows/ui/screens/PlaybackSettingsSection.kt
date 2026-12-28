@@ -101,6 +101,11 @@ fun PlaybackSettingsSection(
                 selected = settings.similarAfterWatch,
                 onClick = { onSettingsChange(settings.copy(similarAfterWatch = !settings.similarAfterWatch)) },
             )
+            VeyraChip(
+                text = "Intro-kaart voor het afspelen",
+                selected = settings.introCard,
+                onClick = { onSettingsChange(settings.copy(introCard = !settings.introCard)) },
+            )
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

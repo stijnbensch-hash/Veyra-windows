@@ -167,6 +167,10 @@ data class AppSettings(
     val hideEpisodeSpoilers: Boolean = false,
     /** "Uitslag verbergen tot tik" (Apple: `hideScoreSpoilersKey`, standaard uit): stand vervaagt tot een tik. */
     val hideScoreSpoilers: Boolean = false,
+    /** "Zender kiezen bij tik" (Apple: `general.chooseChannelOnTap`, standaard aan): bij sport eerst de zenderkeuze tonen. */
+    val chooseChannelOnTap: Boolean = true,
+    /** "Melding vóór het begin" in minuten (Apple: `reminderLeadMinutes`, 5/10/15/30, standaard 10). */
+    val reminderLeadMinutes: Int = 10,
     /** "Veyra Pulse-badges tonen" (Apple: `pulseBadgesKey`, standaard aan): icoon + tekst in een glazen pil. */
     val showPulseBadges: Boolean = true,
     /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */

@@ -520,6 +520,22 @@ fun SettingsScreen(
                                     onClick = { notifyReminders = !notifyReminders; saved = null },
                                 )
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Melding vóór het begin: hoe lang vooraf Veyra een melding toont (Apple: Veyra Now → Melding vóór het begin).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                listOf(5, 10, 15, 30).forEach { minutes ->
+                                    VeyraChip(
+                                        text = "$minutes minuten",
+                                        selected = settings.reminderLeadMinutes == minutes,
+                                        onClick = { onSave(settings.copy(reminderLeadMinutes = minutes)) },
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
                         SportsSettingsSection(
@@ -529,6 +545,10 @@ fun SettingsScreen(
                             hideScoreSpoilers = settings.hideScoreSpoilers,
                             onToggleHideScoreSpoilers = {
                                 onSave(settings.copy(hideScoreSpoilers = !settings.hideScoreSpoilers))
+                            },
+                            chooseChannelOnTap = settings.chooseChannelOnTap,
+                            onToggleChooseChannelOnTap = {
+                                onSave(settings.copy(chooseChannelOnTap = !settings.chooseChannelOnTap))
                             },
                         )
                         Spacer(Modifier.height(18.dp))
