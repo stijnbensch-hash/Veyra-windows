@@ -2,6 +2,8 @@ package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.settings.VeyraClock
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,7 +100,12 @@ internal fun HomeTvGuideSection(
     rows: List<HomeGuideRow>,
     nowMillis: Long,
     onPlay: (IptvChannel, IptvProgramme?, List<IptvProgramme>) -> Unit,
+    onPlayFromStart: (IptvChannel, IptvProgramme, List<IptvProgramme>) -> Unit,
     onOpenGuide: () -> Unit,
+    favoriteChannelIds: Set<String> = emptySet(),
+    onToggleFavorite: (IptvChannel) -> Unit = {},
+    isFollowing: (String) -> Boolean = { false },
+    onToggleFollow: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (rows.isEmpty()) return
@@ -107,9 +114,36 @@ internal fun HomeTvGuideSection(
         Spacer(Modifier.height(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             rows.forEach { row ->
-                GuideChannelRow(row = row, nowMillis = nowMillis, onPlay = onPlay)
+                GuideChannelRow(
+                    row = row,
+                    nowMillis = nowMillis,
+                    onPlay = onPlay,
+                    onPlayFromStart = onPlayFromStart,
+                    favorite = row.channel.id in favoriteChannelIds,
+                    onToggleFavorite = onToggleFavorite,
+                    isFollowing = isFollowing,
+                    onToggleFollow = onToggleFollow,
+                )
             }
         }
+    }
+}
+
+/** Rechtsklikmenu op een gidskaart (Apple: `channelMenu` / `programmeMenu` in `VeyraHomeTVGuide`). */
+@Composable
+private fun GuideMenu(
+    items: List<Pair<String, () -> Unit>>,
+    content: @Composable () -> Unit,
+) {
+    if (items.isEmpty()) {
+        content()
+        return
+    }
+    ContextMenuArea(
+        items = { items.map { (label, action) -> ContextMenuItem(label, action) } },
+        enabled = true,
+    ) {
+        content()
     }
 }
 
@@ -151,6 +185,11 @@ private fun GuideChannelRow(
     row: HomeGuideRow,
     nowMillis: Long,
     onPlay: (IptvChannel, IptvProgramme?, List<IptvProgramme>) -> Unit,
+    onPlayFromStart: (IptvChannel, IptvProgramme, List<IptvProgramme>) -> Unit,
+    favorite: Boolean,
+    onToggleFavorite: (IptvChannel) -> Unit,
+    isFollowing: (String) -> Boolean,
+    onToggleFollow: (String) -> Unit,
 ) {
     val channel = row.channel
     val placement = remember(channel, row.programmes, nowMillis) {
@@ -171,22 +210,35 @@ private fun GuideChannelRow(
             runCatching { listState.scrollToItem(anchor) }
         }
     }
+    // Apple's `channelMenu`: "Kijk live" en de favoriet aan of uit. "Standaardlogo herstellen" en
+    // "Zender verbergen" kent Windows niet (geen eigen zenderlogo en geen verborgen zender).
+    val channelMenu = buildList {
+        add("Kijk live" to { onPlay(channel, null, row.programmes) })
+        add(
+            (if (favorite) "Uit favorieten verwijderen" else "Aan favorieten toevoegen") to
+                { onToggleFavorite(channel) },
+        )
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        GuideLogoTile(
-            channel = channel,
-            name = name,
-            tint = tint,
-            catchUp = placement.finishedCatchUp,
-            onClick = { onPlay(channel, null, row.programmes) },
-        )
-        if (shown.isEmpty()) {
-            GuideEmptyCard(
-                label = "Geen gidsinformatie",
+        GuideMenu(channelMenu) {
+            GuideLogoTile(
+                channel = channel,
+                name = name,
+                tint = tint,
+                catchUp = placement.finishedCatchUp,
                 onClick = { onPlay(channel, null, row.programmes) },
             )
+        }
+        if (shown.isEmpty()) {
+            GuideMenu(channelMenu) {
+                GuideEmptyCard(
+                    label = "Geen gidsinformatie",
+                    onClick = { onPlay(channel, null, row.programmes) },
+                )
+            }
         } else {
             LazyRow(
                 state = listState,
@@ -200,26 +252,48 @@ private fun GuideChannelRow(
                     val live = programme.start <= nowMillis && programme.end > nowMillis
                     val ended = programme.end <= nowMillis
                     val (startT, endT) = HomeGuideLogic.tint(index, shown.size)
-                    GuideProgrammeCard(
-                        programme = programme,
-                        channelName = name,
-                        live = live,
-                        ended = ended,
-                        nowMillis = nowMillis,
-                        tintStart = guideTint(startT),
-                        tintEnd = guideTint(endT),
-                        onClick = {
-                            if (ended) onPlay(channel, programme, row.programmes)
-                            else onPlay(channel, null, row.programmes)
-                        },
-                    )
+                    // Apple's `programmeMenu`: Terugkijken (afgelopen), Kijk live, Kijk van begin (als
+                    // het archief het lopende programma al kan terugspelen), volgen en favoriet.
+                    val programmeMenu = buildList {
+                        if (ended) add("Terugkijken" to { onPlay(channel, programme, row.programmes) })
+                        add("Kijk live" to { onPlay(channel, null, row.programmes) })
+                        if (HomeGuideLogic.canWatchFromStart(channel, programme, nowMillis)) {
+                            add("Kijk van begin" to { onPlayFromStart(channel, programme, row.programmes) })
+                        }
+                        val following = isFollowing(programme.title)
+                        add(
+                            (if (following) "Niet meer volgen" else "Volg dit programma") to
+                                { onToggleFollow(programme.title) },
+                        )
+                        add(
+                            (if (favorite) "Uit favorieten verwijderen" else "Aan favorieten toevoegen") to
+                                { onToggleFavorite(channel) },
+                        )
+                    }
+                    GuideMenu(programmeMenu) {
+                        GuideProgrammeCard(
+                            programme = programme,
+                            channelName = name,
+                            live = live,
+                            ended = ended,
+                            nowMillis = nowMillis,
+                            tintStart = guideTint(startT),
+                            tintEnd = guideTint(endT),
+                            onClick = {
+                                if (ended) onPlay(channel, programme, row.programmes)
+                                else onPlay(channel, null, row.programmes)
+                            },
+                        )
+                    }
                 }
                 if (placement.behind) {
                     item(key = "behind:${channel.id}") {
-                        GuideEmptyCard(
-                            label = "Geen gidsinformatie",
-                            onClick = { onPlay(channel, null, row.programmes) },
-                        )
+                        GuideMenu(channelMenu) {
+                            GuideEmptyCard(
+                                label = "Geen gidsinformatie",
+                                onClick = { onPlay(channel, null, row.programmes) },
+                            )
+                        }
                     }
                 }
             }

@@ -85,6 +85,21 @@ class HomeGuideLogicTest {
     }
 
     @Test
+    fun canWatchFromStartOnlyForALiveProgrammeWithArchiveAfterTheMinimum() {
+        val live = programme("2026-12-28T12:00", "2026-12-28T13:00", "Nu")
+        // Tien minuten onderweg: het archief kan het programma vanaf het begin terugspelen.
+        assertTrue(HomeGuideLogic.canWatchFromStart(channel(), live, ms("2026-12-28T12:10")))
+        // Net begonnen: gewoon live kijken.
+        assertFalse(HomeGuideLogic.canWatchFromStart(channel(), live, ms("2026-12-28T12:02")))
+        // Afgelopen of nog niet begonnen: geen "Kijk van begin" in het menu.
+        assertFalse(HomeGuideLogic.canWatchFromStart(channel(), live, ms("2026-12-28T13:05")))
+        val later = programme("2026-12-28T14:00", "2026-12-28T15:00", "Straks")
+        assertFalse(HomeGuideLogic.canWatchFromStart(channel(), later, ms("2026-12-28T12:10")))
+        // Zonder archief bij de zender kan het niet.
+        assertFalse(HomeGuideLogic.canWatchFromStart(channel(catchUp = false), live, ms("2026-12-28T12:10")))
+    }
+
+    @Test
     fun tintRunsFromCyanToRedAcrossTheRow() {
         assertEquals(0f to 0.5f, HomeGuideLogic.tint(0, 3))
         assertEquals(0.5f to 1f, HomeGuideLogic.tint(1, 3))

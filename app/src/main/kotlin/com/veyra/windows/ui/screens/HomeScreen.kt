@@ -1483,21 +1483,30 @@ private fun HomeContent(
      * archiefbron (Apple's `playID` "catchup:…"), anders de live zender met [programmes] als gids.
      * De gids op Home en "Nieuw op je zenders" gebruiken allebei deze route.
      */
-    fun playProgramme(channel: IptvChannel, programme: IptvProgramme?, programmes: List<IptvProgramme>) {
+    fun playProgramme(
+        channel: IptvChannel,
+        programme: IptvProgramme?,
+        programmes: List<IptvProgramme>,
+        fromStart: Boolean = false,
+    ) {
         val store = iptvStore ?: return
         val play = onPlayLive ?: return
         val at = System.currentTimeMillis()
         val name = IptvPlayback.channelName(channel.name)
-        val catchUp = if (programme != null && programme.end <= at) LiveCatchUp.source(channel, programme, at) else null
+        val ended = programme != null && programme.end <= at
+        // "Kijk van begin" op een lopende uitzending loopt via dezelfde terugkijkroute als een
+        // afgelopen uitzending (Apple: `watchFromStart`), en bestaat alleen als het archief het kan.
+        val catchUp = if (programme != null && (ended || fromStart)) LiveCatchUp.source(channel, programme, at) else null
         if (catchUp != null && programme != null) {
             // Terugkijken op een al afgelopen uitzending, zoals Apple's `playID` ("catchup:…").
+            val label = if (ended) "Terugkijken" else "Van begin"
             val request = PlaybackRequest(
                 source = PlayableSource(
                     id = "live-catchup-${channel.id}-${programme.start}",
                     serverId = "iptv-${channel.providerId}",
                     serverName = channel.providerName,
                     name = programme.title,
-                    description = listOfNotNull(name, "Terugkijken").joinToString(" · "),
+                    description = listOfNotNull(name, label).joinToString(" · "),
                     url = catchUp.url,
                     releaseName = programme.title,
                     group = "IPTV",
@@ -2117,7 +2126,20 @@ private fun HomeContent(
                     rows = guideRows,
                     nowMillis = nowMillis,
                     onPlay = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                    onPlayFromStart = { channel, programme, programmes ->
+                        playProgramme(channel, programme, programmes, fromStart = true)
+                    },
                     onOpenGuide = { onNavigate(VeyraDestination.Live) },
+                    favoriteChannelIds = iptvStore?.state?.favoriteChannelIds.orEmpty().toSet(),
+                    onToggleFavorite = { channel -> iptvStore?.toggleFavoriteChannel(channel.id) },
+                    isFollowing = { title -> watchMemory?.isFollowing(title) == true },
+                    onToggleFollow = { title ->
+                        val memory = watchMemory
+                        if (memory != null) {
+                            if (memory.isFollowing(title)) memory.unfollow(title) else memory.follow(title)
+                            onPersonalChange()
+                        }
+                    },
                     modifier = Modifier.padding(horizontal = HomePagePadding),
                 )
             }

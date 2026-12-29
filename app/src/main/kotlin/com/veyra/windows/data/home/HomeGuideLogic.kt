@@ -95,6 +95,14 @@ object HomeGuideLogic {
         )
     }
 
+    /**
+     * Of het programma dat nu loopt van het begin te zien is (Apple: `VeyraEPGStore.canWatchFromStart`):
+     * het is al even bezig en de zender heeft een archief. Korter dan drie minuten is gewoon live kijken.
+     */
+    fun canWatchFromStart(channel: IptvChannel, programme: IptvProgramme, nowMillis: Long): Boolean =
+        programme.start <= nowMillis && programme.end > nowMillis &&
+            LiveCatchUp.source(channel, programme, nowMillis) != null
+
     /** De plek van de programmakaart op de rij, voor het verloop van cyaan naar rood (Apple: `VeyraGuideTint`). */
     fun tint(index: Int, count: Int): Pair<Float, Float> {
         val last = maxOf(1, count - 1).toFloat()
