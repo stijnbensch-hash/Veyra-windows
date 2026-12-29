@@ -334,4 +334,13 @@ class HomeLogicTest {
         assertNull(reminders[1].airAt)
         assertEquals("2027-01-15", reminders[1].airDate)
     }
+
+    @Test
+    fun smaakRedenGebruiktDeSterksteGenresEnEenRegio() {
+        assertEquals("Misdaad en Drama", HomeLogic.tasteRailReason(listOf("crime", "drama", "comedy")))
+        assertEquals("Misdaad · Scandinavië", HomeLogic.tasteRailReason(listOf("crime"), listOf("SE", "DK", "NO", "FI", "IS")))
+        assertEquals("Misdaad · SE, DK", HomeLogic.tasteRailReason(listOf("crime"), listOf("SE", "DK")))
+        assertNull(HomeLogic.tasteRailReason(emptyList()))
+        assertNull(HomeLogic.regionName(emptyList()))
+    }
 }

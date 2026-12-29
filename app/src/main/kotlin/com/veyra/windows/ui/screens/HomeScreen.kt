@@ -150,6 +150,7 @@ import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
 import com.veyra.windows.data.personal.NowRegion
 import com.veyra.windows.data.personal.NowRegionalRule
+import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.personal.ViewingWindow
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
@@ -805,13 +806,16 @@ fun HomeScreen(
                         rating = null,
                     )
                 }
-                val tasteTopGenre = taste.flatMap { it.genreIds }.groupingBy { it }.eachCount()
-                    .maxByOrNull { it.value }?.key
+                // Apple's `VeyraTasteRail.railReason`: de sterkste genres uit je smaakprofiel, niet het
+                // genre van het zaadje of van de aanbevolen titels zelf. Een herkomstregio per genre
+                // (Apple's `originCountries(forGenre:)`) kent Windows nog niet.
+                val tasteProfileGenres = NowLogic.genreWeights(
+                    favoriteList, watchList, ratingMap, TasteChoices.genres,
+                ).map { it.first }.take(2)
                 val tasteSubtitle = tasteSeed
                     ?.takeUnless(isSeedHidden)
-                    ?.let { seed ->
-                        tasteTopGenre?.let { HomeLogic.genreLabel(seed.kind, listOf(it)) }
-                    }.orEmpty()
+                    ?.let { HomeLogic.tasteRailReason(tasteProfileGenres) }
+                    .orEmpty()
 
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
                 // het opgezochte clearlogo en de genrenamen.

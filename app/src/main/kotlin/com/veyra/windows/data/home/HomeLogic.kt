@@ -5,6 +5,7 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
+import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.playback.WatchProgressEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -393,4 +394,26 @@ object HomeLogic {
      * het in de tekstbalk zet: "\(collection.items.count) titels" (in het Nederlands met "1 titel").
      */
     fun collectionCount(count: Int): String = if (count == 1) "1 titel" else "$count titels"
+
+    /**
+     * De reden onder "Omdat je ... keek" (Apple: `VeyraTasteRail.railReason`): de twee sterkste
+     * genres uit je smaakprofiel, en een herkomstregio als die er is ("Misdaad en Drama · Scandinavië").
+     */
+    fun tasteRailReason(genres: List<String>, regionCountries: List<String> = emptyList()): String? {
+        val parts = ArrayList<String>()
+        if (genres.isNotEmpty()) {
+            parts.add(genres.take(2).joinToString(" en ") { TasteChoices.label(it) })
+        }
+        regionName(regionCountries)?.let { parts.add(it) }
+        return if (parts.isEmpty()) null else parts.joinToString(" · ")
+    }
+
+    /** De regio in woorden zoals Apple's `VeyraSearchIntent.regionName`: Scandinavië of de landcodes naast elkaar. */
+    fun regionName(countries: List<String>): String? {
+        val codes = countries.map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() }
+        if (codes.isEmpty()) return null
+        val scandinavia = setOf("SE", "DK", "NO", "FI", "IS")
+        if (codes.toSet().containsAll(scandinavia)) return "Scandinavië"
+        return codes.joinToString(", ")
+    }
 }
