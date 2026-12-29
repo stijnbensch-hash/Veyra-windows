@@ -1,7 +1,9 @@
 package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.servers.ShelfSourceIndex
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,8 +17,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.VeyraIconButton
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +69,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private data class NowRail(val seedTitle: String, val items: List<CatalogItem>)
 
@@ -178,16 +190,28 @@ fun VeyraNowScreen(
         }
     }
 
+    // De klok van de Now-kop (Apple: `VeyraNowScreen.dateLine`): rechtsboven in dezelfde vorm als op Home,
+    // met 56 punten rechts vrij. De titel "Veyra Now" en de ondertitel staan niet in Apple's kop.
+    var clockNow by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            clockNow = LocalDateTime.now()
+            delay(30_000)
+        }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                VeyraSectionTitle("Veyra Now", subtitle = "Wat je bezig was, je smaak en wat eraan komt.")
-            }
-            VeyraChip(text = "Vernieuwen", onClick = { attempt += 1 })
+            VeyraIconButton(
+                icon = Icons.Filled.Refresh,
+                contentDescription = "Vernieuwen",
+                onClick = { attempt += 1 },
+            )
+            Spacer(Modifier.weight(1f))
+            ClockPill(now = clockNow, modifier = Modifier.padding(end = 56.dp))
         }
         Spacer(Modifier.height(16.dp))
         when (val current = state) {
@@ -224,14 +248,14 @@ private fun NowContent(
     onOpenItem: (CatalogItem) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
 ) {
+    // Volgorde van Apple's Now-pagina (`VeyraNowGroup.allCases`): aanbevelingen ("VOOR JOU") staan
+    // boven "BINNENKORT" (de dagblokken van later). Elke groep heeft Apple's kop: witte titel in
+    // hoofdletters met 2 punten spatiëring, een cyaan tellercapsule en een dunne lijn ernaast.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        item(key = "taste") {
-            TasteCard(state.taste)
-        }
         if (state.rails.isEmpty() && state.days.isEmpty() && state.taste.isEmpty) {
             item(key = "empty") {
                 VeyraEmptyState(
@@ -241,17 +265,12 @@ private fun NowContent(
                 )
             }
         }
-        if (state.days.isNotEmpty()) {
-            item(key = "timeline-header") {
-                VeyraSectionTitle("Wat eraan komt")
-            }
-            items(items = state.days, key = { it.label }) { day ->
-                TimelineDay(day = day, state = state, onOpenItem = onOpenItem, onToggleReminder = onToggleReminder)
-            }
-        }
         items(items = state.rails, key = { "rail:${it.seedTitle}" }) { rail ->
             Column {
-                VeyraSectionTitle(NowLogic.becauseLabel(rail.seedTitle))
+                NowGroupHeader(
+                    title = NowLogic.becauseLabel(rail.seedTitle).uppercase(Locale.forLanguageTag("nl-NL")),
+                    count = rail.items.size,
+                )
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -265,6 +284,65 @@ private fun NowContent(
                 }
             }
         }
+        items(items = state.days, key = { "day:${it.label}" }) { day ->
+            TimelineDay(day = day, state = state, onOpenItem = onOpenItem, onToggleReminder = onToggleReminder)
+        }
+        if (!state.taste.isEmpty || state.taste.summary.isNotBlank()) {
+            item(key = "taste") {
+                TasteCard(state.taste)
+            }
+        }
+    }
+}
+
+/**
+ * De groeps kop van Apple's Now-pagina (`VeyraNowScreen.header(_:count:all:)`): titel in
+ * hoofdletters (15 punts vet, 2 punten spatiëring, wit), het aantal in een cyaan capsule
+ * (12 punts vet, cyaan 16% ondergrond) en daarna een dunne lijn (`VeyraFrame.resting`).
+ */
+@Composable
+private fun NowGroupHeader(title: String, count: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = count.toString(),
+            color = VeyraColors.cyan,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(VeyraColors.cyan.copy(alpha = 0.16f))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(VeyraFrame.resting),
+        )
+    }
+}
+
+/** De korte dagnaam bij "BINNENKORT": "Vandaag", "Morgen" of "wo 9 dec" (Apple's `dayLabel`). */
+private fun nowDayLabel(day: NowTimelineDay): String {
+    val date = day.date ?: return day.label
+    val today = LocalDate.now()
+    return when (date) {
+        today -> "Vandaag"
+        today.plusDays(1) -> "Morgen"
+        else -> DateTimeFormatter.ofPattern("EEE d MMM", Locale.forLanguageTag("nl-NL")).format(date)
     }
 }
 
@@ -344,13 +422,12 @@ private fun TimelineDay(
     onToggleReminder: (NowReminder) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = day.label.uppercase(),
-            color = VeyraColors.faint,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
+        // Apple's kop per dag: "BINNENKORT · VANDAAG" / "BINNENKORT · WO 9 DEC" met het aantal.
+        NowGroupHeader(
+            title = "BINNENKORT · ${nowDayLabel(day).uppercase(Locale.forLanguageTag("nl-NL"))}",
+            count = day.entries.size,
         )
+        Spacer(Modifier.height(4.dp))
         day.entries.forEach { entry ->
             val reminder = entry.reminder
             val remembered = reminder.titleKey in state.rememberedKeys

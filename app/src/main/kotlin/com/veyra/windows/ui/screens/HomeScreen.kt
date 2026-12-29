@@ -2438,7 +2438,7 @@ private fun HomeHeader(now: LocalDateTime, modifier: Modifier = Modifier) {
  * met vaste cijferbreedte en de datum in 11,5 punten cyaan.
  */
 @Composable
-private fun ClockPill(now: LocalDateTime, modifier: Modifier = Modifier) {
+fun ClockPill(now: LocalDateTime, modifier: Modifier = Modifier) {
     val side = 50.dp
     val shape = VeyraMenuPillShape
     Row(
