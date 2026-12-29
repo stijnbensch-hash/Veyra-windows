@@ -377,6 +377,28 @@ class CollectionsStore(
             else "tmdb:movie:${item.tmdbId}" in watchedContentIds
         }
 
+    /**
+     * Zet collecties uit een eerder bewaard JSON-bestand terug (Apple: `VeyraCollectionStore.importBackup`).
+     * Bestaande collecties blijven staan; een collectie uit het bestand komt er alleen bij als er nog geen
+     * collectie met dezelfde id of dezelfde naam is. Geeft het aantal toegevoegde collecties terug, of
+     * `null` als het bestand geen collectielijst bevat.
+     */
+    @Synchronized
+    fun importBackup(text: String): Int? {
+        val imported = CollectionsExport.decode(text) ?: return null
+        var added = 0
+        for (collection in imported) {
+            if (collection.id.isBlank() || collection.name.isBlank()) continue
+            val idTaken = collections.any { it.id == collection.id }
+            val nameTaken = collections.any { it.name.equals(collection.name, ignoreCase = true) }
+            if (idTaken || nameTaken) continue
+            collections.add(collection)
+            added++
+        }
+        if (added > 0) save()
+        return added
+    }
+
     /** Vervangt alle collecties in een keer, bijvoorbeeld bij het herstellen van een back-up. */
     @Synchronized
     fun replaceAll(items: List<VeyraCollection>) {

@@ -57,6 +57,7 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.TmdbCollectionSummary
 import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionSortMode
+import com.veyra.windows.data.personal.CollectionsExport
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.personal.VeyraCollection
@@ -79,6 +80,8 @@ import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.rememberPosterUrl
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -127,6 +130,9 @@ fun CollectionsScreen(
     var showSearch by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     var editingCollection by remember { mutableStateOf<VeyraCollection?>(null) }
+    var exportSelection by remember { mutableStateOf<List<VeyraCollection>?>(null) }
+    var showImport by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     // Apple's `VeyraContinueCollectionsSection.candidates`: minstens één titel bekeken en
     // minstens één nog niet, en niet leeg.
     val continuing = remember(all, watchedKeys) {
@@ -145,20 +151,39 @@ fun CollectionsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
-                VeyraSectionTitle(
-                    text = "Collecties",
-                    subtitle = if (all.isEmpty()) null
-                    else if (all.size == 1) "1 collectie" else "${all.size} collecties",
-                    modifier = Modifier.weight(1f),
-                )
-                VeyraButton(text = "Filmreeks zoeken", onClick = { showSearch = true }, prominent = false)
-                VeyraButton(text = "+ Nieuwe collectie", onClick = { showCreate = true })
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Apple's `collectionsSubtitle`: geen ondertitel zolang er niets is, anders "1 collectie"/"n collecties".
+                    VeyraSectionTitle(
+                        text = "Collecties",
+                        subtitle = if (all.isEmpty()) null
+                        else if (all.size == 1) "1 collectie" else "${all.size} collecties",
+                        modifier = Modifier.weight(1f),
+                    )
+                    VeyraButton(text = "Filmreeks zoeken", onClick = { showSearch = true }, prominent = false)
+                    // Apple's `exportCollectionsButton` en `importCollectionsButton` staan in de kop,
+                    // vóór "Nieuwe collectie"; Exporteren kan niet zonder collecties.
+                    VeyraButton(
+                        text = "Exporteren",
+                        enabled = all.isNotEmpty(),
+                        onClick = { message = null; exportSelection = all },
+                        prominent = false,
+                    )
+                    VeyraButton(text = "Importeren", onClick = { message = null; showImport = true }, prominent = false)
+                    VeyraButton(text = "+ Nieuwe collectie", onClick = { showCreate = true })
+                }
+                message?.let { (text, ok) ->
+                    Text(
+                        text = text,
+                        color = if (ok) VeyraColors.cyan else VeyraColors.red,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
         if (continuing.isNotEmpty()) {
@@ -213,6 +238,7 @@ fun CollectionsScreen(
                         collections.moveCollection(collection.id, to)
                         onPersonalChange()
                     },
+                    onExport = { message = null; exportSelection = listOf(collection) },
                     onAskDelete = { pendingDelete = collection.id },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -252,6 +278,53 @@ fun CollectionsScreen(
                 onPersonalChange()
             },
             onCancel = { pendingDelete = null },
+        )
+    }
+    exportSelection?.let { selection ->
+        val defaultPath = collections.path.parent
+            .resolve(CollectionsExport.fileName(selection) + ".json")
+            .toString()
+        CollectionPathDialog(
+            title = if (selection.size == 1) "Exporteer collectie" else "Exporteer collecties",
+            description = "Bewaar de collectie als JSON-bestand. Kies een pad en druk op Bewaren.",
+            fieldLabel = "BESTAND",
+            placeholder = "Pad naar het bestand",
+            initialPath = defaultPath,
+            confirmText = "Bewaren",
+            onDismiss = { exportSelection = null },
+            onConfirm = { path ->
+                exportSelection = null
+                val result = CollectionsExport.write(Path.of(path.trim()), selection)
+                message = result.fold(
+                    onSuccess = { "Geëxporteerd." to true },
+                    onFailure = { "Exporteren is niet gelukt." to false },
+                )
+            },
+        )
+    }
+    if (showImport) {
+        val defaultPath = collections.path.parent
+            .resolve("Veyra-collecties.json")
+            .toString()
+        CollectionPathDialog(
+            title = "Collecties importeren",
+            description = "Zet collecties uit een eerder bewaard JSON-bestand terug. Bestaande collecties blijven staan.",
+            fieldLabel = "BESTAND",
+            placeholder = "Pad naar het JSON-bestand",
+            initialPath = defaultPath,
+            confirmText = "Importeren",
+            onDismiss = { showImport = false },
+            onConfirm = { path ->
+                showImport = false
+                val text = runCatching { Files.readString(Path.of(path.trim())) }.getOrNull()
+                val added = text?.let { collections.importBackup(it) }
+                if (added == null) {
+                    message = "Dit bestand bevat geen collecties." to false
+                } else {
+                    message = (if (added == 1) "1 collectie toegevoegd." else "$added collecties toegevoegd.") to true
+                    if (added > 0) onPersonalChange()
+                }
+            },
         )
     }
     if (showSearch) {
@@ -630,6 +703,7 @@ private fun CollectionCard(
     onEdit: () -> Unit,
     onManage: () -> Unit,
     onMoveTo: (Int) -> Unit,
+    onExport: () -> Unit,
     onAskDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -649,6 +723,7 @@ private fun CollectionCard(
                 add(ContextMenuItem("Naar rechts", { onMoveTo(index + 1) }))
                 add(ContextMenuItem("Naar einde", { onMoveTo(Int.MAX_VALUE) }))
             }
+            add(ContextMenuItem("Exporteer collectie", onExport))
             add(ContextMenuItem("Verwijder collectie", onAskDelete))
         }
     }
@@ -710,6 +785,59 @@ private fun CollectionCard(
             )
         }
     }
+    }
+}
+
+/**
+ * Padvenster voor het exporteren en importeren van collecties (Apple: `fileExporter` /
+ * `fileImporter` in `VeyraCollectionsBrowserView`). Windows kiest het bestand met een tekstveld
+ * voor het pad, zoals de back-upweergave in de instellingen.
+ */
+@Composable
+private fun CollectionPathDialog(
+    title: String,
+    description: String,
+    fieldLabel: String,
+    placeholder: String,
+    initialPath: String,
+    confirmText: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var path by remember(initialPath) { mutableStateOf(initialPath) }
+    val fieldLabelColor = VeyraColors.ice.copy(alpha = 0.72f)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(520.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(VeyraFrame.panelFill)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.h4, color = Color.White)
+            Text(description, color = VeyraColors.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+            Text(fieldLabel, color = fieldLabelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp)
+            VeyraTextField(
+                value = path,
+                onValueChange = { path = it },
+                placeholder = placeholder,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VeyraButton(text = "Annuleren", onClick = onDismiss, prominent = false)
+                VeyraButton(
+                    text = confirmText,
+                    enabled = path.trim().isNotEmpty(),
+                    onClick = { onConfirm(path) },
+                )
+            }
+        }
     }
 }
 
