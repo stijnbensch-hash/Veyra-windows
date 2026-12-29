@@ -40,25 +40,29 @@ class AppSettingsTest {
         val tmdb = "https://image.tmdb.org/t/p/"
         val hash = "abcdefghijklmnopqrstuvwxyz1"
         // Staand beeld op w500 blijft w500 voor kleine kaarten; een groot scherm vraagt w780.
+        // Niet 1024 gebruiken: dat is juist de `unknown`-stand waarop niets wordt opgehoogd; de
+        // opmeting levert 1088 voor een scherm van 1024 punten.
         assertEquals("${tmdb}w500/$hash.jpg", VeyraImageSize.best("${tmdb}w500/$hash.jpg", 400))
-        assertEquals("${tmdb}w780/$hash.jpg", VeyraImageSize.best("${tmdb}w500/$hash.jpg", 1024))
+        assertEquals("${tmdb}w780/$hash.jpg", VeyraImageSize.best("${tmdb}w500/$hash.jpg", 1088))
         // Liggend beeld: klein wordt w300, groot vraagt w1280; nog groter wordt original.
         assertEquals("${tmdb}w300/$hash.jpg", VeyraImageSize.best("${tmdb}w1280/$hash.jpg", 300))
-        assertEquals("${tmdb}w1280/$hash.jpg", VeyraImageSize.best("${tmdb}w780/$hash.jpg", 1024))
+        assertEquals("${tmdb}w1280/$hash.jpg", VeyraImageSize.best("${tmdb}w780/$hash.jpg", 1088))
         assertEquals("${tmdb}original/$hash.jpg", VeyraImageSize.best("${tmdb}w1280/$hash.jpg", 1536))
         // Logo's gaan omhoog van w500 naar w780 en daarna original; w780 gaat niet terug.
         assertEquals("${tmdb}w780/$hash.png", VeyraImageSize.best("${tmdb}w500/$hash.png", 800))
-        assertEquals("${tmdb}original/$hash.png", VeyraImageSize.best("${tmdb}w500/$hash.png", 1024))
+        assertEquals("${tmdb}original/$hash.png", VeyraImageSize.best("${tmdb}w500/$hash.png", 1088))
         assertEquals("${tmdb}w780/$hash.png", VeyraImageSize.best("${tmdb}w780/$hash.png", 400))
         // Onbekende beelden en andere hosts blijven zoals ze zijn.
-        assertEquals("https://example.com/image.jpg", VeyraImageSize.best("https://example.com/image.jpg", 1024))
+        assertEquals("https://example.com/image.jpg", VeyraImageSize.best("https://example.com/image.jpg", 1088))
+        // De `unknown`-stand (1024) maakt niets groter, zoals Apple's VeyraImageSize.
+        assertEquals("${tmdb}w500/$hash.jpg", VeyraImageSize.best("${tmdb}w500/$hash.jpg", 1024))
         // Kronix: klein vraagt w185 (maar w500 gaat nooit omlaag), een eigen foto blijft op w500
         // en een TMDB-naam mag naar TMDB.
         val kronix = "https://kronix.example/art/"
         assertEquals("${kronix}w185/$hash.jpg", VeyraImageSize.best("${kronix}w342/$hash.jpg", 300))
         assertEquals("${kronix}w500/$hash.jpg", VeyraImageSize.best("${kronix}w500/$hash.jpg", 300))
-        assertEquals("${kronix}w500/eigen-foto.jpg", VeyraImageSize.best("${kronix}w500/eigen-foto.jpg", 1024))
-        assertEquals("${tmdb}w780/$hash.jpg", VeyraImageSize.best("${kronix}w500/$hash.jpg", 1024))
+        assertEquals("${kronix}w500/eigen-foto.jpg", VeyraImageSize.best("${kronix}w500/eigen-foto.jpg", 1088))
+        assertEquals("${tmdb}w780/$hash.jpg", VeyraImageSize.best("${kronix}w500/$hash.jpg", 1088))
     }
 
     @Test
