@@ -416,6 +416,8 @@ fun HomeScreen(
     sportsStore: SportsStore? = null,
     sportsClient: EspnSportsClient? = null,
     onOpenSports: () -> Unit = {},
+    /** Tik op een livebalkje op Home (Apple: `VeyraHomeLiveMatchCard`, `onPlay(event, .live)`). */
+    onPlaySportMatch: ((SportsMatch) -> Unit)? = null,
     /** "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`). */
     showHeroOnHome: Boolean = true,
     /** Hero > "Op je smaak" (Apple: `HeroSpotlightSettings.usesTaste`): elke derde titel uit je smaak. */
@@ -1189,6 +1191,7 @@ fun HomeScreen(
             sportEvents = sportMatches,
             sportNow = sportNow,
             onOpenSports = onOpenSports,
+            onPlaySportMatch = onPlaySportMatch,
             showHeroOnHome = showHeroOnHome,
             heroUsesTaste = heroUsesTaste,
             heroUnwatchedOnly = heroUnwatchedOnly,
@@ -1334,6 +1337,8 @@ private fun HomeContent(
     sportEvents: List<SportsMatch> = emptyList(),
     sportNow: Long = 0L,
     onOpenSports: () -> Unit = {},
+    /** Tik op een livebalkje (Apple: `VeyraHomeLiveMatchCard`, `onPlay`). */
+    onPlaySportMatch: ((SportsMatch) -> Unit)? = null,
     podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     podcastNew: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     /** Apple's `VeyraPodcastsHomeRow`-kaartmenu: "Markeer als beluisterd" en "Voortgang wissen". */
@@ -1554,6 +1559,23 @@ private fun HomeContent(
     // weggetikte titels blijven uit de aanbevelingen (hero, Aanbevolen voor jou, Meer zoals en
     // Omdat je dit keek). Een uitstel van gisteren telt niet meer en de titel komt gewoon terug.
     val dismissNow = System.currentTimeMillis()
+    // De livebalkjes op de hero (Apple: `VeyraHomeLiveMatchCard`): alleen als "Sport op Home" aan
+    // staat, je een favoriet team hebt en er een wedstrijd loopt of binnen een half uur begint.
+    val favoriteSportIds = sportsStore?.favoriteIds().orEmpty()
+    val sportHideScores = sportsStore?.hideScores() == true
+    val liveMatchShown = remember(sportEvents, favoriteSportIds, sportNow, nowDismissedIds, nowSnoozedUntil) {
+        HomeLiveMatches.ordered(sportEvents, favoriteSportIds, sportNow)
+            .filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, liveMatchChipKey(it), sportNow) }
+            .take(3)
+    }
+    val showLiveMatchChips = showNowSport && sportsStore != null &&
+        favoriteSportIds.isNotEmpty() && liveMatchShown.isNotEmpty()
+    val liveChipsPlay: (SportsMatch) -> Unit = { match ->
+        onPlaySportMatch?.invoke(match) ?: onOpenSports()
+    }
+    val liveChipsDismiss: ((SportsMatch) -> Unit)? = onDismissNow?.let { callback ->
+        { match: SportsMatch -> callback(liveMatchChipKey(match), true) }
+    }
     val visibleSpotlight = NowDismissals.visible(
         state.spotlight, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it.item) }, dismissNow,
     )
@@ -1692,14 +1714,48 @@ private fun HomeContent(
                     // Apple's hero-menu (`heroMenu`): "Interessant" en "Niet interessant", geen "Vandaag niet".
                     onInterested = onRestoreNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item)) } },
                     onDismiss = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), false) } },
+                    liveMatchChips = if (showLiveMatchChips) {
+                        {
+                            HomeLiveMatchChips(
+                                matches = liveMatchShown,
+                                favoriteIds = favoriteSportIds,
+                                now = sportNow,
+                                hideScores = sportHideScores,
+                                dismissedIds = nowDismissedIds,
+                                snoozedUntil = nowSnoozedUntil,
+                                onPlay = liveChipsPlay,
+                                onDismiss = liveChipsDismiss,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         } else {
             block("header") {
-                HomeHeader(
-                    now = now,
-                    modifier = Modifier.padding(start = HomePagePadding, end = HomePagePadding, top = 18.dp),
-                )
+                Column(Modifier.fillMaxWidth()) {
+                    HomeHeader(
+                        now = now,
+                        modifier = Modifier.padding(start = HomePagePadding, end = HomePagePadding, top = 18.dp),
+                    )
+                    if (showLiveMatchChips) {
+                        Spacer(Modifier.height(10.dp))
+                        HomeLiveMatchChips(
+                            matches = liveMatchShown,
+                            favoriteIds = favoriteSportIds,
+                            now = sportNow,
+                            hideScores = sportHideScores,
+                            dismissedIds = nowDismissedIds,
+                            snoozedUntil = nowSnoozedUntil,
+                            onPlay = liveChipsPlay,
+                            onDismiss = liveChipsDismiss,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HomePagePadding),
+                        )
+                    }
+                }
             }
         }
         // Home-indeling (Apple: `VeyraHomeLayoutStore` + `sections(rowKeys:)`): alleen zichtbare
@@ -2715,6 +2771,8 @@ private fun HomeHero(
     /** Rechtsklik op de hero: "Interessant" / "Niet interessant" (Apple: hero-menu op "Bekijken"). */
     onInterested: ((CatalogItem) -> Unit)? = null,
     onDismiss: ((CatalogItem) -> Unit)? = null,
+    /** De livebalkjes van je favoriete wedstrijden rechts boven op het beeld (Apple: `VeyraHomeLiveMatchCard`). */
+    liveMatchChips: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -2776,6 +2834,17 @@ private fun HomeHero(
             // 56 punten rechts vrij voor de sluitknop als in de gewone kop).
             Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding + 56.dp)) {
                 ClockPill(now = now)
+            }
+            // De livebalkjes rechts onder de klok, weg van de titel en de knoppen van de hero
+            // (Apple: `.padding(.top, 90 * scale + heroTopClearance)`).
+            if (liveMatchChips != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 90.dp, end = HomePagePadding + 56.dp),
+                ) {
+                    liveMatchChips()
+                }
             }
         }
     }

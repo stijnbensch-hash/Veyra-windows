@@ -443,6 +443,8 @@ fun VeyraRoot(
         podcastPlayer.setVolume(playbackSettings.volume)
     }
     var destination by remember { mutableStateOf(VeyraDestination.Home) }
+    // De wedstrijd van een aangeklikt livebalkje op Home (W1389): de Sport-pagina start hem.
+    var pendingSportPlay by remember { mutableStateOf<SportsMatch?>(null) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
     var selection by remember { mutableStateOf<PlaybackTarget?>(null) }
     var librarySeries by remember { mutableStateOf<Pair<LibraryItem, MediaServerAccount>?>(null) }
@@ -1193,6 +1195,10 @@ fun VeyraRoot(
                                     sportsStore = sportsStore,
                                     sportsClient = espnClient,
                                     onOpenSports = { destination = VeyraDestination.Sports },
+                                    onPlaySportMatch = { match ->
+                                        pendingSportPlay = match
+                                        destination = VeyraDestination.Sports
+                                    },
                                     podcasts = podcastStore,
                                     onPlayPodcast = { podcast, progress -> podcastPlayer.play(progress.episode, podcast) },
                                     onOpenIptvFilm = { film -> selection = PlaybackTarget.iptvFilm(film) },
@@ -1354,6 +1360,8 @@ fun VeyraRoot(
                                     },
                                     onOpenSettings = openSettings,
                                     chooseChannelOnTap = settings.chooseChannelOnTap,
+                                    autoPlayMatch = pendingSportPlay,
+                                    onAutoPlayConsumed = { pendingSportPlay = null },
                                     searchChannels = { match ->
                                         val providers = iptvStore.state.providers
                                         val channels = iptvRepository.allChannels(providers).channels

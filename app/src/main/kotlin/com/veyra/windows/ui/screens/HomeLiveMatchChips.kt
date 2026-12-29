@@ -1,0 +1,215 @@
+package com.veyra.windows.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.personal.NowDismissals
+import com.veyra.windows.data.sports.SportsFormat
+import com.veyra.windows.data.sports.SportsMatch
+import com.veyra.windows.data.sports.SportsTeam
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.NowDismissMenu
+import com.veyra.windows.ui.rememberRemoteBitmap
+
+/**
+ * De livebalkjes op Home (Apple: `VeyraHomeLiveMatches` + `VeyraHomeLiveMatchCard`): een favoriet
+ * team dat nu speelt of binnen [LEAD_MS] begint, hoogstens drie, rechtsonder de klok op de hero
+ * (of boven de rijen als er geen hero staat). Een klik start de wedstrijd; rechtsklik geeft
+ * "Vandaag niet tonen" (sleutel `ribbon-sport-<id>`, dezelfde als Apple's `VeyraNowSettings`).
+ */
+internal object HomeLiveMatches {
+    /** Vanaf zoveel milliseconden vóór de aftrap staat een wedstrijd in het balkje (Apple: `VeyraHomeLiveMatches.lead`). */
+    const val LEAD_MS = 30 * 60_000L
+
+    /** Hoort deze wedstrijd in het balkje? Live, of een van mijn teams dat binnen [LEAD_MS] begint. */
+    fun shows(match: SportsMatch, favoriteIds: Set<String>, now: Long): Boolean {
+        if (match.home.id !in favoriteIds && match.away.id !in favoriteIds) return false
+        if (match.phase == SportsMatch.Phase.Live) return true
+        if (match.phase != SportsMatch.Phase.Scheduled) return false
+        val wait = match.date - now
+        return wait > 0 && wait <= LEAD_MS
+    }
+
+    /** Live eerst, dan wat zo begint (Apple: `VeyraHomeLiveMatches.ordered`). */
+    fun ordered(matches: List<SportsMatch>, favoriteIds: Set<String>, now: Long): List<SportsMatch> =
+        matches.filter { shows(it, favoriteIds, now) }
+            .sortedWith(compareBy<SportsMatch> { if (it.phase == SportsMatch.Phase.Live) 0 else 1 }.thenBy { it.date })
+}
+
+/** De sleutel waaronder een livebalkje weggezet wordt (Apple: `ribbon-sport-<event.id>`). */
+internal fun liveMatchChipKey(match: SportsMatch): String = "ribbon-sport-${match.id}"
+
+/** Hoogstens zoveel balkjes onder elkaar (Apple: `VeyraHomeLiveMatchCard.shown`). */
+private const val LIVE_MATCH_SHOWN = 3
+
+@Composable
+internal fun HomeLiveMatchChips(
+    matches: List<SportsMatch>,
+    favoriteIds: Set<String>,
+    now: Long,
+    hideScores: Boolean,
+    dismissedIds: Collection<String>,
+    snoozedUntil: Map<String, Long>,
+    onPlay: (SportsMatch) -> Unit,
+    onDismiss: ((SportsMatch) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val shown = remember(matches, favoriteIds, now, dismissedIds, snoozedUntil) {
+        HomeLiveMatches.ordered(matches, favoriteIds, now)
+            .filterNot { NowDismissals.isHidden(dismissedIds, snoozedUntil, liveMatchChipKey(it), now) }
+    }
+    if (shown.isEmpty()) return
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        shown.take(LIVE_MATCH_SHOWN).forEachIndexed { index, match ->
+            val more = if (index == LIVE_MATCH_SHOWN - 1) shown.size - LIVE_MATCH_SHOWN else 0
+            val chip = @Composable {
+                LiveMatchChip(
+                    match = match,
+                    hideScores = hideScores,
+                    more = more,
+                    onClick = { onPlay(match) },
+                )
+            }
+            val dismiss = onDismiss
+            if (dismiss != null) {
+                NowDismissMenu(onDismiss = null, onSnooze = { dismiss(match) }) { chip() }
+            } else {
+                chip()
+            }
+        }
+    }
+}
+
+/**
+ * Eén balkje (Apple's `label(_:more:)`): het rode bolletje met de minuut of "LIVE" (of de aftrap
+ * in cyaan), de clublogo's of korte namen, de stand ertussen en "+n" als er meer wedstrijden zijn.
+ * Donkere capsule met een rode rand als hij loopt en een witte rand anders.
+ */
+@Composable
+private fun LiveMatchChip(
+    match: SportsMatch,
+    hideScores: Boolean,
+    more: Int,
+    onClick: () -> Unit,
+) {
+    val live = match.phase == SportsMatch.Phase.Live
+    val capsule = RoundedCornerShape(50)
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .shadow(
+                elevation = 8.dp,
+                shape = capsule,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.45f),
+                spotColor = Color.Black.copy(alpha = 0.45f),
+            )
+            .clip(capsule)
+            .background(Color.Black.copy(alpha = 0.72f), capsule)
+            .border(
+                width = 1.5.dp,
+                color = if (live) VeyraColors.red.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.30f),
+                shape = capsule,
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (live) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(VeyraColors.red))
+            val minute = match.detail.trim()
+            Text(
+                text = if (!hideScores && minute.isNotEmpty()) minute else "LIVE",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = if (!hideScores && minute.isNotEmpty()) FontWeight.SemiBold else FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+        } else {
+            Text(
+                text = SportsFormat.time(match.date),
+                color = VeyraColors.cyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+            )
+        }
+        TeamBadge(match.home)
+        Text(
+            text = if (live && !hideScores) {
+                "${match.homeScore ?: "–"} - ${match.awayScore ?: "–"}"
+            } else {
+                "–"
+            },
+            color = if (live && !hideScores) Color.White else Color.White.copy(alpha = 0.7f),
+            fontSize = 15.sp,
+            fontWeight = if (live && !hideScores) FontWeight.ExtraBold else FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        TeamBadge(match.away)
+        if (more > 0) {
+            Text(
+                text = "+$more",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Het clublogo (22 punten) of, zonder logo, de korte naam (Apple's `badge(_:name:symbol:)`). */
+@Composable
+private fun TeamBadge(team: SportsTeam) {
+    val url = team.logoUrl
+    val bitmap = rememberRemoteBitmap(url?.takeIf { it.isNotBlank() })
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = team.name,
+            modifier = Modifier.size(22.dp),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Text(
+            text = team.abbreviation.ifBlank { team.name.take(3).uppercase() },
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
