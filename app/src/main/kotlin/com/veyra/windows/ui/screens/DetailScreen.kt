@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +102,7 @@ import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.WatchedEdit
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.LibraryItem
@@ -1021,6 +1023,10 @@ private fun SeriesDetailPage(
                             continueTarget = continueTarget,
                             progressStore = progressStore,
                             personalVersion = personalVersion,
+                            history = history,
+                            trakt = trakt,
+                            kronix = kronix,
+                            onPersonalChange = onPersonalChange,
                             onSelectSeason = onSelectSeason,
                             onRetrySeasons = onRetrySeasons,
                             onRetryEpisodes = onRetryEpisodes,
@@ -1321,6 +1327,10 @@ private fun SeriesEpisodesSection(
     continueTarget: ContinueTarget?,
     progressStore: WatchProgressStore?,
     personalVersion: Int,
+    history: WatchHistoryStore,
+    trakt: com.veyra.windows.data.trakt.TraktController?,
+    kronix: com.veyra.windows.data.kronix.KronixController?,
+    onPersonalChange: () -> Unit,
     onSelectSeason: (Int) -> Unit,
     onRetrySeasons: () -> Unit,
     onRetryEpisodes: () -> Unit,
@@ -1411,6 +1421,55 @@ private fun SeriesEpisodesSection(
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp,
             )
+            // Het hele seizoen in één keer markeren (Apple: `seasonHeader` in `VeyraSeriesEpisodes`).
+            // Specials (seizoen 0) en een seizoen zonder afleveringen doen niet mee.
+            if (season.number > 0 && totalOfSeason > 0) {
+                val done = watchedOfSeason >= totalOfSeason
+                val scope = rememberCoroutineScope()
+                var marking by remember(item.key, season.number) { mutableStateOf(false) }
+                val episodeNumbers = remember(loaded, season) {
+                    if (loaded != null) loaded.filter { !isUnreleased(it.airDate) }.map { it.number }.sorted()
+                    else (1..season.episodeCount).toList()
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !marking) {
+                            marking = true
+                            scope.launch {
+                                val ok = WatchedEdit.setSeasonWatched(
+                                    item = item,
+                                    season = season.number,
+                                    episodes = episodeNumbers,
+                                    mark = !done,
+                                    history = history,
+                                    progressStore = progressStore,
+                                    trakt = trakt,
+                                    kronix = kronix,
+                                )
+                                marking = false
+                                if (ok) onPersonalChange()
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = if (done) Icons.Filled.Undo else Icons.Filled.CheckCircle,
+                        contentDescription = null,
+                        tint = VeyraColors.cyan,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = if (done) "Markeer seizoen ${season.number} als niet bekeken"
+                        else "Markeer seizoen ${season.number} als bekeken",
+                        color = VeyraColors.cyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
         }
 
         when {

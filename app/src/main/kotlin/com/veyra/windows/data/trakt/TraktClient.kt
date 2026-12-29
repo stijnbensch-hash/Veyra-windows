@@ -190,6 +190,23 @@ class TraktClient(
         call(api, path, "POST", JSONObject().put(key, JSONArray().put(entry)), access)
     }
 
+    /**
+     * Een heel seizoen in (of uit) de kijkgeschiedenis (Apple: `TraktSeasonHistory.body`). Trakt
+     * verwacht het seizoen als `{"number": N}` zonder `episodes`, en vouwt dat zelf uit.
+     */
+    fun markSeasonWatched(access: String, tmdbId: Long, season: Int, watched: Boolean) {
+        require(season > 0 && tmdbId > 0) { "Onbekend seizoen of serie." }
+        val body = JSONObject().put(
+            "shows",
+            JSONArray().put(
+                JSONObject()
+                    .put("ids", JSONObject().put("tmdb", tmdbId))
+                    .put("seasons", JSONArray().put(JSONObject().put("number", season))),
+            ),
+        )
+        call(api, "sync/history" + (if (watched) "" else "/remove"), "POST", body, access)
+    }
+
     private fun isoInstant(ms: Long): String =
         java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.ofEpochMilli(ms))
 
@@ -310,6 +327,11 @@ class TraktLibrary(private val client: TraktClient) {
 
     fun markWatched(access: String, t: TraktTitle, watched: Boolean) {
         client.request(access, "POST", if (watched) "sync/history" else "sync/history/remove", TraktParse.syncBody(listOf(t)))
+    }
+
+    /** Een heel seizoen als bekeken (of niet bekeken) op Trakt. */
+    fun markSeasonWatched(access: String, tmdbId: Long, season: Int, watched: Boolean) {
+        client.markSeasonWatched(access, tmdbId, season, watched)
     }
 
     fun removeWatchlist(access: String, t: TraktTitle) {

@@ -359,6 +359,10 @@ class TraktController(
     suspend fun markWatched(title: TraktTitle, watched: Boolean): Result<Unit> =
         withLibrary { lib, access -> lib.markWatched(access, title, watched) }
 
+    /** Een heel seizoen van een serie als bekeken (of niet bekeken) op Trakt. */
+    suspend fun markSeasonWatched(tmdbId: Long, season: Int, watched: Boolean): Result<Unit> =
+        withLibrary { lib, access -> lib.markSeasonWatched(access, tmdbId, season, watched) }
+
     suspend fun rate(title: TraktTitle, rating: Int?): Result<Unit> =
         withLibrary { lib, access -> lib.rate(access, title, rating) }
 

@@ -262,6 +262,12 @@ class WatchProgressStore(
         if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode }) save()
     }
 
+    /** Haalt de afleveringen van één seizoen uit de voortgang ("Markeer seizoen als niet bekeken"). */
+    @Synchronized
+    fun forgetSeasonEpisodes(tmdbId: Long, season: Int) {
+        if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode && it.season == season }) save()
+    }
+
     @Synchronized
     fun forget(contentId: String) {
         if (entries.removeAll { it.contentId == contentId }) save()

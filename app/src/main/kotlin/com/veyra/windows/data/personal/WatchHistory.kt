@@ -189,6 +189,13 @@ class WatchHistoryStore(
         if (removed) save()
     }
 
+    /** Haalt de kijkbeurten van één seizoen uit de geschiedenis ("Markeer seizoen als niet bekeken"). */
+    @Synchronized
+    fun removeSeasonEpisodes(seriesContentId: String, season: Int) {
+        val prefix = "$seriesContentId:$season:"
+        if (events.removeAll { it.contentId.startsWith(prefix) }) save()
+    }
+
     /** Haalt alle kijkbeurten die uit Kronix kwamen weg (na een wissing van de hele geschiedenis daar). */
     @Synchronized
     fun removeKronix() {

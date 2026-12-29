@@ -179,4 +179,73 @@ object WatchedEdit {
         }
         return true
     }
+
+    /**
+     * "Markeer seizoen N als bekeken / niet bekeken" (Apple: `VeyraSeasonWatch.setWatched` +
+     * `VeyraLocalWatchWriter.markSeason`): dezelfde schrijfacties als [setWatched], maar beperkt
+     * tot de afleveringen van dit seizoen. Alleen al uitgezonden afleveringen ([episodes]);
+     * specials (seizoen 0) doen niet mee. Met Trakt gaat het seizoen in één verzoek mee.
+     */
+    suspend fun setSeasonWatched(
+        item: CatalogItem,
+        season: Int,
+        episodes: List<Int>,
+        mark: Boolean,
+        history: WatchHistoryStore,
+        progressStore: WatchProgressStore?,
+        trakt: TraktController? = null,
+        kronix: KronixController? = null,
+    ): Boolean {
+        if (item.id <= 0 || item.kind != MediaKind.Series || season <= 0) return false
+        val seriesId = item.id.toLong()
+        val seriesContentId = "tmdb:tv:$seriesId"
+        val stamp = System.currentTimeMillis()
+        val year = item.year?.trim()?.take(4)?.toIntOrNull()
+        val numbers = episodes.filter { it > 0 }.distinct().sorted()
+        if (mark) {
+            if (numbers.isEmpty()) return false
+            val events = ArrayList<WatchEvent>()
+            progressStore?.let { store ->
+                for (number in numbers) {
+                    val episodeId = PlaybackRequest.contentId(seriesId, true, season, number, null)
+                    store.markWatched(
+                        contentId = episodeId,
+                        kind = "episode",
+                        title = "Aflevering $number",
+                        seriesTitle = item.title,
+                        queryTitle = item.title,
+                        season = season,
+                        episode = number,
+                        year = year,
+                        tmdbId = seriesId,
+                        posterUrl = item.posterUrl(),
+                        backdropUrl = item.backdropUrl(),
+                    )
+                    if (!history.isWatched(episodeId)) {
+                        events += WatchEvent(
+                            id = "watched:$episodeId:$stamp",
+                            contentId = episodeId,
+                            title = "Aflevering $number",
+                            kind = "episode",
+                            seriesTitle = item.title,
+                            season = season,
+                            episode = number,
+                            startedAt = stamp,
+                            completed = true,
+                            source = WatchEvent.SOURCE_LOCAL,
+                        )
+                    }
+                }
+            }
+            if (events.isNotEmpty()) history.merge(events)
+            if (kronix?.linked == true) kronix.onWatchStopped()
+        } else {
+            progressStore?.forgetSeasonEpisodes(seriesId, season)
+            history.removeSeasonEpisodes(seriesContentId, season)
+        }
+        if (trakt?.linked == true && trakt.configured) {
+            trakt.markSeasonWatched(seriesId, season, mark)
+        }
+        return true
+    }
 }
