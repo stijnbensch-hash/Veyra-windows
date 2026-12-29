@@ -45,7 +45,10 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberPosterTint
+import androidx.compose.ui.draw.shadow
 
 /**
  * De rij "Trending" zoals Apple's `VeyraDiscoveryFlow` (Shared/Bento/VeyraDiscoveryFlow.swift):
@@ -119,11 +122,23 @@ private fun DiscoveryCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val tinted = big || hovered
+    val backdrop = item.backdropUrl(1280)
+    // Apple's `.veyraPosterTint(for: item.backdropURL)` + `VeyraPosterTintGlow`: de gloed in de
+    // hoofdkleur van het beeld, op de grote tegel en op de kleine buurtegels.
+    val tint = rememberPosterTint(backdrop)
     Box(
         modifier = Modifier
             .width(width)
             .height(DiscoveryCardHeight)
             .hoverable(interaction)
+            // Apple's `veyraFocusShadow(big, color: .black.opacity(0.35), radius: 16, y: 8)`.
+            .shadow(
+                elevation = if (big) 16.dp else 0.dp,
+                shape = DiscoveryCardShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.35f),
+                spotColor = Color.Black.copy(alpha = 0.35f),
+            )
             .clip(DiscoveryCardShape)
             .background(VeyraColors.surface)
             .then(
@@ -136,7 +151,6 @@ private fun DiscoveryCard(
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        val backdrop = item.backdropUrl(1280)
         if (backdrop != null) {
             RemoteImage(
                 url = backdrop,
@@ -159,6 +173,7 @@ private fun DiscoveryCard(
                         ),
                     ),
             )
+            PosterTintGlow(tint = tint, modifier = Modifier.matchParentSize())
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -203,6 +218,7 @@ private fun DiscoveryCard(
                         ),
                     ),
             )
+            PosterTintGlow(tint = tint, modifier = Modifier.matchParentSize())
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
