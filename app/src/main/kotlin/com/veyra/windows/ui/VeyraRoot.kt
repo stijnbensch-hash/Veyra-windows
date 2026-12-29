@@ -248,7 +248,6 @@ fun VeyraRoot(
     val sportsStore = remember { SportsStore() }
     val espnClient = remember { EspnSportsClient() }
     val goalAlertCenter = remember { GoalAlertCenter(espnClient) }
-    LaunchedEffect(goalAlertCenter) { goalAlertCenter.run(sportsStore) }
     val sportsDbClient = remember { TheSportsDbClient() }
     val sportsBadgeStore = remember { SportsBadgeStore() }
     val sportsTeamDirectory = remember { SportsTeamDirectory(espnClient) }
@@ -392,6 +391,10 @@ fun VeyraRoot(
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     val rootScope = rememberCoroutineScope()
     var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
+    // De aftrapmelding van Sport volgt "Melding vóór het begin" (Apple: `reminderLead`).
+    LaunchedEffect(goalAlertCenter, settings.reminderLeadMinutes) {
+        goalAlertCenter.run(sportsStore) { settings.reminderLeadMinutes }
+    }
     LaunchedEffect(playbackSettings.maxStreamingBitrate) {
         StreamBitrateCap.configure(playbackSettings.maxStreamingBitrate.kbps)
     }

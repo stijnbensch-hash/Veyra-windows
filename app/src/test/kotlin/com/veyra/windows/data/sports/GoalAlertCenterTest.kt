@@ -112,4 +112,17 @@ class GoalAlertCenterTest {
         )
         assertEquals("Field goal voor Club Brugge", fieldGoal?.title)
     }
+
+    @Test
+    fun `a favorite starting within the lead time gets a kickoff alert once`() {
+        val start = 1_800_000_000_000L
+        val scheduled = match(SportsMatch.Phase.Scheduled, null, null).copy(date = start)
+        val now = start - 8 * 60_000L
+        val draft = GoalAlertDetector.kickoff(scheduled, setOf(home.id), now, leadMinutes = 10, alreadyShown = emptySet())
+        assertEquals("Begint over 8 minuten", draft?.title)
+        assertEquals("Club Brugge – Anderlecht", draft?.subtitle)
+        assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), now, 10, setOf("m1")))
+        assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), start - 30 * 60_000L, 10, emptySet()))
+        assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), start + 60_000L, 10, emptySet()))
+    }
 }

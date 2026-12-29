@@ -71,6 +71,29 @@ object GoalAlertDetector {
         return null
     }
 
+    /**
+     * Een wedstrijd die over [leadMinutes] begint: een aftrapmelding vooraf (Apple:
+     * `SportsMatchNoticePlanner` met `settings.reminderLead`). Alleen een programma dat nog
+     * niet begonnen is en niet al gemeld is.
+     */
+    fun kickoff(
+        match: SportsMatch,
+        favoriteIds: Set<String>,
+        nowMillis: Long,
+        leadMinutes: Int,
+        alreadyShown: Set<String>,
+    ): Draft? {
+        if (match.phase != SportsMatch.Phase.Scheduled) return null
+        if (match.home.id !in favoriteIds && match.away.id !in favoriteIds) return null
+        if (match.id in alreadyShown) return null
+        val lead = leadMinutes.coerceIn(1, 120) * 60_000L
+        val delta = match.date - nowMillis
+        if (delta <= 0L || delta > lead) return null
+        val minutes = ((delta + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        val whenText = if (minutes == 1) "over 1 minuut" else "over $minutes minuten"
+        return Draft("Begint $whenText", match.rankedTitle)
+    }
+
     private fun goal(
         match: SportsMatch,
         team: SportsTeam,
@@ -101,6 +124,7 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
     private var nextId = 1L
     private val lastPhases = HashMap<String, SportsMatch.Phase>()
     private val lastScores = HashMap<String, Pair<Int, Int>>()
+    private val shownKickoffs = HashSet<String>()
 
     fun dismiss(id: Long) {
         if (alert?.id == id) alert = null
@@ -110,7 +134,7 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
         alert = GoalAlert(nextId++, draft.title, draft.subtitle)
     }
 
-    suspend fun run(store: SportsStore) {
+    suspend fun run(store: SportsStore, leadMinutes: () -> Int = { 10 }) {
         while (true) {
             val state = store.state
             if (!state.goalAlerts) {
@@ -122,12 +146,17 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
                 delay(120_000)
                 continue
             }
-            runCatching { poll(store, state, favorites) }
+            runCatching { poll(store, state, favorites, leadMinutes()) }
             delay(45_000)
         }
     }
 
-    private suspend fun poll(store: SportsStore, state: SportsPersistedState, favorites: List<StoredFavoriteTeam>) {
+    private suspend fun poll(
+        store: SportsStore,
+        state: SportsPersistedState,
+        favorites: List<StoredFavoriteTeam>,
+        leadMinutes: Int,
+    ) {
         val favoriteIds = favorites.mapTo(HashSet()) { it.id }
         val knownLeagues = favorites.mapNotNull { it.leagueId }.toSet()
         val namespaces = favorites.mapTo(HashSet()) { it.id.substringBeforeLast(':', missingDelimiterValue = "") }
@@ -145,6 +174,10 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
             .distinctBy { it.id }
         var latest: GoalAlertDetector.Draft? = null
         for (match in matches) {
+            GoalAlertDetector.kickoff(match, favoriteIds, now, leadMinutes, shownKickoffs)?.let { draft ->
+                shownKickoffs += match.id
+                latest = draft
+            }
             val phase = lastPhases[match.id]
             val score = lastScores[match.id]
             val current = match.homeScore?.trim()?.toIntOrNull()?.let { h ->
