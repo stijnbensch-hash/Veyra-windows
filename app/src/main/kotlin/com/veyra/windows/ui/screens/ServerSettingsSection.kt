@@ -305,7 +305,9 @@ fun ServerSettingsSection(
                     phase = plexPhase,
                     atLimit = accounts.size >= ServerStore.MAX_SERVERS,
                     onStart = { startPlexLink() },
-                    onCancel = { stopPlexLink() },
+                    // Apple's `PlexLinkSection`: "Annuleren" tijdens het wachten vraagt meteen een
+                    // nieuwe code aan in plaats van terug te keren naar de startknop.
+                    onCancel = { startPlexLink() },
                     onChoose = { choice ->
                         val account = PlexLinkRule.account(choice, plexUsername, plexUserId)
                         onAccountsChange(accounts.filterNot { it.id == account.id } + account)
