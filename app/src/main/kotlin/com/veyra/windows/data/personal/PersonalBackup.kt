@@ -153,9 +153,20 @@ class PersonalBackupManager(
         if (target.toAbsolutePath().parent == backupDir.toAbsolutePath()) {
             prune()
         } else {
-            preferences.rememberRecentBackup(target.toAbsolutePath().toString())
+            rememberBackup(target)
         }
         target
+    }
+
+    /**
+     * Onthoudt een back-up die de kijker buiten de vaste map koos of bewaarde, zodat hij in
+     * "Laatste back-ups" blijft staan (ook wanneer hij alleen met "Kies een back-up…" geopend is).
+     */
+    fun rememberBackup(path: Path) {
+        val target = path.toAbsolutePath()
+        if (target.parent != backupDir.toAbsolutePath()) {
+            preferences.rememberRecentBackup(target.toString())
+        }
     }
 
     /** De voorgestelde naam in de kies-dialoog: dezelfde tijdstempel als [createBackup] gebruikt. */

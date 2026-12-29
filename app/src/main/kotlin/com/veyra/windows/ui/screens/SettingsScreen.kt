@@ -2249,6 +2249,10 @@ fun SettingsScreen(
                                             restorePath = chosen.toString()
                                             confirmRestore = false
                                             backupMessage = null
+                                            // Ook een gekozen back-up buiten de vaste map blijft in
+                                            // "Laatste back-ups" staan (Apple: recente back-ups).
+                                            backupManager.rememberBackup(chosen)
+                                            backupTick += 1
                                         }
                                     },
                                 )

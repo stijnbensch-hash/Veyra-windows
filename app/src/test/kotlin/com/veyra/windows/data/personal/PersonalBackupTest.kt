@@ -77,6 +77,23 @@ class PersonalBackupTest {
     }
 
     @Test
+    fun chosenBackupOutsideTheFolderStaysInTheRecentList() {
+        val dir = Files.createTempDirectory("veyra-backup-recent-test")
+        val fixture = Fixture(dir) { 1_800_000_000_000L }
+        val chosen = dir.resolve("elders").resolve("gekozen-backup.json")
+        Files.createDirectories(chosen.parent)
+        Files.writeString(chosen, PersonalBackupCodec.encode(fixture.manager.snapshot()))
+        fixture.manager.rememberBackup(chosen)
+        assertTrue(fixture.manager.backups().any { it.toAbsolutePath() == chosen.toAbsolutePath() })
+        // Een bestand in de vaste map hoeft niet apart onthouden te worden; het staat er al.
+        val inside = dir.resolve("backups").resolve("veyra-backup-20261227-143000.json")
+        Files.createDirectories(inside.parent)
+        Files.writeString(inside, "{}")
+        fixture.manager.rememberBackup(inside)
+        assertEquals(1, fixture.manager.backups().count { it.toAbsolutePath() == inside.toAbsolutePath() })
+    }
+
+    @Test
     fun backupKeepsPersonalDataButNoSettingsOrServers() {
         val dir = Files.createTempDirectory("veyra-backup-test")
         val fixture = Fixture(dir) { 1_800_000_000_000L }
