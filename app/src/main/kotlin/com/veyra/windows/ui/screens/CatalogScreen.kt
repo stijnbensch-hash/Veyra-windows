@@ -92,6 +92,8 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.CardTitleMenu
+import com.veyra.windows.ui.CardTitleMenuHost
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
@@ -138,6 +140,11 @@ fun CatalogScreen(
     watchedKeys: Set<String> = emptySet(),
     /** Eigen Kronix-lijsten (Apple: het "Lijsten"-menu bij Films en Series). */
     kronix: KronixController? = null,
+    /**
+     * Apple's `MoviesView`/`SeriesView`: `traktMarkWatchedMenu` op elke kaart in het raster — het
+     * titelmenu (`VeyraTitleMenuItems`), "Voortgang resetten" en "Markeer als (niet) bekeken".
+     */
+    cardMenu: CardTitleMenu? = null,
 ) {
     val title = if (kind == MediaKind.Movie) "Films" else "Series"
 
@@ -309,13 +316,15 @@ fun CatalogScreen(
                     }
                 } else {
                     items(items = visible, key = { it.key }) { item ->
-                        PosterCard(
-                            item = item,
-                            onClick = { onOpenItem(item) },
-                            streamAvailable = ShelfSourceIndex.hasSource(item),
-                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                            watched = item.watchedState(watchedKeys),
-                        )
+                        CardTitleMenuHost(menu = cardMenu, item = item) {
+                            PosterCard(
+                                item = item,
+                                onClick = { onOpenItem(item) },
+                                streamAvailable = ShelfSourceIndex.hasSource(item),
+                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                watched = item.watchedState(watchedKeys),
+                            )
+                        }
                     }
                 }
                 if (current.page < current.totalPages) {

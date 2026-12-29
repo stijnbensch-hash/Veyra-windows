@@ -64,6 +64,11 @@ fun HomeCardMenu(
     /** "Verwijder" (Apple: de verwijderknop in het menu van een gedeelde titel). */
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "Verwijder",
+    /** "Voortgang resetten" (Apple: `traktMarkWatchedMenu` in `VeyraWatchedBadge.swift`). */
+    onResetProgress: (() -> Unit)? = null,
+    /** "Markeer als bekeken" / "Markeer als niet bekeken" (Apple: `traktMarkWatchedMenu`). */
+    onWatched: (() -> Unit)? = null,
+    watchedLabel: String = "Markeer als bekeken",
     /** "Alles van <dienst> tonen" (Apple: het menu van een streamingkaart op de Now-pagina). */
     onShowAll: (() -> Unit)? = null,
     showAllLabel: String = "Alles tonen",
@@ -97,6 +102,8 @@ fun HomeCardMenu(
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
                 onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
                 onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
+                onResetProgress?.let { add(ContextMenuItem("Voortgang resetten", it)) }
+                onWatched?.let { add(ContextMenuItem(watchedLabel, it)) }
                 onShowAll?.let { add(ContextMenuItem(showAllLabel, it)) }
                 // Apple: `VeyraRowEditButton(edit: editRow)` staat achteraan, na het kaartmenu.
                 onEditRow?.let { add(ContextMenuItem("Rij bewerken\u2026", it)) }
@@ -106,7 +113,8 @@ fun HomeCardMenu(
             onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
             onSimilar != null || onArtwork != null || onPrivacy != null ||
-            onWatchlist != null || onDelete != null || onShowAll != null || onEditRow != null,
+            onWatchlist != null || onDelete != null || onResetProgress != null || onWatched != null ||
+            onShowAll != null || onEditRow != null,
     ) {
         content()
     }

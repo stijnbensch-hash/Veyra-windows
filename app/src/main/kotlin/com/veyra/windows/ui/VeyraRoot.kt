@@ -84,7 +84,9 @@ import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.WatchedEdit
 import com.veyra.windows.data.personal.buildWatchedStatus
 import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.playback.AfterWatchRule
@@ -1023,6 +1025,118 @@ fun VeyraRoot(
                             val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
                             if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
                         }
+                        // De titelacties van Apple's `VeyraTitleMenuItems` en `traktMarkWatchedMenu` op
+                        // kaarten in rasters (Favorieten, Kijklijst): dezelfde acties als Home en Veyra Now,
+                        // zodat het kaartmenu op elke lijst hetzelfde doet.
+                        val cardMenuToggleQueue: (CatalogItem) -> Unit = { item ->
+                            nowQueueStore.toggle(
+                                title = item.title,
+                                detail = null,
+                                tmdbId = item.id.toLong().takeIf { it > 0 },
+                                isMovie = item.kind == MediaKind.Movie,
+                                backdropUrl = item.cardUrl(780),
+                                logoUrl = ClearLogoStore.cached(item.kind, item.id),
+                            )
+                            personalChanged()
+                        }
+                        val cardMenuQueueLabel: (CatalogItem) -> String = { item ->
+                            val id = NowQueueStore.key(
+                                item.id.toLong().takeIf { it > 0 },
+                                item.kind == MediaKind.Movie,
+                                item.title,
+                            )
+                            if (nowQueueStore.contains(id)) "Haal uit mijn rij" else "Zet in mijn rij"
+                        }
+                        val cardMenuToggleFollow: ((CatalogItem) -> Unit)? = if (settings.useWatchMemory) {
+                            { item ->
+                                if (watchMemoryStore.isFollowing(item.title)) {
+                                    watchMemoryStore.unfollow(item.title)
+                                } else {
+                                    watchMemoryStore.follow(
+                                        item.title,
+                                        if (item.kind == MediaKind.Movie) "movie" else "series",
+                                        item.id.toLong().takeIf { it > 0 },
+                                    )
+                                }
+                                personalChanged()
+                            }
+                        } else {
+                            null
+                        }
+                        val cardMenuFollowLabel: (CatalogItem) -> String = { item ->
+                            when {
+                                watchMemoryStore.isFollowing(item.title) -> "Niet meer volgen"
+                                item.kind == MediaKind.Movie -> "Volg deze film"
+                                else -> "Volg deze serie"
+                            }
+                        }
+                        val cardMenuPrivacyLabel: (CatalogItem) -> String = { item ->
+                            if (privacyGate.isTitleMarked(item.title)) "Niet meer priv\u00E9" else "Maak priv\u00E9"
+                        }
+                        val cardMenuTogglePrivacy: ((CatalogItem) -> Unit)? = privacyGate.takeIf { it.hasPIN }?.let { gate ->
+                            { item ->
+                                if (item.title.isNotBlank()) {
+                                    val marked = gate.isTitleMarked(item.title)
+                                    gate.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+                                    personalChanged()
+                                }
+                            }
+                        }
+                        val cardMenuWatchedLabel: (CatalogItem) -> String = { item ->
+                            if (WatchedEdit.isWatched(item, historyStore, progressStore)) "Markeer als niet bekeken"
+                            else "Markeer als bekeken"
+                        }
+                        val cardMenuToggleWatched: (CatalogItem) -> Unit = { item ->
+                            val mark = !WatchedEdit.isWatched(item, historyStore, progressStore)
+                            rootScope.launch {
+                                // Een serie markeren kost de uitgezonden afleveringen, net als de oogknop op
+                                // de titelpagina; zonder seizoenen kan dat niet en blijft de knop zonder gevolg.
+                                val seasons = if (item.kind == MediaKind.Series) {
+                                    runCatching { client.seriesSeasons(item.id) }.getOrDefault(emptyList())
+                                } else {
+                                    emptyList()
+                                }
+                                if (item.kind != MediaKind.Series || seasons.any { it.number > 0 && it.episodeCount > 0 }) {
+                                    WatchedEdit.setWatched(
+                                        item = item,
+                                        mark = mark,
+                                        seasons = seasons,
+                                        history = historyStore,
+                                        progressStore = progressStore,
+                                        trakt = traktController,
+                                        kronix = kronixController,
+                                    )
+                                    personalChanged()
+                                }
+                            }
+                        }
+                        val cardMenuResetProgress: (CatalogItem) -> Unit = { item ->
+                            rootScope.launch {
+                                WatchedEdit.resetProgress(item, progressStore, traktController)
+                                personalChanged()
+                            }
+                        }
+                        val cardMenuForLists = CardTitleMenu(
+                            onInterested = { item -> restoreNowSetting(NowDismissals.id(item)) },
+                            onNotInterested = { item -> dismissNowSetting(NowDismissals.id(item), false) },
+                            onToggleQueue = cardMenuToggleQueue,
+                            queueLabel = cardMenuQueueLabel,
+                            onToggleFollow = cardMenuToggleFollow,
+                            followLabel = cardMenuFollowLabel,
+                            onOpenSimilar = { item -> cardSimilarLoading = item },
+                            onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
+                            onTogglePrivacy = cardMenuTogglePrivacy,
+                            privacyLabel = cardMenuPrivacyLabel,
+                            onToggleWatched = cardMenuToggleWatched,
+                            watchedLabel = cardMenuWatchedLabel,
+                            canToggleWatched = { item ->
+                                item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)
+                            },
+                            onResetProgress = cardMenuResetProgress,
+                            canResetProgress = { item ->
+                                WatchedEdit.canResetProgress(item, progressStore, traktController)
+                            },
+                        )
                         when {
                             selectedSource != null -> SourceSelectionScreen(
                                 target = selectedSource,
@@ -1320,6 +1434,8 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     watchedKeys = watchedStatusKeys,
                                     kronix = kronixController,
+                                    // Apple's `MoviesView`: het titelmenu plus bekeken/voortgang op elke kaart.
+                                    cardMenu = cardMenuForLists,
                                 )
                                 VeyraDestination.Series -> CatalogScreen(
                                     kind = MediaKind.Series,
@@ -1331,6 +1447,8 @@ fun VeyraRoot(
                                     mdbList = mdbListController,
                                     watchedKeys = watchedStatusKeys,
                                     kronix = kronixController,
+                                    // Apple's `SeriesView`: het titelmenu plus bekeken/voortgang op elke kaart.
+                                    cardMenu = cardMenuForLists,
                                 )
                                 VeyraDestination.Library -> LibraryScreen(
                                     accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
@@ -1357,57 +1475,9 @@ fun VeyraRoot(
                                         rootScope.launch { traktController.mirrorFavorite(item, false) }
                                         personalChanged()
                                     },
-                                    onOpenSimilar = { item -> cardSimilarLoading = item },
-                                    onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
-                                    // Apple's `VeyraTitleMenuItems` op een favorietkaart: de oordelen
-                                    // wisselen dezelfde weggetik-lijst als Home (`dismissNowSetting` /
-                                    // `restoreNowSetting`), "Mijn rij" deelt `now-queue.json` en volgen
-                                    // deelt het kijkgeheugen met Home.
-                                    onInterested = { item -> restoreNowSetting(NowDismissals.id(item)) },
-                                    onNotInterested = { item -> dismissNowSetting(NowDismissals.id(item), false) },
-                                    onToggleQueue = { item ->
-                                        nowQueueStore.toggle(
-                                            title = item.title,
-                                            detail = null,
-                                            tmdbId = item.id.toLong().takeIf { it > 0 },
-                                            isMovie = item.kind == MediaKind.Movie,
-                                            backdropUrl = item.cardUrl(780),
-                                            logoUrl = ClearLogoStore.cached(item.kind, item.id),
-                                        )
-                                        personalChanged()
-                                    },
-                                    queueLabel = { item ->
-                                        val id = NowQueueStore.key(
-                                            item.id.toLong().takeIf { it > 0 },
-                                            item.kind == MediaKind.Movie,
-                                            item.title,
-                                        )
-                                        if (nowQueueStore.contains(id)) "Haal uit mijn rij" else "Zet in mijn rij"
-                                    },
-                                    onToggleFollow = if (settings.useWatchMemory) {
-                                        { item ->
-                                            if (watchMemoryStore.isFollowing(item.title)) {
-                                                watchMemoryStore.unfollow(item.title)
-                                            } else {
-                                                watchMemoryStore.follow(
-                                                    item.title,
-                                                    if (item.kind == MediaKind.Movie) "movie" else "series",
-                                                    item.id.toLong().takeIf { it > 0 },
-                                                )
-                                            }
-                                            personalChanged()
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    followLabel = { item ->
-                                        when {
-                                            watchMemoryStore.isFollowing(item.title) -> "Niet meer volgen"
-                                            item.kind == MediaKind.Movie -> "Volg deze film"
-                                            else -> "Volg deze serie"
-                                        }
-                                    },
-                                    onPersonalChange = personalChanged,
+                                    // Apple's `VeyraTitleMenuItems` op een favorietkaart: dezelfde acties
+                                    // als Home, Veyra Now en de Kijklijst (`cardMenuForLists`).
+                                    cardMenu = cardMenuForLists,
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
@@ -1416,6 +1486,16 @@ fun VeyraRoot(
                                     privacy = privacyGate,
                                     client = client,
                                     watchedKeys = watchedStatusKeys,
+                                    // Apple's `WatchlistView`: het titelmenu plus "Verwijderen van kijklijst"
+                                    // (lokaal weg, en mee met Kronix en Trakt), net als "Verwijder uit
+                                    // favorieten" hierboven.
+                                    cardMenu = cardMenuForLists,
+                                    onRemoveWatchlist = { item ->
+                                        watchlistStore.remove(item)
+                                        if (kronixController.linked) kronixController.onWatchlist(item, false)
+                                        rootScope.launch { traktController.mirrorWatchlist(item, false) }
+                                        personalChanged()
+                                    },
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,

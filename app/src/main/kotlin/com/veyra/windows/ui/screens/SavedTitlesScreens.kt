@@ -58,7 +58,8 @@ import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.ui.HomeCardMenu
+import com.veyra.windows.ui.CardTitleMenu
+import com.veyra.windows.ui.CardTitleMenuHost
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraEmptyState
@@ -165,21 +166,8 @@ fun FavoritesScreen(
      * Kronix en van Trakt. `null` laat de knop weg.
      */
     onRemoveFavorite: ((CatalogItem) -> Unit)? = null,
-    /** "Vergelijkbaar" en "Ander beeld" uit Apple's `VeyraTitleMenuItems` in het kaartmenu. */
-    onOpenSimilar: ((CatalogItem) -> Unit)? = null,
-    onOpenArtwork: ((CatalogItem) -> Unit)? = null,
-    /**
-     * De rest van Apple's `VeyraTitleMenuItems` op een favorietkaart: de oordelen "Interessant" en
-     * "Niet interessant", "Zet in mijn rij"/"Haal uit mijn rij" en "Volg deze film/serie".
-     */
-    onInterested: ((CatalogItem) -> Unit)? = null,
-    onNotInterested: ((CatalogItem) -> Unit)? = null,
-    onToggleQueue: ((CatalogItem) -> Unit)? = null,
-    queueLabel: (CatalogItem) -> String = { "Zet in mijn rij" },
-    onToggleFollow: ((CatalogItem) -> Unit)? = null,
-    followLabel: (CatalogItem) -> String = { "Volg deze serie" },
-    /** Roept de app na een wijziging die de lijst opnieuw moet laden (bijv. "Maak privé"). */
-    onPersonalChange: (() -> Unit)? = null,
+    /** De titelacties van Apple's `VeyraTitleMenuItems` op elke favorietkaart. */
+    cardMenu: CardTitleMenu? = null,
 ) {
     val entries = remember(version, favorites, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -187,19 +175,6 @@ fun FavoritesScreen(
     val items = remember(entries, sort) { sort.sorted(entries.map { it.toCatalogItem() }) }
     var query by remember { mutableStateOf("") }
     val visible = remember(items, query) { filterSavedTitles(items, query) }
-    // Apple's `VeyraTitleMenuItems`: "Maak privé" / "Niet meer privé", alleen met een ingestelde pincode.
-    val privacyLabel: (CatalogItem) -> String = { item ->
-        if (privacy?.isTitleMarked(item.title) == true) "Niet meer priv\u00E9" else "Maak priv\u00E9"
-    }
-    val onTogglePrivacy: ((CatalogItem) -> Unit)? = privacy?.takeIf { it.hasPIN }?.let { gate ->
-        { item ->
-            if (item.title.isNotBlank()) {
-                val marked = gate.isTitleMarked(item.title)
-                gate.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
-                onPersonalChange?.invoke()
-            }
-        }
-    }
     SavedTitlesContent(
         title = "Favorieten",
         subtitle = when (entries.size) {
@@ -236,18 +211,9 @@ fun FavoritesScreen(
         onOpenItem = onOpenItem,
         keyPrefix = "fav",
         watchedKeys = watchedKeys,
+        cardMenu = cardMenu,
         onCardRemove = onRemoveFavorite,
         cardRemoveLabel = "Verwijder uit favorieten",
-        onCardSimilar = onOpenSimilar,
-        onCardArtwork = onOpenArtwork,
-        onCardInterested = onInterested,
-        onCardNotInterested = onNotInterested,
-        onCardQueue = onToggleQueue,
-        queueLabel = queueLabel,
-        onCardFollow = onToggleFollow,
-        followLabel = followLabel,
-        onCardPrivacy = onTogglePrivacy,
-        cardPrivacyLabel = privacyLabel,
     )
 }
 
@@ -264,6 +230,13 @@ fun WatchlistScreen(
     privacy: PrivacyGate? = null,
     client: TmdbClient? = null,
     watchedKeys: Set<String> = emptySet(),
+    /**
+     * Apple's `WatchlistView`: het volledige titelmenu (`VeyraTitleMenuItems`) plus, uit
+     * `traktMarkWatchedMenu`, "Voortgang resetten" en "Markeer als (niet) bekeken" op elke kaart.
+     */
+    cardMenu: CardTitleMenu? = null,
+    /** "Verwijderen van kijklijst" in het kaartmenu (Apple: `WatchlistView`): lokaal en mee met Kronix/Trakt. */
+    onRemoveWatchlist: ((CatalogItem) -> Unit)? = null,
 ) {
     val entries = remember(version, watchlist, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(watchlist.all(), privacy)
@@ -322,6 +295,9 @@ fun WatchlistScreen(
         onOpenItem = onOpenItem,
         keyPrefix = "watch",
         watchedKeys = watchedKeys,
+        cardMenu = cardMenu,
+        onCardRemove = onRemoveWatchlist,
+        cardRemoveLabel = "Verwijderen van kijklijst",
     )
 }
 
@@ -504,21 +480,11 @@ private fun SavedTitlesContent(
     onOpenItem: (CatalogItem) -> Unit,
     keyPrefix: String,
     watchedKeys: Set<String> = emptySet(),
+    /** De titelacties van Apple's `VeyraTitleMenuItems` / `traktMarkWatchedMenu` op elke kaart. */
+    cardMenu: CardTitleMenu? = null,
     /** Rechtsklikmenu-actie op een kaart in het raster (bijv. "Verwijder uit favorieten"). */
     onCardRemove: ((CatalogItem) -> Unit)? = null,
     cardRemoveLabel: String = "",
-    /** Apple's `VeyraTitleMenuItems`: "Vergelijkbaar" en "Ander beeld" op een kaart in het raster. */
-    onCardSimilar: ((CatalogItem) -> Unit)? = null,
-    onCardArtwork: ((CatalogItem) -> Unit)? = null,
-    /** Apple's `VeyraTitleMenuItems`: de oordelen, de rij-actie en volgen op een kaart in het raster. */
-    onCardInterested: ((CatalogItem) -> Unit)? = null,
-    onCardNotInterested: ((CatalogItem) -> Unit)? = null,
-    onCardQueue: ((CatalogItem) -> Unit)? = null,
-    queueLabel: (CatalogItem) -> String = { "Zet in mijn rij" },
-    onCardFollow: ((CatalogItem) -> Unit)? = null,
-    followLabel: (CatalogItem) -> String = { "Volg deze serie" },
-    onCardPrivacy: ((CatalogItem) -> Unit)? = null,
-    cardPrivacyLabel: (CatalogItem) -> String = { "Maak priv\u00E9" },
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -560,17 +526,9 @@ private fun SavedTitlesContent(
                     items = items,
                     key = { item -> "$keyPrefix:${item.key}:${item.title}" },
                 ) { item ->
-                    HomeCardMenu(
-                        onInterested = onCardInterested?.let { cb -> { cb(item) } },
-                        onDismiss = onCardNotInterested?.let { cb -> { cb(item) } },
-                        onQueue = onCardQueue?.let { cb -> { cb(item) } },
-                        queueLabel = queueLabel(item),
-                        onFollow = onCardFollow?.let { cb -> { cb(item) } },
-                        followLabel = followLabel(item),
-                        onSimilar = onCardSimilar?.let { cb -> { cb(item) } },
-                        onArtwork = onCardArtwork?.let { cb -> { cb(item) } },
-                        onPrivacy = onCardPrivacy?.let { cb -> { cb(item) } },
-                        privacyLabel = cardPrivacyLabel(item),
+                    CardTitleMenuHost(
+                        menu = cardMenu,
+                        item = item,
                         // Achteraan, zoals Apple's "Verwijder uit favorieten" na `VeyraTitleMenuItems` staat;
                         // `onDelete` staat in `HomeCardMenu` achter de titelacties.
                         onDelete = onCardRemove?.let { remove -> { remove(item) } },

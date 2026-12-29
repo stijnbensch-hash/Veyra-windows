@@ -1,0 +1,113 @@
+package com.veyra.windows.data.personal
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.SeriesSeason
+import com.veyra.windows.data.playback.WatchProgressStore
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class WatchedEditTest {
+    private fun movie(id: Int, title: String = "Film") = CatalogItem(
+        id = id,
+        kind = MediaKind.Movie,
+        title = title,
+        overview = "",
+        posterPath = "/p$id.jpg",
+        backdropPath = null,
+        year = "2020",
+        rating = 7.0,
+    )
+
+    private fun series(id: Int, title: String = "Serie") = CatalogItem(
+        id = id,
+        kind = MediaKind.Series,
+        title = title,
+        overview = "",
+        posterPath = "/s$id.jpg",
+        backdropPath = null,
+        year = "2021",
+        rating = 8.0,
+    )
+
+    private fun season(number: Int, episodes: Int) =
+        SeriesSeason(number = number, name = "Seizoen $number", episodeCount = episodes, posterUrl = null, airDate = null)
+
+    @Test
+    fun markMovieWatchedWritesHistoryAndProgressAndUnmarkClearsBoth() = runBlocking {
+        val dir = Files.createTempDirectory("veyra-watched-edit")
+        val history = WatchHistoryStore(dir.resolve("history.json"))
+        val progress = WatchProgressStore(dir.resolve("progress.json"))
+        val item = movie(550)
+
+        assertFalse(WatchedEdit.isWatched(item, history, progress))
+        val marked = WatchedEdit.setWatched(item, mark = true, seasons = emptyList(), history = history, progressStore = progress)
+        assertTrue(marked)
+        assertTrue(WatchedEdit.isWatched(item, history, progress))
+        assertTrue(history.isWatched("tmdb:movie:550"))
+        assertTrue(progress.isWatched("tmdb:movie:550"))
+
+        val unmarked = WatchedEdit.setWatched(item, mark = false, seasons = emptyList(), history = history, progressStore = progress)
+        assertTrue(unmarked)
+        assertFalse(WatchedEdit.isWatched(item, history, progress))
+        assertFalse(history.isWatched("tmdb:movie:550"))
+        assertFalse(progress.isWatched("tmdb:movie:550"))
+    }
+
+    @Test
+    fun markSeriesWatchedMarksEveryEpisodeOfEveryAiredSeason() = runBlocking {
+        val dir = Files.createTempDirectory("veyra-watched-edit-series")
+        val history = WatchHistoryStore(dir.resolve("history.json"))
+        val progress = WatchProgressStore(dir.resolve("progress.json"))
+        val item = series(1399)
+        val seasons = listOf(season(0, 1), season(1, 3), season(2, 2))
+
+        WatchedEdit.setWatched(item, mark = true, seasons = seasons, history = history, progressStore = progress)
+        assertTrue(WatchedEdit.isWatched(item, history, progress))
+        // Specials (seizoen 0) tellen niet mee; seizoen 1 en 2 samen zijn vijf afleveringen.
+        val episodes = progress.all().filter { it.tmdbId == 1399L && it.isEpisode }
+        assertEquals(5, episodes.size)
+        assertTrue(episodes.all { it.finished })
+        assertTrue(history.all().count { it.contentId.startsWith("tmdb:tv:1399:") } == 5)
+
+        WatchedEdit.setWatched(item, mark = false, seasons = seasons, history = history, progressStore = progress)
+        assertFalse(WatchedEdit.isWatched(item, history, progress))
+        assertTrue(progress.all().none { it.tmdbId == 1399L && it.isEpisode })
+        assertTrue(history.all().none { it.contentId.startsWith("tmdb:tv:1399:") })
+    }
+
+    @Test
+    fun canResetProgressOnlyForAMovieWithAResumePoint() = runBlocking {
+        val dir = Files.createTempDirectory("veyra-watched-reset")
+        val progress = WatchProgressStore(dir.resolve("progress.json"))
+        val movieItem = movie(42)
+        val seriesItem = series(43)
+        assertFalse(WatchedEdit.canResetProgress(movieItem, progress, trakt = null))
+
+        progress.markWatched(
+            contentId = "tmdb:movie:42",
+            kind = "movie",
+            title = movieItem.title,
+            tmdbId = 42L,
+        )
+        // Afgekeken: geen hervatpunt meer, dus niets te resetten.
+        assertFalse(WatchedEdit.canResetProgress(movieItem, progress, trakt = null))
+
+        progress.applyRemote(
+            contentId = "tmdb:movie:42",
+            title = movieItem.title,
+            percent = 40.0,
+            completed = false,
+            updatedAt = System.currentTimeMillis() + 10_000,
+        )
+        assertTrue(WatchedEdit.canResetProgress(movieItem, progress, trakt = null))
+        assertFalse(WatchedEdit.canResetProgress(seriesItem, progress, trakt = null))
+
+        WatchedEdit.resetProgress(movieItem, progress, trakt = null)
+        assertFalse(WatchedEdit.canResetProgress(movieItem, progress, trakt = null))
+    }
+}
