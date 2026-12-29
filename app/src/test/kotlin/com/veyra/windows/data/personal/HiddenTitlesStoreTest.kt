@@ -60,4 +60,35 @@ class HiddenTitlesStoreTest {
         assertTrue(store.isHidden(1399, isMovie = false))
         assertEquals(listOf("tmdb:tv:1399"), store.hiddenTitles().map { it.key })
     }
+
+    @Test
+    fun unsentHiddenTitlesSurviveAKronixRound() {
+        val file = Files.createTempFile("hidden-titles", ".json")
+        Files.delete(file)
+        val store = HiddenTitlesStore(file)
+        store.hide("tmdb:movie:603", "The Matrix")
+        store.markUnsent("tmdb:movie:603")
+
+        // Kronix kent de titel niet (geen koppeling bij het verbergen): hij blijft verborgen en bij naam.
+        store.replaceFromKronix(setOf("tmdb:tv:1399"))
+        assertTrue(store.isHidden(603, isMovie = true))
+        assertTrue(store.isHidden(1399, isMovie = false))
+        assertEquals(
+            listOf(HiddenTitle("tmdb:movie:603", "The Matrix"), HiddenTitle("tmdb:tv:1399", "tmdb:tv:1399")),
+            store.hiddenTitles(),
+        )
+
+        // Zodra Kronix hem heeft, valt hij niet weg bij de volgende ronde.
+        store.clearUnsent("tmdb:movie:603")
+        store.replaceFromKronix(setOf("tmdb:movie:603", "tmdb:tv:1399"))
+        assertTrue(store.isHidden(603, isMovie = true))
+
+        // Zonder Kronix-bevestiging verdwijnt hij wel bij de volgende ronde.
+        store.hide("tmdb:tv:1399", "Dark")
+        store.markUnsent("tmdb:tv:1399")
+        store.unhide("tmdb:tv:1399")
+        store.replaceFromKronix(setOf("tmdb:movie:603"))
+        assertFalse(store.isHidden(1399, isMovie = false))
+        assertTrue(store.load().unsent.isEmpty())
+    }
 }

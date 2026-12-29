@@ -11,6 +11,12 @@ import java.nio.file.Path
 data class HiddenTitles(
     val keys: List<String> = emptyList(),
     val names: Map<String, String> = emptyMap(),
+    /**
+     * Wat dit toestel verbergt maar niet naar Kronix kon sturen (geen koppeling, of de rij wacht nog
+     * in de wachtrij). Zo'n keuze overleeft een ronde van Kronix die hem niet kent (Apple:
+     * `VeyraHiddenTitles.unsentKey`).
+     */
+    val unsent: List<String> = emptyList(),
 )
 
 /** Eén verborgen titel bij naam, voor Instellingen > Home. */
@@ -60,13 +66,13 @@ class HiddenTitlesStore(val file: Path) {
         val current = load()
         val keys = if (key in current.keys) current.keys else current.keys + key
         val names = if (!title.isNullOrBlank()) current.names + (key to title) else current.names
-        save(HiddenTitles(keys = keys.sorted(), names = names))
+        save(HiddenTitles(keys = keys.sorted(), names = names, unsent = current.unsent))
         onLocalChange?.invoke(key, title, true)
     }
 
     fun unhide(key: String) {
         val current = load()
-        if (key !in current.keys && key !in current.names) {
+        if (key !in current.keys && key !in current.names && key !in current.unsent) {
             onLocalChange?.invoke(key, null, false)
             return
         }
@@ -74,19 +80,39 @@ class HiddenTitlesStore(val file: Path) {
             HiddenTitles(
                 keys = current.keys.filterNot { it == key },
                 names = current.names.filterKeys { it != key },
+                unsent = current.unsent.filterNot { it == key },
             ),
         )
         onLocalChange?.invoke(key, null, false)
     }
 
     /**
+     * Deze verberging staat (nog) niet bij Kronix: geen koppeling, of de rij wacht nog in de
+     * wachtrij. Een ronde van Kronix laat hem staan (Apple: `markUnsent`).
+     */
+    fun markUnsent(key: String) {
+        val current = load()
+        if (key in current.unsent) return
+        save(current.copy(unsent = (current.unsent + key).sorted()))
+    }
+
+    /** De rij is bij Kronix aangekomen; de titel hoeft niet meer apart te blijven staan (Apple: `clearUnsent`). */
+    fun clearUnsent(key: String) {
+        val current = load()
+        if (key !in current.unsent) return
+        save(current.copy(unsent = current.unsent.filterNot { it == key }))
+    }
+
+    /**
      * Wat Kronix zegt (alle `hidden`-rijen van het profiel). Vervangt de lijst van dit toestel;
-     * namen van titels die niet meer verborgen zijn gaan mee weg (Apple: `replaceFromKronix`).
+     * wat dit toestel verbergt en niet kon versturen blijft staan (Apple: `replaceFromKronix`).
+     * Namen van titels die niet meer verborgen zijn gaan mee weg.
      */
     fun replaceFromKronix(keys: Set<String>) {
         val current = load()
-        val names = current.names.filterKeys { it in keys }
-        save(HiddenTitles(keys = keys.sorted(), names = names))
+        val combined = keys + current.unsent
+        val names = current.names.filterKeys { it in combined }
+        save(HiddenTitles(keys = combined.sorted(), names = names, unsent = current.unsent.sorted()))
     }
 
     fun hiddenTitles(): List<HiddenTitle> = load().keys

@@ -627,6 +627,29 @@ class KronixControllerTest {
     }
 
     @Test
+    fun verborgenTitelZonderKoppelingBlijftOnverzondenTotKronixHemHeeft() = runBlocking {
+        // Zonder koppeling verbergt de kijker een titel: de keuze blijft lokaal en wordt als
+        // onverzonden bewaard, zodat een Kronix-ronde haar niet meteen wist.
+        val c = controller()
+        hiddenTitles.onLocalChange = { key, title, hidden ->
+            if (hidden) c.onHidden(key, title) else c.onUnhidden(key)
+        }
+        hiddenTitles.hide("tmdb:movie:603", "The Matrix")
+        assertEquals(listOf("tmdb:movie:603"), hiddenTitles.load().unsent)
+        hiddenTitles.replaceFromKronix(setOf("tmdb:tv:1399"))
+        assertTrue(hiddenTitles.isHidden(603, isMovie = true))
+
+        // Na het koppelen gaat de rij mee met de eerste ronde; zodra Kronix hem aanneemt is hij
+        // niet langer onverzonden.
+        bookTokens()
+        c.sync(full = true)
+        assertTrue(api.pushedLibrary.any { it.kind == "hidden" && it.contentID == "tmdb:movie:603" })
+        assertTrue(hiddenTitles.load().unsent.isEmpty())
+        assertTrue(hiddenTitles.isHidden(603, isMovie = true))
+        c.close()
+    }
+
+    @Test
     fun koppelenBewaartTokensEnDoetMeteenEenRonde() = runBlocking {
         val c = controller()
         c.link()

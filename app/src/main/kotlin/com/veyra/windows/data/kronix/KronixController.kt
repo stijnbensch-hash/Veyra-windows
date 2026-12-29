@@ -803,6 +803,10 @@ class KronixController(
             try {
                 api.pushLibrary(chunk)
                 outbox.removeLibrary(chunk)
+                // Een verberging die bij Kronix is aangekomen hoeft niet meer als onverzonden te
+                // blijven staan (Apple: `VeyraHiddenTitles.clearUnsent`).
+                chunk.filter { it.kind == "hidden" && !it.deleted }
+                    .forEach { hiddenTitles?.clearUnsent(it.contentID) }
             } catch (e: KronixException) {
                 if (e.invalidIndexes.isEmpty()) throw e
                 // Een regel die Kronix nooit aanneemt gaat eruit, anders houdt ze de hele rij tegen.
@@ -890,9 +894,16 @@ class KronixController(
         queueLibrary(favoriteChange("watchlist", ref, entry.title, entry.posterUrl, entry.year, clock(), present))
     }
 
-    /** Een titel verborgen in Verder kijken/Binnenkort (Apple: `VeyraHiddenTitles.pushToKronix`). */
+    /**
+     * Een titel verborgen in Verder kijken/Binnenkort (Apple: `VeyraHiddenTitles.pushToKronix`).
+     * Zonder koppeling blijft de keuze lokaal en wordt ze als onverzonden bewaard, zodat een
+     * volgende ronde van Kronix haar niet wist.
+     */
     fun onHidden(key: String, title: String?) {
-        if (!linked) return
+        if (!linked) {
+            hiddenTitles?.markUnsent(key)
+            return
+        }
         queueLibrary(KronixLibraryChange("hidden", key, title.orEmpty().take(200), null, clock(), deleted = false))
     }
 
