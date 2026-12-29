@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.History
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.home.HomeGuideLogic
 import com.veyra.windows.data.home.HomeGuideRow
+import com.veyra.windows.data.iptv.ChannelHealthStatus
+import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvProgramme
@@ -109,6 +115,13 @@ internal fun HomeTvGuideSection(
     modifier: Modifier = Modifier,
 ) {
     if (rows.isEmpty()) return
+    val healthStore = remember { ChannelHealthStore.shared }
+    val healthStatuses by healthStore.statuses.collectAsState()
+    val healthKey = rows.joinToString("|") { it.channel.streamUrl }
+    // Apple's `VeyraGuideHealthDot`: de zendertegel op Home toont of de zender bereikbaar is.
+    LaunchedEffect(healthKey) {
+        rows.forEach { healthStore.refreshIfNeeded(it.channel) }
+    }
     Column(modifier) {
         GuideHeader(onOpenGuide = onOpenGuide)
         Spacer(Modifier.height(10.dp))
@@ -120,6 +133,7 @@ internal fun HomeTvGuideSection(
                     onPlay = onPlay,
                     onPlayFromStart = onPlayFromStart,
                     favorite = row.channel.id in favoriteChannelIds,
+                    health = healthStatuses[row.channel.streamUrl] ?: healthStore.status(row.channel.streamUrl),
                     onToggleFavorite = onToggleFavorite,
                     isFollowing = isFollowing,
                     onToggleFollow = onToggleFollow,
@@ -187,6 +201,7 @@ private fun GuideChannelRow(
     onPlay: (IptvChannel, IptvProgramme?, List<IptvProgramme>) -> Unit,
     onPlayFromStart: (IptvChannel, IptvProgramme, List<IptvProgramme>) -> Unit,
     favorite: Boolean,
+    health: ChannelHealthStatus?,
     onToggleFavorite: (IptvChannel) -> Unit,
     isFollowing: (String) -> Boolean,
     onToggleFollow: (String) -> Unit,
@@ -229,6 +244,7 @@ private fun GuideChannelRow(
                 name = name,
                 tint = tint,
                 catchUp = placement.finishedCatchUp,
+                health = health,
                 onClick = { onPlay(channel, null, row.programmes) },
             )
         }
@@ -308,6 +324,7 @@ private fun GuideLogoTile(
     name: String,
     tint: Color?,
     catchUp: Boolean,
+    health: ChannelHealthStatus?,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -356,6 +373,25 @@ private fun GuideLogoTile(
                 modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(11.dp),
             )
         }
+        val dotColor = when (health) {
+            ChannelHealthStatus.Online -> VeyraColors.green
+            ChannelHealthStatus.Offline -> VeyraColors.red
+            ChannelHealthStatus.Unknown, null -> Color.Gray
+        }
+        val dotDescription = when (health) {
+            ChannelHealthStatus.Online -> "Zender bereikbaar"
+            ChannelHealthStatus.Offline -> "Zender niet bereikbaar"
+            ChannelHealthStatus.Unknown, null -> "Zenderstatus onbekend"
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+                .semantics { contentDescription = dotDescription },
+        )
         Box(
             Modifier
                 .fillMaxSize()

@@ -71,14 +71,15 @@ private data class PersistedChannelHealth(
 )
 
 /**
- * Controleert alleen zenders die op het scherm staan (de favorietenlijst) met een HEAD- en anders
- * een GET-verzoek, net als Apple's `IPTVChannelHealthStore`. Het adres kan providergegevens
+ * Controleert alleen zenders die op het scherm staan (de favorietenlijst van de gids en de
+ * zendertegels op Home) met een HEAD- en anders een GET-verzoek, net als Apple's
+ * `IPTVChannelHealthStore`. Het adres kan providergegevens
  * bevatten en wordt daarom alleen als SHA-256 bewaard. Controles lopen een voor een met een seconde
  * ertussen; tijdens afspelen staat de controle stil, want een IPTV-paneel laat maar een paar
  * verbindingen toe.
  *
- * Windows gebruikt dit voor het bolletje naast een favoriete zender in de gids: groen is bereikbaar,
- * rood niet bereikbaar, grijs onbekend. Een verbroken verbinding ("Connection reset") geeft geen
+ * Windows gebruikt dit voor het bolletje bij een zender in de gids en op de Home-gidstegel: groen is
+ * bereikbaar, rood niet bereikbaar, grijs onbekend. Een verbroken verbinding ("Connection reset") geeft geen
  * oordeel: dat zegt iets over het aantal verbindingen van het paneel, niet over deze zender.
  */
 class ChannelHealthStore(
