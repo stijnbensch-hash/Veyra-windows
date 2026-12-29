@@ -12,6 +12,21 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
+ * Wanneer een bewaarde film- of seriecatalogus opnieuw van de aanbieder gevraagd mag worden als
+ * een titel er niet in staat (Apple: `IPTVVODSourceProvider.mayLookAgain`, 27 december 2026,
+ * `956563bc`). Een volledige catalogus is tientallen MB's; een titel die de aanbieder gewoon niet
+ * heeft, mag niet elke ronde een nieuwe download kosten. Pas na twee uur is het aannemelijk dat er
+ * iets bijgekomen is. De bewaarde lijst zelf blijft tot zes uur bruikbaar.
+ */
+internal object IptvVodCatalogLookAgain {
+    const val LOOK_AGAIN_MS: Long = 2 * 60 * 60_000L
+    const val CACHE_LIFETIME_MS: Long = 6 * 60 * 60_000L
+
+    fun fromCache(loadedAt: Long, now: Long): Boolean = now - loadedAt < CACHE_LIFETIME_MS
+    fun mayLookAgain(loadedAt: Long, now: Long): Boolean = now - loadedAt >= LOOK_AGAIN_MS
+}
+
+/**
  * IPTV-films en -series als bron in "Selecteer bron" (Apple: `IPTVVODSourceProvider`, Google TV:
  * `IptvCatalogSources`). Alleen Xtream-portals hebben een eigen videotheek en seriebibliotheek; een
  * M3U-playlist levert live zenders. Zoeken gaat op genormaliseerde titel en jaartal (±1), net als bij
@@ -65,9 +80,7 @@ object IptvVodSourceProvider {
             query.isEpisode -> {
                 val season = query.season ?: return emptyList()
                 val number = query.episode ?: return emptyList()
-                val shows = seriesList(provider, force, now)
-                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
-                    .take(MAX_MATCHES)
+                val shows = matchingShows(provider, titleKey, query, force, now)
                 shows.flatMap { show ->
                     val id = show.id.substringAfter(':')
                     episodes(provider, id, force, now)
@@ -76,9 +89,7 @@ object IptvVodSourceProvider {
                 }
             }
             query.isSeries -> {
-                val shows = seriesList(provider, force, now)
-                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
-                    .take(MAX_MATCHES)
+                val shows = matchingShows(provider, titleKey, query, force, now)
                 shows.flatMap { show ->
                     val id = show.id.substringAfter(':')
                     episodes(provider, id, force, now)
@@ -87,12 +98,55 @@ object IptvVodSourceProvider {
                 }
             }
             else -> {
-                val films = filmsList(provider, force, now)
-                    .filter { TitleKey.normalized(it.title) == titleKey && yearMatches(it.year, query.year) }
-                    .take(MAX_MATCHES)
+                val films = matchingFilms(provider, titleKey, query, force, now)
                 films.mapIndexed { index, film -> filmSource(provider, film, index) }
             }
         }
+    }
+
+    private fun titleMatches(title: String, year: Int?, titleKey: String, queryYear: Int?): Boolean =
+        TitleKey.normalized(title) == titleKey && yearMatches(year, queryYear)
+
+    /**
+     * Films voor een zoekvraag: een bewaarde lijst die nog geen zes uur oud is wordt gebruikt, en
+     * alleen als de titel ontbreekt en de lijst twee uur of ouder is, wordt hij een keer vers
+     * opgehaald (Apple: `IPTVVODSourceProvider.movieSources` + `mayLookAgain`).
+     */
+    private suspend fun matchingFilms(
+        provider: IptvProvider,
+        titleKey: String,
+        query: TitleQuery,
+        force: Boolean,
+        now: Long,
+    ): List<IptvFilm> {
+        val cached = filmCache[provider.id]
+        if (!force && cached != null && IptvVodCatalogLookAgain.fromCache(cached.at, now)) {
+            val matches = cached.value.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+            if (matches.isNotEmpty()) return matches
+            if (!IptvVodCatalogLookAgain.mayLookAgain(cached.at, now)) return emptyList()
+        }
+        return filmsList(provider, force = true, now = now)
+            .filter { titleMatches(it.title, it.year, titleKey, query.year) }
+            .take(MAX_MATCHES)
+    }
+
+    /** Series voor een zoekvraag, met dezelfde kijk-terug-regel als [matchingFilms]. */
+    private suspend fun matchingShows(
+        provider: IptvProvider,
+        titleKey: String,
+        query: TitleQuery,
+        force: Boolean,
+        now: Long,
+    ): List<IptvSeries> {
+        val cached = seriesCache[provider.id]
+        if (!force && cached != null && IptvVodCatalogLookAgain.fromCache(cached.at, now)) {
+            val matches = cached.value.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+            if (matches.isNotEmpty()) return matches
+            if (!IptvVodCatalogLookAgain.mayLookAgain(cached.at, now)) return emptyList()
+        }
+        return seriesList(provider, force = true, now = now)
+            .filter { titleMatches(it.title, it.year, titleKey, query.year) }
+            .take(MAX_MATCHES)
     }
 
     /**
