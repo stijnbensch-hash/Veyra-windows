@@ -80,6 +80,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1420,6 +1421,7 @@ fun PlayerScreen(
         // Online ondertitels zoeken (Apple: `OpenSubtitlesSearchView` als sheet; hier een venster).
         if (showSubtitleSearch) {
             OnlineSubtitleDialog(
+                onActivity = noteUserActivity,
                 results = onlineResults,
                 loaded = loadedSubtitle,
                 status = subtitleStatus,
@@ -1485,7 +1487,7 @@ fun PlayerScreen(
         }
 
         if (showAttribution) {
-            AttributionDialog(onClose = { noteUserActivity(); showAttribution = false })
+            AttributionDialog(onActivity = noteUserActivity, onClose = { showAttribution = false })
         }
 
         // "Kijk je nog?" (Apple: `MacPlayerView` / `VeyraPlayerChrome`, 26 december 2026).
@@ -2165,6 +2167,7 @@ private fun MenuDelayButton(label: String, enabled: Boolean = true, onClick: () 
  */
 @Composable
 private fun OnlineSubtitleDialog(
+    onActivity: () -> Unit,
     results: List<SubtitleResult>,
     loaded: LoadedSubtitle?,
     status: String?,
@@ -2181,6 +2184,18 @@ private fun OnlineSubtitleDialog(
                 .clip(RoundedCornerShape(20.dp))
                 .background(Color(0xFF0B1119))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .pointerInput(onActivity) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            onActivity()
+                        }
+                    }
+                }
+                .onPreviewKeyEvent {
+                    onActivity()
+                    false
+                }
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -2269,11 +2284,23 @@ private fun PanelRow(
 }
 
 @Composable
-private fun AttributionDialog(onClose: () -> Unit) {
+private fun AttributionDialog(onActivity: () -> Unit, onClose: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.72f))
+            .pointerInput(onActivity) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(PointerEventPass.Initial)
+                        onActivity()
+                    }
+                }
+            }
+            .onPreviewKeyEvent {
+                onActivity()
+                false
+            }
             .clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
