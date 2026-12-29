@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.CastPerson
+import com.veyra.windows.data.DetailRefreshRule
 import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.Review
@@ -230,9 +231,11 @@ fun DetailScreen(
             movieDetailsChecked = true
             return@LaunchedEffect
         }
-        movieDetails = runCatching {
+        val loaded = runCatching {
             withContext(Dispatchers.IO) { client.details(MediaKind.Movie, item.id) }
         }.getOrNull()
+        // Een leeg antwoord bij dezelfde titel veegt de al geladen gegevens niet weg (Apple, W1089).
+        movieDetails = DetailRefreshRule.keep(movieDetails, loaded)
         movieDetailsChecked = true
     }
     // Filmreeks van de titel (Apple: `VeyraFranchiseRow`). Bij een film de eigen reeks uit het
@@ -242,12 +245,18 @@ fun DetailScreen(
     LaunchedEffect(item.key, client) {
         if (item.id <= 0 || !client.hasToken) return@LaunchedEffect
         when (item.kind) {
-            MediaKind.Movie -> filmCollection = runCatching {
-                withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
-            }.getOrNull()
-            MediaKind.Series -> seriesFranchise = runCatching {
-                withContext(Dispatchers.IO) { client.franchiseForSeries(item.title) }
-            }.getOrNull()
+            MediaKind.Movie -> {
+                val loaded = runCatching {
+                    withContext(Dispatchers.IO) { client.filmCollectionForMovie(item.id) }
+                }.getOrNull()
+                filmCollection = DetailRefreshRule.keep(filmCollection, loaded)
+            }
+            MediaKind.Series -> {
+                val loaded = runCatching {
+                    withContext(Dispatchers.IO) { client.franchiseForSeries(item.title) }
+                }.getOrNull()
+                seriesFranchise = DetailRefreshRule.keep(seriesFranchise, loaded)
+            }
         }
     }
 
@@ -257,7 +266,8 @@ fun DetailScreen(
             similarTitles = emptyList()
             return@LaunchedEffect
         }
-        similarTitles = runCatching { client.similar(item.kind, item.id) }.getOrDefault(emptyList())
+        val loaded = runCatching { client.similar(item.kind, item.id) }.getOrDefault(emptyList())
+        similarTitles = DetailRefreshRule.keepList(similarTitles, loaded)
     }
 
     // Cast en recensies van TMDB (Apple: `CastRow` en `ReviewsSection` onder de titelgegevens).
@@ -267,8 +277,14 @@ fun DetailScreen(
             reviews = emptyList()
             return@LaunchedEffect
         }
-        cast = runCatching { client.credits(item.kind, item.id) }.getOrDefault(emptyList())
-        reviews = runCatching { client.reviews(item.kind, item.id) }.getOrDefault(emptyList())
+        cast = DetailRefreshRule.keepList(
+            cast,
+            runCatching { client.credits(item.kind, item.id) }.getOrDefault(emptyList()),
+        )
+        reviews = DetailRefreshRule.keepList(
+            reviews,
+            runCatching { client.reviews(item.kind, item.id) }.getOrDefault(emptyList()),
+        )
     }
 
     // Cijfers van MDBList (Apple: `MDBListScores` in de titelkop), alleen met een eigen sleutel.
@@ -278,7 +294,8 @@ fun DetailScreen(
             mdbScores = null
             return@LaunchedEffect
         }
-        mdbScores = runCatching { controller.scores(item.id.toLong(), item.kind == MediaKind.Movie) }.getOrNull()
+        val loaded = runCatching { controller.scores(item.id.toLong(), item.kind == MediaKind.Movie) }.getOrNull()
+        mdbScores = DetailRefreshRule.keepScores(mdbScores, loaded)
     }
 
     // Seriepagina: seizoenen en afleveringen van TMDB (Apple: SeriesDetailView + VeyraSeriesEpisodes).
