@@ -116,8 +116,11 @@ object WatchedEdit {
                         backdropUrl = item.backdropUrl(),
                     )
                 } else {
-                    history.removeContentAndEpisodes(contentId)
+                    val removed = history.removeContentAndEpisodes(contentId)
                     progressStore?.forget(contentId)
+                    // "Niet bekeken" gaat ook naar Kronix als wissing (Apple: `KronixWatchWriter` +
+                    // `KronixHistorySync`), anders komt de titel bij de volgende ronde terug.
+                    if (kronix?.linked == true) kronix.onUnwatched(listOf(contentId) + removed)
                 }
             }
             item.kind == MediaKind.Series && seriesId != null -> {
@@ -159,8 +162,15 @@ object WatchedEdit {
                     }
                     if (events.isNotEmpty()) history.merge(events)
                 } else {
+                    // Eerst ophalen wat als bekeken bekend stond: daarna is het uit voortgang en
+                    // geschiedenis weg, maar Kronix moet de wissingen nog krijgen.
+                    val known = progressStore?.finishedEpisodeIds(seriesId).orEmpty()
                     progressStore?.forgetSeriesEpisodes(seriesId)
-                    if (seriesContentId != null) history.removeContentAndEpisodes(seriesContentId)
+                    val removed = seriesContentId?.let { history.removeContentAndEpisodes(it) }.orEmpty()
+                    val prefix = "tmdb:tv:$seriesId:"
+                    if (kronix?.linked == true) {
+                        kronix.onUnwatched((removed + known).filter { it.startsWith(prefix) }.distinct())
+                    }
                 }
             }
             else -> return false
@@ -240,8 +250,13 @@ object WatchedEdit {
             if (events.isNotEmpty()) history.merge(events)
             if (kronix?.linked == true) kronix.onWatchStopped()
         } else {
+            val known = progressStore?.finishedEpisodeIds(seriesId, season).orEmpty()
             progressStore?.forgetSeasonEpisodes(seriesId, season)
-            history.removeSeasonEpisodes(seriesContentId, season)
+            val removed = history.removeSeasonEpisodes(seriesContentId, season)
+            val prefix = "$seriesContentId:$season:"
+            if (kronix?.linked == true) {
+                kronix.onUnwatched((removed + known).filter { it.startsWith(prefix) }.distinct())
+            }
         }
         if (trakt?.linked == true && trakt.configured) {
             trakt.markSeasonWatched(seriesId, season, mark)

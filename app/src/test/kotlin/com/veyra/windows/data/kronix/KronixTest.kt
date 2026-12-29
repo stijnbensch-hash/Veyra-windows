@@ -763,6 +763,18 @@ class KronixControllerTest {
     }
 
     @Test
+    fun nietBekekenMarkerenGeeftEenWissingPerAfleveringAanKronix() = runBlocking {
+        bookTokens()
+        val c = controller()
+        // Een seizoen "niet bekeken": één wachtrij met de afleveringen die weg moesten.
+        c.onUnwatched(listOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2"))
+        assertEquals(2, c.pendingOutbox)
+        c.flushPending()
+        assertEquals(setOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2"), api.removals.toSet())
+        assertEquals(0, c.pendingOutbox)
+    }
+
+    @Test
     fun pauzeplekAlleenVoorEchteTitelsEnMetDrempels() = runBlocking {
         bookTokens()
         val c = controller()

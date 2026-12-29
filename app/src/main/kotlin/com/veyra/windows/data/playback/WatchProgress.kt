@@ -262,6 +262,16 @@ class WatchProgressStore(
         if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode }) save()
     }
 
+    /**
+     * De afleveringen van een serie die als bekeken in de voortgang staan (Apple: de bekende
+     * "watched positions" die `KronixWatchWriter` bij "niet bekeken" als wissingen doorgeeft).
+     * Met [season] erbij alleen dat seizoen.
+     */
+    @Synchronized
+    fun finishedEpisodeIds(tmdbId: Long, season: Int? = null): List<String> = entries
+        .filter { it.tmdbId == tmdbId && it.isEpisode && it.finished && (season == null || it.season == season) }
+        .map { it.contentId }
+
     /** Haalt de afleveringen van één seizoen uit de voortgang ("Markeer seizoen als niet bekeken"). */
     @Synchronized
     fun forgetSeasonEpisodes(tmdbId: Long, season: Int) {

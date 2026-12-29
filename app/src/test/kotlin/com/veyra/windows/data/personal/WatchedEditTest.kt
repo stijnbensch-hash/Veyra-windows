@@ -81,8 +81,36 @@ class WatchedEditTest {
     }
 
     @Test
-    fun canResetProgressOnlyForAMovieWithAResumePoint() = runBlocking {
-        val dir = Files.createTempDirectory("veyra-watched-reset")
+    fun unwatchGivesTheRemovedEpisodesForKronixRemovals() = runBlocking {
+        val dir = Files.createTempDirectory("veyra-watched-removals")
+        val history = WatchHistoryStore(dir.resolve("history.json"))
+        val progress = WatchProgressStore(dir.resolve("progress.json"))
+        val item = series(1399)
+        WatchedEdit.setWatched(
+            item,
+            mark = true,
+            seasons = listOf(season(1, 2), season(2, 1)),
+            history = history,
+            progressStore = progress,
+        )
+
+        // Seizoen 1 "niet bekeken": de wissingen zijn precies de afleveringen van dat seizoen.
+        assertEquals(
+            setOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2"),
+            progress.finishedEpisodeIds(1399, season = 1).toSet(),
+        )
+        val seasonRemoved = history.removeSeasonEpisodes("tmdb:tv:1399", 1)
+        assertEquals(setOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2"), seasonRemoved.toSet())
+        assertEquals(setOf("tmdb:tv:1399:2:1"), history.watchedKeys().filter { it.startsWith("tmdb:tv:1399:") }.toSet())
+
+        // De rest van de serie "niet bekeken": alleen wat er nog stond, nooit de serie-sleutel zelf.
+        val restRemoved = history.removeContentAndEpisodes("tmdb:tv:1399")
+        assertEquals(listOf("tmdb:tv:1399:2:1"), restRemoved)
+        assertTrue(history.all().none { it.contentId.startsWith("tmdb:tv:1399") })
+    }
+
+    @Test
+    fun canResetProgressOnlyForAMovieWithAResumePoint() = runBlocking {        val dir = Files.createTempDirectory("veyra-watched-reset")
         val progress = WatchProgressStore(dir.resolve("progress.json"))
         val movieItem = movie(42)
         val seriesItem = series(43)

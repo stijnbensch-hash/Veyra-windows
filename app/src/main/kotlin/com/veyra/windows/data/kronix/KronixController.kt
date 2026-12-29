@@ -913,6 +913,26 @@ class KronixController(
         queueLibrary(KronixLibraryChange("hidden", key, "", null, clock(), deleted = true))
     }
 
+    /**
+     * "Markeer als niet bekeken" voor een film, een seizoen of een hele serie: elke aflevering die
+     * weg is gegaan krijgt dezelfde wissing bij Kronix als Apple's `KronixHistorySync` stuurt bij een
+     * teruggedraaide kijkbeurt (`removeFromHistory`). Eén wachtrij voor de hele reeks, zoals bij de
+     * gemarkeerde kijkbeurten.
+     */
+    fun onUnwatched(contentIds: Collection<String>) {
+        if (!linked) return
+        val at = clock()
+        var queued = false
+        for (id in contentIds) {
+            if (!id.startsWith("tmdb:")) continue
+            outbox.addRemoval(id, at)
+            queued = true
+        }
+        if (!queued) return
+        pendingOutbox = outbox.pendingCount()
+        scheduleFlush(1_000L)
+    }
+
     /** Een cijfer dat gezet of weggehaald werd (`null`). */
     fun onRating(item: CatalogItem, value: Int?) {
         val ref = kronixRefOf(item) ?: return

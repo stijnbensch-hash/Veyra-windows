@@ -181,19 +181,28 @@ class WatchHistoryStore(
 
     /**
      * Haalt een titel en al zijn afleveringen uit de geschiedenis: `tmdb:movie:ID`, `tmdb:tv:ID` of
-     * alle `tmdb:tv:ID:S:E` eronder. Voor "markeer als niet bekeken" op de titelpagina.
+     * alle `tmdb:tv:ID:S:E` eronder. Voor "markeer als niet bekeken" op de titelpagina. Geeft de
+     * content-id's terug die weggehaald zijn, zodat Kronix dezelfde wissingen kan krijgen.
      */
     @Synchronized
-    fun removeContentAndEpisodes(contentId: String) {
-        val removed = events.removeAll { it.contentId == contentId || it.contentId.startsWith("$contentId:") }
-        if (removed) save()
+    fun removeContentAndEpisodes(contentId: String): List<String> {
+        val removed = events.filter { it.contentId == contentId || it.contentId.startsWith("$contentId:") }
+        if (removed.isNotEmpty() && events.removeAll { it.contentId == contentId || it.contentId.startsWith("$contentId:") }) {
+            save()
+        }
+        return removed.map { it.contentId }.distinct()
     }
 
-    /** Haalt de kijkbeurten van één seizoen uit de geschiedenis ("Markeer seizoen als niet bekeken"). */
+    /**
+     * Haalt de kijkbeurten van één seizoen uit de geschiedenis ("Markeer seizoen als niet bekeken").
+     * Geeft de weggehaalde content-id's terug voor de wissingen bij Kronix.
+     */
     @Synchronized
-    fun removeSeasonEpisodes(seriesContentId: String, season: Int) {
+    fun removeSeasonEpisodes(seriesContentId: String, season: Int): List<String> {
         val prefix = "$seriesContentId:$season:"
-        if (events.removeAll { it.contentId.startsWith(prefix) }) save()
+        val removed = events.filter { it.contentId.startsWith(prefix) }
+        if (removed.isNotEmpty() && events.removeAll { it.contentId.startsWith(prefix) }) save()
+        return removed.map { it.contentId }.distinct()
     }
 
     /** Haalt alle kijkbeurten die uit Kronix kwamen weg (na een wissing van de hele geschiedenis daar). */
