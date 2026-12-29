@@ -227,7 +227,11 @@ fun VeyraNowScreen(
             val (rails, derived) = loaded
             val stored = PrivacyFilter.visibleReminders(reminders.all(), privacy)
             val storedKeys = stored.map { it.titleKey }.toSet()
-            val merged = stored + derived.filterNot { it.titleKey in storedKeys }
+            // "Verwijder uit Verder kijken" op een Binnenkort-kaart (Apple: `hideUpcoming` →
+            // `VeyraHiddenTitles`) haalt de titel uit de dagblokken, ook als hij uit een herinnering of
+            // TMDB' eerstvolgende aflevering kwam.
+            val merged = (stored + derived.filterNot { it.titleKey in storedKeys })
+                .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
             // Het liggende beeld voor de Now-kaarten (Apple: `backdropURL` van de herinnering): één
             // opzoeking per titel, hoogstens 24; zonder antwoord valt de kaart op de poster terug.
             val backdrops: Map<String, String> = runCatching {
@@ -386,6 +390,16 @@ fun VeyraNowScreen(
                         onPersonalChange()
                     }
                 },
+                // Apple's `hideUpcoming` op een Binnenkort-kaart: de titel verdwijnt via `VeyraHiddenTitles`
+                // uit de dagblokken; een eigen herinnering aan die titel ruimt mee op.
+                onHideUpcoming = { reminder ->
+                    val key = HiddenTitlesStore.key(reminder.tmdbId, reminder.isMovie)
+                    if (key != null) {
+                        hiddenTitles?.hide(key, reminder.title)
+                        reminders.remove(reminder.titleKey)
+                        onPersonalChange()
+                    }
+                },
                 onOpenItem = onOpenItem,
                 onQueueOpen = { entry ->
                     val tmdbId = entry.tmdbId
@@ -450,6 +464,7 @@ private fun NowContent(
     onOpenSimilar: ((CatalogItem) -> Unit)?,
     onOpenArtwork: ((CatalogItem) -> Unit)?,
     onHideContinue: (WatchProgressEntry) -> Unit,
+    onHideUpcoming: (NowReminder) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
     onQueueRemove: (String) -> Unit,
@@ -679,6 +694,7 @@ private fun NowContent(
                 state = state,
                 onOpenItem = onOpenItem,
                 onToggleReminder = onToggleReminder,
+                onHideUpcoming = onHideUpcoming,
                 queueIds = queueIds,
                 watchMemory = watchMemory,
                 privacy = privacy,
@@ -867,6 +883,7 @@ private fun TimelineDay(
     state: NowLoad.Ready,
     onOpenItem: (CatalogItem) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
+    onHideUpcoming: (NowReminder) -> Unit,
     queueIds: Set<String>,
     watchMemory: WatchMemoryStore?,
     privacy: PrivacyGate?,
@@ -923,6 +940,8 @@ private fun TimelineDay(
                     } else {
                         "Herinner mij · ${reminder.title}"
                     },
+                    // Apple's `home-upcoming`-menu: na "Herinner mij" de verbergknop (`hideUpcoming`).
+                    onHideContinue = { onHideUpcoming(reminder) },
                     onQueue = { onToggleQueue(menuItem) },
                     queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
                     onFollow = watchMemory?.let { { onToggleFollow(menuItem) } },
