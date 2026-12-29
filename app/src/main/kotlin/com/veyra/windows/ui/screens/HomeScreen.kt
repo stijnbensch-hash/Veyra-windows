@@ -3433,24 +3433,55 @@ private fun HeroSlide(
             }
             val logo = if (showsLogo) ClearLogoStore.cached(item.kind, item.id) ?: spot.logoUrl else null
             val logoBitmap = rememberRemoteBitmap(logo)
-            if (logoBitmap != null) {
-                Image(
-                    bitmap = logoBitmap,
-                    contentDescription = item.title,
-                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().height(110.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                )
-            } else {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = shadowStyle,
-                )
+            // In rust (alleen het logo) staat de reden als zachte regel vlak boven het logo, zoals
+            // Apple's `restingReason` (commit 9ebfaf09, 27 december 2026): anders hing ze bovenin
+            // los in het beeld of verdween ze met de rest van de tekst.
+            val restingReasonAlpha by animateFloatAsState(
+                if (!textVisible) 1f else 0f,
+                tween(400),
+                label = "hero-resting-reason",
+            )
+            Box(contentAlignment = Alignment.BottomStart) {
+                if (logoBitmap != null) {
+                    Image(
+                        bitmap = logoBitmap,
+                        contentDescription = item.title,
+                        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().height(110.dp),
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                    )
+                } else {
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = shadowStyle,
+                    )
+                }
+                if (!spot.reason.isNullOrBlank() && restingReasonAlpha > 0.001f) {
+                    Text(
+                        text = spot.reason,
+                        color = Color.White.copy(alpha = 0.66f * restingReasonAlpha),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(y = (-22).dp),
+                        style = TextStyle(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.6f * restingReasonAlpha),
+                                offset = Offset(0f, with(density) { 1.dp.toPx() }),
+                                blurRadius = with(density) { 3.dp.toPx() },
+                            ),
+                        ),
+                    )
+                }
             }
         }
     }
