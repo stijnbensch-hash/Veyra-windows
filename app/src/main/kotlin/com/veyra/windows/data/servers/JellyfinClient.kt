@@ -251,7 +251,13 @@ class JellyfinClient(
      * (`EnableRequiredHttpHeaders`) en geeft een progressief antwoord (`X-Veyra-Streams-Pending`) een korte
      * nieuwe ronde. Plaatshouders ("nog geen bron") worden geen bron maar een regel in [placeholderNotes].
      */
-    suspend fun sources(itemId: String, titleHint: String? = null, year: Int? = null): List<PlayableSource> {
+    suspend fun sources(
+        itemId: String,
+        titleHint: String? = null,
+        year: Int? = null,
+        itemDisplayTitle: String? = null,
+        itemOverview: String? = null,
+    ): List<PlayableSource> {
         val body = JSONObject()
             .put("UserId", account.userId)
             .put("EnableDirectPlay", true)
@@ -268,7 +274,7 @@ class JellyfinClient(
         while (true) {
             val reply = requestReply("POST", listOf("Items", itemId, "PlaybackInfo"), hint, body)
             if (reply.code !in 200..299) throw failure(reply.code)
-            known = mergeSources(known, parseSources(itemId, reply.body))
+            known = mergeSources(known, parseSources(itemId, reply.body, titleHint, itemDisplayTitle, itemOverview))
             val pending = reply.headers["X-Veyra-Streams-Pending"]
             if (!pending.equals("true", ignoreCase = true)) return known
             if (System.nanoTime() >= deadline) return known
@@ -287,22 +293,83 @@ class JellyfinClient(
         return merged.values.toList()
     }
 
-    private fun parseSources(itemId: String, raw: String): List<PlayableSource> {
+    private data class HubVersion(
+        val name: String? = null,
+        val description: String? = null,
+        val filename: String? = null,
+        val resolution: String? = null,
+        val quality: String? = null,
+        val encode: String? = null,
+        val indexer: String? = null,
+        val addon: String? = null,
+        val service: String? = null,
+        val visualTags: List<String> = emptyList(),
+        val audioTags: List<String> = emptyList(),
+        val audioChannels: List<String> = emptyList(),
+        val languages: List<String> = emptyList(),
+    )
+
+    private data class MediaStreamInfo(
+        val type: String?,
+        val codec: String?,
+        val profile: String?,
+        val language: String?,
+        val displayTitle: String?,
+        val width: Int?,
+        val height: Int?,
+        val videoRange: String?,
+        val videoRangeType: String?,
+    )
+
+    private data class StreamDetails(
+        var resolution: String? = null,
+        var videoCodec: String? = null,
+        var quality: String? = null,
+        val dynamicRange: MutableList<String> = ArrayList(),
+        val audio: MutableList<String> = ArrayList(),
+        var languages: List<String> = emptyList(),
+        val lines: MutableList<String> = ArrayList(),
+    ) {
+        fun metadata(name: String, description: String): SourceMetadata {
+            val parsed = ReleaseNameParser.parse(name, description)
+            return SourceMetadata(
+                resolution = resolution ?: parsed.resolution,
+                videoCodec = videoCodec ?: parsed.videoCodec,
+                dynamicRange = if (dynamicRange.isEmpty()) parsed.dynamicRange else dynamicRange.toList(),
+                quality = quality ?: parsed.quality,
+                size = parsed.size,
+                bitrate = parsed.bitrate,
+                languages = if (languages.isEmpty()) parsed.languages else languages,
+                audio = if (audio.isEmpty()) parsed.audio else audio.toList(),
+                releaseName = parsed.releaseName,
+                providerName = parsed.providerName,
+            )
+        }
+    }
+
+    internal fun parseSources(
+        itemId: String,
+        raw: String,
+        titleHint: String?,
+        itemDisplayTitle: String?,
+        itemOverview: String?,
+    ): List<PlayableSource> {
         val json = parseObject(raw)
         val array = json.optJSONArray("MediaSources") ?: return emptyList()
         val result = ArrayList<PlayableSource>()
         for (index in 0 until array.length()) {
             val source = array.optJSONObject(index) ?: continue
             // Een regel als "nog geen bron" of "bronnen komen bij het starten" is geen stream.
-            if (source.optString("Type").equals("Placeholder", ignoreCase = true)) {
+            if (looseString(source, "Type").equals("Placeholder", ignoreCase = true)) {
                 notePlaceholder(source)
                 continue
             }
-            if (source.has("SupportsDirectPlay") && !source.optBoolean("SupportsDirectPlay", true)) continue
-            val sourceId = source.optString("Id").takeIf { it.isNotBlank() } ?: "$itemId-$index"
-            val path = source.optString("Path")
+            if (source.has("SupportsDirectPlay") && !looseBool(source, "SupportsDirectPlay", true)) continue
+            val sourceId = looseString(source, "Id")?.takeIf { it.isNotBlank() } ?: "$itemId-$index"
+            val path = looseString(source, "Path").orEmpty()
+            val isRemote = looseBool(source, "IsRemote", false)
             val resolved = path.toHttpUrlOrNull()
-                ?: (if (source.optBoolean("IsRemote", false) && !looksLikeMediaFile(path)) resolveServerRelative(base, path) else null)
+                ?: (if (isRemote && !looksLikeMediaFile(path)) resolveServerRelative(base, path) else null)
                 ?: url(listOf("Videos", itemId, "stream"), mapOf("Static" to "true", "MediaSourceId" to sourceId))
             if (!isAllowedSourceUrl(resolved)) {
                 insecureSkipped++
@@ -312,10 +379,10 @@ class JellyfinClient(
             // Boven het bitrateplafond en kan de server transcoderen, dan lezen we de HLS-stroom
             // met dat plafond. Een bron buiten de server (hub of externe URL) blijft direct.
             val limit = StreamBitrateCap.limitKbps
-            val bitrate = source.optLong("Bitrate", 0L)
+            val bitrate = looseLong(source, "Bitrate") ?: 0L
             val pathIsRemoteUrl = path.trim().lowercase().startsWith("http")
-            val canTranscode = source.optBoolean("SupportsTranscoding", true) &&
-                !source.optBoolean("IsRemote", false) &&
+            val canTranscode = looseBool(source, "SupportsTranscoding", true) &&
+                !isRemote &&
                 !pathIsRemoteUrl &&
                 bitrate > 0L &&
                 StreamBitrateCap.exceedsBps(bitrate, limit)
@@ -345,39 +412,63 @@ class JellyfinClient(
                 headers["X-Emby-Token"] = account.secret
             }
 
-            val video = videoStream(source)
-            val audioStreams = (0 until (source.optJSONArray("MediaStreams")?.length() ?: 0)).mapNotNull { i ->
-                source.optJSONArray("MediaStreams")?.optJSONObject(i)
-            }.filter { it.optString("Type") == "Audio" }
-            val audioLanguages = audioStreams.mapNotNull { it.optString("Language").trim().takeIf { lang -> lang.isNotEmpty() } }
-                .distinct().take(4)
+            // Port van Apple's `JellyfinSourceProvider.resolvedSources`: naam, beschrijving,
+            // metadata en klaar-status precies zoals de formatter en `ReleaseNameParser` ze lezen.
+            val hub = parseHub(source)
+            val hubName = hub?.name?.trim()?.takeIf { it.isNotEmpty() }
+            val sourceName = hubName ?: looseString(source, "Name")?.trim()?.takeIf { it.isNotEmpty() }
+            val itemTitle = itemDisplayTitle?.trim()?.takeIf { it.isNotEmpty() }
+                ?: titleHint?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "Bron"
+            val displayName = sourceName ?: "${account.name} · $itemTitle"
+            val shownName = if (sourceName != null && sourceName.length <= 5) {
+                "${originLabel(source, hub) ?: account.name} · $sourceName"
+            } else {
+                displayName
+            }
 
-            val container = source.optString("Container").takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-            val sizeBytes = source.optLong("Size", 0L).takeIf { it > 0L }
-            val height = video?.optInt("Height", 0)?.takeIf { it > 0 }
-            val videoCodec = video?.optString("Codec")?.takeIf { it.isNotBlank() }?.uppercase()
-            val range = video?.optString("VideoRangeType")?.takeIf { it.isNotBlank() && !it.equals("SDR", ignoreCase = true) }
-                ?: video?.optString("VideoRange")?.takeIf { it.isNotBlank() && !it.equals("SDR", ignoreCase = true) }
-            val parts = listOfNotNull(
-                height?.let { "${it}p" },
-                videoCodec,
-                range?.uppercase(),
-                container?.let { c -> c.split(',').firstOrNull()?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } },
-                formatSizeBytes(sizeBytes),
-                if (transcoded != null) "server-transcodering tot ${StreamBitrateCap.megabytesLabel(limit)}" else null,
-            )
-            val groupRaw = source.optString("SourceGroup").trim()
-            val categoryRaw = source.optString("SourceCategory").trim().lowercase()
+            val baseDescription = sourceDescription(source, itemOverview)
+            val details = streamDetails(source, hub)
+            if (transcoded != null) {
+                details.lines += "server-transcodering tot ${limit / 1_000} Mbps"
+            }
+            val serverDescription = readableDescription(hub?.description)
+                ?: readableDescription(looseString(source, "SourceDescription"))
+            val serverFilename = readableName(hub?.filename)
+                ?: readableName(looseString(source, "SourceFilename"))
+            val lines = ArrayList<String>()
+            if (!serverDescription.isNullOrEmpty()) {
+                lines += serverDescription
+                if (!serverFilename.isNullOrEmpty() && !serverDescription.contains(serverFilename)) {
+                    lines += "▸ $serverFilename"
+                }
+                lines += details.lines.filter { !it.startsWith("▸") }
+            } else {
+                baseDescription?.let { lines += it }
+                lines += details.lines
+            }
+            val description = lines.joinToString("\n")
+
+            val container = looseString(source, "Container")?.trim()
+                ?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            val sizeBytes = looseLong(source, "Size")?.takeIf { it > 0L }
+            val groupRaw = looseString(source, "SourceGroup")?.trim().orEmpty()
+            val categoryRaw = looseString(source, "SourceCategory")?.trim()?.lowercase().orEmpty()
             val filterGroup = categoryRaw.takeIf { it == "usenet" || it == "debrid" }
-            val group = sourceGroupLabel(groupRaw) ?: filterGroup?.let { sourceGroupLabel(it) } ?: account.name
+            val group = sourceGroupLabel(groupRaw)
+                ?: filterGroup?.let { sourceGroupLabel(it) }
+                ?: originLabel(source, hub)
+                ?: account.name
             val releaseName = path.takeIf { it.isNotBlank() && !it.contains("://") }
                 ?.replace('\\', '/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            val ready = normalizedReadyService(looseString(source, "CachedBy"))
+                ?: normalizedReadyService(hub?.service)
             result += PlayableSource(
                 id = "jellyfin-${account.id}-$sourceId",
                 serverId = account.id,
                 serverName = account.name,
-                name = source.optString("Name").ifBlank { "Bron" },
-                description = parts.joinToString(" · "),
+                name = shownName,
+                description = description,
                 url = streamUrl,
                 headers = headers,
                 releaseName = releaseName,
@@ -385,19 +476,322 @@ class JellyfinClient(
                 filterGroup = filterGroup,
                 sizeBytes = sizeBytes,
                 container = container,
-                audioLanguages = audioLanguages,
+                audioLanguages = details.languages,
+                metadata = details.metadata(
+                    name = com.veyra.windows.data.sources.SourceFormatterContext.withoutLibraryMark(displayName),
+                    description = description,
+                ),
+                readyService = ready,
             )
         }
         return result.distinctBy { it.id }
     }
 
-    private fun videoStream(source: JSONObject): JSONObject? {
-        val streams = source.optJSONArray("MediaStreams") ?: return null
-        for (index in 0 until streams.length()) {
-            val stream = streams.optJSONObject(index) ?: continue
-            if (stream.optString("Type") == "Video") return stream
+    /** Het `aiostreams`-object van een mediabron (port van Apple's `JellyfinAIOStreamsVersion`). */
+    private fun parseHub(source: JSONObject): HubVersion? {
+        val hub = source.optJSONObject("aiostreams") ?: return null
+        fun text(key: String): String? = looseString(hub, key)
+        fun strings(key: String): List<String> {
+            val array = hub.optJSONArray(key)
+            if (array != null) {
+                val list = ArrayList<String>()
+                for (i in 0 until array.length()) {
+                    val value = array.opt(i) as? String ?: continue
+                    if (value.isNotEmpty()) list += value
+                }
+                if (list.isNotEmpty()) return list
+            }
+            val one = looseString(hub, key)
+            return if (!one.isNullOrEmpty()) listOf(one) else emptyList()
+        }
+        return HubVersion(
+            name = text("name"),
+            description = text("description"),
+            filename = text("filename"),
+            resolution = text("resolution"),
+            quality = text("quality"),
+            encode = text("encode"),
+            indexer = text("indexer"),
+            addon = text("addon"),
+            service = text("service"),
+            visualTags = strings("visualTags"),
+            audioTags = strings("audioTags"),
+            audioChannels = strings("audioChannels"),
+            languages = strings("languages"),
+        )
+    }
+
+    /** De regel(s) van de server zelf: container, maat, bitrate, of anders de omschrijving van het item. */
+    private fun sourceDescription(source: JSONObject, itemOverview: String?): String? {
+        val parts = ArrayList<String>()
+        looseString(source, "Container")?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += it.uppercase() }
+        looseLong(source, "Size")?.takeIf { it > 0 }?.let { size ->
+            formatSizeBytes(size)?.let { parts += it }
+        }
+        looseLong(source, "Bitrate")?.takeIf { it > 0 }?.let { bitrate ->
+            parts += String.format(java.util.Locale.US, "%.1f Mbps", bitrate / 1_000_000.0)
+        }
+        if (parts.isNotEmpty()) return parts.joinToString(" · ")
+        return itemOverview?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun parseMediaStreams(source: JSONObject): List<MediaStreamInfo> {
+        val array = source.optJSONArray("MediaStreams") ?: return emptyList()
+        val list = ArrayList<MediaStreamInfo>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            list += MediaStreamInfo(
+                type = looseString(obj, "Type"),
+                codec = looseString(obj, "Codec"),
+                profile = looseString(obj, "Profile"),
+                language = looseString(obj, "Language"),
+                displayTitle = looseString(obj, "DisplayTitle"),
+                width = looseInt(obj, "Width"),
+                height = looseInt(obj, "Height"),
+                videoRange = looseString(obj, "VideoRange"),
+                videoRangeType = looseString(obj, "VideoRangeType"),
+            )
+        }
+        return list
+    }
+
+    private fun streamDetails(source: JSONObject, hub: HubVersion?): StreamDetails {
+        val details = StreamDetails()
+        val streams = parseMediaStreams(source)
+
+        val video = streams.firstOrNull { it.type == "Video" }
+        if (video != null) {
+            val width = video.width ?: 0
+            val height = video.height ?: 0
+            details.resolution = when {
+                width >= 3000 || height >= 2000 -> "4K"
+                width >= 1800 || height >= 1000 -> "1080P"
+                width >= 1200 || height >= 700 -> "720P"
+                width > 0 || height > 0 -> "480P"
+                else -> null
+            }
+            details.videoCodec = when (video.codec?.lowercase()) {
+                "hevc", "h265" -> "HEVC"
+                "h264", "avc" -> "AVC"
+                "av1" -> "AV1"
+                null -> null
+                else -> video.codec!!.uppercase(java.util.Locale.ROOT)
+            }
+            val range = (video.videoRangeType ?: "").uppercase(java.util.Locale.ROOT)
+            if (range.contains("DOVI")) details.dynamicRange += "DV"
+            if (range.contains("HDR10PLUS")) details.dynamicRange += "HDR10+"
+            else if (range.contains("HDR10")) details.dynamicRange += "HDR10"
+            else if (range.contains("HLG")) details.dynamicRange += "HLG"
+            else if ((video.videoRange ?: "").uppercase(java.util.Locale.ROOT) == "HDR" && details.dynamicRange.isEmpty()) {
+                details.dynamicRange += "HDR"
+            }
+        }
+
+        val audioTerms = ArrayList<String>()
+        val audioLanguages = ArrayList<String>()
+        for (audio in streams.filter { it.type == "Audio" }) {
+            val label = ((audio.profile ?: "") + " " + (audio.displayTitle ?: "")).uppercase(java.util.Locale.ROOT)
+            when (audio.codec?.lowercase()) {
+                "truehd" -> audioTerms += "TRUEHD"
+                "eac3" -> audioTerms += "EAC3"
+                "ac3" -> audioTerms += "AC3"
+                "aac" -> audioTerms += "AAC"
+                "dts" -> audioTerms += when {
+                    label.contains("DTS-HD MA") -> "DTS-HD MA"
+                    label.contains("DTS-HD") -> "DTS-HD"
+                    else -> "DTS"
+                }
+                null -> {}
+                else -> audioTerms += audio.codec!!.uppercase(java.util.Locale.ROOT)
+            }
+            if (label.contains("ATMOS")) audioTerms += "ATMOS"
+            languageName(audio.language)?.let { name -> if (name !in audioLanguages) audioLanguages += name }
+        }
+        details.audio += audioTerms.distinct()
+        details.languages = audioLanguages.distinct()
+
+        // De hub kent deze release uit zijn eigen parser en stuurt de kenmerken als velden mee.
+        if (hub != null) applyHub(hub, details)
+
+        val subtitleLanguages = ArrayList<String>()
+        for (subtitle in streams.filter { it.type == "Subtitle" }) {
+            languageName(subtitle.language)?.let { name -> if (name !in subtitleLanguages) subtitleLanguages += name }
+        }
+        if (details.languages.isNotEmpty()) {
+            details.lines += "⚑ " + details.languages.joinToString(" · ")
+        }
+        if (subtitleLanguages.isNotEmpty()) {
+            details.lines += "💬 " + subtitleLanguages.joinToString(", ")
+        }
+        val path = looseString(source, "Path")
+        if (path != null) {
+            val last = removingPercentEncoding(path.substringAfterLast('/'))
+            val readable = readableName(last)
+            if (readable != null && readable.codePointCount(0, readable.length) > 12 &&
+                readable.contains(".") && readable.any { it.isLetter() }
+            ) {
+                details.lines += "▸ $readable"
+            }
+        }
+        return details
+    }
+
+    private fun applyHub(hub: HubVersion, details: StreamDetails) {
+        hubResolution(hub.resolution)?.let { details.resolution = it }
+        hub.quality?.trim()?.takeIf { it.isNotEmpty() }?.let { details.quality = it }
+        hubVideoCodec(hub.encode)?.let { details.videoCodec = it }
+        for (tag in hub.visualTags) {
+            val range = hubDynamicRange(tag) ?: continue
+            if (range in details.dynamicRange) continue
+            details.dynamicRange += range
+        }
+        val dvIndex = details.dynamicRange.indexOf("DV")
+        if (dvIndex > 0) {
+            details.dynamicRange.removeAt(dvIndex)
+            details.dynamicRange.add(0, "DV")
+        }
+        for (tag in hub.audioTags) {
+            val term = hubAudioTerm(tag) ?: continue
+            if (term in details.audio) continue
+            details.audio += term
+        }
+        for (channels in hub.audioChannels) {
+            val trimmed = channels.trim().uppercase(java.util.Locale.ROOT)
+            if (!isChannelLayout(trimmed) || trimmed in details.audio) continue
+            details.audio += trimmed
+        }
+        val hubLanguages = ArrayList<String>()
+        for (raw in hub.languages) {
+            val name = languageName(raw) ?: continue
+            if (name !in hubLanguages && hubLanguages.size < 6) hubLanguages += name
+        }
+        if (hubLanguages.isNotEmpty()) details.languages = hubLanguages
+    }
+
+    private fun hubResolution(raw: String?): String? {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        if (value.isEmpty()) return null
+        if (value.contains("2160") || value.contains("4k") || value.contains("uhd")) return "4K"
+        if (value.contains("1080")) return "1080P"
+        if (value.contains("720")) return "720P"
+        if (value.contains("576") || value.contains("480") || value.contains("360")) return "480P"
+        return null
+    }
+
+    private fun hubVideoCodec(raw: String?): String? {
+        val value = raw?.uppercase().orEmpty()
+        if (value.isEmpty()) return null
+        if (value.contains("265") || value.contains("HEVC")) return "HEVC"
+        if (value.contains("264") || value.contains("AVC")) return "AVC"
+        if (value.contains("AV1")) return "AV1"
+        if (value.contains("VP9")) return "VP9"
+        return null
+    }
+
+    private fun hubDynamicRange(raw: String): String? = when (raw.trim().uppercase()) {
+        "DV", "DOVI", "DOLBY VISION" -> "DV"
+        "HDR10+", "HDR10PLUS" -> "HDR10+"
+        "HDR10" -> "HDR10"
+        "HLG" -> "HLG"
+        "HDR" -> "HDR"
+        else -> null
+    }
+
+    private fun hubAudioTerm(raw: String): String? = when (raw.trim().uppercase()) {
+        "ATMOS" -> "ATMOS"
+        "TRUEHD", "TRUE-HD" -> "TRUEHD"
+        "DTS-HD MA", "DTS HD MA", "DTS-HD-MA" -> "DTS-HD MA"
+        "DTS-HD", "DTS HD" -> "DTS-HD"
+        "DTS" -> "DTS"
+        "DD+", "DD PLUS", "EAC3", "E-AC3", "DDP" -> "EAC3"
+        "AC3", "AC-3", "DD" -> "AC3"
+        "AAC" -> "AAC"
+        "FLAC" -> "FLAC"
+        "OPUS" -> "OPUS"
+        else -> null
+    }
+
+    private fun isChannelLayout(value: String): Boolean {
+        val parts = value.split(".")
+        if (parts.size != 2) return false
+        if (parts.any { part -> part.isEmpty() || !part.all { it.isDigit() } }) return false
+        return value.length <= 4
+    }
+
+    private fun languageName(code: String?): String? {
+        val clean = code?.trim()?.lowercase().orEmpty()
+        if (clean.isEmpty() || clean == "und") return null
+        val locale = java.util.Locale.forLanguageTag(clean)
+        val localized = locale.getDisplayLanguage(java.util.Locale.getDefault())
+        val value = localized.takeIf { it.isNotBlank() && !it.equals(clean, ignoreCase = true) } ?: clean.uppercase()
+        return value.replaceFirstChar { it.uppercase() }
+    }
+
+    private fun originLabel(source: JSONObject, hub: HubVersion?): String? {
+        val label = looseString(source, "SourceGroup")?.trim()
+        if (!label.isNullOrEmpty()) return label
+        for (candidate in listOf(hub?.indexer, hub?.addon)) {
+            val trimmed = candidate?.trim().orEmpty()
+            if (trimmed.isNotEmpty() && trimmed.length <= 64) return trimmed
         }
         return null
+    }
+
+    private fun normalizedReadyService(raw: String?): String? {
+        val key = raw?.trim()?.lowercase().orEmpty()
+        if (key.isEmpty() || key.length > 32) return null
+        return key.takeIf { value -> value.all { it.isLetterOrDigit() || it == '-' } }
+    }
+
+    private fun readableName(raw: String?): String? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val dot = text.lastIndexOf('.')
+        val ext = if (dot > 0 && dot < text.length - 1) text.substring(dot + 1) else ""
+        val base = if (ext.isEmpty() || ext.length > 5) text else text.substring(0, dot)
+        if (!looksOpaque(base)) return text
+        var padded = base.replace('-', '+').replace('_', '/')
+        while (padded.length % 4 != 0) padded += "="
+        val decoded = runCatching {
+            java.util.Base64.getDecoder().decode(padded).toString(Charsets.UTF_8)
+        }.getOrNull()
+        if (decoded != null && decoded.contains("/")) {
+            val queryless = decoded.substringBefore('?')
+            val file = queryless.substringAfterLast('/')
+            val fileBase = file.substringBeforeLast('.', file)
+            if (file.length > 3 && file.any { it.isLetter() } && !looksOpaque(fileBase)) return file
+        }
+        return null
+    }
+
+    private fun readableDescription(raw: String?): String? {
+        val description = raw ?: return null
+        val lines = ArrayList<String>()
+        for (line in description.lines()) {
+            val trimmed = SourceProviderHint.removingPeerCounts(line.trim())
+            if (trimmed.isEmpty()) continue
+            val hasMarker = trimmed.startsWith("▸")
+            val body = if (hasMarker) trimmed.drop(1).trim() else trimmed
+            // Een boodschap van de bronleverancier is geen eigenschap van de bron.
+            if (SourceProviderHint.isInstruction(body)) continue
+            val readable = readableName(body) ?: continue
+            val output = if (hasMarker) "▸ $readable" else readable
+            if (output !in lines) lines += output
+        }
+        return if (lines.isEmpty()) null else lines.joinToString("\n")
+    }
+
+    /** Een lange reeks zonder spaties die alleen uit base64-tekens bestaat en cijfers én letters bevat. */
+    private fun looksOpaque(value: String): Boolean {
+        if (value.length < 24 || value.contains(' ')) return false
+        val allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=_-"
+        if (!value.all { it in allowed }) return false
+        return value.any { it.isDigit() } && value.any { it.isLetter() }
+    }
+
+    private fun removingPercentEncoding(value: String): String {
+        val safe = value.replace("+", "%2B")
+        return runCatching { java.net.URLDecoder.decode(safe, Charsets.UTF_8) }.getOrDefault(value)
     }
 
     private fun notePlaceholder(source: JSONObject) {
@@ -424,6 +818,48 @@ class JellyfinClient(
             JSONObject(raw)
         } catch (_: Exception) {
             throw ServerFailure("Onverwacht antwoord van de server.")
+        }
+
+        /** Tekst die ook een getal mag zijn (Apple: `veyraText`). */
+        internal fun looseString(obj: JSONObject, key: String): String? {
+            if (!obj.has(key) || obj.isNull(key)) return null
+            return when (val value = obj.opt(key)) {
+                is String -> value
+                is Number -> value.toString()
+                else -> null
+            }
+        }
+
+        /** Geheel getal dat ook als kommagetal of tekst mag komen (Apple: `veyraInt64`). */
+        internal fun looseLong(obj: JSONObject, key: String): Long? {
+            if (!obj.has(key) || obj.isNull(key)) return null
+            return when (val value = obj.opt(key)) {
+                is Int -> value.toLong()
+                is Long -> value
+                is Number -> value.toDouble().takeIf { it.isFinite() }?.let { kotlin.math.round(it).toLong() }
+                is String -> {
+                    val text = value.trim()
+                    text.toLongOrNull() ?: text.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toLong() }
+                }
+                else -> null
+            }
+        }
+
+        internal fun looseInt(obj: JSONObject, key: String): Int? =
+            looseLong(obj, key)?.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong())?.toInt()
+
+        internal fun looseBool(obj: JSONObject, key: String, fallback: Boolean): Boolean {
+            if (!obj.has(key) || obj.isNull(key)) return fallback
+            return when (val value = obj.opt(key)) {
+                is Boolean -> value
+                is Number -> value.toDouble() != 0.0
+                is String -> when (value.trim().lowercase()) {
+                    "true", "1", "yes", "ja" -> true
+                    "false", "0", "no", "nee" -> false
+                    else -> fallback
+                }
+                else -> fallback
+            }
         }
 
         /**

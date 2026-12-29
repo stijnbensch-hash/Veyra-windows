@@ -78,6 +78,10 @@ data class PlayableSource(
     val sizeBytes: Long? = null,
     val container: String? = null,
     val audioLanguages: List<String> = emptyList(),
+    /** Gestructureerde gegevens uit de bron (Apple: `PlayableSource.metadata`); alleen zichtbare velden. */
+    val metadata: SourceMetadata? = null,
+    /** De downloaddienst die deze release al heeft (Apple: `PlayableSource.readyService`), anders null. */
+    val readyService: String? = null,
 ) {
     val originLabel: String get() = group?.takeIf { it.isNotBlank() } ?: serverName
 
@@ -92,11 +96,19 @@ fun sourceGroupLabel(raw: String?): String? = when (raw?.trim()?.lowercase()) {
     else -> null
 }
 
+/** Bestandsgrootte zoals Apple's `ByteCountFormatter`/`VeyraNumberText.bytes`: decimaal, één cijfer na de komma. */
 fun formatSizeBytes(bytes: Long?): String? {
     if (bytes == null || bytes <= 0L) return null
-    val gb = bytes / 1_073_741_824.0
-    return if (gb >= 1.0) "%.1f GB".format(java.util.Locale.US, gb)
-    else "%.0f MB".format(java.util.Locale.US, bytes / 1_048_576.0)
+    val value: Double
+    val unit: String
+    when {
+        bytes >= 1_000_000_000_000L -> { value = bytes / 1_000_000_000_000.0; unit = "TB" }
+        bytes >= 1_000_000_000L -> { value = bytes / 1_000_000_000.0; unit = "GB" }
+        else -> { value = bytes / 1_000_000.0; unit = "MB" }
+    }
+    val rounded = kotlin.math.round(value * 10) / 10
+    val text = if (rounded == kotlin.math.floor(rounded)) rounded.toLong().toString() else rounded.toString()
+    return "$text $unit"
 }
 
 /** Of een bron-adres van deze server mag: https, of http alleen op het eigen netwerk. */

@@ -77,7 +77,6 @@ import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.servers.SourceTitleMatch
 import com.veyra.windows.data.servers.SourceResolver
-import com.veyra.windows.data.servers.formatSizeBytes
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
@@ -740,10 +739,10 @@ private fun SourceRow(
     // Instellingen > Bronverschijning > Bronformatter (Apple: `SourceFormatterStore.presentation`):
     // naam en beschrijving van de bron volgens de Veyra-formatter of het eigen sjabloon.
     val revision = SourceFormatterStore.revision
-    val presentation = remember(source, itemTitle, itemYear, itemSeason, itemEpisode, revision) {
-        SourceFormatterStore.presentation(source, itemTitle, itemYear, itemSeason, itemEpisode)
+    val presentation = remember(source, itemTitle, itemYear, itemSeason, itemEpisode, footerLabel, revision) {
+        SourceFormatterStore.presentation(source, itemTitle, itemYear, itemSeason, itemEpisode, footerLabel)
     }
-    val size = presentation.sizeText ?: formatSizeBytes(source.sizeBytes)
+    val size = presentation.sizeText
     Row(
         modifier = Modifier
             .fillMaxWidth()

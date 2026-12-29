@@ -5,7 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.servers.PlayableSource
-import com.veyra.windows.data.servers.formatSizeBytes
+import com.veyra.windows.data.servers.ReleaseNameParser
+import com.veyra.windows.data.servers.SourceProviderHint
+import com.veyra.windows.data.servers.SourceReadyService
+import com.veyra.windows.data.servers.displayName
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -29,128 +32,130 @@ object SourceFormatterContext {
         return value
     }
 
+    private val patterns = HashMap<String, Regex>()
+
+    private fun regex(pattern: String): Regex =
+        synchronized(patterns) { patterns.getOrPut(pattern) { Regex(pattern) } }
+
     fun values(
         source: PlayableSource,
         title: String,
         year: Int? = null,
         season: Int? = null,
         episode: Int? = null,
+        addonName: String? = null,
     ): Map<String, SourceFormatterValue> {
-        val listed = source.name.trimEnd().endsWith(libraryMark)
+        // Het teken staat alleen in de naam die de server stuurde. Draagt die het,
+        // dan is deze release al binnen; haal het uit de tekst voordat de parser
+        // de releasenaam leest, en laat een vinkje dat de bron zelf meestuurt
+        // (een gezondheidsregel) met rust.
+        val listed = source.name.trim().endsWith(libraryMark)
         val named = withoutLibraryMark(source.name)
         val described = if (listed) withoutLibraryMark(source.description) else source.description
-        val raw = listOfNotNull(named, described, source.releaseName?.takeIf { it.isNotBlank() }).joinToString("\n")
+        val raw = "$named\n$described"
+        val parsed = ReleaseNameParser.parse(named, raw)
+        val metadata = source.metadata ?: parsed
         val values = LinkedHashMap<String, SourceFormatterValue>()
+        values["stream.title"] = SourceFormatterValue.Str(title)
+        values["addon.name"] = SourceFormatterValue.Str(addonName?.takeIf { it.isNotBlank() } ?: source.originLabel)
+        values["stream.type"] = SourceFormatterValue.Str(
+            if (source.group.equals("IPTV", ignoreCase = true) || source.serverId.startsWith("iptv-")) "iptv" else "http",
+        )
+        values["stream.description"] = SourceFormatterValue.Str(described)
+        values["stream.visualTags"] = SourceFormatterValue.Strings(
+            if (metadata.dynamicRange.isEmpty()) parsed.dynamicRange else metadata.dynamicRange,
+        )
+        values["stream.audioTags"] = SourceFormatterValue.Strings(
+            if (metadata.audio.isEmpty()) parsed.audio else metadata.audio,
+        )
+        values["stream.languages"] = SourceFormatterValue.Strings(
+            if (metadata.languages.isEmpty()) parsed.languages else metadata.languages,
+        )
 
         fun text(key: String, value: String?) {
             if (!value.isNullOrEmpty()) values[key] = SourceFormatterValue.Str(value)
         }
 
         fun match(pattern: String): String? {
-            val found = Regex(pattern).find(raw) ?: return null
+            val found = regex(pattern).find(raw) ?: return null
             val group = if (found.groupValues.size > 1) found.groupValues[1] else found.value
             return group.trim().takeIf { it.isNotEmpty() }
         }
 
-        values["stream.title"] = SourceFormatterValue.Str(title)
-        values["addon.name"] = SourceFormatterValue.Str(source.originLabel)
-        values["stream.type"] = SourceFormatterValue.Str(
-            if (source.group.equals("IPTV", ignoreCase = true) || source.serverId.startsWith("iptv-")) "iptv" else "http",
-        )
-        values["stream.description"] = SourceFormatterValue.Str(described)
-
-        val resolution = match("(?i)\\b(2160p|4k|uhd|1080p|fhd|1080i|720p|576p|480p|360p)\\b")
-        normalizedResolution(resolution)?.let { values["stream.resolution"] = SourceFormatterValue.Str(it) }
-
-        val qualityRaw = match("(?i)\\b(remux|bluray|blu-ray|web-dl|webrip|web|hdtv|dvdrip|dvd|hdrip)\\b")
-        val quality = when (qualityRaw?.lowercase()) {
-            "remux" -> "Remux"
-            "bluray", "blu-ray" -> "BluRay"
-            "web-dl" -> "WEB-DL"
-            "webrip" -> "WEBRip"
-            "web" -> "Web"
-            "hdtv" -> "HDTV"
-            "dvdrip", "dvd" -> "DVD"
-            "hdrip" -> "HDRip"
-            else -> null
-        }
-        text("stream.quality", quality)
-
-        val encode = when {
-            match("(?i)\\b(hevc|x265|h\\.?265)\\b") != null -> "HEVC"
-            match("(?i)\\b(avc|x264|h\\.?264)\\b") != null -> "H.264"
-            match("(?i)\\bav1\\b") != null -> "AV1"
-            match("(?i)\\b(vp9)\\b") != null -> "VP9"
-            else -> null
-        }
-        text("stream.encode", encode)
-
-        val visualTags = LinkedHashSet<String>()
-        if (match("(?i)\\b(dolby[ .-]?vision|dovi|dv)\\b") != null) visualTags.add("DV")
-        if (match("(?i)\\bhdr10\\+") != null) visualTags.add("HDR10+")
-        if (match("(?i)\\b(hdr10|hdr)\\b") != null) visualTags.add("HDR")
-        if (match("(?i)\\bhlg\\b") != null) visualTags.add("HLG")
-        if (visualTags.isNotEmpty()) {
-            values["stream.visualTags"] = SourceFormatterValue.Strings(visualTags.toList())
-        }
-
-        val audioTags = LinkedHashSet<String>()
-        if (match("(?i)\\batmos\\b") != null) audioTags.add("Atmos")
-        if (match("(?i)\\btruehd\\b") != null) audioTags.add("TrueHD")
-        if (match("(?i)\\bdts[ .:_-]?x\\b") != null) audioTags.add("DTS:X")
-        else if (match("(?i)\\bdts[ .:_-]?hd\\b") != null) audioTags.add("DTS-HD")
-        else if (match("(?i)\\bdts\\b") != null) audioTags.add("DTS")
-        if (match("(?i)\\b(ddp\\d*|eac3|dd\\+)\\b") != null) audioTags.add("DD+")
-        else if (match("(?i)\\b(ac3|dd|dolby digital)\\b") != null) audioTags.add("DD")
-        if (match("(?i)\\bflac\\b") != null) audioTags.add("FLAC")
-        if (match("(?i)\\bopus\\b") != null) audioTags.add("Opus")
-        if (match("(?i)\\b(aac)\\b") != null) audioTags.add("AAC")
-        if (audioTags.isNotEmpty()) {
-            values["stream.audioTags"] = SourceFormatterValue.Strings(audioTags.toList())
-        }
-        match("(?i)(?<![0-9.])([257]\\.[01]|[12]\\.0)\\b")?.let {
-            values["stream.audioChannels"] = SourceFormatterValue.Strings(listOf(it))
-        }
-
-        val languages = source.audioLanguages.takeIf { it.isNotEmpty() }
-            ?: match("(?m)🗣️?\\s*([^\\n]+)")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-        if (!languages.isNullOrEmpty()) {
-            values["stream.languages"] = SourceFormatterValue.Strings(languages)
-            val codes = languages.mapNotNull { languageCode(it) }
-            if (codes.isNotEmpty()) values["stream.languageCodes"] = SourceFormatterValue.Strings(codes)
-        }
-        match("(?m)💬\\s*([^\\n]+)")?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.let {
-            values["stream.subtitles"] = SourceFormatterValue.Strings(it)
-        }
-
-        match("(?i)\\b(\\d+(?:\\.\\d+)?\\s*(?:Mbps|kbps))\\b")?.let { bitrateText ->
-            val number = Regex("\\d+(?:\\.\\d+)?").find(bitrateText)?.value?.toDoubleOrNull()
-            val unit = if (bitrateText.contains("Mbps", ignoreCase = true)) 1_000_000.0 else 1_000.0
-            if (number != null) values["stream.bitrate"] = SourceFormatterValue.Num(number * unit)
-        }
-
-        val sizeBytes = source.sizeBytes?.takeIf { it > 0 } ?: parseSize(raw)
-        if (sizeBytes != null) values["stream.size"] = SourceFormatterValue.Num(sizeBytes.toDouble())
-
+        text("stream.resolution", normalizedResolution(metadata.resolution ?: parsed.resolution))
+        text("stream.quality", metadata.quality ?: parsed.quality)
+        text("stream.encode", metadata.videoCodec ?: parsed.videoCodec)
         if (year != null && year > 0) values["stream.year"] = SourceFormatterValue.Str(year.toString())
         if (season != null && episode != null) {
             values["stream.seasonEpisode"] = SourceFormatterValue.Strings(listOf(season.toString(), episode.toString()))
-            val isEpisodeRelease = Regex("(?i)\\bS\\d{1,3}\\s?E\\d{1,4}\\b").containsMatchIn(raw)
-            val isPack = !isEpisodeRelease && Regex("(?i)\\b(S\\d{1,3}(?![\\dE])|season\\s?\\d+|complete|pack)\\b").containsMatchIn(raw)
+            val isEpisodeRelease = regex("""(?i)\bS\d{1,3}\s?E\d{1,4}\b""").containsMatchIn(raw)
+            val isPack = !isEpisodeRelease &&
+                regex("""(?i)\b(S\d{1,3}(?![\dE])|season\s?\d+|complete|pack)\b""").containsMatchIn(raw)
             if (isPack) values["stream.seasonPack"] = SourceFormatterValue.Bool(true)
             values["stream.formattedSeasons"] = SourceFormatterValue.Str("S%02d".format(season))
             if (!isPack) values["stream.formattedEpisodes"] = SourceFormatterValue.Str("E%02d".format(episode))
         }
+        if (metadata.languages.isEmpty()) {
+            match("""(?m)🗣️?\s*([^\n]+)""")?.let { languages ->
+                values["stream.languages"] = SourceFormatterValue.Strings(
+                    languages.split(",").map { it.trim() },
+                )
+            }
+        }
+        (values["stream.languages"] as? SourceFormatterValue.Strings)?.value?.let { languages ->
+            val codes = languages.mapNotNull { languageCode(it) }
+            if (codes.isNotEmpty()) values["stream.languageCodes"] = SourceFormatterValue.Strings(codes)
+        }
+        match("""(?i)\b([257]\.1|[12]\.0)\b""")?.let {
+            values["stream.audioChannels"] = SourceFormatterValue.Strings(listOf(it))
+        }
+        match("""(?m)💬\s*([^\n]+)""")?.let {
+            values["stream.subtitles"] = SourceFormatterValue.Strings(it.split(","))
+        }
+        text("stream.bitrate", metadata.bitrate ?: parsed.bitrate)
+        val size = metadata.size ?: parsed.size
+        if (size != null) {
+            val upper = size.uppercase()
+            val part = regex("""[0-9.]+""").find(upper)?.value
+            val number = part?.toDoubleOrNull()
+            if (number != null) {
+                val factor = when {
+                    upper.contains("TB") -> 1e12
+                    upper.contains("GB") -> 1e9
+                    else -> 1e6
+                }
+                values["stream.size"] = SourceFormatterValue.Num(number * factor)
+            }
+        }
+        text(
+            "stream.filename",
+            metadata.releaseName ?: parsed.releaseName ?: match("""(?m)(?:▶️|↳)\s*([^\n]+)"""),
+        )
+        text(
+            "stream.indexer",
+            SourceReadyService.visibleName(
+                metadata.providerName ?: parsed.providerName ?: match("""(?m)(?:🔍|🌐)\s*([^\n|]+)"""),
+            ),
+        )
+        text("stream.folderName", match("""(?m)🗂️?\s*([^\n]+)"""))
+        text("stream.message", match("""(?m)ℹ️?\s*([^\n]+)"""))
+        match("""👤\s*(\d+)""")?.toDoubleOrNull()?.let { values["stream.seeders"] = SourceFormatterValue.Num(it) }
+        text("stream.age", match("""🗓️?\s*([^\n|]+)"""))
+        text("stream.releaseGroup", match("""☠️?\s*([^\n|]+)"""))
 
-        text("stream.filename", source.releaseName?.takeIf { it.isNotBlank() } ?: match("(?m)(?:▶️|↳)\\s*([^\\n]+)"))
-        text("stream.indexer", source.group?.takeIf { it.isNotBlank() && it != source.serverName && !it.equals("IPTV", ignoreCase = true) })
-        text("stream.folderName", match("(?m)🗂️?\\s*([^\\n]+)"))
-        text("stream.message", match("(?m)ℹ️?\\s*([^\\n]+)"))
-        match("👤\\s*(\\d+)")?.toDoubleOrNull()?.let { values["stream.seeders"] = SourceFormatterValue.Num(it) }
-        text("stream.age", match("(?m)🗓️?\\s*([^\\n|]+)"))
-        text("stream.releaseGroup", match("(?m)☠️?\\s*([^\\n|]+)"))
-
+        // Een release die de server al heeft: het teken staat in de naam die de server stuurde.
         if (listed) values["stream.library"] = SourceFormatterValue.Bool(true)
+        // De downloaddienst die deze release al heeft (de server meldt het per stream).
+        val ready = source.readyService
+        if (!ready.isNullOrEmpty()) {
+            values["stream.ready"] = SourceFormatterValue.Bool(true)
+            values["stream.readyIn"] = SourceFormatterValue.Str(SourceReadyService.displayName(ready))
+        }
+        // Providers do not universally supply cache status, folder size, duration or scores.
+        // They stay absent instead of being guessed or inferred from a playback URL.
+        //
+        // Het bibliotheekteken hoort bij de titel bovenaan. Staat het per ongeluk in de
+        // tekst waar de releasenaam of het bestand uit komt, dan gaat het daar weg.
         if (listed) {
             for (key in listOf("stream.description", "stream.filename", "stream.folderName")) {
                 val current = values[key]
@@ -185,25 +190,9 @@ object SourceFormatterContext {
             "russian" to "RU", "chinese" to "ZH", "turkish" to "TR", "polish" to "PL",
             "swedish" to "SV", "norwegian" to "NO", "danish" to "DA", "finnish" to "FI",
             "arabic" to "AR", "hindi" to "HI",
-            "nederlands" to "NL", "engels" to "EN", "frans" to "FR", "duits" to "DE",
-            "spaans" to "ES", "italiaans" to "IT", "portugees" to "PT", "japans" to "JA",
-            "koreaans" to "KO", "russisch" to "RU", "chinees" to "ZH", "turks" to "TR",
-            "pools" to "PL", "zweeds" to "SV", "noors" to "NO", "deens" to "DA",
-            "fins" to "FI", "arabisch" to "AR",
         )
         names[value.lowercase()]?.let { return it }
         return value.take(2).uppercase()
-    }
-
-    private fun parseSize(raw: String): Long? {
-        val found = Regex("(?i)\\b(\\d+(?:[.,]\\d+)?)\\s*(TB|GB|MB)\\b").find(raw) ?: return null
-        val number = found.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
-        val factor = when (found.groupValues[2].uppercase()) {
-            "TB" -> 1_000_000_000_000.0
-            "GB" -> 1_000_000_000.0
-            else -> 1_000_000.0
-        }
-        return (number * factor).toLong()
     }
 }
 
@@ -320,7 +309,6 @@ object SourceFormatterStore {
             "stream.audioTags" to SourceFormatterValue.Strings(listOf("DD+")),
             "stream.audioChannels" to SourceFormatterValue.Strings(listOf("5.1")),
             "stream.languages" to SourceFormatterValue.Strings(listOf("Nederlands", "Engels")),
-            "stream.languageCodes" to SourceFormatterValue.Strings(listOf("NL", "EN")),
             "stream.subtitles" to SourceFormatterValue.Strings(listOf("Nederlands")),
             "stream.size" to SourceFormatterValue.Num(12_000_000_000.0),
             "stream.bitrate" to SourceFormatterValue.Num(18_000_000.0),
@@ -328,6 +316,8 @@ object SourceFormatterStore {
             "stream.filename" to SourceFormatterValue.Str("Voorbeeldfilm.2026.2160p.mkv"),
             "stream.indexer" to SourceFormatterValue.Str("Voorbeeldbron"),
             "stream.library" to SourceFormatterValue.Bool(true),
+            "stream.ready" to SourceFormatterValue.Bool(true),
+            "stream.readyIn" to SourceFormatterValue.Str("Klaar om te spelen"),
         )
         val name = runCatching { SourceFormatterEngine.render(value.name, values) }.getOrNull() ?: return null
         val description = runCatching { SourceFormatterEngine.render(value.description, values) }.getOrNull() ?: return null
@@ -335,8 +325,9 @@ object SourceFormatterStore {
     }
 
     /**
-     * Naam en beschrijving van één bron. Zonder technische gegevens (IPTV, mediaserver zonder
-     * releasenaam) blijft de naam van de bron staan, net als in Apple's `presentation`.
+     * Naam, beschrijving én bestandsgrootte van één bron (port van Apple's `presentation`).
+     * Zonder technische gegevens blijft de naam van de bron staan en valt de beschrijving terug op
+     * wat de bron zelf meegaf.
      */
     fun presentation(
         source: PlayableSource,
@@ -344,11 +335,12 @@ object SourceFormatterStore {
         year: Int? = null,
         season: Int? = null,
         episode: Int? = null,
+        addonName: String? = null,
     ): SourcePresentation {
-        val key = "${source.id}|$title|$year|$season|$episode|${revision}|${template.hashCode()}"
+        val key = "${source.id}|$title|$year|$season|$episode|$addonName|${revision}|${template.hashCode()}"
         cache[key]?.let { return it }
 
-        val values = SourceFormatterContext.values(source, title, year, season, episode)
+        val values = SourceFormatterContext.values(source, title, year, season, episode, addonName)
         val renderedName = runCatching { SourceFormatterEngine.render(template.name, values) }.getOrNull().orEmpty()
         val renderedDetail = runCatching { SourceFormatterEngine.render(template.description, values) }.getOrNull().orEmpty()
         val detail = if (usesCustom) {
@@ -365,20 +357,31 @@ object SourceFormatterStore {
         val hasTechnicalDetails = values.containsKey("stream.resolution") ||
             values.containsKey("stream.quality") ||
             values.containsKey("stream.size")
-        val displayName = source.name.ifBlank { source.serverName }
-        var heading = if (!usesCustom && !hasTechnicalDetails) displayName else renderedName.ifEmpty { displayName }
-        val fallback = source.description
-        val description = when {
-            !usesCustom && !hasTechnicalDetails && fallback.isNotBlank() ->
-                listOf(detail, fallback).filter { it.isNotBlank() }.joinToString("\n")
-            detail.isEmpty() && !usesCustom -> fallback
-            else -> detail
+        val heading = if (!usesCustom && !hasTechnicalDetails) source.displayName else renderedName
+        // Een boodschap van een bronleverancier of server is geen broninformatie; zonder technische
+        // gegevens blijft de regel onder de titel dan leeg in plaats van een instructie. Het
+        // bibliotheekteken gaat er alleen af als de server deze release zelf gemarkeerd heeft.
+        val markIsFromHub = values["stream.library"] == SourceFormatterValue.Bool(true)
+        val rawDescription = source.description
+        val fallback = SourceProviderHint.strip(
+            if (markIsFromHub) SourceFormatterContext.withoutLibraryMark(rawDescription) else rawDescription,
+        ).orEmpty()
+        val description = if (!usesCustom && !hasTechnicalDetails && fallback.isNotEmpty()) {
+            "$detail\n$fallback"
+        } else {
+            detail
         }
-        if (values["stream.library"] == SourceFormatterValue.Bool(true) && !heading.contains(SourceFormatterContext.libraryMark)) {
-            heading += " " + SourceFormatterContext.libraryMark
+        var headingText = if (heading.isEmpty()) source.displayName else heading
+        val resultDescription = if (description.isEmpty() && !usesCustom) fallback else description
+        // Staat de release al in de archiefbibliotheek van de server, dan komt het teken achter de
+        // titel -- ook bij een eigen sjabloon dat het veld niet noemt. Alleen bovenaan.
+        if (values["stream.library"] == SourceFormatterValue.Bool(true) && !headingText.contains(SourceFormatterContext.libraryMark)) {
+            headingText += " " + SourceFormatterContext.libraryMark
         }
-        val sizeText = source.sizeBytes?.takeIf { it > 0 }?.let { formatSizeBytes(it) }
-        val result = SourcePresentation(name = heading, description = description, sizeText = sizeText)
+        val sizeText = (values["stream.size"] as? SourceFormatterValue.Num)?.let {
+            SourceFormatterEngine.fileSizeText(it.value)
+        }
+        val result = SourcePresentation(name = headingText, description = resultDescription, sizeText = sizeText)
         if (cache.size >= 400) cache.clear()
         cache[key] = result
         return result

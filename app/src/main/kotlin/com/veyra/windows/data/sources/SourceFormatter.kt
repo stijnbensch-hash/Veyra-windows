@@ -197,6 +197,12 @@ object SourceFormatterEngine {
         else -> value.exists
     }
 
+    /** Bestandsgrootte als tekst zoals Apple's `ByteCountFormatter(.file)`; null als er geen geldige maat is. */
+    fun fileSizeText(bytes: Double): String? {
+        if (!bytes.isFinite() || bytes <= 0 || bytes >= Long.MAX_VALUE.toDouble()) return null
+        return formatBytes(bytes)
+    }
+
     private fun formatBytes(n: Double): String {
         if (!n.isFinite() || n < 0 || n >= Long.MAX_VALUE.toDouble()) return ""
         val bytes = n.toLong()
@@ -206,6 +212,7 @@ object SourceFormatterEngine {
             return "$text $unit"
         }
         return when {
+            bytes >= 1_000_000_000_000L -> scaled(bytes / 1_000_000_000_000.0, "TB")
             bytes >= 1_000_000_000L -> scaled(bytes / 1_000_000_000.0, "GB")
             bytes >= 1_000_000L -> scaled(bytes / 1_000_000.0, "MB")
             bytes >= 1_000L -> scaled(bytes / 1_000.0, "KB")

@@ -148,7 +148,13 @@ object MusicVideoLibrary {
         val client = runCatching { JellyfinClient(account) }.getOrNull() ?: return emptyList()
         val item = libraryItem(video)
         return try {
-            client.sources(item.id, item.name, item.year)
+            client.sources(
+                itemId = item.id,
+                titleHint = item.name,
+                year = item.year,
+                itemDisplayTitle = item.displayTitle,
+                itemOverview = item.overview,
+            )
                 .map { it.copy(serverId = account.id, serverName = account.name) }
         } catch (cancelled: CancellationException) {
             throw cancelled

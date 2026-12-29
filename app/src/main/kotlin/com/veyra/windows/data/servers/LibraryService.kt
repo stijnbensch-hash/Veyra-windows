@@ -92,8 +92,13 @@ object LibraryService {
     }
 
     suspend fun sources(account: MediaServerAccount, item: LibraryItem): List<PlayableSource> = when {
-        account.kind.usesJellyfinApi -> JellyfinClient(account).sources(item.id, item.seriesName ?: item.name, item.year)
-            .map { it.copy(serverId = account.id, serverName = account.name) }
+        account.kind.usesJellyfinApi -> JellyfinClient(account).sources(
+            itemId = item.id,
+            titleHint = item.seriesName ?: item.name,
+            year = item.year,
+            itemDisplayTitle = item.displayTitle,
+            itemOverview = item.overview,
+        ).map { it.copy(serverId = account.id, serverName = account.name) }
         account.kind == ServerKind.Plex -> {
             val client = PlexClient(account.url, account.secret)
             val metadata = client.metadata(item.id)

@@ -286,7 +286,13 @@ class SourceResolver(
             if (show != null) {
                 val episode = client.episodes(show.id).firstOrNull { it.season == season && it.episode == number }
                 if (episode != null) {
-                    val sources = client.sources(episode.id, query.title, query.year)
+                    val sources = client.sources(
+                        itemId = episode.id,
+                        titleHint = query.title,
+                        year = episode.year ?: query.year,
+                        itemDisplayTitle = episode.displayTitle,
+                        itemOverview = episode.overview,
+                    )
                     if (sources.isNotEmpty()) return found(account, sources)
                     val derived = tryDerivedJellyfin(client, account, query)
                     if (derived.isNotEmpty()) return found(account, derived)
@@ -309,7 +315,13 @@ class SourceResolver(
         // Film
         val match = findJellyfin(client, query, type = "Movie")
         if (match != null) {
-            val sources = client.sources(match.id, query.title, query.year)
+            val sources = client.sources(
+                itemId = match.id,
+                titleHint = query.title,
+                year = match.year ?: query.year,
+                itemDisplayTitle = match.displayTitle,
+                itemOverview = match.overview,
+            )
             if (sources.isNotEmpty()) return found(account, sources)
             val derived = tryDerivedJellyfin(client, account, query)
             if (derived.isNotEmpty()) return found(account, derived)
@@ -407,7 +419,12 @@ class SourceResolver(
         val candidates = if (account.kind == ServerKind.Trellis) trellisCandidates(query) else jellyfinDerivedCandidates(query)
         for (id in candidates) {
             val found = try {
-                client.sources(id, query.title, query.year)
+                client.sources(
+                    itemId = id,
+                    titleHint = query.title,
+                    year = query.year,
+                    itemDisplayTitle = query.title,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
