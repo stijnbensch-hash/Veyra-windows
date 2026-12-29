@@ -104,6 +104,7 @@ import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.CoWatchMatrix
 import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.DaypartTaste
+import com.veyra.windows.data.home.GenreAversion
 import com.veyra.windows.data.home.TasteGraph
 import com.veyra.windows.data.home.RailBandit
 import com.veyra.windows.data.home.RailLedger
@@ -695,13 +696,15 @@ fun HomeScreen(
             val tasteRatings = ratingMap.mapNotNull { (key, rating) ->
                 TitleRatingsStore.contentKey(key)?.let { it to rating.value }
             }.toMap()
+            val tasteSignals = TasteSignals.build(events, now = stamp)
             val signalSeeds = TasteSeeds.seeds(
-                signals = TasteSignals.build(events, now = stamp),
+                signals = tasteSignals,
                 ratings = tasteRatings,
                 strategy = railStrategy,
                 coWatch = coWatch,
                 traktRatings = traktRatings,
             )
+            val tasteAversion = GenreAversion.fromSignals(tasteSignals)
             // Zonder eigen geschiedenis (koud startscherm) blijven de gewone lijsten de bron, zoals voorheen.
             val tasteSeeds = signalSeeds.ifEmpty { seeds }
             val tasteGraph = TasteGraph.expansion(
@@ -878,6 +881,7 @@ fun HomeScreen(
                         limit = HomeLogic.TASTE_LIMIT,
                         excluding = tasteExcluded,
                         preferredLanguage = tasteLanguage,
+                        aversion = tasteAversion,
                     )
                 } else {
                     emptyList()

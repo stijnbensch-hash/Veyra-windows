@@ -24,6 +24,8 @@ data class TasteSignal(
     val lastWatchedAt: Long,
     /** Aangezet maar nooit echt gekeken: telt nauwelijks mee en is geen zaadje. */
     val abandoned: Boolean = false,
+    /** De genreslugs van de titel, voor de rem op genres waar je vaak mee stopt (Apple: `cachedGenres`). */
+    val genres: List<String> = emptyList(),
 )
 
 object TasteSignals {
@@ -38,6 +40,7 @@ object TasteSignals {
         val positionSeconds: Double,
         val durationSeconds: Double,
         val startedAt: Long,
+        val genres: List<String>,
     )
 
     /** Een kijkbeurt die nooit echt begon: niet voltooid, onder tien minuten en onder 15%. */
@@ -78,12 +81,14 @@ object TasteSignals {
                     positionSeconds = event.positionSeconds.coerceAtLeast(0.0),
                     durationSeconds = event.durationSeconds.coerceAtLeast(0.0),
                     startedAt = event.startedAt,
+                    genres = event.genres,
                 )
             }
             var weight = 0.0
             var plays = 0
             var last = Long.MIN_VALUE
             var title = ""
+            var genres: List<String> = emptyList()
             val abandoned = list.all { isAbandoned(it) }
             for (summary in list) {
                 val ageDays = max(0.0, (now - summary.startedAt) / DAY_MS)
@@ -94,7 +99,9 @@ object TasteSignals {
                 if (summary.startedAt > last) {
                     last = summary.startedAt
                     title = summary.title
+                    if (summary.genres.isNotEmpty()) genres = summary.genres
                 }
+                if (genres.isEmpty() && summary.genres.isNotEmpty()) genres = summary.genres
             }
             val repeats = 1.0 + 0.5 * (min(max(plays, 1), 6) - 1)
             val tmdbId = tmdbId(key)
@@ -108,6 +115,7 @@ object TasteSignals {
                     plays = plays,
                     lastWatchedAt = last,
                     abandoned = abandoned,
+                    genres = genres,
                 ),
             )
         }

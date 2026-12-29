@@ -92,6 +92,7 @@ object TasteRailRule {
         region: Collection<String>,
         graphRanks: Map<String, Double> = emptyMap(),
         preferredLanguage: String? = null,
+        aversion: Map<String, Double> = emptyMap(),
     ): Double {
         var value = 0.0
         for (slug in genreSlugs(item)) value += (weights[slug] ?: 0.0).coerceIn(0.0, 1.0)
@@ -105,7 +106,10 @@ object TasteRailRule {
             ?.let { PREFERRED_LANGUAGE_BOOST }
             ?: 0.0
         val graph = TasteGraph.bonus(graphKey(item), graphRanks)
-        return (genres + regional + preferred + graph).coerceIn(0.0, 1.5)
+        // Genres waar je vaak mee stopt remmen, maar tillen de affiniteit niet onder nul: een titel
+        // uit een zwak genre kan nog steeds passen door regio, taal of sfeer.
+        val stopped = GenreAversion.penalty(genreSlugs(item), aversion)
+        return (genres + regional + preferred + graph - stopped).coerceIn(0.0, 1.5)
     }
 
     /** De volledige score van één titel (Apple's `VeyraTasteRail.score`). Alleen de volgorde telt. */
@@ -118,6 +122,7 @@ object TasteRailRule {
         exposurePenalty: Double = 0.0,
         graphRanks: Map<String, Double> = emptyMap(),
         preferredLanguage: String? = null,
+        aversion: Map<String, Double> = emptyMap(),
     ): Double {
         val prior = genreSlugs(item).firstOrNull()?.let { genrePriors[it] } ?: SearchRanking.PRIOR_RATING
         val quality = SearchRanking.qualityScore(item.rating, item.voteCount, prior = prior)
@@ -125,7 +130,7 @@ object TasteRailRule {
         val known = min(1.0, log10(1.0 + max(item.popularity ?: 0.0, 0.0)) / 4.0)
         val related = RELATED_WEIGHT * min(3, max(1, seedCount))
         return quality * QUALITY_WEIGHT +
-            affinity(item, weights, region, graphRanks, preferredLanguage) * AFFINITY_WEIGHT +
+            affinity(item, weights, region, graphRanks, preferredLanguage, aversion) * AFFINITY_WEIGHT +
             known * POPULARITY_WEIGHT +
             related -
             max(0.0, exposurePenalty)
@@ -186,6 +191,7 @@ object TasteRailRule {
         perGenreLimit: Int = PER_GENRE_LIMIT,
         excluding: Set<String> = emptySet(),
         preferredLanguage: String? = null,
+        aversion: Map<String, Double> = emptyMap(),
     ): List<CatalogItem> {
         if (items.isEmpty() || limit <= 0) return emptyList()
         // Weggetikte titels en titels met een eigen onvoldoende (4 of lager) horen niet in de pool;
@@ -207,6 +213,7 @@ object TasteRailRule {
                     exposurePenalty = exposurePenalty(item),
                     graphRanks = graphRanks,
                     preferredLanguage = preferredLanguage,
+                    aversion = aversion,
                 )
             }
             .sortedWith(compareByDescending<Pair<CatalogItem, Double>> { it.second }.thenBy { it.first.id })
