@@ -1311,6 +1311,7 @@ fun VeyraRoot(
                                 item = selectedItem,
                                 accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
                                 client = client,
+                                resolver = sourceResolver,
                                 favorites = favoritesStore,
                                 watchlist = watchlistStore,
                                 ratings = ratingsStore,

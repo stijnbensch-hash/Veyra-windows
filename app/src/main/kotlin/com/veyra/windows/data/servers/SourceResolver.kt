@@ -3,6 +3,7 @@ package com.veyra.windows.data.servers
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -43,32 +44,77 @@ data class SeriesEpisodesResult(
  * Zoekt de bronnen van één titel bij alle ingeschakelde mediaservers tegelijk (Apple:
  * `SourceResolver` + `JellyfinSourceProvider` + `PlexSourceProvider` + `WebDAVSourceProvider`,
  * Google TV: `ExternalSources`). Een trage of kapotte server houdt de andere nooit tegen; elke server
- * levert een regel voor "Waarom geen bron?" en een volledige lege uitslag wordt drie minuten onthouden.
+ * levert een regel voor "Waarom geen bron?". Een volledige uitslag wordt drie minuten onthouden, en een
+ * antwoord van het voorwerk (`keepingAnswer`) tien minuten.
  */
 class SourceResolver(
     private val webDavLibrary: WebDavLibrary = WebDavLibrary(),
     private val now: () -> Long = System::currentTimeMillis,
+    /** Alleen voor toetsen: vervangt het echte netwerkwerk per server. */
+    private val accountLookup: (suspend (MediaServerAccount, TitleQuery) -> Pair<List<PlayableSource>, SourceDiagnostic>)? = null,
 ) {
-    private data class Cached(val at: Long, val result: SourceLookupResult)
+    private data class Cached(val at: Long, val result: SourceLookupResult, val kept: Boolean)
 
     private val cache = LinkedHashMap<String, Cached>()
+    private val inFlight = HashMap<String, CompletableDeferred<SourceLookupResult>>()
 
+    /**
+     * Zoekt de bronnen van een titel. Een tweede vraag voor dezelfde titel terwijl de eerste loopt, wacht op
+     * hetzelfde antwoord in plaats van alle servers opnieuw te bevragen (Apple: `VeyraSourceLookupCoalescer`);
+     * een antwoord van het voorwerk op de detailpagina (`keepingAnswer`) blijft tien minuten klaarliggen.
+     */
     suspend fun lookup(
         accounts: List<MediaServerAccount>,
         query: TitleQuery,
         force: Boolean = false,
+        keepingAnswer: Boolean = false,
     ): SourceLookupResult {
         val enabled = accounts.filter { it.enabled }
         if (enabled.isEmpty()) return SourceLookupResult(emptyList(), emptyList())
         val key = cacheKey(enabled, query)
         if (!force) cached(key)?.let { return it }
 
+        if (force) return lookupFresh(key, enabled, query, keepingAnswer)
+        val (pending, leader) = synchronized(inFlight) {
+            val running = inFlight[key]
+            if (running != null) {
+                running to false
+            } else {
+                CompletableDeferred<SourceLookupResult>().also { inFlight[key] = it } to true
+            }
+        }
+        if (!leader) return pending.await()
+        return try {
+            val result = lookupFresh(key, enabled, query, keepingAnswer)
+            pending.complete(result)
+            result
+        } catch (cancelled: CancellationException) {
+            pending.cancel(cancelled)
+            throw cancelled
+        } catch (failure: Throwable) {
+            pending.completeExceptionally(failure)
+            throw failure
+        } finally {
+            synchronized(inFlight) {
+                if (inFlight[key] === pending) inFlight.remove(key)
+            }
+        }
+    }
+
+    private suspend fun lookupFresh(
+        key: String,
+        enabled: List<MediaServerAccount>,
+        query: TitleQuery,
+        keepingAnswer: Boolean,
+    ): SourceLookupResult {
         val diagnostics = ArrayList<SourceDiagnostic>()
         val sources = ArrayList<PlayableSource>()
         coroutineScope {
             val outcomes = enabled.map { account ->
                 async(Dispatchers.IO) {
-                    val timed = withTimeoutOrNull(ACCOUNT_TIMEOUT_MS) { lookupAccount(account, query) }
+                    val timed = withTimeoutOrNull(ACCOUNT_TIMEOUT_MS) {
+                        accountLookup?.invoke(account, query) ?: lookupAccount(account, query)
+                    }
                     if (timed == null) {
                         Pair(
                             emptyList<PlayableSource>(),
@@ -86,7 +132,7 @@ class SourceResolver(
         }
         val result = SourceLookupResult(sources.distinctBy { it.id }, diagnostics)
         // Een server die niet antwoordde is geen "deze titel heeft geen bron": die uitslag niet onthouden.
-        if (!result.hasFailures) remember(key, result)
+        if (!result.hasFailures) remember(key, result, keepingAnswer)
         return result
     }
 
@@ -512,18 +558,19 @@ class SourceResolver(
 
     private fun cached(key: String): SourceLookupResult? = synchronized(cache) {
         val entry = cache[key] ?: return null
-        if (now() - entry.at >= CACHE_TTL_MS) {
+        val lifetime = if (entry.kept) KEEP_TTL_MS else CACHE_TTL_MS
+        if (now() - entry.at >= lifetime) {
             cache.remove(key)
             return null
         }
         entry.result
     }
 
-    private fun remember(key: String, result: SourceLookupResult) {
+    private fun remember(key: String, result: SourceLookupResult, kept: Boolean) {
         synchronized(cache) {
-            cache[key] = Cached(now(), result)
+            cache[key] = Cached(now(), result, kept)
             if (cache.size > 12) {
-                val cutoff = now() - CACHE_TTL_MS
+                val cutoff = now() - KEEP_TTL_MS
                 cache.entries.removeAll { it.value.at < cutoff }
                 while (cache.size > 12) {
                     val oldest = cache.entries.minByOrNull { it.value.at } ?: break
@@ -536,6 +583,8 @@ class SourceResolver(
     companion object {
         private const val ACCOUNT_TIMEOUT_MS = 20_000L
         private const val CACHE_TTL_MS = 3 * 60_000L
+        /** Een antwoord van het voorwerk op de detailpagina staat tien minuten klaar (Apple: `readyLifetime`). */
+        const val KEEP_TTL_MS = 10 * 60_000L
     }
 }
 

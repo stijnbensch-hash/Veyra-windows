@@ -3,7 +3,11 @@ package com.veyra.windows.data.servers
 import com.veyra.windows.data.credential.FileSecretVault
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -269,6 +273,63 @@ class ServersTest {
         val episodes = resolver.episodes(listOf(disabled), TitleQuery("Serie", 2020, isSeries = true))
         assertTrue(episodes.episodes.isEmpty())
         assertTrue(episodes.diagnostics.isEmpty())
+    }
+
+    @Test
+    fun sourceResolverCoalescesConcurrentLookupsAndKeepsPrefetchedAnswersTenMinutes() = runBlocking {
+        val account = MediaServerAccount(name = "Thuis", kind = ServerKind.WebDav, url = "http://nas.local")
+        val query = TitleQuery("Inception", 2010, tmdbId = 27205)
+        val calls = AtomicInteger()
+        var clock = 0L
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val resolver = SourceResolver(
+            now = { clock },
+            accountLookup = { _, _ ->
+                calls.incrementAndGet()
+                started.complete(Unit)
+                release.await()
+                Pair(
+                    listOf(PlayableSource("bron", account.id, account.name, "Inception", "1080p", "http://nas.local/film.mkv")),
+                    SourceDiagnostic(account.id, account.name, account.kind, DiagnosticState.Found, "1 bron gevonden."),
+                )
+            },
+        )
+        val first = async { resolver.lookup(listOf(account), query, keepingAnswer = true) }
+        started.await()
+        val second = async { resolver.lookup(listOf(account), query) }
+        delay(50)
+        release.complete(Unit)
+        val answerOne = first.await()
+        val answerTwo = second.await()
+        assertEquals(1, calls.get())
+        assertEquals(answerOne.sources, answerTwo.sources)
+        // Ook na vijf minuten (langer dan de gewone drie) ligt het antwoord van het voorwerk nog klaar.
+        clock = 5 * 60_000L
+        resolver.lookup(listOf(account), query)
+        assertEquals(1, calls.get())
+    }
+
+    @Test
+    fun sourceResolverForgetsRegularAnswersAfterThreeMinutes() = runBlocking {
+        var clock = 0L
+        val calls = AtomicInteger()
+        val account = MediaServerAccount(id = "thuis", name = "Thuis", kind = ServerKind.WebDav, url = "http://nas.local")
+        val resolver = SourceResolver(
+            now = { clock },
+            accountLookup = { _, _ ->
+                calls.incrementAndGet()
+                Pair(
+                    listOf(PlayableSource("bron", account.id, account.name, "Inception", "1080p", "http://nas.local/film.mkv")),
+                    SourceDiagnostic(account.id, account.name, account.kind, DiagnosticState.Found, "1 bron gevonden."),
+                )
+            },
+        )
+        val query = TitleQuery("Inception", 2010, tmdbId = 27205)
+        resolver.lookup(listOf(account), query)
+        clock = 5 * 60_000L
+        resolver.lookup(listOf(account), query)
+        assertEquals(2, calls.get())
     }
 
     @Test

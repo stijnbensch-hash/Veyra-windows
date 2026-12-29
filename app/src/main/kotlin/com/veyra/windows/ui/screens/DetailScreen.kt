@@ -115,6 +115,8 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.MediaServerAccount
+import com.veyra.windows.data.servers.SourceResolver
+import com.veyra.windows.data.servers.toTitleQuery
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
@@ -134,6 +136,7 @@ import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -156,6 +159,8 @@ fun DetailScreen(
     item: CatalogItem,
     accounts: List<MediaServerAccount>,
     client: TmdbClient,
+    /** Zoekt de bronnen alvast op de achtergrond, zodat de bronkeuze ze meteen toont (Apple: `warmServerLookup`). */
+    resolver: SourceResolver? = null,
     favorites: SavedTitlesStore,
     watchlist: SavedTitlesStore,
     ratings: TitleRatingsStore,
@@ -197,6 +202,14 @@ fun DetailScreen(
     episodeOrdering: EpisodeOrderingStore? = null,
 ) {
     val enabled = accounts.filter { it.enabled }
+    // Voorwerk: na een seconde op de pagina begint het zoeken op de servers, en alleen zolang de pagina in beeld
+    // blijft. Het antwoord ligt daarna klaar voor de bronkeuze (Apple: `VeyraSourcePrefetch.warmServerLookupWhileShown`).
+    LaunchedEffect(item.key, resolver, accounts) {
+        val lookup = resolver ?: return@LaunchedEffect
+        if (enabled.isEmpty() || item.id <= 0) return@LaunchedEffect
+        delay(1_000L)
+        runCatching { lookup.lookup(accounts, item.toTitleQuery(), keepingAnswer = true) }
+    }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
     var showSimilar by remember(item.key) { mutableStateOf(false) }
     var showArtwork by remember(item.key) { mutableStateOf(false) }
