@@ -5,6 +5,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.ZonedDateTime
 
 /**
  * Eén rij op Home (Apple: `BentoTile` uit `VeyraHomeLayout.swift`): een blok dat je in
@@ -60,15 +61,55 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
 }
 
 /**
+ * Wanneer een rij op Home te zien is (Apple: `VeyraRowSchedule`, W1474). Lege lijsten betekenen
+ * "altijd"; een gevulde lijst is een eis. Zo kan de kijker een rij alleen 's avonds of in het
+ * weekend laten verschijnen.
+ */
+@Serializable
+data class RowSchedule(
+    /** "nacht" (0–6), "ochtend" (6–12), "middag" (12–18), "avond" (18–24). */
+    val dayparts: List<String> = emptyList(),
+    /** Weekdagen zoals Apple's Calendar: 1 = zondag … 7 = zaterdag. */
+    val weekdays: List<Int> = emptyList(),
+) {
+    val isActive: Boolean get() = dayparts.isNotEmpty() || weekdays.isNotEmpty()
+
+    fun allows(date: ZonedDateTime): Boolean {
+        if (dayparts.isNotEmpty()) {
+            val hour = date.hour
+            val part = when {
+                hour < 6 -> "nacht"
+                hour < 12 -> "ochtend"
+                hour < 18 -> "middag"
+                else -> "avond"
+            }
+            if (part !in dayparts) return false
+        }
+        if (weekdays.isNotEmpty()) {
+            // java.time: maandag = 1 .. zondag = 7; Apple: zondag = 1 .. zaterdag = 7.
+            val appleWeekday = date.dayOfWeek.value % 7 + 1
+            if (appleWeekday !in weekdays) return false
+        }
+        return true
+    }
+
+    companion object {
+        val dayparts: List<String> = listOf("nacht", "ochtend", "middag", "avond")
+    }
+}
+
+/**
  * De indeling van Home (Apple: `VeyraHomeLayout` uit `Shared/Bento/VeyraHomeLayout.swift`):
- * de volgorde en zichtbaarheid van de rijen, plus de preset waarmee je begon. Bewaard als
- * `home-layout.json` naast de andere persoonlijke bestanden.
+ * de volgorde en zichtbaarheid van de rijen, de planning per rij en de preset waarmee je begon.
+ * Bewaard als `home-layout.json` naast de andere persoonlijke bestanden.
  */
 @Serializable
 data class HomeLayout(
     val order: List<String> = defaultOrder,
     val hidden: List<String> = emptyList(),
     val preset: String? = null,
+    /** Optioneel in de opslag, zodat een indeling van vóór de planning zonder fout blijft inladen. */
+    val schedules: Map<String, RowSchedule> = emptyMap(),
 ) {
     companion object {
         /** De standaardvolgorde zoals Apple's Now-pagina op de Mac ze toont. */
@@ -160,6 +201,22 @@ data class HomeLayout(
 
     fun isVisible(row: HomeRow): Boolean = row.key !in hidden
 
+    /** De planning van een rij of plank; leeg betekent altijd. */
+    fun scheduleFor(key: String): RowSchedule = schedules[key] ?: RowSchedule()
+
+    /** Bewaart de planning van een rij; een lege planning valt weg uit de opslag. */
+    fun setSchedule(key: String, schedule: RowSchedule): HomeLayout = copy(
+        schedules = if (schedule.isActive) schedules + (key to schedule) else schedules - key,
+    )
+
+    /** Verborgen of buiten het gekozen tijdvak: de rij hoort niet op Home te staan. */
+    fun isAvailable(row: HomeRow, at: ZonedDateTime = ZonedDateTime.now()): Boolean =
+        isVisible(row) && scheduleFor(row.key).allows(at)
+
+    /** Hetzelfde voor één eigen plank (`shelf:<id>`). */
+    fun isShelfAvailable(key: String, at: ZonedDateTime = ZonedDateTime.now()): Boolean =
+        isShelfVisible(key) && scheduleFor(key).allows(at)
+
     fun setVisible(row: HomeRow, visible: Boolean): HomeLayout {
         val nextHidden = hidden.filterNot { it == row.key }.toMutableList()
         if (!visible) nextHidden.add(row.key)
@@ -239,23 +296,26 @@ data class HomeLayout(
      * sleutel in de volgorde heeft, staat direct onder het blok "Eigen planken". Het blok "Eigen
      * planken" zelf levert geen rij meer op; het is de plek en de hoofdschakelaar van de planken.
      */
-    fun visibleSections(shelfKeys: List<String>): List<HomeSectionEntry> {
+    fun visibleSections(
+        shelfKeys: List<String>,
+        at: ZonedDateTime = ZonedDateTime.now(),
+    ): List<HomeSectionEntry> {
         val entries = orderedKeys
         val knownShelves = shelfKeys.toSet()
         val result = ArrayList<HomeSectionEntry>()
         for (entry in entries) {
             if (isShelfEntry(entry)) {
-                if (entry in knownShelves && isShelfVisible(entry)) result.add(HomeSectionEntry.Shelf(entry))
+                if (entry in knownShelves && isShelfAvailable(entry, at)) result.add(HomeSectionEntry.Shelf(entry))
                 continue
             }
             val row = HomeRow.entries.firstOrNull { it.key == entry } ?: continue
             if (row == HomeRow.Shelves) {
-                if (!isVisible(row)) continue
-                val implicit = shelfKeys.filter { it !in entries && isShelfVisible(it) }
+                if (!isAvailable(row, at)) continue
+                val implicit = shelfKeys.filter { it !in entries && isShelfAvailable(it, at) }
                 for (key in implicit) result.add(HomeSectionEntry.Shelf(key))
                 continue
             }
-            if (isVisible(row)) result.add(HomeSectionEntry.Row(row))
+            if (isAvailable(row, at)) result.add(HomeSectionEntry.Row(row))
         }
         return result
     }

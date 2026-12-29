@@ -214,6 +214,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -1660,7 +1661,12 @@ private fun HomeContent(
     }
     // De Home-rijen in volgorde, met elke eigen plank (`shelf:<id>`) op zijn eigen plek.
     val shelfKeys = remember(shelves) { shelves.map { HomeLayout.shelfEntry(it.id) } }
-    val homeEntries = remember(homeLayout, shelfKeys) { homeLayout.visibleSections(shelfKeys) }
+    // Rijen met een planning (Apple: `VeyraRowSchedule`) verdwijnen buiten hun dagdeel of weekdag;
+    // `sportNow` telt elke minuut, zodat een grens ook zonder nieuwe compilatie meegaat.
+    val scheduleAt = remember(sportNow) {
+        if (sportNow > 0L) Instant.ofEpochMilli(sportNow).atZone(ZoneId.systemDefault()) else ZonedDateTime.now()
+    }
+    val homeEntries = remember(homeLayout, shelfKeys, scheduleAt) { homeLayout.visibleSections(shelfKeys, scheduleAt) }
     // "Niet interessant" en "Vandaag niet" (Apple: `VeyraNowSettings.dismissedIDs` / `snoozedUntil`):
     // weggetikte titels blijven uit de aanbevelingen (hero, Aanbevolen voor jou, Meer zoals en
     // Omdat je dit keek). Een uitstel van gisteren telt niet meer en de titel komt gewoon terug.

@@ -12,16 +12,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
+import com.veyra.windows.data.home.RowSchedule
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.VeyraButton
@@ -65,7 +71,9 @@ fun HomeRowEditDialog(
                 .clip(shape)
                 .background(VeyraColors.surface)
                 .border(1.dp, VeyraFrame.resting, shape)
-                .padding(20.dp),
+                .padding(20.dp)
+                .heightIn(max = 620.dp)
+                .verticalScroll(rememberScrollState()),
         ) {
             Text(
                 text = row.title,
@@ -105,6 +113,53 @@ fun HomeRowEditDialog(
                         onApply(layout.showAll())
                         onDismiss()
                     },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            // Apple's `scheduleChoices` (VeyraRowEditor.swift): niets aangevinkt betekent altijd.
+            val schedule = layout.scheduleFor(row.key)
+            Text(
+                text = "Tonen op (niets = altijd)",
+                color = VeyraColors.secondary,
+                fontSize = 12.sp,
+            )
+            RowSchedule.dayparts.forEach { part ->
+                val selected = part in schedule.dayparts
+                RowEditChoice(
+                    icon = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    label = when (part) {
+                        "nacht" -> "Nacht (0–6 uur)"
+                        "ochtend" -> "Ochtend (6–12 uur)"
+                        "middag" -> "Middag (12–18 uur)"
+                        else -> "Avond (18–24 uur)"
+                    },
+                    tint = if (selected) VeyraColors.cyan else Color.White,
+                    onClick = {
+                        val next = if (selected) schedule.copy(dayparts = schedule.dayparts - part)
+                        else schedule.copy(dayparts = schedule.dayparts + part)
+                        onApply(layout.setSchedule(row.key, next))
+                    },
+                )
+            }
+            val weekdayNames = listOf("Zondag", "Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag")
+            (1..7).forEach { day ->
+                val selected = day in schedule.weekdays
+                RowEditChoice(
+                    icon = if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    label = weekdayNames[day - 1],
+                    tint = if (selected) VeyraColors.cyan else Color.White,
+                    onClick = {
+                        val next = if (selected) schedule.copy(weekdays = schedule.weekdays - day)
+                        else schedule.copy(weekdays = schedule.weekdays + day)
+                        onApply(layout.setSchedule(row.key, next))
+                    },
+                )
+            }
+            if (schedule.isActive) {
+                RowEditChoice(
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                    label = "Altijd tonen",
+                    onClick = { onApply(layout.setSchedule(row.key, RowSchedule())) },
                 )
             }
             Spacer(Modifier.height(10.dp))

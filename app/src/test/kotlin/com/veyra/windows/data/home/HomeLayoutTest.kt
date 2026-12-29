@@ -1,6 +1,8 @@
 package com.veyra.windows.data.home
 
 import java.nio.file.Files
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -160,7 +162,48 @@ class HomeLayoutTest {
         val saved = HomeLayout.standard
             .setVisible(HomeRow.Friends, false)
             .move(HomeRow.Collections, -1)
+            .setSchedule(HomeRow.Streaming.key, RowSchedule(dayparts = listOf("avond"), weekdays = listOf(3, 4)))
         store.save(saved)
         assertEquals(saved, store.load())
+    }
+
+    @Test
+    fun aSavedLayoutWithoutSchedulesStillLoads() {
+        val file = Files.createTempFile("home-layout-old", ".json")
+        Files.writeString(file, """{"order":["volgende","vandaag"],"hidden":[],"preset":"alles"}""")
+        val loaded = HomeLayoutStore(file).load()
+        assertTrue(loaded.schedules.isEmpty())
+        assertEquals(HomeLayout.defaultOrder, loaded.orderedKeys)
+    }
+
+    @Test
+    fun rowScheduleLimitsDaypartAndWeekday() {
+        val evening = RowSchedule(dayparts = listOf("avond"))
+        val tuesdayEvening = ZonedDateTime.of(2026, 3, 3, 20, 0, 0, 0, ZoneId.of("Europe/Amsterdam"))
+        val tuesdayMorning = tuesdayEvening.withHour(9)
+        assertTrue(evening.allows(tuesdayEvening))
+        assertFalse(evening.allows(tuesdayMorning))
+        // Apple: zondag = 1, maandag = 2, dinsdag = 3.
+        val tuesdaysAndSaturdays = RowSchedule(weekdays = listOf(3, 7))
+        assertTrue(tuesdaysAndSaturdays.allows(tuesdayMorning))
+        assertFalse(tuesdaysAndSaturdays.allows(tuesdayEvening.plusDays(2))) // donderdag
+        assertTrue(RowSchedule().allows(tuesdayMorning))
+        assertFalse(RowSchedule().isActive)
+    }
+
+    @Test
+    fun scheduledRowDisappearsFromHomeOutsideItsWindow() {
+        val evening = HomeLayout.standard.setSchedule(
+            HomeRow.Streaming.key,
+            RowSchedule(dayparts = listOf("avond")),
+        )
+        val at20 = ZonedDateTime.of(2026, 3, 3, 20, 0, 0, 0, ZoneId.of("Europe/Amsterdam"))
+        val at9 = at20.withHour(9)
+        assertTrue(evening.visibleSections(emptyList(), at20).any { it is HomeSectionEntry.Row && it.row == HomeRow.Streaming })
+        assertFalse(evening.visibleSections(emptyList(), at9).any { it is HomeSectionEntry.Row && it.row == HomeRow.Streaming })
+        // Een verborgen rij blijft weg, ook in het gekozen tijdvak; "Altijd tonen" haalt de planning weg.
+        val hiddenEvening = evening.setVisible(HomeRow.Streaming, false)
+        assertFalse(hiddenEvening.isAvailable(HomeRow.Streaming, at20))
+        assertTrue(evening.setSchedule(HomeRow.Streaming.key, RowSchedule()).schedules.isEmpty())
     }
 }
