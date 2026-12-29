@@ -64,6 +64,20 @@ data class WatchProgressEntry(
 }
 
 /**
+ * Of deze titel eigenlijk een ruwe TMDB-sleutel is ("tmdb:tv:1399:2:5"), zoals Kronix die soms
+ * meegeeft als de echte titel ontbreekt. Zo'n sleutel hoort nooit op een kaart; de titel wordt dan
+ * uit TMDB bijgehaald.
+ */
+fun isRawContentTitle(raw: String?): Boolean =
+    raw?.trim()?.startsWith("tmdb:", ignoreCase = true) == true
+
+/** De titel zoals hij op een kaart hoort: leeg in plaats van een ruwe TMDB-sleutel. */
+fun cleanEntryTitle(raw: String?): String {
+    val text = raw?.trim().orEmpty()
+    return if (text.isEmpty() || isRawContentTitle(text)) "" else text
+}
+
+/**
  * De drempels van hervatten, uit Apple's `VeyraResumeRewind` en `VeyraPositionSummary.resumePercent`
  * (ook in Google TV's `PlaybackStart.kt`):
  *  - onder 3% is geen hervatpunt (je begint dan toch vooraan);
@@ -341,7 +355,8 @@ class WatchProgressStore(
         val tmdbId = parts[2].toLongOrNull() ?: return
         val season = if (parts.size >= 5) parts[3].toIntOrNull() else null
         val episode = if (parts.size >= 5) parts[4].toIntOrNull() else null
-        val cleanTitle = title.trim().take(300).ifEmpty { contentId }
+        // Geen ruwe TMDB-sleutel als titel: ontbreekt de titel, dan vult Home hem uit TMDB aan.
+        val cleanTitle = cleanEntryTitle(title).take(300)
         entries.add(
             WatchProgressEntry(
                 contentId = contentId,
@@ -429,7 +444,8 @@ class WatchProgressStore(
         val season = if (isEpisode) parts[3].toIntOrNull() else null
         val episode = if (isEpisode) parts[4].toIntOrNull() else null
         if (isEpisode && (season == null || episode == null)) return null
-        val cleanTitle = title.trim().take(300).ifEmpty { contentId }
+        // Geen ruwe TMDB-sleutel als titel: ontbreekt de titel, dan vult Home hem uit TMDB aan.
+        val cleanTitle = cleanEntryTitle(title).take(300)
         return WatchProgressEntry(
             contentId = contentId,
             kind = if (isEpisode) "episode" else "movie",

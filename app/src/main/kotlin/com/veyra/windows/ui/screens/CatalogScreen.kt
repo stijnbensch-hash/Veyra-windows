@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -605,7 +606,24 @@ private fun CatalogHero(
     LaunchedEffect(featured.key) {
         if (!logos.containsKey(featured.key)) {
             val fetched = runCatching { client.logoUrl(kind, featured.id, featured.title) }.getOrNull()
-            logos = logos + (featured.key to fetched)
+            // Alleen een gevonden logo onthouden: een hapering mag niet vastleggen dat deze titel
+            // er geen heeft. Het beeld meteen laden zodat de hero het op het eerste beeld toont.
+            if (fetched != null) {
+                logos = logos + (featured.key to fetched)
+                runCatching { ImageStore.load(fetched) }
+            }
+        }
+    }
+    // De volgende titel in de wissel vast voorladen, zodat ook die zijn clearlogo meteen heeft.
+    LaunchedEffect(featured.key, pool.size) {
+        if (pool.size <= 1) return@LaunchedEffect
+        val next = pool[(safeIndex + 1) % pool.size]
+        if (!logos.containsKey(next.key)) {
+            val fetched = runCatching { client.logoUrl(kind, next.id, next.title) }.getOrNull()
+            if (fetched != null) {
+                logos = logos + (next.key to fetched)
+                runCatching { ImageStore.load(fetched) }
+            }
         }
     }
     LaunchedEffect(featured.key) {

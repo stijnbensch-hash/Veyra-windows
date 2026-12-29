@@ -2,6 +2,7 @@ package com.veyra.windows.data.kronix
 
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.playback.WatchProgressEntry
+import com.veyra.windows.data.playback.cleanEntryTitle
 import java.util.Locale
 
 /**
@@ -64,13 +65,15 @@ object KronixHomeRule {
         val tmdbId = parts[2].toLongOrNull()?.takeIf { it > 0 } ?: return null
         val backdrop = raw.backdrop?.let { KronixSocialRule.posterUrl(it) }
         val logo = raw.logo?.let { KronixSocialRule.posterUrl(it) }
+        // Kronix geeft soms de ruwe TMDB-sleutel als titel mee; die hoort niet op een kaart.
+        val title = cleanEntryTitle(raw.title)
         val isMovie = raw.kind == "movie" || parts[1] == "movie"
         if (isMovie) {
             return WatchProgressEntry(
                 contentId = raw.contentID,
                 kind = "movie",
-                title = raw.title,
-                queryTitle = raw.title,
+                title = title,
+                queryTitle = title,
                 tmdbId = tmdbId,
                 backdropUrl = backdrop,
                 logoUrl = logo,
@@ -85,10 +88,10 @@ object KronixHomeRule {
         return WatchProgressEntry(
             contentId = raw.contentID,
             kind = "episode",
-            title = raw.title,
+            title = title,
             subtitle = raw.episodeTitle,
-            seriesTitle = raw.title,
-            queryTitle = raw.title,
+            seriesTitle = title,
+            queryTitle = title,
             season = season,
             episode = episode,
             tmdbId = tmdbId,

@@ -48,6 +48,18 @@ class KronixHomeTest {
     }
 
     @Test
+    fun ruweTmdbSleutelAlsTitelBlijftLeegOpDeKaart() {
+        // Kronix geeft soms de content-id als titel mee ("tmdb:tv:1399:2:1"); die hoort niet op een kaart.
+        val entry = KronixHomeRule.railEntry(
+            rail("tmdb:tv:1399:2:1", "tmdb:tv:1399:2:1", "episode", 2, 1, percent = 10.0),
+            upNext = false,
+        )
+        assertEquals("", entry?.title)
+        assertEquals("", entry?.seriesTitle)
+        assertEquals("", entry?.queryTitle)
+    }
+
+    @Test
     fun agendaWordtBinnenkortZonderBekekenTitels() {
         val rows = KronixParsers.calendar(
             JSONObject(

@@ -659,25 +659,42 @@ class TmdbClient(
         // Taalvoorkeur en terugval uit Instellingen > Metadata > Artwork (Apple: `ArtworkSettings`).
         val primary = ArtworkOverrides.logoLanguage.code
         val fallback = ArtworkOverrides.logoFallbackLanguage.code
-        val key = "${kind.name}-$id-$primary-$fallback"
+        // De titel bepaalt of een liggend lockup-logo nodig is ("Dexter: Resurrection"); hij hoort
+        // dus in de sleutel, anders deelt een ruwe titel ("tmdb:...") het antwoord met de echte.
+        val key = "${kind.name}-$id-$primary-$fallback-${if (HomeLogic.hasSubtitle(title)) "wide" else "any"}"
         synchronized(logoCache) { logoCache[key] }?.let { return it.ifEmpty { null } }
         val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
-        val found = runCatching {
-            val include = if (primary == fallback) "$primary,null" else "$primary,$fallback,null"
-            val body = get(path, mapOf("include_image_language" to include))
-            val dto = json.decodeFromString<TmdbImagesDto>(body)
-            val options = dto.logos.map { logo ->
-                LogoOption(
-                    path = logo.file_path,
-                    language = logo.iso_639_1?.trim()?.takeIf { it.isNotEmpty() },
-                    voteAverage = logo.vote_average,
-                    aspectRatio = logo.aspect_ratio,
-                )
+        val include = if (primary == fallback) "$primary,null" else "$primary,$fallback,null"
+        // Eén herkansing: een hapering (of een korte 429) mag een titel niet voor de hele sessie
+        // logo-loos maken. Een geslaagde opvraging zonder bruikbaar logo telt wel als antwoord.
+        var found: String? = null
+        var answered = false
+        for (attempt in 0 until 2) {
+            try {
+                val body = get(path, mapOf("include_image_language" to include))
+                val dto = json.decodeFromString<TmdbImagesDto>(body)
+                val options = dto.logos.map { logo ->
+                    LogoOption(
+                        path = logo.file_path,
+                        language = logo.iso_639_1?.trim()?.takeIf { it.isNotEmpty() },
+                        voteAverage = logo.vote_average,
+                        aspectRatio = logo.aspect_ratio,
+                    )
+                }
+                found = HomeLogic.chooseLogo(options, primary, fallback, title)
+                    ?.let { "https://image.tmdb.org/t/p/w500${it.path}" }
+                answered = true
+                break
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (attempt == 0) kotlinx.coroutines.delay(300)
             }
-            HomeLogic.chooseLogo(options, primary, fallback, title)?.let { "https://image.tmdb.org/t/p/w500${it.path}" }
-        }.getOrNull().orEmpty()
-        synchronized(logoCache) { logoCache[key] = found }
-        return found.ifEmpty { null }
+        }
+        if (!answered) return null
+        val resolved = found.orEmpty()
+        synchronized(logoCache) { logoCache[key] = resolved }
+        return resolved.ifEmpty { null }
     }
 
     /**

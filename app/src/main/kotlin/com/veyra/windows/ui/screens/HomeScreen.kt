@@ -4,6 +4,7 @@ import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +90,7 @@ import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -140,8 +142,10 @@ import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
+import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
+import com.veyra.windows.data.playback.cleanEntryTitle
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.PlayableSource
@@ -151,8 +155,6 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
-import com.veyra.windows.ui.PulseBadge
-import com.veyra.windows.ui.PulseKind
 import com.veyra.windows.ui.PosterWatchedMark
 import com.veyra.windows.ui.StartedMark
 import com.veyra.windows.ui.WatchedState
@@ -160,6 +162,7 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberRemoteBitmap
 import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.VeyraBackButton
@@ -226,6 +229,17 @@ private data class HomeNewOnChannelsCard(
 
 /** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
 private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
+
+/**
+ * Wat Home voor een "Verder kijken"-kaart uit TMDB bijhaalt als Kronix of de eigen geschiedenis het
+ * niet meegaf: de echte titel (als er alleen een ruwe `tmdb:`-sleutel stond), de achtergrond en het
+ * clearlogo (Apple: `enrichArtwork`).
+ */
+private data class ContinueArt(val title: String? = null, val backdrop: String? = null, val logo: String? = null)
+
+/** De titel van een kijkregel zoals hij op een kaart hoort (Apple: `ContinueItem.title`). */
+private fun continueDisplayTitle(entry: WatchProgressEntry): String =
+    cleanEntryTitle(if (entry.isEpisode) entry.seriesTitle ?: entry.title else entry.title)
 
 private sealed interface HomeLoad {
     object Loading : HomeLoad
@@ -423,22 +437,40 @@ fun HomeScreen(
     val privacyState = privacy?.store?.state
     // Het clearlogo en de achtergrond voor "Verder kijken"-kaarten die er nog geen beeld bij hebben:
     // van Kronix (als de rails ze gaven) of anders van TMDB (Apple: `enrichArtwork`).
-    var continueArt by remember(client) { mutableStateOf<Map<String, Pair<String?, String?>>>(emptyMap()) }
+    var continueArt by remember(client) { mutableStateOf<Map<String, ContinueArt>>(emptyMap()) }
     LaunchedEffect(client, mergedContinue, privacyLocked, privacyState) {
         val visible = PrivacyFilter.visibleProgress(mergedContinue, privacy)
-        val missing = visible.filter { it.tmdbId != null && it.tmdbId!! > 0 && (it.backdropUrl == null || it.logoUrl == null) }
+        val missing = visible.filter { entry ->
+            val tmdb = entry.tmdbId ?: 0L
+            tmdb > 0 && (
+                entry.backdropUrl == null ||
+                    entry.logoUrl == null ||
+                    continueDisplayTitle(entry).isEmpty()
+                )
+        }
         if (missing.isEmpty()) {
             continueArt = emptyMap()
             return@LaunchedEffect
         }
-        val resolved = HashMap<String, Pair<String?, String?>>()
+        val resolved = HashMap<String, ContinueArt>()
         for (entry in missing) {
             val kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie
             val id = entry.tmdbId!!.toInt()
-            val backdrop = entry.backdropUrl ?: runCatching { client.details(kind, id)?.backdropUrl(780) }.getOrNull()
-            val logoTitle = entry.seriesTitle?.takeIf { it.isNotBlank() } ?: entry.title
-            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, logoTitle) }.getOrNull()
-            resolved[entry.contentId] = backdrop to logo
+            val knownTitle = continueDisplayTitle(entry)
+            // Eén TMDB-vraag voedt zowel de titel (als Kronix die niet gaf) als de achtergrond.
+            val detail = if (knownTitle.isEmpty() || entry.backdropUrl == null) {
+                runCatching { client.details(kind, id) }.getOrNull()
+            } else {
+                null
+            }
+            val title = knownTitle.ifEmpty { detail?.title.orEmpty().trim() }
+            val backdrop = entry.backdropUrl ?: detail?.backdropUrl(780)
+            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, title) }.getOrNull()
+            resolved[entry.contentId] = ContinueArt(
+                title = title.takeIf { it.isNotEmpty() },
+                backdrop = backdrop,
+                logo = logo,
+            )
         }
         continueArt = resolved
     }
@@ -524,10 +556,11 @@ fun HomeScreen(
                 // gaat eruit.
                 val visibleContinue = PrivacyFilter.visibleProgress(mergedContinue, privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true }
-                val moreLikeSeed = visibleContinue.filter { (it.tmdbId ?: 0) > 0 }.maxByOrNull { it.updatedAt }
-                val moreLikeSeedTitle = moreLikeSeed?.let {
-                    if (it.isEpisode) it.seriesTitle?.takeIf { name -> name.isNotBlank() } ?: it.title else it.title
-                }.orEmpty()
+                // Een ruwe TMDB-sleutel ("tmdb:tv:123") is geen titel om "Meer zoals ..." mee te vullen.
+                val moreLikeSeed = visibleContinue
+                    .filter { (it.tmdbId ?: 0) > 0 && continueDisplayTitle(it).isNotEmpty() }
+                    .maxByOrNull { it.updatedAt }
+                val moreLikeSeedTitle = moreLikeSeed?.let { continueDisplayTitle(it) }.orEmpty()
                 val watching = visibleContinue.mapNotNull { it.contentId.takeIf { id -> id.isNotBlank() } }.toSet()
                 val moreLike = moreLikeSeed?.tmdbId?.takeIf { it > 0 }?.let { seedId ->
                     val seedKind = if (moreLikeSeed.isEpisode) MediaKind.Series else MediaKind.Movie
@@ -583,6 +616,9 @@ fun HomeScreen(
                 val spotlight = HomeLogic.heroMix(heroPrimary, heroTaste).map { item ->
                     async {
                         val logo = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+                        // Het logo meteen in het geheugen laden, zodat de hero op het eerste beeld al
+                        // het clearlogo toont en niet eerst een leeg vak (of de titel als terugval).
+                        if (logo != null) runCatching { ImageStore.load(logo) }
                         HomeSpotlight(
                             item = item,
                             logoUrl = logo,
@@ -923,10 +959,17 @@ fun HomeScreen(
             continueWatching = PrivacyFilter.visibleProgress(mergedContinue, privacy)
                 .map { entry ->
                     val art = continueArt[entry.contentId]
-                    if (art == null) entry else entry.copy(
-                        backdropUrl = entry.backdropUrl ?: art.first,
-                        logoUrl = entry.logoUrl ?: art.second,
-                    )
+                    if (art == null) {
+                        entry
+                    } else {
+                        val title = continueDisplayTitle(entry).ifEmpty { art.title.orEmpty() }
+                        entry.copy(
+                            title = title,
+                            seriesTitle = if (entry.isEpisode) title else entry.seriesTitle,
+                            backdropUrl = entry.backdropUrl ?: art.backdrop,
+                            logoUrl = entry.logoUrl ?: art.logo,
+                        )
+                    }
                 }
                 .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true },
             onContinueWatching = onContinueWatching,
@@ -1091,7 +1134,7 @@ private fun HomeContent(
     )
     val continuingKeys = remember(continueWatching) {
         continueWatching.mapNotNull {
-            val name = if (it.isEpisode) it.seriesTitle?.takeIf { t -> t.isNotBlank() } ?: it.title else it.title
+            val name = continueDisplayTitle(it)
             if (name.isBlank()) null else TitleKey.normalized(name)
         }.toSet()
     }
@@ -1324,7 +1367,7 @@ private fun HomeContent(
                             WideCard(
                                 artUrl = entry.backdropUrl,
                                 logoUrl = entry.logoUrl,
-                                title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title,
+                                title = continueDisplayTitle(entry),
                                 subtitle = HomeLogic.continueSubtitle(entry),
                                 // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
                                 // (Apple: `resolvedSeasonMark`).
@@ -1337,7 +1380,6 @@ private fun HomeContent(
                                 // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
                                 watchProgress = entry.fraction.coerceIn(0f, 1f),
                                 episodesLeft = episodesLeft(entry),
-                                pulseKind = if (entry.isEpisode) PulseKind.Series else PulseKind.Movie,
                                 onClick = { onContinueWatching(entry) },
                             )
                         }
@@ -1475,7 +1517,6 @@ private fun HomeContent(
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
-                                pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
                             )
                         }
                     }
@@ -1493,7 +1534,6 @@ private fun HomeContent(
                                 subtitle = HomeLogic.recommendationDetail(item),
                                 onClick = { onOpenItem(item) },
                                 watched = item.watchedState(watchedKeys),
-                                pulseKind = if (item.kind == MediaKind.Movie) PulseKind.Movie else PulseKind.Series,
                             )
                         }
                     }
@@ -1659,6 +1699,7 @@ private fun HomeContent(
                                     ),
                                     onClick = { onOpenIptvSeries(series) },
                                     sourceLabel = series.providerName,
+                                    modifier = Modifier.width(PosterCardWidth),
                                 )
                             }
                         }
@@ -1833,6 +1874,7 @@ private fun HomeContent(
                                 onClick = { onOpenItem(item) },
                                 streamAvailable = ShelfSourceIndex.hasSource(item),
                                 watched = item.watchedState(watchedKeys),
+                                modifier = Modifier.width(PosterCardWidth),
                             )
                         }
                     }
@@ -2291,12 +2333,22 @@ private fun HeroSlide(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val logo = if (ArtworkOverrides.showsClearLogo) spot.logoUrl else null
-            if (logo != null) {
-                RemoteImage(
-                    url = logo,
+            // Het clearlogo zoals Apple's hero (`cinematicLogo`): een vast vak van 440×110 met het
+            // logo onderin. Zonder logo (of zolang het nog niet binnen is) staat de titel er als
+            // terugval; het logo wordt hier zelf ook opgezocht, zodat de hero het altijd krijgt.
+            val showsLogo = ArtworkOverrides.showsClearLogo && item.id > 0
+            if (showsLogo) {
+                LaunchedEffect(item.kind, item.id, item.title) {
+                    ClearLogoStore.load(item.kind, item.id, item.title)
+                }
+            }
+            val logo = if (showsLogo) spot.logoUrl ?: ClearLogoStore.cached(item.kind, item.id) else null
+            val logoBitmap = rememberRemoteBitmap(logo)
+            if (logoBitmap != null) {
+                Image(
+                    bitmap = logoBitmap,
                     contentDescription = item.title,
-                    modifier = Modifier.width(280.dp).height(72.dp),
+                    modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().height(110.dp),
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.BottomStart,
                 )
@@ -2522,8 +2574,6 @@ private fun WideCard(
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
-    /** Een titelkaart: de ondertitel is een Pulse-badge (Apple: `VeyraPulseBadge` op de kaart). */
-    pulseKind: PulseKind? = null,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
     episodesLeft: Int? = null,
     onClick: () -> Unit,
@@ -2759,23 +2809,18 @@ private fun WideCard(
                 if (!subtitle.isNullOrBlank() || showEpisodesLeft) {
                     Spacer(Modifier.height(3.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (pulseKind != null && !subtitle.isNullOrBlank()) {
-                            PulseBadge(
-                                kind = pulseKind,
-                                text = subtitle,
-                                modifier = Modifier.weight(1f),
-                            )
-                        } else {
-                            Text(
-                                text = subtitle.orEmpty(),
-                                color = Color.White.copy(alpha = 0.60f),
-                                fontSize = (12 * scale).sp,
-                                lineHeight = (16 * scale).sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        // Apple's `cardBar`: de ondertitel (seizoen/aflevering, genre, jaar) staat er
+                        // als gewone grijze tekst, zonder pil of kader. Een Pulse-pil hoort er niet:
+                        // die staat op Apple buiten de tekstbalk, niet erin.
+                        Text(
+                            text = subtitle.orEmpty(),
+                            color = Color.White.copy(alpha = 0.60f),
+                            fontSize = (12 * scale).sp,
+                            lineHeight = (16 * scale).sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
                         // Apple's `cardBar`: het aantal resterende afleveringen in rood, achter de
                         // ondertitel op dezelfde regel. "Resterende afleveringen verbergen" laat het weg.
                         if (showEpisodesLeft) {
@@ -2991,7 +3036,7 @@ private fun ContinueGridCard(
     onClick: () -> Unit,
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
-    val title = entry.seriesTitle?.takeIf { entry.isEpisode } ?: entry.title
+    val title = continueDisplayTitle(entry)
     val logoUrl = if (ArtworkOverrides.showsClearLogo) entry.logoUrl else null
     val left = entry.episodesLeft?.takeIf { it > 0 }
     val tint = rememberPosterTint(artUrl)

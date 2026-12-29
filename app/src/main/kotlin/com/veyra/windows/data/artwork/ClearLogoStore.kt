@@ -46,8 +46,18 @@ object ClearLogoStore {
         val resolve = resolver ?: return
         if (!pending.add(name)) return
         try {
-            val url = limit.withPermit { runCatching { resolve(kind, id, title) }.getOrNull() }
-            logos[name] = url
+            // Alleen een geslaagde opvraging onthouden (ook "geen logo"): een hapering in het netwerk
+            // mag de titel niet voor de rest van de sessie logo-loos maken.
+            val outcome = limit.withPermit {
+                try {
+                    Result.success(resolve(kind, id, title))
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+            }
+            if (outcome.isSuccess) logos[name] = outcome.getOrNull()
         } finally {
             pending.remove(name)
         }
