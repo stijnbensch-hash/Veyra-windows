@@ -450,6 +450,8 @@ fun HomeScreen(
     heroUnwatchedOnly: Boolean = false,
     /** Hero > stijl (Apple: `HeroSpotlightStyle`). */
     heroStyle: HeroStyle = HeroStyle.Fullscreen,
+    /** Staat de speler open? Dan staat de hero-carrousel stil (Apple: W1477). */
+    playerOpen: Boolean = false,
     /** Hero > Bronnen (Apple: `HeroSpotlightSettings.primarySource` / `secondarySource`), als `filmsoort:lijst`. */
     heroPrimarySource: String = HeroSourceDefaults.primary.storageKey,
     heroSecondarySource: String = HeroSourceDefaults.secondary.storageKey,
@@ -1274,6 +1276,7 @@ fun HomeScreen(
             heroUsesTaste = heroUsesTaste,
             heroUnwatchedOnly = heroUnwatchedOnly,
             heroStyle = heroStyle,
+            playerOpen = playerOpen,
             homeCardSize = homeCardSize,
             showNowReleases = showNowReleases,
             showNowTaste = showNowTaste,
@@ -1381,6 +1384,7 @@ private fun HomeContent(
     heroUsesTaste: Boolean = true,
     heroUnwatchedOnly: Boolean = false,
     heroStyle: HeroStyle = HeroStyle.Fullscreen,
+    playerOpen: Boolean = false,
     homeCardSize: HomeCardSize = HomeCardSize.Normal,
     showNowReleases: Boolean = true,
     showNowTaste: Boolean = true,
@@ -1864,6 +1868,7 @@ private fun HomeContent(
                     mdbList = mdbList,
                     height = heroHeight,
                     style = heroStyle,
+                    playerOpen = playerOpen,
                     // Apple's hero-menu (`heroMenu`): "Interessant" en "Niet interessant", geen "Vandaag niet".
                     onInterested = onRestoreNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item)) } },
                     onDismiss = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), false) } },
@@ -3074,6 +3079,8 @@ private fun HomeHero(
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
     style: HeroStyle = HeroStyle.Fullscreen,
+    /** Staat de speler open? Dan draait de hero-carrousel niet door achter de speler (W1477). */
+    playerOpen: Boolean = false,
     /** Rechtsklik op de hero: "Interessant" / "Niet interessant" (Apple: hero-menu op "Bekijken"). */
     onInterested: ((CatalogItem) -> Unit)? = null,
     onDismiss: ((CatalogItem) -> Unit)? = null,
@@ -3111,8 +3118,8 @@ private fun HomeHero(
         }
     }
 
-    LaunchedEffect(items.size, items, hovered, style) {
-        if (items.size <= 1 || hovered || !style.rotates) return@LaunchedEffect
+    LaunchedEffect(items.size, items, hovered, style, playerOpen) {
+        if (!HomeLogic.shouldRotate(items.size, hovered, playerOpen, style.rotates)) return@LaunchedEffect
         while (true) {
             delay(HomeLogic.ROTATION_SECONDS * 1000L)
             index = HomeLogic.nextIndex(index.coerceIn(0, items.lastIndex), items.size)

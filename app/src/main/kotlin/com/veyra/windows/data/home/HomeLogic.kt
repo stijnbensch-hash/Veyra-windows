@@ -156,6 +156,13 @@ object HomeLogic {
     fun spotlight(trending: List<CatalogItem>, limit: Int = SPOTLIGHT_LIMIT): List<CatalogItem> =
         trending.filter { it.backdropUrl() != null }.distinctBy { it.key }.take(limit.coerceAtLeast(0))
 
+    /**
+     * Mag de hero vanzelf naar de volgende titel wisselen? (Apple: de carrousel staat stil zolang een
+     * speler open is, naast hover en een vaste hero.) W1477.
+     */
+    fun shouldRotate(size: Int, hovered: Boolean, playerOpen: Boolean, rotates: Boolean): Boolean =
+        size > 1 && !hovered && !playerOpen && rotates
+
     /** De volgende titel in de wissel, ronddraaiend binnen de lijst. */
     fun nextIndex(current: Int, size: Int): Int {
         if (size <= 0) return 0

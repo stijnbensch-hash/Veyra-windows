@@ -1376,6 +1376,7 @@ fun VeyraRoot(
                                     heroUsesTaste = settings.heroUsesTaste,
                                     heroUnwatchedOnly = settings.heroUnwatchedOnly,
                                     heroStyle = settings.heroStyle,
+                                    playerOpen = playing != null,
                                     heroPrimarySource = settings.heroPrimarySource,
                                     heroSecondarySource = settings.heroSecondarySource,
                                     homeCardSize = settings.homeCardSize,
