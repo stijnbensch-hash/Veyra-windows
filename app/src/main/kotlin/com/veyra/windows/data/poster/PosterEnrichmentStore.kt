@@ -221,6 +221,13 @@ object PosterEnrichmentStore {
     /** Voor de hero: Apple haalt de leeftijdsgrens daar op los van de posterschakelaar. */
     fun loadCertification(item: CatalogItem) = loadCertificationIfNeeded(item, force = true)
 
+    /** Een al opgehaalde kijkwijzer bewaren (voor de leeftijdscorrectie van een kinderprofiel, W1543). */
+    fun rememberCertification(kind: MediaKind, id: Int, value: String) {
+        if (id <= 0 || value.isBlank()) return
+        val key = if (kind == MediaKind.Movie) "movie:$id" else "tv:$id"
+        certifications[key] = value
+    }
+
     private fun loadCertificationIfNeeded(item: CatalogItem, force: Boolean = false) {
         val client = client ?: return
         if (!client.hasToken || item.id <= 0 || (!force && !showAgeRating)) return

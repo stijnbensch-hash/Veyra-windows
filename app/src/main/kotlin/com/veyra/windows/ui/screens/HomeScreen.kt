@@ -154,7 +154,9 @@ import com.veyra.windows.data.trakt.TraktTitle
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
+import com.veyra.windows.data.personal.AgeSuitability
 import com.veyra.windows.data.personal.ExposureKeys
+import com.veyra.windows.data.personal.WatchProfilesStore
 import com.veyra.windows.data.personal.ExposureStore
 import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionsStore
@@ -530,6 +532,8 @@ fun HomeScreen(
     railLedger: RailLedger? = null,
     /** Bewaarde kijkpatronen (Apple: `VeyraCoWatchStore`), gedeeld met "Wat Veyra onthoudt". */
     coWatch: CoWatchStore? = null,
+    /** Kijkprofielen; een kinderprofiel houdt te oude titels uit de voorstellen (W1543). */
+    profiles: WatchProfilesStore? = null,
     /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
     watchedStatus: WatchedStatusKeys? = null,
 ) {
@@ -666,7 +670,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, traktRatings, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger, guidePremieres) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, traktRatings, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger, guidePremieres, profiles) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -716,6 +720,9 @@ fun HomeScreen(
                 traktRatings = traktRatings,
             )
             val tasteAversion = GenreAversion.fromSignals(tasteSignals)
+            // Een kinderprofiel houdt te oude titels uit alles wat hieronder als voorstel komt
+            // (Apple: `VeyraAgeSuitability` in Voor jou, de smaakrij, de hero en Verras me).
+            val suitability = profiles?.let { AgeSuitability.current(it) }
             // Zonder eigen geschiedenis (koud startscherm) blijven de gewone lijsten de bron, zoals voorheen.
             val tasteSeeds = signalSeeds.ifEmpty { seeds }
             // De sfeerwoorden van de zaadjes van de smaakrij (Apple's `textTokens(for: seeds)`).
@@ -765,12 +772,17 @@ fun HomeScreen(
                         (premieres + catalogue).distinctBy { it.key }.filter { it.posterPath != null }
                     }
                 }
+                suspend fun ageFilter(items: List<CatalogItem>): List<CatalogItem> =
+                    if (suitability == null) items else suitability.fitting(items, client)
+
                 suspend fun recommendationsOf(seed: com.veyra.windows.data.personal.NowSeed): List<CatalogItem> {
                     val items = runCatching {
                         client.recommendations(seed.kind, seed.tmdbId.toInt())
                     }.getOrDefault(emptyList())
-                    return PrivacyFilter.visibleCatalog(items, privacy)
-                        .let { NowLogic.filterUnseen(it, seen) }
+                    return ageFilter(
+                        PrivacyFilter.visibleCatalog(items, privacy)
+                            .let { NowLogic.filterUnseen(it, seen) },
+                    )
                 }
                 val tasteTasks = seeds.map { seed ->
                     async { recommendationsOf(seed) }
@@ -811,10 +823,12 @@ fun HomeScreen(
                 )
                 // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries.picks` + `VeyraRegionalRule.weave`):
                 // nieuwe titels uit je eigen land, goed genoeg en nog niet gezien, weven tussen de gewone.
-                val regionalItems = regionalTask?.await().orEmpty()
-                    .let { PrivacyFilter.visibleCatalog(it, privacy) }
-                    .let { NowLogic.filterUnseen(it, seen) }
-                    .distinctBy { it.key }
+                val regionalItems = ageFilter(
+                    regionalTask?.await().orEmpty()
+                        .let { PrivacyFilter.visibleCatalog(it, privacy) }
+                        .let { NowLogic.filterUnseen(it, seen) }
+                        .distinctBy { it.key },
+                )
                 val regionalPicks = NowRegionalRule.select(
                     regionalItems.map { NowRegionalRule.Entry(it.key, it.rating ?: 0.0, seen = false) },
                 )
@@ -845,11 +859,12 @@ fun HomeScreen(
                     }.getOrDefault(emptyList())
                     val recommendedKeys = recommended.map { TitleKey.of(it) }.toSet()
                     val blocked = seen + watching
-                    PrivacyFilter.visibleCatalog(similar, privacy)
-                        .filterNot { NowLogic.isSeen(it, blocked) }
-                        .filterNot { TitleKey.of(it) in recommendedKeys }
-                        .distinctBy { it.key }
-                        .take(HomeLogic.RECOMMENDED_LIMIT)
+                    ageFilter(
+                        PrivacyFilter.visibleCatalog(similar, privacy)
+                            .filterNot { NowLogic.isSeen(it, blocked) }
+                            .filterNot { TitleKey.of(it) in recommendedKeys }
+                            .distinctBy { it.key },
+                    ).take(HomeLogic.RECOMMENDED_LIMIT)
                 }.orEmpty()
 
                 // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): de
@@ -972,11 +987,11 @@ fun HomeScreen(
 
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
                 // het opgezochte clearlogo en de genrenamen.
-                val trending = PrivacyFilter.visibleCatalog(trendingTask.await(), privacy)
+                val trending = ageFilter(PrivacyFilter.visibleCatalog(trendingTask.await(), privacy))
                 // Hero-instellingen (Apple: `HeroSpotlightSettings`): "Alleen onbekeken" haalt
                 // bekeken titels weg, "Op je smaak" mengt elke derde titel uit de smaaklijst.
-                val heroFirst = PrivacyFilter.visibleCatalog(heroPrimaryTask.await(), privacy)
-                val heroSecond = heroSecondaryTask?.let { PrivacyFilter.visibleCatalog(it.await(), privacy) }.orEmpty()
+                val heroFirst = ageFilter(PrivacyFilter.visibleCatalog(heroPrimaryTask.await(), privacy))
+                val heroSecond = heroSecondaryTask?.let { ageFilter(PrivacyFilter.visibleCatalog(it.await(), privacy)) }.orEmpty()
                 val heroMixed = if (heroFirst.isEmpty()) trending else HeroSourceMix.alternate(heroFirst, heroSecond)
                 val heroPrimary = HomeLogic.spotlight(heroMixed).let { items ->
                     if (heroUnwatchedOnly) items.filter { it.watchedState(watchedKeys) != WatchedState.Watched } else items
@@ -1106,6 +1121,8 @@ fun HomeScreen(
                     }
                 }.awaitAll()
 
+                val newFilms = ageFilter(PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy))
+                val newSeries = ageFilter(PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy))
                 HomeLoad.Ready(
                     spotlight = spotlight,
                     upcoming = upcomingCards,
@@ -1117,8 +1134,8 @@ fun HomeScreen(
                     providers = providersTask.await(),
                     trending = trendingShown,
                     trendingLogos = trendingLogos,
-                    newFilms = PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy),
-                    newSeries = PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy),
+                    newFilms = newFilms,
+                    newSeries = newSeries,
                     taste = taste,
                     tasteTitle = tasteTitle,
                     tasteSubtitle = tasteSubtitle,

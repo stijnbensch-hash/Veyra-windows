@@ -5,6 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.poster.PosterEnrichmentStore
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
@@ -46,5 +50,18 @@ class AgeSuitabilityTest {
         assertTrue(young.allows(null, listOf("animation")))
         assertFalse(young.allows("16", listOf("drama")))
         assertTrue(young.allows("9", listOf("drama")))
+    }
+
+    @Test
+    fun `fitting keeps teen titles out and uses the remembered certification`() = runBlocking {
+        val young = AgeSuitability(12)
+        val horror = CatalogItem(1, MediaKind.Movie, "Horror", "", null, null, null, null, genreIds = listOf(27))
+        val family = CatalogItem(2, MediaKind.Movie, "Familie", "", null, null, null, null, genreIds = listOf(10751))
+        val drama = CatalogItem(3, MediaKind.Movie, "Drama", "", null, null, null, null, genreIds = listOf(18))
+        val teen = CatalogItem(4, MediaKind.Movie, "Tieners", "", null, null, null, null, genreIds = listOf(18))
+        PosterEnrichmentStore.rememberCertification(MediaKind.Movie, 3, "9")
+        PosterEnrichmentStore.rememberCertification(MediaKind.Movie, 4, "16")
+        val kept = young.fitting(listOf(horror, family, drama, teen), client = null)
+        assertEquals(listOf(2, 3), kept.map { it.id })
     }
 }

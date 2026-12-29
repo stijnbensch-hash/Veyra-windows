@@ -1479,6 +1479,7 @@ fun VeyraRoot(
                                     exposure = exposureStore,
                                     railLedger = railLedger,
                                     coWatch = coWatchStore,
+                                    profiles = profilesStore,
                                     watchedStatus = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,

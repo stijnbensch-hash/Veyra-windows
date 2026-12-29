@@ -1,5 +1,15 @@
 package com.veyra.windows.data.personal
 
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.ask.AskFilter
+import com.veyra.windows.data.poster.PosterEnrichmentRules
+import com.veyra.windows.data.poster.PosterEnrichmentStore
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 /**
  * Wat een kinderprofiel voorgesteld krijgt (Apple: `VeyraAgeSuitability`). De speler houdt een
  * te oude titel al tegen; hiermee doen "Voor jou", "Vraag Veyra" en de rest dat ook.
@@ -16,6 +26,48 @@ data class AgeSuitability(val limit: Int) {
         val age = certification?.takeIf { it.isNotBlank() }?.let { WatchProfilesStore.minimumAge(it) }
             ?: return limit >= 16 || genres.any { it.lowercase() in FAMILY }
         return age <= limit
+    }
+
+    /** De genreslugs van een catalogustitel, voor de kijkwijzerregels. */
+    fun genresOf(item: CatalogItem): List<String> {
+        val isMovie = item.kind == MediaKind.Movie
+        return item.genreIds.mapNotNull { AskFilter.slugForGenreId(it, isMovie) }.distinct()
+    }
+
+    /**
+     * Houdt de titels over die binnen de grens passen (Apple: `VeyraAgeSuitability.fitting`).
+     * Zonder bekende kijkwijzer wordt die bij de client opgevraagd in groepjes van acht en
+     * onthouden in `PosterEnrichmentStore`, zodat een volgende ronde hem niet opnieuw vraagt.
+     */
+    suspend fun fitting(
+        items: List<CatalogItem>,
+        client: TmdbClient? = null,
+    ): List<CatalogItem> = coroutineScope {
+        val kept = mutableListOf<CatalogItem>()
+        val rest = items.filter { allows(genresOf(it)) }.toMutableList()
+        while (rest.isNotEmpty()) {
+            val group = rest.take(8)
+            repeat(group.size) { rest.removeAt(0) }
+            val verdicts = group.map { item ->
+                async {
+                    val slugs = genresOf(item)
+                    var cert = PosterEnrichmentStore.certification(item.kind, item.id)
+                    if (cert == null && client != null && item.id > 0) {
+                        cert = runCatching {
+                            if (item.kind == MediaKind.Movie) {
+                                client.releaseDates(item.id)?.let { PosterEnrichmentRules.certification(it) }
+                            } else {
+                                client.contentRating(item.id)
+                            }
+                        }.getOrNull()
+                        if (cert != null) PosterEnrichmentStore.rememberCertification(item.kind, item.id, cert)
+                    }
+                    item.takeIf { allows(cert, slugs) }
+                }
+            }.awaitAll()
+            kept += verdicts.filterNotNull()
+        }
+        kept
     }
 
     companion object {
