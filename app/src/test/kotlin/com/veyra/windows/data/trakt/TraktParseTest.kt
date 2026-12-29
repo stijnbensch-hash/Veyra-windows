@@ -1,8 +1,12 @@
 package com.veyra.windows.data.trakt
 
 import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -126,5 +130,49 @@ class TraktParseTest {
         assertEquals(listOf("Beter", "Groot"), ranked.map { it.name })
         assertNotNull(lists.first { it.name == "Beter" }.summary)
         assertNull(lists.first { it.name == "Zonder id" }.itemsPath)
+    }
+
+    @Test
+    fun kalenderLeestExacteUitzendtijdEnPlaatsvervanger() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        val shows = TraktParse.calendarShows(
+            """[
+              {"first_aired":"2026-12-30T20:00:00.000Z","episode":{"season":2,"number":3,"title":"De aflevering"},"show":{"title":"Serie","ids":{"tmdb":5,"trakt":99}}},
+              {"first_aired":"2026-12-31T00:00:00.000Z","episode":{"season":1,"number":1,"title":"Pilot"},"show":{"title":"Middernacht","ids":{"tmdb":6}}},
+              {"first_aired":"2026-12-31T20:00:00.000Z","episode":{"season":0,"number":1,"title":"Specials"},"show":{"title":"Specials","ids":{"tmdb":7}}}
+            ]""",
+            zone,
+        )
+        assertEquals(2, shows.size)
+        val timed = shows[0]
+        assertEquals("Serie", timed.title)
+        assertEquals(5L, timed.tmdbId)
+        assertEquals(99L, timed.traktId)
+        assertEquals("S02E03", timed.code)
+        assertEquals("De aflevering", timed.episodeTitle)
+        assertFalse(timed.isDateOnly)
+        assertEquals(Instant.parse("2026-12-30T20:00:00Z").toEpochMilli(), timed.airAt)
+        // Middernacht UTC is een plaatsvervanger: alleen de dag, op middernacht in de eigen tijdzone.
+        val placeholder = shows[1]
+        assertTrue(placeholder.isDateOnly)
+        assertEquals(LocalDate.of(2026, 12, 31).atStartOfDay(zone).toInstant().toEpochMilli(), placeholder.airAt)
+    }
+
+    @Test
+    fun kalenderFilmsHebbenAlleenEenDatum() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        val movies = TraktParse.calendarMovies(
+            """[
+              {"released":"2027-01-15","movie":{"title":"Film","ids":{"tmdb":10,"trakt":20}}},
+              {"released":null,"movie":{"title":"Onbekend","ids":{"tmdb":11}}}
+            ]""",
+            zone,
+        )
+        val movie = movies.single()
+        assertTrue(movie.isMovie)
+        assertTrue(movie.isDateOnly)
+        assertEquals(10L, movie.tmdbId)
+        assertEquals(20L, movie.traktId)
+        assertEquals(LocalDate.of(2027, 1, 15).atStartOfDay(zone).toInstant().toEpochMilli(), movie.airAt)
     }
 }

@@ -258,6 +258,17 @@ class TraktLibrary(private val client: TraktClient) {
 
     fun upNext(access: String): List<TraktTitle> = pages(access, "sync/progress/up_next").flatMap(TraktParse::upNext)
 
+    /**
+     * De kalender van je volglijst (`calendars/my/...`; Apple: `TraktHome.upcoming`): komende
+     * afleveringen en filmreleases, met de exacte uitzendtijd uit `first_aired` als Trakt die kent.
+     */
+    fun calendarUpcoming(access: String, days: Int = 14, start: java.time.LocalDate = java.time.LocalDate.now()): List<TraktCalendarEntry> {
+        val day = start.format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE)
+        val shows = TraktParse.calendarShows(get(access, "calendars/my/shows/$day/$days?extended=full"))
+        val movies = TraktParse.calendarMovies(get(access, "calendars/my/movies/$day/$days"))
+        return (shows + movies).sortedBy { it.airAt }
+    }
+
     fun continueList(access: String): List<TraktTitle> {
         val upNext = runCatching { upNext(access) }.getOrDefault(emptyList())
         return TraktContinue.merge(continueWatching(access), upNext)

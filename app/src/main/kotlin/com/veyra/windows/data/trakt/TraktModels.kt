@@ -3,6 +3,10 @@ package com.veyra.windows.data.trakt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * Trakt is een vrijwillige koppeling (Apple: `Shared/Trakt`, Google TV: `trakt/`). De eigen
@@ -89,6 +93,26 @@ data class TraktTitle(
     }
 
     val isMovie: Boolean get() = kind == "movie"
+}
+
+/**
+ * Eén aankomende aflevering of film uit Trakt's kalender (`calendars/my/shows/...` en
+ * `calendars/my/movies/...`; Apple: `TraktCalendarShowDTO` / `TraktCalendarMovieDTO`).
+ * [airAt] is het exacte uitzendtijdstip in epoch-milliseconden; een film of een aflevering met een
+ * plaatsvervangende middernacht is alleen een datum ([isDateOnly], [airAt] op lokale middernacht).
+ */
+data class TraktCalendarEntry(
+    val isMovie: Boolean,
+    val tmdbId: Long? = null,
+    val traktId: Long? = null,
+    val title: String,
+    val season: Int? = null,
+    val number: Int? = null,
+    val episodeTitle: String? = null,
+    val airAt: Long,
+    val isDateOnly: Boolean = false,
+) {
+    val code: String? get() = if (season != null && number != null) "S%02dE%02d".format(season, number) else null
 }
 
 data class GenreEntry(val tmdbId: Long?, val title: String, val genres: List<String>)
@@ -344,6 +368,60 @@ object TraktParse {
             if (shows.length() > 0) put("shows", shows)
             if (episodes.length() > 0) put("episodes", episodes)
         }
+    }
+
+    /**
+     * De kalender van Trakt's series (`calendars/my/shows/...?extended=full`): alleen afleveringen
+     * van een genummerd seizoen. `first_aired` is het exacte tijdstip; staat die op middernacht UTC
+     * dan is dat een plaatsvervanger (een datum zonder uur) en telt de dag.
+     */
+    fun calendarShows(raw: String, zone: ZoneId = ZoneId.systemDefault()): List<TraktCalendarEntry> = rows(raw).mapNotNull { row ->
+        val aired = instant(row.optString("first_aired")) ?: return@mapNotNull null
+        val episode = row.optJSONObject("episode") ?: return@mapNotNull null
+        val show = row.optJSONObject("show") ?: return@mapNotNull null
+        val season = episode.optInt("season", -1).takeIf { it > 0 } ?: return@mapNotNull null
+        val number = episode.optInt("number", -1).takeIf { it > 0 } ?: return@mapNotNull null
+        val utc = aired.atZone(ZoneOffset.UTC)
+        val placeholder = utc.hour == 0 && utc.minute == 0 && utc.second == 0
+        val airAt = if (placeholder) {
+            utc.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        } else {
+            aired.toEpochMilli()
+        }
+        TraktCalendarEntry(
+            isMovie = false,
+            tmdbId = ids(show),
+            traktId = show.optJSONObject("ids")?.optLong("trakt")?.takeIf { it > 0 },
+            title = show.optString("title"),
+            season = season,
+            number = number,
+            episodeTitle = episode.optString("title").ifEmpty { null },
+            airAt = airAt,
+            isDateOnly = placeholder,
+        )
+    }
+
+    /**
+     * De kalender van Trakt's films (`calendars/my/movies/...`): een film heeft alleen een
+     * releasedatum (`released`), nooit een uur.
+     */
+    fun calendarMovies(raw: String, zone: ZoneId = ZoneId.systemDefault()): List<TraktCalendarEntry> = rows(raw).mapNotNull { row ->
+        val movie = row.optJSONObject("movie") ?: return@mapNotNull null
+        val date = runCatching { LocalDate.parse(row.optString("released").take(10)) }.getOrNull() ?: return@mapNotNull null
+        TraktCalendarEntry(
+            isMovie = true,
+            tmdbId = ids(movie),
+            traktId = movie.optJSONObject("ids")?.optLong("trakt")?.takeIf { it > 0 },
+            title = movie.optString("title"),
+            airAt = date.atStartOfDay(zone).toInstant().toEpochMilli(),
+            isDateOnly = true,
+        )
+    }
+
+    private fun instant(text: String?): Instant? {
+        val value = text?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { Instant.parse(value) }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(value).toInstant() }.getOrNull()
     }
 
     /** "Verder kijken"-volgorde: nieuwste moment bovenaan. */

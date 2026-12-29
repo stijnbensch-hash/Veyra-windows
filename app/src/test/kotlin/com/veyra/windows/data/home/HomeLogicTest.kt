@@ -2,8 +2,10 @@ package com.veyra.windows.data.home
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.playback.WatchProgressEntry
+import com.veyra.windows.data.trakt.TraktCalendarEntry
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -238,5 +240,91 @@ class HomeLogicTest {
         val withGenre = item(5).copy(year = "2024", genreIds = listOf(28, 878))
         assertEquals("2024 · Actie, Sciencefiction", HomeLogic.recommendationDetail(withGenre))
         assertEquals("2024", HomeLogic.recommendationDetail(item(5)))
+    }
+
+    @Test
+    fun upcomingMetExacteTijdToontHetUurEnBegintBinnenDertigMinuten() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.of(2026, 12, 28)
+        val now = LocalDateTime.of(2026, 12, 28, 19, 45)
+        fun at(date: LocalDate, hour: Int, minute: Int): Long =
+            date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+        val todayAt = at(today, 20, 0)
+        // Apple's `VeyraHomeFormat.when`: met uur "Vandaag 20:00" / "Morgen 20:00", op middernacht
+        // (datum zonder uur) alleen de dag.
+        assertEquals("Vandaag 20:00", NowLogic.upcomingWhen(today, todayAt, today, zone))
+        assertEquals("Vandaag", NowLogic.upcomingWhen(today, at(today, 0, 0), today, zone))
+        assertEquals("Morgen 20:00", NowLogic.upcomingWhen(today.plusDays(1), at(today.plusDays(1), 20, 0), today, zone))
+        val timed = reminder("vandaag", "Vandaag", "2026-12-28", episode = "S01E02").copy(airAt = todayAt)
+        val dateOnly = reminder("zonder-uur", "Zonder uur", "2026-12-28").copy(airAt = at(today, 0, 0))
+        val upcoming = HomeLogic.upcoming(listOf(timed, dateOnly), today)
+        assertEquals("Vandaag 20:00", upcoming.first { it.reminder.titleKey == "vandaag" }.dateLabel)
+        assertEquals("Vandaag", upcoming.first { it.reminder.titleKey == "zonder-uur" }.dateLabel)
+        // Apple's `UpcomingBentoCard.startsSoon`: alleen binnen dertig minuten en nog niet begonnen.
+        val nowMillis = now.atZone(zone).toInstant().toEpochMilli()
+        assertTrue(HomeLogic.startsSoon(todayAt, nowMillis))
+        assertFalse(HomeLogic.startsSoon(todayAt, at(today, 19, 29)))
+        assertFalse(HomeLogic.startsSoon(todayAt, todayAt))
+        assertFalse(HomeLogic.startsSoon(null, nowMillis))
+    }
+
+    @Test
+    fun exacteTijdVultBewaardeHerinneringAanEnTmdbIdVoorkomtDubbeleKaart() {
+        val stored = listOf(
+            NowReminder(
+                titleKey = "tmdb-t-5",
+                title = "Serie",
+                isMovie = false,
+                tmdbId = 5,
+                airDate = "2027-01-10",
+                episodeCode = "S02E01",
+            ),
+        )
+        val exact = NowReminder(
+            titleKey = "tmdb:tv:5",
+            title = "Serie",
+            isMovie = false,
+            tmdbId = 5,
+            airDate = "2027-01-10",
+            airAt = 1_800_000_000_000L,
+            episodeCode = "S02E01",
+        )
+        val merged = HomeLogic.mergeReminders(stored, listOf(exact))
+        assertEquals(1, merged.size)
+        assertEquals("tmdb-t-5", merged.single().titleKey)
+        assertEquals(exact.airAt, merged.single().airAt)
+        // Een andere dag laat de bewaarde datum staan en vult geen uur van een andere uitzending in.
+        val otherDay = HomeLogic.mergeReminders(stored, listOf(exact.copy(airDate = "2027-01-17")))
+        assertEquals(1, otherDay.size)
+        assertNull(otherDay.single().airAt)
+    }
+
+    @Test
+    fun traktKalenderWordtBinnenkortEnVultDeTijdAan() {
+        val zone = ZoneId.of("Europe/Amsterdam")
+        val now = LocalDate.of(2026, 12, 28).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val todayAt = LocalDate.of(2026, 12, 28).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val entries = listOf(
+            TraktCalendarEntry(
+                isMovie = false, tmdbId = 5, title = "Serie", season = 2, number = 3,
+                episodeTitle = "De aflevering", airAt = todayAt,
+            ),
+            TraktCalendarEntry(
+                isMovie = true, tmdbId = 10, title = "Film",
+                airAt = LocalDate.of(2027, 1, 15).atStartOfDay(zone).toInstant().toEpochMilli(),
+                isDateOnly = true,
+            ),
+            TraktCalendarEntry(
+                isMovie = false, tmdbId = 6, title = "Oud", season = 1, number = 1,
+                airAt = LocalDate.of(2026, 12, 27).atTime(20, 0).atZone(zone).toInstant().toEpochMilli(),
+            ),
+        )
+        val reminders = NowLogic.remindersFromCalendar(entries, now, zone)
+        assertEquals(listOf("tmdb:tv:5", "tmdb:movie:10"), reminders.map { it.titleKey })
+        assertEquals("2026-12-28", reminders[0].airDate)
+        assertEquals(todayAt, reminders[0].airAt)
+        assertEquals("S02E03", reminders[0].episodeCode)
+        assertNull(reminders[1].airAt)
+        assertEquals("2027-01-15", reminders[1].airDate)
     }
 }

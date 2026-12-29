@@ -123,6 +123,7 @@ import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
+import com.veyra.windows.data.trakt.TraktCalendarEntry
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.trakt.TraktStore
 import com.veyra.windows.data.updater.UpdateController
@@ -387,6 +388,20 @@ fun VeyraRoot(
     var settingsAboutRequest by remember { mutableIntStateOf(0) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
+    // De Trakt-kalender voor "Binnenkort" (Apple: `TraktHome.upcoming`): komende afleveringen met
+    // exacte uitzendtijd en filmreleases van wat je volgt. Wordt geladen zodra Trakt gekoppeld is
+    // en daarna elke dertig minuten opnieuw; zonder koppeling blijft hij leeg.
+    var traktCalendar by remember { mutableStateOf<List<TraktCalendarEntry>>(emptyList()) }
+    LaunchedEffect(traktController.linked) {
+        if (!traktController.linked) {
+            traktCalendar = emptyList()
+            return@LaunchedEffect
+        }
+        while (true) {
+            traktCalendar = traktController.calendarUpcoming(14)
+            delay(30 * 60_000L)
+        }
+    }
     kronixController.onDataChanged = personalChanged
     // De kijkstand voor alle posters en titelpagina's: eigen geschiedenis, Trakt en Kronix samen
     // (Apple: `VeyraWatchedCheckmark` leest `TraktStore`, dat door Kronix' spiegel wordt gevuld).
@@ -1222,6 +1237,7 @@ fun VeyraRoot(
                                     },
                                     kronixHomeRails = if (kronixController.linked) kronixController.homeRails else KronixHomeRails(),
                                     kronixCalendar = if (kronixController.linked) kronixController.calendar else emptyList(),
+                                    traktCalendar = traktCalendar,
                                     iptvStore = iptvStore,
                                     iptvRepository = iptvRepository,
                                     sportsStore = sportsStore,
@@ -1275,6 +1291,7 @@ fun VeyraRoot(
                                     } else {
                                         emptyMap()
                                     },
+                                    traktCalendar = traktCalendar,
                                     // "Niet interessant" / "Vandaag niet" / "Interessant" op de kaarten
                                     // van "Voor jou" (Apple: `VeyraRibbonDismissMenu`), dezelfde instellingen als op Home.
                                     nowDismissedIds = settings.nowDismissedIds,

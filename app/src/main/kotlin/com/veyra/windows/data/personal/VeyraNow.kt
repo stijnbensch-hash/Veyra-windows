@@ -4,13 +4,17 @@ import com.veyra.windows.data.ask.AskFilter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesAiring
+import com.veyra.windows.data.settings.VeyraClock
+import com.veyra.windows.data.trakt.TraktCalendarEntry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -28,6 +32,12 @@ data class NowReminder(
     val posterUrl: String? = null,
     /** ISO-datum ("2027-01-12"); `null` als de datum nog niet bekend is. */
     val airDate: String? = null,
+    /**
+     * Het exacte uitzendtijdstip in epoch-milliseconden, zoals Trakt's kalender het kent
+     * (Apple: `UpcomingItem.airDate` + `isDateOnly`). `null` als alleen de dag bekend is:
+     * een herinnering van Kronix, TMDB of de gebruiker zelf.
+     */
+    val airAt: Long? = null,
     val episodeCode: String? = null,
     val episodeName: String? = null,
     /** "premiere" of "finale" van Kronix (Apple: `UpcomingItem.seasonMark`). */
@@ -218,6 +228,7 @@ data class NowTimelineDay(
 object NowLogic {
     private val nl = Locale.forLanguageTag("nl-NL")
     private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", nl)
+    private val shortDayFormat = DateTimeFormatter.ofPattern("EEE d MMM", nl)
 
     fun parseDate(text: String?): LocalDate? = runCatching {
         text?.trim()?.takeIf { it.length >= 10 }?.let { LocalDate.parse(it.take(10)) }
@@ -228,6 +239,65 @@ object NowLogic {
         today -> "Vandaag"
         today.plusDays(1) -> "Morgen"
         else -> dayFormat.format(date).replaceFirstChar { it.titlecase(nl) }
+    }
+
+    /**
+     * De datumregel van een "Binnenkort"-kaart, zoals Apple's `VeyraHomeFormat.when(airDate, now,
+     * dateOnly:)`: met een exacte uitzendtijd "Vandaag 20:00", "Morgen 20:00" of "vr 25 sep · 20:00";
+     * zonder uur "Vandaag", "Morgen" of "vr 25 sep". Een tijdstip op middernacht telt als datum
+     * zonder uur, en een onbekende datum zegt dat.
+     */
+    fun upcomingWhen(
+        date: LocalDate?,
+        airAt: Long?,
+        today: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        if (date == null) return "Datum nog onbekend"
+        val at = airAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
+        val dateOnly = at == null || (at.hour == 0 && at.minute == 0 && at.second == 0)
+        val label = when (date) {
+            today -> "Vandaag"
+            today.plusDays(1) -> "Morgen"
+            else -> shortDayFormat.format(date)
+        }
+        if (dateOnly || at == null) return label
+        val time = VeyraClock.formatter(nl).format(at)
+        return if (date == today || date == today.plusDays(1)) "$label $time" else "$label · $time"
+    }
+
+    /**
+     * De Trakt-kalender als herinneringen voor "Binnenkort" (Apple: `TraktHome.upcoming`): komende
+     * afleveringen van een genummerd seizoen en films met een datum. De [NowReminder.airAt] houdt
+     * het exacte uitzendtijdstip vast; een film of een datum-only aflevering houdt er geen.
+     */
+    fun remindersFromCalendar(
+        entries: List<TraktCalendarEntry>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<NowReminder> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return entries.mapNotNull { entry ->
+            if (!entry.isMovie && (entry.season == null || entry.season <= 0)) return@mapNotNull null
+            val date = Instant.ofEpochMilli(entry.airAt).atZone(zone).toLocalDate()
+            if (date < today) return@mapNotNull null
+            val key = when {
+                (entry.tmdbId ?: 0) > 0 -> "tmdb:${if (entry.isMovie) "movie" else "tv"}:${entry.tmdbId}"
+                (entry.traktId ?: 0) > 0 -> "trakt:${if (entry.isMovie) "movie" else "tv"}:${entry.traktId}"
+                else -> "trakt:cal:${entry.title.trim().lowercase(nl)}"
+            }
+            NowReminder(
+                titleKey = key,
+                title = entry.title,
+                isMovie = entry.isMovie,
+                tmdbId = entry.tmdbId,
+                airDate = date.toString(),
+                airAt = if (entry.isDateOnly) null else entry.airAt,
+                episodeCode = entry.code,
+                episodeName = entry.episodeTitle,
+                createdAt = now,
+            )
+        }
     }
 
     /**
@@ -475,7 +545,7 @@ object NowLogic {
      * De tijdlijn van wat eraan komt: alleen herinneringen vanaf vandaag, gegroepeerd per dag.
      * Herinneringen zonder datum staan onderaan onder "Datum nog onbekend".
      */
-    fun timeline(reminders: List<NowReminder>, today: LocalDate): List<NowTimelineDay> {
+    fun timeline(reminders: List<NowReminder>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<NowTimelineDay> {
         val upcoming = reminders.mapNotNull { reminder ->
             val date = reminder.date
             if (date != null && date < today) return@mapNotNull null
@@ -487,7 +557,7 @@ object NowLogic {
             NowTimelineEntry(
                 reminder = reminder,
                 date = date,
-                dateLabel = date?.let { dayLabel(it, today) } ?: "Datum nog onbekend",
+                dateLabel = upcomingWhen(date, reminder.airAt, today, zone),
                 detailLine = detail.ifBlank { if (reminder.isMovie) "Film" else "Nieuwe aflevering" },
             )
         }

@@ -128,6 +128,7 @@ import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixHomeRule
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
+import com.veyra.windows.data.trakt.TraktCalendarEntry
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
@@ -420,6 +421,8 @@ fun HomeScreen(
     kronixHomeRails: KronixHomeRails = KronixHomeRails(),
     /** Kronix' agenda voor "Binnenkort" (Apple: `KronixClient.calendar`). */
     kronixCalendar: List<KronixCalendarRow> = emptyList(),
+    /** De kalender van Trakt (Apple: `TraktHome.upcoming`): komende afleveringen met exacte uitzendtijd. */
+    traktCalendar: List<TraktCalendarEntry> = emptyList(),
     iptvStore: IptvStore? = null,
     iptvRepository: IptvRepository? = null,
     /** Sport op Home (Apple: `SportSection`): de aangezette competities van ESPN. */
@@ -619,7 +622,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regional, regionCountry, bedtimeMinutes) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -834,7 +837,11 @@ fun HomeScreen(
 
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
-                val merged = HomeLogic.mergeReminders(storedReminders, calendarReminders + derived)
+                // Trakt's kalender kent als enige het exacte uitzendtijdstip (Apple: `TraktHome.upcoming`):
+                // die gaat vóór de datum-only herinneringen van Kronix en TMDB, en vult een bewaarde
+                // herinnering zonder uur aan.
+                val traktReminders = NowLogic.remindersFromCalendar(traktCalendar, stamp)
+                val merged = HomeLogic.mergeReminders(storedReminders, traktReminders + calendarReminders + derived)
                 val upcomingEntries = HomeLogic.upcoming(merged, LocalDate.now())
                     .filterNot { hiddenTitles?.isHidden(it.reminder.tmdbId, it.reminder.isMovie) == true }
                 val upcomingCards = upcomingEntries.map { entry ->
@@ -2120,6 +2127,9 @@ private fun HomeContent(
                                         explicit = card.entry.reminder.seasonMark,
                                         episodeCode = card.entry.reminder.episodeCode,
                                     ),
+                                    // Apple's `UpcomingBentoCard.startsSoon`: binnen 30 minuten begint de
+                                    // uitzending, dan een rode badge en een rood urgent kader.
+                                    startsSoon = HomeLogic.startsSoon(card.entry.reminder.airAt, nowMillis),
                                     onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
                                 )
                             }
@@ -2913,7 +2923,7 @@ private fun clockOf(ms: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
 @Composable
-private fun rememberCurrentTime(): LocalDateTime {
+internal fun rememberCurrentTime(): LocalDateTime {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -3532,6 +3542,8 @@ internal fun WideCard(
     captionTrailing: String? = null,
     /** "premiere" of "finale": de aflevering opent of sluit haar seizoen (Apple: `VeyraSeasonMarkBadge`). */
     seasonMark: String? = null,
+    /** "Binnenkort" binnen dertig minuten (Apple: `UpcomingBentoCard.startsSoon`): rode badge en urgent kader. */
+    startsSoon: Boolean = false,
     /** "Mijn rij": het volgnummer linksboven op het beeld (Apple: `cardArt(number:)`). */
     queueNumber: Int? = null,
     /** "Mijn rij": het kruisje rechtsboven op het beeld (Apple: de `xmark`-knop van `queueCard`). */
@@ -3610,11 +3622,13 @@ internal fun WideCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .shadow(
-                    elevation = if (hovered) 16.dp else 0.dp,
+                    elevation = if (hovered) 16.dp else if (startsSoon) 12.dp else 0.dp,
                     shape = artShape,
                     clip = false,
-                    ambientColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.cyan.copy(alpha = 0.32f),
-                    spotColor = tint?.copy(alpha = 0.55f) ?: VeyraColors.red.copy(alpha = 0.20f),
+                    ambientColor = tint?.copy(alpha = 0.55f)
+                        ?: if (startsSoon) VeyraColors.red.copy(alpha = 0.40f) else VeyraColors.cyan.copy(alpha = 0.32f),
+                    spotColor = tint?.copy(alpha = 0.55f)
+                        ?: if (startsSoon) VeyraColors.red.copy(alpha = 0.40f) else VeyraColors.red.copy(alpha = 0.20f),
                 )
                 .clip(artShape)
                 .background(VeyraFrame.fill),
@@ -3687,13 +3701,32 @@ internal fun WideCard(
                     modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
                 )
             }
-            // Seizoenspremière of finale staat op de kaart zelf, linksboven op het beeld
-            // (Apple: `VeyraSeasonMarkBadge` in de overlay van `cardArt`, niet in een strook erboven).
-            if (SeasonMark.title(seasonMark) != null) {
-                SeasonMarkBadge(
-                    mark = seasonMark,
+            // "BEGINT ZO" en het seizoensteken staan op de kaart zelf, linksboven op het beeld
+            // (Apple: `UpcomingBentoCard` zet de rode capsule naast `VeyraSeasonMarkBadge`).
+            if (startsSoon || SeasonMark.title(seasonMark) != null) {
+                Row(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy((6 * scale).dp),
+                ) {
+                    if (startsSoon) {
+                        Text(
+                            text = "BEGINT ZO",
+                            color = Color.White,
+                            fontSize = (9 * scale).sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(VeyraColors.red)
+                                .padding(horizontal = (7 * scale).dp, vertical = (3 * scale).dp),
+                        )
+                    }
+                    if (SeasonMark.title(seasonMark) != null) {
+                        SeasonMarkBadge(mark = seasonMark)
+                    }
+                }
             }
             // "Mijn rij": volgnummer linksonder op het beeld en weghalen rechtsboven
             // (Apple: `cardArt(number: index + 1)` zet het nummer in de `bottomLeading`-HStack,
@@ -3776,11 +3809,13 @@ internal fun WideCard(
                 modifier = Modifier
                     .fillMaxSize()
                     .border(
-                        width = if (hovered) 3.dp else 1.5.dp,
+                        width = if (hovered) 3.dp else if (startsSoon) 2.dp else 1.5.dp,
                         brush = if (hovered && tint != null) {
                             Brush.horizontalGradient(listOf(tint, Color.White.copy(alpha = 0.85f), tint))
                         } else if (hovered) {
                             VeyraFrame.active
+                        } else if (startsSoon) {
+                            SolidColor(VeyraColors.red.copy(alpha = 0.85f))
                         } else {
                             VeyraFrame.resting
                         },

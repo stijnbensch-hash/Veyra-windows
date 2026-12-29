@@ -271,10 +271,24 @@ object HomeLogic {
      * dubbele kaarten en dubbele LazyColumn-sleutels ontstaan.
      */
     fun mergeReminders(stored: List<NowReminder>, derived: List<NowReminder>): List<NowReminder> {
+        // Dezelfde titel onder een andere sleutel (TMDB-id "tmdb:tv:42" tegen de lokale
+        // "tmdb-t-42" van een herinnering uit de kijklijst) is één kaart, geen twee.
+        fun identity(reminder: NowReminder): String =
+            reminder.tmdbId?.takeIf { it > 0 }?.let { "tmdb:${if (reminder.isMovie) "movie" else "tv"}:$it" } ?: reminder.titleKey
         val kept = LinkedHashMap<String, NowReminder>()
-        for (reminder in stored) kept.putIfAbsent(reminder.titleKey, reminder)
+        for (reminder in stored) kept.putIfAbsent(identity(reminder), reminder)
+        // De exacte uitzendtijd uit de kalender vult een bewaarde herinnering zonder uur aan,
+        // zolang het om dezelfde dag gaat: de gebruiker hield de datum, de kalender weet het tijdstip.
+        for (candidate in derived) {
+            val exact = candidate.airAt ?: continue
+            val key = identity(candidate)
+            val existing = kept[key] ?: continue
+            if (existing.airAt != null) continue
+            if (existing.date == null || existing.date != candidate.date) continue
+            kept[key] = existing.copy(airAt = exact)
+        }
         val upcoming = derived
-            .filterNot { it.titleKey in kept }
+            .filterNot { identity(it) in kept }
             .sortedWith(
                 compareBy<NowReminder>(
                     { it.date == null },
@@ -282,11 +296,17 @@ object HomeLogic {
                     { it.createdAt },
                 ),
             )
-            .distinctBy { it.titleKey }
+            .distinctBy { identity(it) }
         return kept.values.toList() + upcoming
     }
 
-    /** De rijen van "Binnenkort": herinneringen vanaf vandaag op datum, met de dag als label. */
+    /** Apple's `UpcomingBentoCard.startsSoon`: begint een aflevering binnen dertig minuten? */
+    const val STARTS_SOON_WINDOW_MS = 30 * 60_000L
+
+    fun startsSoon(airAt: Long?, nowMillis: Long): Boolean =
+        airAt != null && airAt > nowMillis && airAt - nowMillis <= STARTS_SOON_WINDOW_MS
+
+    /** De rijen van "Binnenkort": herinneringen vanaf vandaag op datum, met de dag (en het uur als de kalender dat kent) als label. */
     fun upcoming(reminders: List<NowReminder>, today: LocalDate, limit: Int = UPCOMING_LIMIT): List<HomeUpcoming> {
         val days = NowLogic.timeline(reminders, today)
         return days.flatMap { day ->
@@ -296,7 +316,11 @@ object HomeLogic {
                 // naam, anders alleen de code, en zonder code geen ondertitel. Een film zegt daar
                 // dus niet "Film" en een serie zonder code niet "Nieuwe aflevering".
                 val detail = upcomingDetail(reminder.episodeCode, reminder.episodeName)
-                HomeUpcoming(reminder = reminder, dateLabel = upcomingDateLabel(reminder.date, today), detail = detail)
+                HomeUpcoming(
+                    reminder = reminder,
+                    dateLabel = NowLogic.upcomingWhen(reminder.date, reminder.airAt, today),
+                    detail = detail,
+                )
             }
         }.take(limit.coerceAtLeast(0))
     }

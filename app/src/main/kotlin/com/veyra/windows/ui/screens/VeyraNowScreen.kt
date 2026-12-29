@@ -66,6 +66,7 @@ import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.settings.GeneralDisplaySettings
+import com.veyra.windows.data.trakt.TraktCalendarEntry
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraButton
@@ -128,6 +129,8 @@ fun VeyraNowScreen(
     hiddenTitles: HiddenTitlesStore? = null,
     /** Seizoenspremière of -finale uit Kronix' rails (Apple: `resolvedSeasonMark`). */
     kronixSeasonMarks: Map<String, String> = emptyMap(),
+    /** De kalender van Trakt (Apple: `TraktHome.upcoming`): komende afleveringen met exacte uitzendtijd. */
+    traktCalendar: List<TraktCalendarEntry> = emptyList(),
     /** "Niet interessant" (Apple: `VeyraNowSettings.dismissedIDs`): weggetikte titels blijven uit "Voor jou". */
     nowDismissedIds: List<String> = emptyList(),
     /** "Vandaag niet" (Apple: `VeyraNowSettings.snoozedUntil`): titelsleutel naar epoch-ms waarop de titel terugkomt. */
@@ -167,7 +170,7 @@ fun VeyraNowScreen(
     val fallbackWatchedKeys = remember(version, history) { history.watchedKeys() }
     val watchedKeys = if (privacyLocked == true) emptySet() else watchedStatusKeys ?: fallbackWatchedKeys
 
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, com.veyra.windows.data.personal.TasteChoices.genres) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, traktCalendar, com.veyra.windows.data.personal.TasteChoices.genres) {
         state = NowLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -223,10 +226,13 @@ fun VeyraNowScreen(
             val (rails, derived) = loaded
             val stored = PrivacyFilter.visibleReminders(reminders.all(), privacy)
             val storedKeys = stored.map { it.titleKey }.toSet()
+            // Trakt's kalender kent het exacte uitzendtijdstip (Apple: `TraktHome.upcoming`): die
+            // gaat vóór de datum-only herinneringen, en vult een bewaarde herinnering zonder uur aan.
+            val calendarReminders = NowLogic.remindersFromCalendar(traktCalendar, stamp)
             // "Verwijder uit Verder kijken" op een Binnenkort-kaart (Apple: `hideUpcoming` →
             // `VeyraHiddenTitles`) haalt de titel uit de dagblokken, ook als hij uit een herinnering of
             // TMDB' eerstvolgende aflevering kwam.
-            val merged = (stored + derived.filterNot { it.titleKey in storedKeys })
+            val merged = HomeLogic.mergeReminders(stored, calendarReminders + derived)
                 .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
             // Het liggende beeld voor de Now-kaarten (Apple: `backdropURL` van de herinnering): één
             // opzoeking per titel, hoogstens 24; zonder antwoord valt de kaart op de poster terug.
@@ -921,6 +927,8 @@ private fun TimelineDay(
     onOpenSimilar: ((CatalogItem) -> Unit)?,
     onOpenArtwork: ((CatalogItem) -> Unit)?,
 ) {
+    val now = rememberCurrentTime()
+    val nowMillis = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Apple's kop per dag: "BINNENKORT · VANDAAG" / "BINNENKORT · WO 9 DEC" met het aantal.
         NowGroupHeader(
@@ -990,15 +998,22 @@ private fun TimelineDay(
                         // Apple's Now-pagina verbergt het label "BINNENKORT" boven de kaart
                         // (`hidesTag` voor `home-upcoming-`, en `hidesCardTag: true` op de groep);
                         // alleen de datum staat rechts in de labelregel.
-                        // Apple's `cardCaption(trailing:)`: het tijdstip rechts in de labelregel. Een
-                        // herinnering kent alleen een dag (geen uur), dus wordt het "Vandaag", "Morgen"
-                        // of "wo 9 dec", precies zoals Apple's `timeText` een datum zonder uur toont;
-                        // een herinnering zonder datum heeft geen tijd en dus geen rechtertekst.
-                        captionTrailing = if (day.date != null) nowDayLabel(day) else null,
+                        // Apple's `cardCaption(trailing:)` + `timeText`: met een exacte uitzendtijd
+                        // vandaag alleen het uur ("20:00"), morgen "Morgen 20:00" en verder vooruit
+                        // de korte dag en maand; zonder uur "Vandaag", "Morgen" of "wo 9 dec".
+                        // Een herinnering zonder datum heeft geen tijd en dus geen rechtertekst.
+                        captionTrailing = if (day.date != null) {
+                            val airAt = reminder.airAt
+                            if (airAt != null) HomeLogic.airingTime(airAt, now) else nowDayLabel(day)
+                        } else {
+                            null
+                        },
                         seasonMark = SeasonMark.resolved(
                             explicit = reminder.seasonMark,
                             episodeCode = reminder.episodeCode,
                         ),
+                        // Apple's `UpcomingBentoCard.startsSoon`: binnen 30 minuten begint de uitzending.
+                        startsSoon = HomeLogic.startsSoon(reminder.airAt, nowMillis),
                         reminded = remembered,
                         onClick = { onOpenItem(reminder.toCatalogItem()) },
                     )
