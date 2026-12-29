@@ -1334,6 +1334,8 @@ fun VeyraRoot(
                                         rootScope.launch { traktController.mirrorFavorite(item, false) }
                                         personalChanged()
                                     },
+                                    onOpenSimilar = { item -> cardSimilarLoading = item },
+                                    onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,

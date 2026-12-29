@@ -165,6 +165,9 @@ fun FavoritesScreen(
      * Kronix en van Trakt. `null` laat de knop weg.
      */
     onRemoveFavorite: ((CatalogItem) -> Unit)? = null,
+    /** "Vergelijkbaar" en "Ander beeld" uit Apple's `VeyraTitleMenuItems` in het kaartmenu. */
+    onOpenSimilar: ((CatalogItem) -> Unit)? = null,
+    onOpenArtwork: ((CatalogItem) -> Unit)? = null,
 ) {
     val entries = remember(version, favorites, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -210,6 +213,8 @@ fun FavoritesScreen(
         watchedKeys = watchedKeys,
         onCardRemove = onRemoveFavorite,
         cardRemoveLabel = "Verwijder uit favorieten",
+        onCardSimilar = onOpenSimilar,
+        onCardArtwork = onOpenArtwork,
     )
 }
 
@@ -469,6 +474,9 @@ private fun SavedTitlesContent(
     /** Rechtsklikmenu-actie op een kaart in het raster (bijv. "Verwijder uit favorieten"). */
     onCardRemove: ((CatalogItem) -> Unit)? = null,
     cardRemoveLabel: String = "",
+    /** Apple's `VeyraTitleMenuItems`: "Vergelijkbaar" en "Ander beeld" op een kaart in het raster. */
+    onCardSimilar: ((CatalogItem) -> Unit)? = null,
+    onCardArtwork: ((CatalogItem) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -511,8 +519,12 @@ private fun SavedTitlesContent(
                     key = { item -> "$keyPrefix:${item.key}:${item.title}" },
                 ) { item ->
                     HomeCardMenu(
-                        onRemove = onCardRemove?.let { remove -> { remove(item) } },
-                        removeLabel = cardRemoveLabel,
+                        onSimilar = onCardSimilar?.let { cb -> { cb(item) } },
+                        onArtwork = onCardArtwork?.let { cb -> { cb(item) } },
+                        // Achteraan, zoals Apple's "Verwijder uit favorieten" na `VeyraTitleMenuItems` staat;
+                        // `onDelete` staat in `HomeCardMenu` achter de titelacties.
+                        onDelete = onCardRemove?.let { remove -> { remove(item) } },
+                        deleteLabel = cardRemoveLabel,
                     ) {
                         PosterCard(
                             item = item,
