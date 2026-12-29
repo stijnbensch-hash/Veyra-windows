@@ -219,8 +219,8 @@ class HomeLogicTest {
         val zonderAflevering = aflevering.copy(season = null, episode = null, subtitle = null)
         assertEquals("Aflevering", HomeLogic.continueSubtitle(zonderAflevering))
 
-        assertEquals("1 film", HomeLogic.collectionCount(1))
-        assertEquals("3 films", HomeLogic.collectionCount(3))
+        assertEquals("1 titel", HomeLogic.collectionCount(1))
+        assertEquals("3 titels", HomeLogic.collectionCount(3))
 
         val withGenre = item(5).copy(year = "2024", genreIds = listOf(28, 878))
         assertEquals("2024 · Actie, Sciencefiction", HomeLogic.recommendationDetail(withGenre))

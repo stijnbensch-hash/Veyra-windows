@@ -319,6 +319,9 @@ object HomeLogic {
             genreLabel(item.kind, item.genreIds).takeIf { it.isNotBlank() },
         ).joinToString(" · ")
 
-    /** Het aantal titels van een collectie als tekst. */
-    fun collectionCount(count: Int): String = if (count == 1) "1 film" else "$count films"
+    /**
+     * Het aantal titels van een collectie als tekst, zoals Apple's Now-groep `home-collections`
+     * het in de tekstbalk zet: "\(collection.items.count) titels" (in het Nederlands met "1 titel").
+     */
+    fun collectionCount(count: Int): String = if (count == 1) "1 titel" else "$count titels"
 }

@@ -2458,17 +2458,15 @@ private fun HomeContent(
                 HomeSection(title = "Collecties", count = state.collections.size) {
                     HomeRail {
                         itemsIndexed(items = state.collections, key = { index, card -> "collection:${card.id}:$index" }) { _, card ->
-                            // Apple's `VeyraCollectionCard` (230×140, naam 19 bold links, telling 15 medium
-                            // in cyaan rechts, ✓ of amberen "N te gaan"-badge linksboven als je al begon).
-                            val watchedCount = card.items.count { item ->
-                                item.toCatalogItem().watchedState(watchedKeys) == WatchedState.Watched
-                            }
-                            CollectionPosterCard(
-                                name = card.name,
-                                subtitle = HomeLogic.collectionCount(card.count),
+                            // Apple's Now-groep `home-collections` (`VeyraHomeGroups.swift`): een gewone
+                            // Now-kaart van 230 met het collectiebeeld in 16:9, en in de glazen
+                            // tekstbalk de naam met daaronder "N titels". Geen label boven de kaart en
+                            // geen bekeken-merkteken: die horen bij `VeyraYourCollectionsSection` op
+                            // de oude iPhone-Home, niet bij de Now-pagina.
+                            WideCard(
                                 artUrl = card.artUrl,
-                                watchedCount = watchedCount,
-                                itemCount = card.items.size,
+                                title = card.name,
+                                subtitle = HomeLogic.collectionCount(card.count),
                                 onClick = { onOpenCollection(card.id) },
                             )
                         }
