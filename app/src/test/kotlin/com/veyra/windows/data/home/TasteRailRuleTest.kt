@@ -114,6 +114,18 @@ class TasteRailRuleTest {
     }
 
     @Test
+    fun aTitleCloserInYourOwnWatchPatternWinsFromAnEquallyRatedTitle() {
+        val near = item(1)
+        val other = item(2)
+        val ranked = TasteRailRule.rank(
+            items = listOf(other, near),
+            weights = mapOf("drama" to 0.5),
+            graphRanks = mapOf("movie:1" to 1.0),
+        )
+        assertEquals(near.id, ranked.first().id)
+    }
+
+    @Test
     fun genrePriorComesFromThePoolWhenThereAreEnoughTitles() {
         val items = (1..6).map { item(it, rating = 6.0, votes = 500, genres = listOf(28)) } +
             item(7, rating = 8.0, votes = 500, genres = listOf(18))

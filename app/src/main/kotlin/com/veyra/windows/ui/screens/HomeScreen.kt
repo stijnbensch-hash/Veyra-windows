@@ -101,8 +101,10 @@ import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
+import com.veyra.windows.data.home.CoWatchMatrix
 import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.DaypartTaste
+import com.veyra.windows.data.home.TasteGraph
 import com.veyra.windows.data.home.HeroCurtain
 import com.veyra.windows.data.home.HeroCurtainStage
 import com.veyra.windows.data.home.shadeOpacity
@@ -803,6 +805,14 @@ fun HomeScreen(
                 val tasteRegion = tasteProfileGenres.firstOrNull()
                     ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
                     .orEmpty()
+                // De nabijheid in je eigen kijkpatroon (Apple's `VeyraTasteGraph`): vanuit de zaadjes
+                // door de sessies van je kijkgeschiedenis lopen; wie via meerdere zaadjes bereikbaar
+                // is, zit midden in een patroon dat je vaker volgde.
+                val coWatch = CoWatchMatrix.build(events)
+                val tasteSeedWeights = seeds.mapNotNull { seed ->
+                    CoWatchMatrix.titleKey(seed.contentId)?.let { key -> key to 1.0 }
+                }.toMap()
+                val tasteGraph = TasteGraph.expansion(coWatch.edges, tasteSeedWeights)
                 val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
@@ -810,6 +820,7 @@ fun HomeScreen(
                         region = tasteRegion,
                         seedCounts = tasteSeedCounts,
                         exposurePenalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
+                        graphRanks = tasteGraph,
                         limit = HomeLogic.TASTE_LIMIT,
                     )
                 } else {

@@ -1,6 +1,7 @@
 package com.veyra.windows.data.home
 
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.TasteRegions
 import com.veyra.windows.data.search.SearchRanking
@@ -47,6 +48,10 @@ object TasteRailRule {
     fun genreSlugs(item: CatalogItem): List<String> =
         item.genreIds.mapNotNull { NowLogic.slugFor(item.kind, it) }
 
+    /** De sleutel die [TasteGraph] en [CoWatchMatrix] gebruiken: `movie:<id>` of `tv:<id>`. */
+    fun graphKey(item: CatalogItem): String =
+        "${if (item.kind == MediaKind.Movie) "movie" else "tv"}:${item.id}"
+
     /**
      * Het genre-gemiddelde van deze kandidaten (Apple's `VeyraQuality.pooled`): een genre met
      * genoeg titels en stemmen krijgt zijn eigen prior in plaats van het algemene 6,8.
@@ -72,17 +77,22 @@ object TasteRailRule {
         return result
     }
 
-    /** De smaakovereenkomst van één titel: gematchte genres opgeteld (begrensd op 1), plus een regio-bonus. */
+    /**
+     * De smaakovereenkomst van één titel: gematchte genres opgeteld (begrensd op 1), plus een
+     * regio-bonus en de nabijheid in je eigen kijkpatroon (Apple's `VeyraTasteGraph.bonus`).
+     */
     fun affinity(
         item: CatalogItem,
         weights: Map<String, Double>,
         region: Collection<String>,
+        graphRanks: Map<String, Double> = emptyMap(),
     ): Double {
         var value = 0.0
         for (slug in genreSlugs(item)) value += (weights[slug] ?: 0.0).coerceIn(0.0, 1.0)
         val genres = min(1.0, value / 2.0)
         val regional = if (isFrom(region, item.originCountry, item.originalLanguage)) REGION_BOOST else 0.0
-        return (genres + regional).coerceIn(0.0, 1.5)
+        val graph = TasteGraph.bonus(graphKey(item), graphRanks)
+        return (genres + regional + graph).coerceIn(0.0, 1.5)
     }
 
     /** De volledige score van één titel (Apple's `VeyraTasteRail.score`). Alleen de volgorde telt. */
@@ -93,6 +103,7 @@ object TasteRailRule {
         genrePriors: Map<String, Double> = emptyMap(),
         seedCount: Int = 1,
         exposurePenalty: Double = 0.0,
+        graphRanks: Map<String, Double> = emptyMap(),
     ): Double {
         val prior = genreSlugs(item).firstOrNull()?.let { genrePriors[it] } ?: SearchRanking.PRIOR_RATING
         val quality = SearchRanking.qualityScore(item.rating, item.voteCount, prior = prior)
@@ -100,7 +111,7 @@ object TasteRailRule {
         val known = min(1.0, log10(1.0 + max(item.popularity ?: 0.0, 0.0)) / 4.0)
         val related = RELATED_WEIGHT * min(3, max(1, seedCount))
         return quality * QUALITY_WEIGHT +
-            affinity(item, weights, region) * AFFINITY_WEIGHT +
+            affinity(item, weights, region, graphRanks) * AFFINITY_WEIGHT +
             known * POPULARITY_WEIGHT +
             related -
             max(0.0, exposurePenalty)
@@ -117,6 +128,7 @@ object TasteRailRule {
         region: Collection<String> = emptyList(),
         seedCounts: Map<String, Int> = emptyMap(),
         exposurePenalty: (CatalogItem) -> Double = { 0.0 },
+        graphRanks: Map<String, Double> = emptyMap(),
         limit: Int = 18,
         perGenreLimit: Int = PER_GENRE_LIMIT,
     ): List<CatalogItem> {
@@ -134,6 +146,7 @@ object TasteRailRule {
                     genrePriors = priors,
                     seedCount = seedCounts[item.key] ?: 1,
                     exposurePenalty = exposurePenalty(item),
+                    graphRanks = graphRanks,
                 )
             }
             .sortedWith(compareByDescending<Pair<CatalogItem, Double>> { it.second }.thenBy { it.first.id })
