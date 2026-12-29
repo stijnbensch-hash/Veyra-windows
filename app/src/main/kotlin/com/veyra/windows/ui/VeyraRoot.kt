@@ -444,7 +444,10 @@ fun VeyraRoot(
     }
     var destination by remember { mutableStateOf(VeyraDestination.Home) }
     // De wedstrijd van een aangeklikt livebalkje op Home (W1389): de Sport-pagina start hem.
+    // `pendingSportChoose` maakt van de tik "Kies zender…" in het balkmenu (Apple's
+    // `VeyraSportWatchMenu`): dan altijd de zenderkeuze, ook zonder "Zender kiezen bij tik".
     var pendingSportPlay by remember { mutableStateOf<SportsMatch?>(null) }
+    var pendingSportChoose by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<CatalogItem?>(null) }
     var selection by remember { mutableStateOf<PlaybackTarget?>(null) }
     var librarySeries by remember { mutableStateOf<Pair<LibraryItem, MediaServerAccount>?>(null) }
@@ -1197,6 +1200,12 @@ fun VeyraRoot(
                                     onOpenSports = { destination = VeyraDestination.Sports },
                                     onPlaySportMatch = { match ->
                                         pendingSportPlay = match
+                                        pendingSportChoose = false
+                                        destination = VeyraDestination.Sports
+                                    },
+                                    onChooseSportChannel = { match ->
+                                        pendingSportPlay = match
+                                        pendingSportChoose = true
                                         destination = VeyraDestination.Sports
                                     },
                                     podcasts = podcastStore,
@@ -1361,7 +1370,11 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     chooseChannelOnTap = settings.chooseChannelOnTap,
                                     autoPlayMatch = pendingSportPlay,
-                                    onAutoPlayConsumed = { pendingSportPlay = null },
+                                    autoPlayChooseChannel = pendingSportChoose,
+                                    onAutoPlayConsumed = {
+                                        pendingSportPlay = null
+                                        pendingSportChoose = false
+                                    },
                                     searchChannels = { match ->
                                         val providers = iptvStore.state.providers
                                         val channels = iptvRepository.allChannels(providers).channels

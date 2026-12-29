@@ -418,6 +418,8 @@ fun HomeScreen(
     onOpenSports: () -> Unit = {},
     /** Tik op een livebalkje op Home (Apple: `VeyraHomeLiveMatchCard`, `onPlay(event, .live)`). */
     onPlaySportMatch: ((SportsMatch) -> Unit)? = null,
+    /** "Kies zender…" in het menu van een livebalkje (Apple: `VeyraSportWatchMenu`, `onPlay(event, .chooseChannel)`). */
+    onChooseSportChannel: ((SportsMatch) -> Unit)? = null,
     /** "Hero tonen op Home" (Apple: `VeyraHomeHeroMetrics.showHeroKey`). */
     showHeroOnHome: Boolean = true,
     /** Hero > "Op je smaak" (Apple: `HeroSpotlightSettings.usesTaste`): elke derde titel uit je smaak. */
@@ -1192,6 +1194,7 @@ fun HomeScreen(
             sportNow = sportNow,
             onOpenSports = onOpenSports,
             onPlaySportMatch = onPlaySportMatch,
+            onChooseSportChannel = onChooseSportChannel,
             showHeroOnHome = showHeroOnHome,
             heroUsesTaste = heroUsesTaste,
             heroUnwatchedOnly = heroUnwatchedOnly,
@@ -1339,6 +1342,8 @@ private fun HomeContent(
     onOpenSports: () -> Unit = {},
     /** Tik op een livebalkje (Apple: `VeyraHomeLiveMatchCard`, `onPlay`). */
     onPlaySportMatch: ((SportsMatch) -> Unit)? = null,
+    /** "Kies zender…" in het menu van een livebalkje (Apple: `VeyraSportWatchMenu`). */
+    onChooseSportChannel: ((SportsMatch) -> Unit)? = null,
     podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     podcastNew: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     /** Apple's `VeyraPodcastsHomeRow`-kaartmenu: "Markeer als beluisterd" en "Voortgang wissen". */
@@ -1573,6 +1578,9 @@ private fun HomeContent(
     val liveChipsPlay: (SportsMatch) -> Unit = { match ->
         onPlaySportMatch?.invoke(match) ?: onOpenSports()
     }
+    val liveChipsChoose: (SportsMatch) -> Unit = { match ->
+        onChooseSportChannel?.invoke(match) ?: onPlaySportMatch?.invoke(match) ?: onOpenSports()
+    }
     val liveChipsDismiss: ((SportsMatch) -> Unit)? = onDismissNow?.let { callback ->
         { match: SportsMatch -> callback(liveMatchChipKey(match), true) }
     }
@@ -1724,6 +1732,7 @@ private fun HomeContent(
                                 dismissedIds = nowDismissedIds,
                                 snoozedUntil = nowSnoozedUntil,
                                 onPlay = liveChipsPlay,
+                                onChooseChannel = liveChipsChoose,
                                 onDismiss = liveChipsDismiss,
                             )
                         }
@@ -1749,6 +1758,7 @@ private fun HomeContent(
                             dismissedIds = nowDismissedIds,
                             snoozedUntil = nowSnoozedUntil,
                             onPlay = liveChipsPlay,
+                            onChooseChannel = liveChipsChoose,
                             onDismiss = liveChipsDismiss,
                             modifier = Modifier
                                 .fillMaxWidth()

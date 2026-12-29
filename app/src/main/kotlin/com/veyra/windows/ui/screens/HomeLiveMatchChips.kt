@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,14 +34,16 @@ import com.veyra.windows.data.sports.SportsFormat
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.ui.NowDismissMenu
 import com.veyra.windows.ui.rememberRemoteBitmap
 
 /**
  * De livebalkjes op Home (Apple: `VeyraHomeLiveMatches` + `VeyraHomeLiveMatchCard`): een favoriet
  * team dat nu speelt of binnen [LEAD_MS] begint, hoogstens drie, rechtsonder de klok op de hero
- * (of boven de rijen als er geen hero staat). Een klik start de wedstrijd; rechtsklik geeft
- * "Vandaag niet tonen" (sleutel `ribbon-sport-<id>`, dezelfde als Apple's `VeyraNowSettings`).
+ * (of boven de rijen als er geen hero staat). Een klik start de wedstrijd; rechtsklik geeft het
+ * wedstrijdmenu van Apple's `VeyraSportWatchMenu` ("Kijk live" bij een lopende wedstrijd, "Kies
+ * zender…") gevolgd door "Vandaag niet tonen" (sleutel `ribbon-sport-<id>`, dezelfde als Apple's
+ * `VeyraNowSettings`). "Vanaf het begin" ontbreekt: de Windows-speler kent geen inhaalroute voor
+ * sport.
  */
 internal object HomeLiveMatches {
     /** Vanaf zoveel milliseconden vóór de aftrap staat een wedstrijd in het balkje (Apple: `VeyraHomeLiveMatches.lead`). */
@@ -75,6 +79,8 @@ internal fun HomeLiveMatchChips(
     dismissedIds: Collection<String>,
     snoozedUntil: Map<String, Long>,
     onPlay: (SportsMatch) -> Unit,
+    /** "Kies zender…" (Apple: `VeyraSportWatchMenu`, `onPlay(event, .chooseChannel)`). */
+    onChooseChannel: ((SportsMatch) -> Unit)? = null,
     onDismiss: ((SportsMatch) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -98,10 +104,21 @@ internal fun HomeLiveMatchChips(
                     onClick = { onPlay(match) },
                 )
             }
+            val live = match.phase == SportsMatch.Phase.Live
+            val choose = onChooseChannel
             val dismiss = onDismiss
-            if (dismiss != null) {
-                NowDismissMenu(onDismiss = null, onSnooze = { dismiss(match) }) { chip() }
-            } else {
+            ContextMenuArea(
+                items = {
+                    buildList {
+                        // Apple's `VeyraSportWatchMenu`: "Kijk live" alleen bij een lopende wedstrijd,
+                        // "Kies zender…" altijd, en daarna het wegzetten van Apple's balkje.
+                        if (live) add(ContextMenuItem("Kijk live") { onPlay(match) })
+                        if (choose != null) add(ContextMenuItem("Kies zender…") { choose(match) })
+                        if (dismiss != null) add(ContextMenuItem("Vandaag niet tonen") { dismiss(match) })
+                    }
+                },
+                enabled = live || choose != null || dismiss != null,
+            ) {
                 chip()
             }
         }

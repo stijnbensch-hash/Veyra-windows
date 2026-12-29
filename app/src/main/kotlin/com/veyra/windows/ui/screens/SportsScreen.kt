@@ -80,6 +80,8 @@ fun SportsScreen(
     onPlayChannel: ((IptvChannel, IptvProgramme?) -> Unit)? = null,
     /** Vanaf Home aangeklikt livebalkje (Apple: `VeyraHomeLiveMatchCard` → `onPlay(event, .live)`). */
     autoPlayMatch: SportsMatch? = null,
+    /** In plaats van meteen afspelen: de zenderkeuze openen (Apple: `onPlay(event, .chooseChannel)`). */
+    autoPlayChooseChannel: Boolean = false,
     onAutoPlayConsumed: (() -> Unit)? = null,
 ) {
     val zone = remember { ZoneId.systemDefault() }
@@ -179,7 +181,7 @@ fun SportsScreen(
     var channelResult by remember { mutableStateOf<SportChannelSearchResult?>(null) }
     var channelFailed by remember { mutableStateOf(false) }
 
-    fun chooseChannels(match: SportsMatch) {
+    fun chooseChannels(match: SportsMatch, forceDialog: Boolean = false) {
         val search = searchChannels ?: return
         val play = onPlayChannel ?: return
         channelQuery = match
@@ -193,7 +195,7 @@ fun SportsScreen(
                 channelLoading = false
                 return@launch
             }
-            if (!chooseChannelOnTap) {
+            if (!forceDialog && !chooseChannelOnTap) {
                 // Apple: zonder "Zender kiezen bij tik" speelt een zekere match meteen; een
                 // wedstrijd die alleen op de competitie lijkt blijft een keuze voor de kijker.
                 val pick = found.matches.firstOrNull { it.confidence.certain && it.isLive }
@@ -213,10 +215,10 @@ fun SportsScreen(
     // Een tik op een livebalkje op Home start meteen de zenderzoektocht van die wedstrijd, zoals
     // Apple's `onPlay(event, .live)`; zonder vaste zender opent dan de zenderkeuze.
     val autoPlay = autoPlayMatch
-    LaunchedEffect(autoPlay?.id) {
+    LaunchedEffect(autoPlay?.id, autoPlayChooseChannel) {
         if (autoPlay != null) {
             onAutoPlayConsumed?.invoke()
-            chooseChannels(autoPlay)
+            chooseChannels(autoPlay, forceDialog = autoPlayChooseChannel)
         }
     }
 
