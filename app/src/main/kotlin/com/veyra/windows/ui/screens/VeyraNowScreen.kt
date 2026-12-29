@@ -67,6 +67,7 @@ import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
+import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.watchedState
@@ -542,7 +543,9 @@ private fun NowContent(
                                     seasonMark = mark,
                                     progress = fraction,
                                     watchProgress = fraction,
-                                    episodesLeft = continueEpisodesLeft(entry, watchedStatus),
+                                    // Apple's `cardBar`: `showsLeft = (episodesLeft ?? 0) > 0 && !hideEpisodesRemaining`.
+                                    episodesLeft = continueEpisodesLeft(entry, watchedStatus)
+                                        ?.takeIf { !GeneralDisplaySettings.hideEpisodesRemaining },
                                     onClick = { onContinueWatching(entry) },
                                 )
                             }
