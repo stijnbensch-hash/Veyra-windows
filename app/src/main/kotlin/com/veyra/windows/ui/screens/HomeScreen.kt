@@ -1777,18 +1777,13 @@ private fun HomeContent(
                                         onClick = { onContinueWatching(entry) },
                                     )
                                 } else {
-                                    WideCard(
-                                        artUrl = entry.backdropUrl,
-                                        logoUrl = entry.logoUrl,
-                                        title = continueDisplayTitle(entry),
-                                        subtitle = HomeLogic.continueSubtitle(entry),
-                                        // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
-                                        // (Apple: `resolvedSeasonMark`).
+                                    // Apple's `VeyraBentoContinueMiniContent`: 380 breed, beeld met
+                                    // "X te gaan"-pil, seizoensteken, kijkbalk en daaronder het clearlogo
+                                    // links en de cyaan meta rechts -- geen tekstbalk.
+                                    ContinueMiniCard(
+                                        entry = entry,
                                         seasonMark = continueMark,
-                                        progress = entry.fraction.coerceIn(0f, 1f),
-                                        // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
-                                        // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
-                                        watchProgress = entry.fraction.coerceIn(0f, 1f),
+                                        title = continueDisplayTitle(entry),
                                         episodesLeft = episodesLeft(entry),
                                         onClick = { onContinueWatching(entry) },
                                     )
@@ -3735,7 +3730,7 @@ private fun ContinueGridCard(
 }
 
 /** De meta onder een Verder-kijken-kaart (Apple: `ContinueItem.shortMetaText`). */
-private fun continueMetaText(entry: WatchProgressEntry): String {
+internal fun continueMetaText(entry: WatchProgressEntry): String {
     val parts = mutableListOf(if (!entry.isEpisode) "Film" else entry.episodeCode ?: "Aflevering")
     val remainingMinutes = ((entry.durationSeconds - entry.positionSeconds) / 60.0).roundToInt()
     if (entry.durationSeconds > 0 && entry.positionSeconds > 0 && remainingMinutes > 0) {
