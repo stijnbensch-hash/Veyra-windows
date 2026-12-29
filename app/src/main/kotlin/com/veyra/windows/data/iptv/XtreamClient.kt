@@ -212,6 +212,19 @@ object XtreamApi {
             IptvCategory(id, text(row, "category_name") ?: "Categorie")
         }.distinctBy { it.id }.sortedBy { it.name.lowercase() }
 
+    /**
+     * Bestaat het antwoord op `get_live_streams` uitsluitend uit radiostreams? Panelen zetten bij
+     * radiostreams `stream_type` op `radio_streams` of `radio` (Apple's `XtreamLiveStreamResponse.isRadio`).
+     */
+    fun streamsAllRadio(json: String): Boolean {
+        val rows = objects(json)
+        if (rows.isEmpty()) return false
+        return rows.all { row ->
+            val type = text(row, "stream_type")?.trim()?.lowercase()
+            type == "radio_streams" || type == "radio"
+        }
+    }
+
     const val USER_AGENT = "Veyra/1.0 (Windows)"
 }
 

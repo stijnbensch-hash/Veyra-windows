@@ -105,12 +105,25 @@ class IptvRepository(
             val categories = fetchBlocking(
                 XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_categories"),
             )
-            val categoryNames = XtreamApi.parseCategories(categories).associate { it.id to it.name }
+            val parsedCategories = XtreamApi.parseCategories(categories)
+            val categoryNames = parsedCategories.associate { it.id to it.name }
             val streams = fetchBlocking(
                 XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_streams"),
             )
+            // Een volledige lijst die alleen radiostreams bevat is geen geldige stand (Apple:
+            // `XtreamClient.liveStreams` + `VeyraEPGStore.liveCatalogIsPartial`). De vorige goede
+            // lijst blijft dan staan en de portal wordt bij de volgende ronde opnieuw gevraagd.
+            val radioGroups = IptvCatalogGuard.radioGroups(parsedCategories)
+            val previousCount = channelCache[provider.id]?.channels?.size
             val adapted = if (server == provider.portalUrl) provider else provider.copy(serverUrl = server)
-            return XtreamClient.parseLiveChannels(streams, adapted, server = server, categoryNames = categoryNames)
+            if (XtreamApi.streamsAllRadio(streams)) {
+                throw IptvIncompleteCatalog("De portal gaf alleen radiostreams terug; de zenderlijst is niet overgenomen.")
+            }
+            val channels = XtreamClient.parseLiveChannels(streams, adapted, server = server, categoryNames = categoryNames)
+            if (IptvCatalogGuard.isPartial(channels, parsedCategories.size, radioGroups, previousCount)) {
+                throw IptvIncompleteCatalog("De zenderlijst van de portal is afgekapt; de vorige lijst blijft staan.")
+            }
+            return channels
         }
         fun playlist(server: String): List<IptvChannel> {
             val url = XtreamApi.getPhpUrl(server, provider.username, provider.password)
