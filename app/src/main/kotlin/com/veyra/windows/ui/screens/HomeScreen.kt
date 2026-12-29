@@ -1532,8 +1532,9 @@ private fun HomeContent(
 
 
     // De blokafstanden van Apple's Now-pagina (`VeyraNowScreen`): 38 punten tussen twee rijen
-    // (`VStack(spacing: 38)`), onder de hero 10 (`padding(.top, hero == nil ? 38 : 10)`) en
-    // onderaan 60 (`padding(.bottom, 60)`). Een blok dat niet getoond wordt laat geen gat achter.
+    // (`VStack(spacing: usesRows ? 26 : 38)`; op de Mac en Apple TV dus 38), onder de hero 10
+    // (`padding(.top, hero == nil ? 38 : 10)`) en onderaan 60 (`padding(.bottom, 60)`). Een blok
+    // dat niet getoond wordt laat geen gat achter.
     var gapAboveNext: Dp = 0.dp
     fun LazyListScope.block(key: String, nextGap: Dp = 38.dp, content: @Composable () -> Unit) {
         // De afstand direct vastleggen: de inhoud van een item wordt pas getekend als de hele lijst
@@ -1953,19 +1954,29 @@ private fun HomeContent(
                     HomeRail {
                         itemsIndexed(items = queue, key = { index, entry -> "queue:${entry.id}:$index" }) { _, entry ->
                             val index = queue.indexOf(entry)
-                            WideCard(
-                                artUrl = entry.backdropUrl,
-                                logoUrl = entry.logoUrl,
-                                title = entry.title,
-                                subtitle = entry.detail,
-                                queueNumber = index + 1,
-                                canMoveUp = index > 0,
-                                canMoveDown = index < queue.lastIndex,
+                            // Apple's `queueCard` contextMenu: Omhoog, Omlaag (uitgegrijsd aan de
+                            // uiteinden) en Haal uit mijn rij. Zelfde menu als op de Now-pagina.
+                            HomeCardMenu(
                                 onMoveUp = { onQueueMove(entry.id, -1) },
+                                canMoveUp = index > 0,
                                 onMoveDown = { onQueueMove(entry.id, 1) },
+                                canMoveDown = index < queue.lastIndex,
                                 onRemove = { onQueueRemove(entry.id) },
-                                onClick = { onQueueOpen(entry) },
-                            )
+                            ) {
+                                WideCard(
+                                    artUrl = entry.backdropUrl,
+                                    logoUrl = entry.logoUrl,
+                                    title = entry.title,
+                                    subtitle = entry.detail,
+                                    queueNumber = index + 1,
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < queue.lastIndex,
+                                    onMoveUp = { onQueueMove(entry.id, -1) },
+                                    onMoveDown = { onQueueMove(entry.id, 1) },
+                                    onRemove = { onQueueRemove(entry.id) },
+                                    onClick = { onQueueOpen(entry) },
+                                )
+                            }
                         }
                     }
                 }

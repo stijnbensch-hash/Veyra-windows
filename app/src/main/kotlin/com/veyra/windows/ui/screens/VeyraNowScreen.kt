@@ -567,10 +567,12 @@ private fun NowContent(
     // aanbevelingen ("VOOR JOU"), dan "BINNENKORT" (de dagblokken van later). Elke groep heeft
     // Apple's kop: witte titel in hoofdletters met 2 punten spatiëring, een cyaan tellercapsule en
     // een dunne lijn ernaast.
+    // Apple's Now-pagina (`VeyraNowScreen`): `VStack(spacing: usesRows ? 26 : 38)` = 38 punten op
+    // de Mac en Apple TV, en 60 punten onderaan (`padding(.bottom, 60)`).
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        contentPadding = PaddingValues(bottom = 60.dp),
+        verticalArrangement = Arrangement.spacedBy(38.dp),
     ) {
         if (state.rails.isEmpty() && state.days.isEmpty() && state.taste.isEmpty && queue.isEmpty() && continueRow.isEmpty()) {
             item(key = "empty") {
