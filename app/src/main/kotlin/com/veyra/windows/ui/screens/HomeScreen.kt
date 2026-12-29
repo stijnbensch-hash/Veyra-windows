@@ -190,6 +190,7 @@ import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.playback.cleanEntryTitle
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
+import com.veyra.windows.data.VeyraImageSize
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import com.veyra.windows.theme.VeyraColors
@@ -3675,7 +3676,10 @@ private fun HeroSlide(
                 }
             }
             val logo = if (showsLogo) ClearLogoStore.cached(item.kind, item.id) ?: spot.logoUrl else null
-            val logoBitmap = rememberRemoteBitmap(logo)
+            // Het logo hangt hier los in een vlak van 440×110; vraag de maat die daarbij past
+            // (Apple: `VeyraImageSize.best(for:pixels:)`), zodat het op een groot scherm HD is.
+            val logoPixels = remember(density) { VeyraImageSize.pixels(440f, density.density) }
+            val logoBitmap = rememberRemoteBitmap(VeyraImageSize.best(logo, logoPixels))
             // In rust (alleen het logo) staat de reden als zachte regel vlak boven het logo, zoals
             // Apple's `restingReason` (commit 9ebfaf09, 27 december 2026): anders hing ze bovenin
             // los in het beeld of verdween ze met de rest van de tekst.

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -14,8 +15,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.ImageStore
+import com.veyra.windows.data.VeyraImageSize
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ImageInfo
 import kotlin.math.roundToInt
@@ -34,7 +37,8 @@ fun rememberRemoteBitmap(url: String?, headers: Map<String, String> = emptyMap()
 
 /**
  * Een beeld van TMDB (of een eigen server later) met een rustige plaatshouder tot het binnen is.
- * In een kaart is dat een donker glasveld in plaats van een lege witte doos.
+ * In een kaart is dat een donker glasveld in plaats van een lege witte doos. De URL wordt op de
+ * gemeten grootte aangepast met [VeyraImageSize] (Apple: `VeyraImageSize.best(for:pixels:)`).
  */
 @Composable
 fun RemoteImage(
@@ -47,18 +51,37 @@ fun RemoteImage(
     /** "Logo's in wit tonen" (Apple: `veyraWhiteLogoIfEnabled`): de afbeelding wordt wit op haar dekking. */
     white: Boolean = false,
 ) {
-    val bitmap = rememberRemoteBitmap(url, headers)
+    // De langste zijde waarin het beeld echt wordt getekend, in pixels (Apple's `VeyraImageSize`).
+    // De eerste opmeting gebeurt na de layout; daarna vraagt [VeyraImageSize.best] de scherpste
+    // maat die daarbij past, zodat een hero of grote kaart HD of origineel laadt en een kleine
+    // kaart niet onnodig een groot bestand binnenhaalt.
+    // Bewust niet op `url` onthouden: bij een nieuwe titel in hetzelfde vak blijft de maat gelijk
+    // en krijgt `onSizeChanged` geen melding meer; de gemeten maat moet dus blijven staan.
+    val measuredPixels = remember { mutableIntStateOf(0) }
+    val measuredModifier = modifier.onSizeChanged { size ->
+        val longest = maxOf(size.width, size.height)
+        if (longest > 0) {
+            val candidate = VeyraImageSize.pixels(longest.toFloat())
+            if (measuredPixels.intValue != candidate) measuredPixels.intValue = candidate
+        }
+    }
+    val requestedUrl = if (measuredPixels.intValue > 0) {
+        VeyraImageSize.best(url, measuredPixels.intValue)
+    } else {
+        null
+    }
+    val bitmap = rememberRemoteBitmap(requestedUrl, headers)
     val shown = if (white && bitmap != null) rememberWhiteLogo(bitmap) else bitmap
     if (shown != null) {
         Image(
             bitmap = shown,
             contentDescription = contentDescription,
-            modifier = modifier,
+            modifier = measuredModifier,
             alignment = alignment,
             contentScale = contentScale,
         )
     } else {
-        Box(modifier.background(Color.White.copy(alpha = 0.045f)))
+        Box(measuredModifier.background(Color.White.copy(alpha = 0.045f)))
     }
 }
 

@@ -93,10 +93,17 @@ object TmdbImages {
      */
     fun hd(url: String?): String? {
         val value = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (!value.startsWith("https://image.tmdb.org/", ignoreCase = true)) return value
+        if (value.startsWith("https://image.tmdb.org/", ignoreCase = true)) {
+            var text = value
+            for (size in listOf("/t/p/w300/", "/t/p/w342/", "/t/p/w500/", "/t/p/w780/")) {
+                text = text.replace(size, "/t/p/w1280/")
+            }
+            return text
+        }
+        // Kronix heeft dezelfde opzet (`/art/b300/`, `/art/b780/`); ook daar minstens b1280.
         var text = value
-        for (size in listOf("/t/p/w300/", "/t/p/w342/", "/t/p/w500/", "/t/p/w780/")) {
-            text = text.replace(size, "/t/p/w1280/")
+        for (size in listOf("/art/b300/", "/art/b780/")) {
+            text = text.replace(size, "/art/b1280/")
         }
         return text
     }
