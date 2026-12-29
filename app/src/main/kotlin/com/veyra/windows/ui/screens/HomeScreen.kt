@@ -1280,6 +1280,7 @@ fun HomeScreen(
                     onPersonalChange()
                 }
             },
+            watchlistStore = watchlist,
         )
     }
 }
@@ -1357,6 +1358,8 @@ private fun HomeContent(
     onQueueMove: (String, Int) -> Unit = { _, _ -> },
     onToggleQueue: ((CatalogItem) -> Unit)? = null,
     onToggleFollow: ((CatalogItem) -> Unit)? = null,
+    /** De kijklijst, voor "Zet in kijklijst"/"Haal van kijklijst" in het menu van een gedeelde titel. */
+    watchlistStore: SavedTitlesStore? = null,
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -2423,32 +2426,46 @@ private fun HomeContent(
         }
         HomeRow.Shared -> if (kronixActive && sharedItems.isNotEmpty()) {
             block("shared") {
-                val unread = social?.unreadCount ?: 0
-                HomeSection(
-                    title = "Gedeeld door vrienden",
-                    count = sharedItems.size,
-                    subtitle = if (unread > 0) "$unread nieuw van vrienden" else null,
-                ) {
+                // Apple's Now-groep `home-shared` (`VeyraHomeGroups.swift`): brede kaarten van 230
+                // met het label "GEDEELD DOOR VRIENDEN" boven het beeld, de poster als beeld (vol
+                // uitgesneden), in de balk de titel en "van <naam>", en rechtsklik "Zet in
+                // kijklijst"/"Haal van kijklijst" plus "Verwijder".
+                HomeSection(title = "Gedeeld door vrienden", count = sharedItems.size) {
                     HomeRail {
                         itemsIndexed(items = sharedItems, key = { index, shared -> "shared:${shared.contentID}:$index" }) { _, shared ->
                             val item = KronixSocialRule.mediaItem(shared.contentID, shared.title, shared.poster)
                             if (item != null) {
-                                SocialPosterCard(
-                                    item = item,
-                                    label = shared.from,
-                                    isNew = shared.isNew,
-                                    watched = item.watchedState(watchedKeys),
-                                    onClick = {
-                                        val controller = social
-                                        if (controller != null) {
-                                            val rec = controller.inbox.firstOrNull { it.contentID == shared.contentID }
-                                            if (rec != null) scope.launch { controller.markRead(rec) }
+                                val store = watchlistStore
+                                HomeCardMenu(
+                                    onWatchlist = store?.let { saved ->
+                                        {
+                                            saved.toggle(item)
+                                            onPersonalChange()
                                         }
-                                        onOpenItem(item)
                                     },
-                                    onRemove = { scope.launch { social?.hideSharedItem(shared) } },
-                                    modifier = Modifier.width(PosterCardWidth),
-                                )
+                                    watchlistLabel = if (store?.contains(item) == true) {
+                                        "Haal van kijklijst"
+                                    } else {
+                                        "Zet in kijklijst"
+                                    },
+                                    onDelete = { scope.launch { social?.hideSharedItem(shared) } },
+                                ) {
+                                    WideCard(
+                                        artUrl = item.posterUrl(),
+                                        title = item.title,
+                                        subtitle = shared.from.takeIf { it.isNotBlank() }?.let { "van $it" },
+                                        captionTag = "Gedeeld door vrienden",
+                                        watched = item.watchedState(watchedKeys),
+                                        onClick = {
+                                            val controller = social
+                                            if (controller != null) {
+                                                val rec = controller.inbox.firstOrNull { it.contentID == shared.contentID }
+                                                if (rec != null) scope.launch { controller.markRead(rec) }
+                                            }
+                                            onOpenItem(item)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

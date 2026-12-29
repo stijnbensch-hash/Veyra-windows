@@ -58,6 +58,12 @@ fun HomeCardMenu(
     /** "Maak privé" / "Niet meer privé" (Apple: `VeyraTitleMenuItems`, alleen met pincode). */
     onPrivacy: (() -> Unit)? = null,
     privacyLabel: String = "Maak privé",
+    /** "Zet in kijklijst" / "Haal van kijklijst" (Apple: `VeyraWatchlistMenuButton`). */
+    onWatchlist: (() -> Unit)? = null,
+    watchlistLabel: String = "Zet in kijklijst",
+    /** "Verwijder" (Apple: de verwijderknop in het menu van een gedeelde titel). */
+    onDelete: (() -> Unit)? = null,
+    deleteLabel: String = "Verwijder",
     /** "Mijn rij"-kaarten (Apple: het `contextMenu` van `queueContent`): Omhoog, Omlaag, Haal uit mijn rij. */
     onMoveUp: (() -> Unit)? = null,
     canMoveUp: Boolean = true,
@@ -84,12 +90,15 @@ fun HomeCardMenu(
                 onSimilar?.let { add(ContextMenuItem("Vergelijkbaar", it)) }
                 onArtwork?.let { add(ContextMenuItem("Ander beeld", it)) }
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
+                onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
+                onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
             }
         },
         enabled = onMoveUp != null || onMoveDown != null || onRemove != null ||
             onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
-            onSimilar != null || onArtwork != null || onPrivacy != null,
+            onSimilar != null || onArtwork != null || onPrivacy != null ||
+            onWatchlist != null || onDelete != null,
     ) {
         content()
     }
