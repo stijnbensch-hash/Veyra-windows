@@ -671,7 +671,20 @@ private fun NowContent(
             }
         }
         items(items = state.days, key = { "day:${it.label}" }) { day ->
-            TimelineDay(day = day, state = state, onOpenItem = onOpenItem, onToggleReminder = onToggleReminder)
+            TimelineDay(
+                day = day,
+                state = state,
+                onOpenItem = onOpenItem,
+                onToggleReminder = onToggleReminder,
+                queueIds = queueIds,
+                watchMemory = watchMemory,
+                privacy = privacy,
+                onToggleQueue = onToggleQueue,
+                onToggleFollow = onToggleFollow,
+                onPrivacyToggle = onPrivacyToggle,
+                onOpenSimilar = onOpenSimilar,
+                onOpenArtwork = onOpenArtwork,
+            )
         }
         if (!state.taste.isEmpty || state.taste.summary.isNotBlank()) {
             item(key = "taste") {
@@ -851,6 +864,14 @@ private fun TimelineDay(
     state: NowLoad.Ready,
     onOpenItem: (CatalogItem) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
+    queueIds: Set<String>,
+    watchMemory: WatchMemoryStore?,
+    privacy: PrivacyGate?,
+    onToggleQueue: (CatalogItem) -> Unit,
+    onToggleFollow: (CatalogItem) -> Unit,
+    onPrivacyToggle: (CatalogItem) -> Unit,
+    onOpenSimilar: ((CatalogItem) -> Unit)?,
+    onOpenArtwork: ((CatalogItem) -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Apple's kop per dag: "BINNENKORT · VANDAAG" / "BINNENKORT · WO 9 DEC" met het aantal.
@@ -871,6 +892,27 @@ private fun TimelineDay(
             ) { entry ->
                 val reminder = entry.reminder
                 val remembered = reminder.titleKey in state.rememberedKeys
+                // Apple's `home-upcoming`-kaartmenu: "Herinner mij" gevolgd door de volledige
+                // titelacties (`VeyraTitleMenuItems`).
+                val menuItem = reminder.toCatalogItem()
+                val queueId = NowQueueStore.key(
+                    reminder.tmdbId,
+                    reminder.isMovie,
+                    reminder.title,
+                )
+                val queued = queueId in queueIds
+                val followLabel = when {
+                    watchMemory?.isFollowing(reminder.title) == true -> "Niet meer volgen"
+                    reminder.isMovie -> "Volg deze film"
+                    else -> "Volg deze serie"
+                }
+                val gate = privacy
+                val canPrivacy = gate != null && gate.hasPIN && reminder.title.isNotBlank()
+                val privacyLabel = if (gate != null && canPrivacy && gate.isTitleMarked(reminder.title)) {
+                    "Niet meer priv\u00E9"
+                } else {
+                    "Maak priv\u00E9"
+                }
                 HomeCardMenu(
                     onRemind = { onToggleReminder(reminder) },
                     remindLabel = if (remembered) {
@@ -878,6 +920,18 @@ private fun TimelineDay(
                     } else {
                         "Herinner mij · ${reminder.title}"
                     },
+                    onQueue = { onToggleQueue(menuItem) },
+                    queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
+                    onFollow = watchMemory?.let { { onToggleFollow(menuItem) } },
+                    followLabel = followLabel,
+                    onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                    onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onPrivacy = if (canPrivacy) {
+                        { onPrivacyToggle(menuItem) }
+                    } else {
+                        null
+                    },
+                    privacyLabel = privacyLabel,
                 ) {
                     WideCard(
                         artUrl = entry.backdropUrl,
