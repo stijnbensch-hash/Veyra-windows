@@ -48,6 +48,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.search.SearchHistoryStore
 import com.veyra.windows.data.search.SearchKind
 import com.veyra.windows.data.search.SearchLogic
+import com.veyra.windows.data.search.SearchTypo
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
@@ -58,6 +59,9 @@ import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraSearchField
 import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -69,6 +73,10 @@ private sealed interface SearchLoad {
         val page: Int,
         val totalPages: Int,
         val loadingMore: Boolean = false,
+        /** De tekst waarmee gezocht is; kan afwijken van wat je typte bij een tikfout ("breaking bad"). */
+        val query: String = "",
+        /** De verbeterde schrijfwijze als de tikfout hersteld is (Apple's `correctedQuery`). */
+        val correctedQuery: String? = null,
     ) : SearchLoad
 
     data class Failed(val message: String) : SearchLoad
@@ -107,7 +115,34 @@ fun SearchScreen(
         state = SearchLoad.Loading
         state = try {
             val result = client.searchPage(trimmed, 1)
-            SearchLoad.Ready(result.items, result.page, result.totalPages)
+            var ready = SearchLoad.Ready(result.items, result.page, result.totalPages, query = trimmed)
+            // Apple's `VeyraSearchService` + `VeyraSearchTypo`: een tikfout geeft bij TMDB niets of
+            // een handvol titels waar je woorden niet in staan. Zoek dan de varianten en verbeter.
+            if (SearchTypo.looksWrong(result.items.map { it.title }, trimmed)) {
+                val variants = SearchTypo.variants(trimmed)
+                if (variants.isNotEmpty()) {
+                    val known = coroutineScope {
+                        variants.map { variant ->
+                            async { runCatching { client.searchPage(variant, 1).items }.getOrDefault(emptyList()) }
+                        }.awaitAll()
+                    }.flatten().flatMap { item -> listOf(item.title) }
+                        .map { SearchTypo.Known(it) }
+                    val better = SearchTypo.correction(trimmed, known)
+                    if (better != null) {
+                        val found = runCatching { client.searchPage(better, 1) }.getOrNull()
+                        if (found != null && found.items.isNotEmpty()) {
+                            ready = SearchLoad.Ready(
+                                items = found.items,
+                                page = found.page,
+                                totalPages = found.totalPages,
+                                query = better,
+                                correctedQuery = better,
+                            )
+                        }
+                    }
+                }
+            }
+            ready
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -130,7 +165,7 @@ fun SearchScreen(
             state = current.copy(loadingMore = true)
             scope.launch {
                 try {
-                    val next = client.searchPage(trimmed, current.page + 1)
+                    val next = client.searchPage(current.query.ifEmpty { trimmed }, current.page + 1)
                     val latest = state as? SearchLoad.Ready ?: current
                     state = latest.copy(
                         items = (latest.items + next.items).distinctBy { it.key },
@@ -215,6 +250,15 @@ fun SearchScreen(
                         fontSize = 14.sp,
                     )
                 } else {
+                    // Apple's `correctedQuery`: laat zien waarop echt gezocht is.
+                    if (current.correctedQuery != null) {
+                        Text(
+                            text = "Gezocht op “${current.correctedQuery}”.",
+                            color = VeyraColors.secondary,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     val movieCount = SearchLogic.movieCount(visible)
                     val seriesCount = SearchLogic.seriesCount(visible)
                     val selectedKind = SearchKind.resolved(kind, movieCount, seriesCount)
