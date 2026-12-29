@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.personal.NowExploration
 import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.CatalogLanguageFilter
@@ -931,6 +932,35 @@ fun SettingsScreen(
                                     onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
                                 )
                             }
+                            Spacer(Modifier.height(12.dp))
+                            // "Verkennen" (Apple: `VeyraNowSettingsView.behaviourSections` > `explorationRow`):
+                            // scherpt de genres van "Verras me" aan (vertrouwd) of vlakt ze af (verrassend).
+                            Text(
+                                text = "Verkennen",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NowExploration.options.forEachIndexed { index, (level, label) ->
+                                    if (index > 0) Spacer(Modifier.width(8.dp))
+                                    VeyraChip(
+                                        text = label,
+                                        selected = NowExploration.level(settings.exploration) == level,
+                                        onClick = { onSave(settings.copy(exploration = level)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Hoeveel nieuws Verras me tussendoor probeert: vertrouwd scherpt je voorkeuren aan, verrassend vlakt ze af.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
                             Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

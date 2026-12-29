@@ -60,6 +60,7 @@ import com.veyra.windows.data.ask.SurpriseRecommendation
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseSuggestion
 import com.veyra.windows.data.ask.SurpriseTasteStore
+import com.veyra.windows.data.personal.NowExploration
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.WatchHistoryStore
@@ -105,6 +106,8 @@ fun SurpriseScreen(
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
     privacy: PrivacyGate? = null,
+    /** "Verkennen" onder Home > Veyra Now (Apple: `VeyraNowSettings.explorationSharpness`). */
+    explorationLevel: Int = NowExploration.BALANCED,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -141,6 +144,7 @@ fun SurpriseScreen(
             isWatched = { item -> NowLogic.isSeen(item, source.seen) },
             isBlocked = { item -> privacy?.isTitleMarked(item.title) == true || item.key in blocked },
             recentlyShown = shownStore.shown(),
+            explorationLevel = explorationLevel,
         )
 
     LaunchedEffect(client, reloadToken, version, privacyLocked, privacyState) {

@@ -151,6 +151,11 @@ data class AppSettings(
      * slugs). Leeg = nog geen keuze.
      */
     val tasteGenres: List<String> = emptyList(),
+    /**
+     * "Verkennen" (Apple: `VeyraNowSettings.exploration`): 0 = vertrouwd, 1 = gebalanceerd (standaard),
+     * 2 = verrassend. Scherpt de genregewichten van "Verras me" aan of vlakt ze af.
+     */
+    val exploration: Int = 1,
     /** "Sport en jouw teams" (Apple: `showSport`). */
     val showNowSport: Boolean = true,
     /** "Nieuw op je zenders" (Apple: `showNewOnChannels`, dekt beide zenderrijen). */

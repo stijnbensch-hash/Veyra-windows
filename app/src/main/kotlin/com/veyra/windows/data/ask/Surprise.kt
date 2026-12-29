@@ -2,6 +2,7 @@ package com.veyra.windows.data.ask
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.NowExploration
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -195,6 +196,7 @@ object Surprise {
         isBlocked: (CatalogItem) -> Boolean = { false },
         recentlyShown: Map<String, Long> = emptyMap(),
         now: Long = System.currentTimeMillis(),
+        explorationLevel: Int = NowExploration.BALANCED,
         random: Random = Random.Default,
     ): SurprisePlan {
         val byKey = LinkedHashMap<String, CatalogItem>()
@@ -226,7 +228,7 @@ object Surprise {
 
         // Een titel die je al zag of privé markeerde komt hier nooit in.
         val blocked = byKey.filter { (_, item) -> isWatched(item) || isBlocked(item) }.keys.toSet()
-        val sharpened = genreWeights.mapValues { max(0.0001, it.value) }
+        val sharpened = NowExploration.sharpen(genreWeights, explorationLevel)
         val picked = SurprisePicker.pickList(
             candidates = candidates,
             count = count,

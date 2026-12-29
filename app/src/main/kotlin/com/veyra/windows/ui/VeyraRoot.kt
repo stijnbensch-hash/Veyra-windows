@@ -1311,6 +1311,7 @@ fun VeyraRoot(
                                     onOpenSettings = openSettings,
                                     onClose = { goBack() },
                                     privacy = privacyGate,
+                                    explorationLevel = settings.exploration,
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
