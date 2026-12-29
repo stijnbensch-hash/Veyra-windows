@@ -2,6 +2,7 @@ package com.veyra.windows.data.home
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.ExposureKeys
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.TasteRegions
 import com.veyra.windows.data.search.SearchRanking
@@ -27,6 +28,8 @@ object TasteRailRule {
     const val RELATED_WEIGHT = 0.5
     const val REGION_BOOST = 0.45
     const val PRIOR_MINIMUM_SAMPLES = 5
+    /** Meer dan dit aantal titels in de vaste kop roteert niet mee (Apple: `min(6, max(1, limit / 3))`). */
+    const val ROTATION_PINNED_MAX = 6
 
     /**
      * De dominante regio van je smaak vergeleken met één kandidaat. Een kandidaat met een expliciet
@@ -115,6 +118,45 @@ object TasteRailRule {
             known * POPULARITY_WEIGHT +
             related -
             max(0.0, exposurePenalty)
+    }
+
+    /**
+     * Laat de staart van een gerangschikte rij per tijdvak rouleren; de kop blijft staan
+     * (Apple's `VeyraTasteRail.rotatingSelection`). De kop is [ROTATION_PINNED_MAX] titels, of een
+     * derde van de rij als die kleiner is; alleen de rest komt uit de bredere pool en alles gaat
+     * terug in kwaliteitsorde, zodat de selectie wisselt en "beste eerst" niet. Uitgeputte titels
+     * ([stale]) zakken eerst naar de staart, zodat de vaste kop uit frisse titels bestaat.
+     */
+    fun rotatingSelection(
+        ranked: List<CatalogItem>,
+        limit: Int,
+        bucket: Long,
+        stale: Set<String> = emptySet(),
+    ): List<CatalogItem> {
+        if (limit <= 0) return emptyList()
+        val key: (CatalogItem) -> String = { ExposureKeys.of(it) }
+        val ordered = if (stale.isEmpty()) {
+            ranked
+        } else {
+            ranked.filterNot { key(it) in stale } + ranked.filter { key(it) in stale }
+        }
+        if (ordered.size <= limit) return ordered.take(limit)
+        val pinned = min(ROTATION_PINNED_MAX, max(1, limit / 3))
+        val rotateCount = limit - pinned
+        val rest = ordered.drop(pinned)
+        if (rotateCount <= 0 || rest.size <= rotateCount) return ordered.take(limit)
+
+        // In stappen van drie door de pool, zoals Apple: zo verschuift het venster per tijdvak en
+        // komt dezelfde titel niet meteen weer terug.
+        val start = (((bucket * 3L) % rest.size + rest.size) % rest.size).toInt()
+        val chosen = HashSet<String>()
+        var index = 0
+        while (chosen.size < rotateCount && index < rest.size) {
+            chosen.add(key(rest[(start + index) % rest.size]))
+            index += 1
+        }
+        val pinnedIds = ordered.take(pinned).map(key).toSet()
+        return ordered.filter { key(it) in pinnedIds || key(it) in chosen }.take(limit)
     }
 
     /**

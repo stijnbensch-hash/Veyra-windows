@@ -2,6 +2,7 @@ package com.veyra.windows.data.home
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.ExposureKeys
 import com.veyra.windows.data.personal.TasteRegions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -132,5 +133,44 @@ class TasteRailRuleTest {
         val priors = TasteRailRule.genrePriors(items)
         assertEquals(6.0, priors["action"] ?: 0.0, 1e-9)
         assertFalse("drama" in priors)
+    }
+
+    @Test
+    fun theHeadStaysAndTheTailRotatesPerBucket() {
+        // 18 titels, limit 9: kop = min(6, 9/3) = 3, staart 6 uit de overige 15.
+        val ranked = (1..18).map { item(it) }
+        val first = TasteRailRule.rotatingSelection(ranked, limit = 9, bucket = 0L)
+        val same = TasteRailRule.rotatingSelection(ranked, limit = 9, bucket = 0L)
+        val next = TasteRailRule.rotatingSelection(ranked, limit = 9, bucket = 1L)
+        assertEquals(first.map { it.id }, same.map { it.id })
+        assertEquals(9, first.size)
+        assertEquals(9, next.size)
+        // De kop staat er in beide tijdvakken, in dezelfde volgorde.
+        assertEquals(listOf(1, 2, 3), first.take(3).map { it.id })
+        assertEquals(listOf(1, 2, 3), next.take(3).map { it.id })
+        // Tijdvak 0 pakt 4..9, tijdvak 1 verschuift drie op en pakt 7..12; alles in rangorde.
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9), first.map { it.id })
+        assertEquals(listOf(1, 2, 3, 7, 8, 9, 10, 11, 12), next.map { it.id })
+    }
+
+    @Test
+    fun staleTitlesDropOutOfThePinnedHead() {
+        val ranked = (1..18).map { item(it) }
+        val stale = setOf(ExposureKeys.of(ranked[0]), ExposureKeys.of(ranked[1]))
+        val selected = TasteRailRule.rotatingSelection(ranked, limit = 9, bucket = 0L, stale = stale)
+        assertEquals(9, selected.size)
+        // De eerste twee zakken naar de staart en de kop wordt 3, 4, 5; niemand staat dubbel.
+        assertEquals(listOf(3, 4, 5), selected.take(3).map { it.id })
+        assertFalse(selected.any { it.id == 1 || it.id == 2 })
+        assertEquals(selected.size, selected.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun aShortRowReturnsEverythingWithoutRotating() {
+        val ranked = (1..4).map { item(it) }
+        assertEquals(
+            listOf(1, 2, 3, 4),
+            TasteRailRule.rotatingSelection(ranked, limit = 9, bucket = 7L).map { it.id },
+        )
     }
 }

@@ -852,7 +852,7 @@ fun HomeScreen(
                 val tasteRegion = tasteProfileGenres.firstOrNull()
                     ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
                     .orEmpty()
-                val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
+                val tasteRanked = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
                         weights = daypartTasteWeights,
@@ -865,6 +865,14 @@ fun HomeScreen(
                 } else {
                     emptyList()
                 }
+                // De kop van de rij blijft staan, de staart wisselt per tijdvak van vier uur en
+                // uitgeputte titels zakken naar de staart (Apple's `rotatingSelection`).
+                val taste = TasteRailRule.rotatingSelection(
+                    ranked = tasteRanked,
+                    limit = HomeLogic.TASTE_LIMIT,
+                    bucket = RailLedger.rotationBucket(stamp),
+                    stale = exposure?.current?.stale(stamp).orEmpty(),
+                )
                 // Onthoud wat deze rij voorstelde, met de strategie erbij: de volgende verversing
                 // meet of je er iets van hebt aangezet (Apple's `VeyraRailLedger.record`).
                 if (taste.isNotEmpty()) {
