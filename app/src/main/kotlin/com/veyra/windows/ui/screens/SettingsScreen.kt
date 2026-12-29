@@ -2129,6 +2129,12 @@ fun SettingsScreen(
                             }
                         }
                         Spacer(Modifier.height(14.dp))
+                        // Crashrapporten (Apple: `VeyraCrashCapture`, W872): wat de app bewaarde toen
+                        // hij onverwacht stopte, te lezen, te kopiëren en te wissen.
+                        Card("Crashrapporten") {
+                            CrashReportsContent(optedIn = settings.technicalMeasurements)
+                        }
+                        Spacer(Modifier.height(14.dp))
                         WhatVeyraRemembersSection(
                             favorites = favoritesStore,
                             watchlist = watchlistStore,

@@ -17,6 +17,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.SettingsStore
+import com.veyra.windows.data.diagnostics.CrashReportStore
+import com.veyra.windows.data.diagnostics.CrashReportUploader
+import com.veyra.windows.data.diagnostics.CrashReporter
 import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.updater.SquirrelLifecycle
@@ -33,6 +36,22 @@ fun main(args: Array<String>) {
     // een haakvlag; die handelt de verpakking af, daarna sluit de app netjes af. De eerste start
     // (--squirrel-firstrun) en een gewone start openen gewoon het venster.
     if (SquirrelLifecycle.shouldExit(args)) return
+
+    // Crashrapportage (Apple: `VeyraCrashCapture` + `VeyraCrashUploader`, W872): vang een
+    // onafgevangen uitzondering, bewaar het rapport op deze pc en werk bij de volgende start de
+    // rapporten af die nog niet aankwamen, alleen met de opt-in van de technische metingen aan.
+    CrashReportStore().let { store ->
+        CrashReporter.install(store)
+        Thread({
+            runCatching {
+                val optedIn = SettingsStore().load().technicalMeasurements
+                CrashReportUploader(store).sendPending(optedIn)
+            }
+        }, "veyra-crash-upload").apply {
+            isDaemon = true
+            start()
+        }
+    }
 
     application {
         val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
