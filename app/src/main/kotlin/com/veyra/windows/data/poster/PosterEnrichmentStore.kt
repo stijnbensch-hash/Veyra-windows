@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.mdblist.MdbListClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -65,6 +68,13 @@ object PosterEnrichmentStore {
     private val certifications = mutableStateMapOf<String, String>()
     private val certificationInFlight = mutableSetOf<String>()
 
+    /** Beoordeling van de gekozen bron per "BRON:movie:id"/"BRON:tv:id" (Apple: `alternateRating`). */
+    private val alternateRatings = mutableStateMapOf<String, Double>()
+    private val alternateChecked = mutableSetOf<String>()
+    private val alternateInFlight = mutableSetOf<String>()
+    private var mdbList: MdbListClient? = null
+    private var mdbKeyProvider: (() -> String?)? = null
+
     // Instellingen > Metadata > Posterverrijking (Apple: `PosterEnrichmentDefaults`): de
     // schakelaars en de bron, in snapshot-state zodat elke poster meteen bijtekent.
     var mode by mutableStateOf(com.veyra.windows.data.PosterEnrichmentMode.BetterPosters)
@@ -80,6 +90,9 @@ object PosterEnrichmentStore {
     /** "Leeftijdsclassificatie" (Apple: `posterEnrichment.showAgeRating`, standaard uit). */
     var showAgeRating by mutableStateOf(false)
         private set
+    /** "Beoordelingsbron" voor de posterbadge (Apple: `PosterRatingSource`, standaard TMDB). */
+    var ratingSource by mutableStateOf(PosterRatingSource.TMDB)
+        private set
 
     /** Hoeveel films Veyra Mind al kent voor het digitale-release-teken (Apple's `knownCount`). */
     val knownDigitalCount: Int get() = digitalRecords.size
@@ -91,6 +104,7 @@ object PosterEnrichmentStore {
         showTrending: Boolean,
         showDigitalRelease: Boolean,
         showAgeRating: Boolean = false,
+        ratingSource: PosterRatingSource = PosterRatingSource.TMDB,
     ) {
         this.mode = mode
         this.showGenre = showGenre
@@ -98,6 +112,13 @@ object PosterEnrichmentStore {
         this.showTrending = showTrending
         this.showDigitalRelease = showDigitalRelease
         this.showAgeRating = showAgeRating
+        this.ratingSource = ratingSource
+    }
+
+    /** Koppelt MDBList (de sleutel van de gebruiker) voor de beoordelingsbron op de poster. */
+    fun configureMdbList(keyProvider: (() -> String?)?) {
+        mdbKeyProvider = keyProvider
+        if (keyProvider != null && mdbList == null) mdbList = MdbListClient()
     }
 
     /**
@@ -121,6 +142,9 @@ object PosterEnrichmentStore {
             returningInFlight.clear()
             certifications.clear()
             certificationInFlight.clear()
+            alternateRatings.clear()
+            alternateChecked.clear()
+            alternateInFlight.clear()
             trendingLoadedAt = 0L
             trendingJob = null
         }
@@ -146,6 +170,52 @@ object PosterEnrichmentStore {
         if (id <= 0) return null
         val key = if (kind == MediaKind.Movie) "movie:$id" else "tv:$id"
         return certifications[key]?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * De beoordeling van de gekozen bron (Apple: `PosterEnrichmentDataStore.alternateRating`), uit
+     * MDBList. Null betekent: nog niet geladen of geen waarde; de poster valt dan terug op TMDB.
+     */
+    fun alternateRating(kind: MediaKind, id: Int): Double? {
+        if (id <= 0 || ratingSource == PosterRatingSource.TMDB) return null
+        return alternateRatings[alternateKey(ratingSource, kind, id)]
+    }
+
+    private fun alternateKey(source: PosterRatingSource, kind: MediaKind, id: Int): String =
+        "${source.name}:${if (kind == MediaKind.Movie) "movie" else "tv"}:$id"
+
+    private fun loadAlternateRatingIfNeeded(item: CatalogItem) {
+        val source = ratingSource
+        if (source == PosterRatingSource.TMDB || !showRating || item.id <= 0) return
+        val key = alternateKey(source, item.kind, item.id)
+        if (key in alternateChecked || !alternateInFlight.add(key)) return
+        val apiKey = mdbKeyProvider?.invoke()?.trim()?.takeIf { it.isNotEmpty() }
+        val mdb = mdbList
+        if (apiKey == null || mdb == null) {
+            alternateInFlight.remove(key)
+            return
+        }
+        val isMovie = item.kind == MediaKind.Movie
+        val tmdbId = item.id
+        scope.launch {
+            val scores = withContext(Dispatchers.IO) {
+                runCatching { mdb.scores(apiKey, tmdbId.toLong(), isMovie) }.getOrNull()
+            }
+            alternateInFlight.remove(key)
+            // Alleen een geslaagd antwoord markeren; een storing mag later opnieuw mogen.
+            if (scores != null) {
+                val value = when (source) {
+                    PosterRatingSource.IMDb -> scores.imdb
+                    PosterRatingSource.Tomatometer -> scores.tomatometer?.toDouble()
+                    PosterRatingSource.Metacritic -> scores.metacritic?.toDouble()
+                    PosterRatingSource.Popcornmeter -> scores.popcornmeter?.toDouble()
+                    PosterRatingSource.Letterboxd -> scores.letterboxd
+                    PosterRatingSource.TMDB -> null
+                }
+                if (value != null && value > 0) alternateRatings[key] = value
+                alternateChecked.add(key)
+            }
+        }
     }
 
     private fun loadCertificationIfNeeded(item: CatalogItem) {
@@ -181,6 +251,7 @@ object PosterEnrichmentStore {
             MediaKind.Series -> loadReturningIfNeeded(item.id)
         }
         loadCertificationIfNeeded(item)
+        loadAlternateRatingIfNeeded(item)
     }
 
     private fun loadTrendingIfNeeded() {

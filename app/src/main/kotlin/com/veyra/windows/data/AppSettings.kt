@@ -20,6 +20,34 @@ enum class PosterEnrichmentMode(val label: String) {
     BetterPosters("Better Posters"),
 }
 
+/**
+ * Beoordelingsbron voor de posterbadge (Apple: `PosterRatingSource`). Eén bron per poster, los van
+ * de meerkeuze-toggles voor de detailpagina (`RatingSource`). IMDb, Rotten Tomatoes, Metacritic,
+ * Popcornmeter en Letterboxd komen uit MDBList; zonder waarde valt de badge terug op TMDB.
+ */
+@Serializable
+enum class PosterRatingSource(val label: String) {
+    IMDb("IMDb"),
+    TMDB("TMDB"),
+    Tomatometer("Rotten Tomatoes"),
+    Metacritic("Metacritic"),
+    Popcornmeter("Popcornmeter"),
+    Letterboxd("Letterboxd"),
+    ;
+
+    /** Tekst op de posterbadge, met Nederlandse komma: "★ 7,4", "★ 85%", "★ 85", "★ 4,2/5". */
+    fun badgeText(value: Double): String {
+        val rounded = kotlin.math.round(value * 10).toInt()
+        val decimal = "${rounded / 10},${kotlin.math.abs(rounded % 10)}"
+        return when (this) {
+            Tomatometer, Popcornmeter -> "★ ${kotlin.math.round(value).toInt()}%"
+            Metacritic -> "★ ${kotlin.math.round(value).toInt()}"
+            Letterboxd -> "★ $decimal/5"
+            IMDb, TMDB -> "★ $decimal"
+        }
+    }
+}
+
 /** Tekstgrootte zoals Apple's `GeneralTextSize` (Instellingen > Algemeen). */
 @Serializable
 enum class AppTextSize(val label: String, val scale: Float) {
@@ -149,6 +177,8 @@ data class AppSettings(
     val posterShowGenre: Boolean = true,
     /** Beoordeling in de posterbadge (Apple: `showRatingKey`, standaard aan). */
     val posterShowRating: Boolean = true,
+    /** Beoordelingsbron voor de posterbadge (Apple: `ratingSourceKey`, standaard TMDB). */
+    val posterRatingSource: PosterRatingSource = PosterRatingSource.TMDB,
     /** "Leeftijdsclassificatie" (Apple: `posterEnrichment.showAgeRating`, standaard uit). */
     val posterShowAgeRating: Boolean = false,
     /** Trendlint bovenaan de poster: #N, Trending of Nieuw (Apple: `showTrendLabelsKey`, standaard aan). */

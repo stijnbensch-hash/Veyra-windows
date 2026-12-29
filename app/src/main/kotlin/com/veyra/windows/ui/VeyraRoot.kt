@@ -515,6 +515,7 @@ fun VeyraRoot(
         settings.posterShowTrending,
         settings.posterShowDigitalRelease,
         settings.posterShowAgeRating,
+        settings.posterRatingSource,
     ) {
         PosterEnrichmentStore.configureDisplay(
             mode = settings.posterEnrichmentMode,
@@ -523,7 +524,11 @@ fun VeyraRoot(
             showTrending = settings.posterShowTrending,
             showDigitalRelease = settings.posterShowDigitalRelease,
             showAgeRating = settings.posterShowAgeRating,
+            ratingSource = settings.posterRatingSource,
         )
+    }
+    LaunchedEffect(mdbListController) {
+        PosterEnrichmentStore.configureMdbList { mdbListController.apiKey() }
     }
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null

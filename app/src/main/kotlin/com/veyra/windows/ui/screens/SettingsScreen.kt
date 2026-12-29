@@ -88,6 +88,7 @@ import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.CatalogLanguageFilter
 import com.veyra.windows.data.PosterEnrichmentMode
+import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.TmdbBuildConfig
@@ -628,6 +629,39 @@ fun SettingsScreen(
                                         onClick = { onSave(settings.copy(posterShowDigitalRelease = !settings.posterShowDigitalRelease)) },
                                     )
                                 }
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = "Beoordelingsbron",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                // Apple's `PosterRatingSource`: één bron voor de posterbadge. IMDb,
+                                // Rotten Tomatoes, Metacritic, Popcornmeter en Letterboxd komen uit
+                                // MDBList; zonder waarde valt de badge terug op de TMDB-score.
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    PosterRatingSource.entries.forEach { source ->
+                                        VeyraChip(
+                                            text = source.label,
+                                            selected = settings.posterRatingSource == source,
+                                            onClick = { onSave(settings.copy(posterRatingSource = source)) },
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = if (settings.posterRatingSource == PosterRatingSource.TMDB) {
+                                        "De poster toont de TMDB-score."
+                                    } else {
+                                        "De poster toont de ${settings.posterRatingSource.label}-score uit MDBList; zonder waarde of MDBList-sleutel blijft de TMDB-score staan."
+                                    },
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = "Veyra Mind kent er nu ${PosterEnrichmentStore.knownDigitalCount}",

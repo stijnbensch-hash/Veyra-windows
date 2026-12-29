@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.poster.PosterEnrichmentRules
@@ -94,12 +95,24 @@ fun PosterCard(
     // Instellingen > Metadata > Posterverrijking (Apple: `PosterEnrichmentDefaults`): zonder
     // Better Posters geen badges, en elke schakelaar geldt alleen voor zijn eigen deel.
     val enrichmentOn = PosterEnrichmentStore.mode == com.veyra.windows.data.PosterEnrichmentMode.BetterPosters
+    val showRating = PosterEnrichmentStore.showRating
+    val ratingSource = PosterEnrichmentStore.ratingSource
+    // Beoordelingsbron van de posterbadge (Apple: `VeyraPoster.ratingLabel`): gekozen bron uit
+    // MDBList, en zonder waarde de TMDB-score die al op de titel meegegeven is.
+    val ratingText = if (!enrichmentOn || !showRating) {
+        null
+    } else if (ratingSource == PosterRatingSource.TMDB) {
+        item.rating?.takeIf { it > 0 }?.let { ratingSource.badgeText(it) }
+    } else {
+        PosterEnrichmentStore.alternateRating(item.kind, item.id)?.takeIf { it > 0 }?.let { ratingSource.badgeText(it) }
+            ?: item.rating?.takeIf { it > 0 }?.let { PosterRatingSource.TMDB.badgeText(it) }
+    }
     val enrichment = if (!enrichmentOn) {
         null
     } else {
         listOfNotNull(
             genre?.takeIf { it.isNotBlank() && PosterEnrichmentStore.showGenre },
-            item.rating?.takeIf { it > 0 && PosterEnrichmentStore.showRating }?.let { "★ ${formatRating(it)}" },
+            ratingText,
             PosterEnrichmentStore.certification(item.kind, item.id).takeIf { PosterEnrichmentStore.showAgeRating },
         ).joinToString(" · ").takeIf { it.isNotEmpty() }
     }
@@ -116,7 +129,7 @@ fun PosterCard(
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
     // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
     val showAgeRating = PosterEnrichmentStore.showAgeRating
-    LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn, showAgeRating) {
+    LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn, showAgeRating, showRating, ratingSource) {
         if (enrichmentOn) PosterEnrichmentStore.loadIfNeeded(item)
     }
     val isMovie = item.kind == MediaKind.Movie
