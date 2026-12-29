@@ -193,3 +193,21 @@ object LiveChannelFallback {
         }
     }
 }
+
+/**
+ * Terugkijken is stukgelopen: panelen verschillen in de vorm van het archiefadres (met of zonder
+ * extensie, of het oudere `streaming/timeshift.php`). Elk ander archiefpad krijgt één kans, hetzelfde
+ * pad met een andere query niet (Apple: `VeyraLiveFallbackRule.assessArchive`, 27 december 2026).
+ */
+object LiveArchiveFallback {
+    fun resolve(failed: PlaybackRequest, triedUrls: Set<String>): PlaybackRequest? {
+        val source = failed.source
+        if (!source.id.startsWith("live-catchup-")) return null
+        val alternate = Timeshift.alternates(source.url).firstOrNull { candidate ->
+            candidate != source.url &&
+                candidate !in triedUrls &&
+                LiveFallbackRule.assessArchive(source.url, candidate).isRecovery
+        } ?: return null
+        return failed.copy(source = source.copy(url = alternate))
+    }
+}

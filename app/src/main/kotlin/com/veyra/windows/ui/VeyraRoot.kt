@@ -56,6 +56,7 @@ import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.LiveArchiveFallback
 import com.veyra.windows.data.iptv.LiveChannelFallback
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.kronix.KronixController
@@ -918,21 +919,26 @@ fun VeyraRoot(
                         }
                     },
                     findLiveFallback = { failed, tried ->
-                        val providers = PrivacyFilter.visibleProviders(
-                            iptvStore.state.providers.filter { it.enabled },
-                            privacyGate,
-                        )
-                        LiveChannelFallback.resolveWithMissing(
-                            failed = failed,
-                            triedUrls = tried,
-                            providers = providers,
-                            cachedChannels = { providerId -> iptvRepository.cachedChannels(providerId) },
-                            loadChannels = { provider ->
-                                runCatching { iptvRepository.channels(provider) }.getOrNull()
-                            },
-                            privacy = privacyGate,
-                            persisted = iptvStore.state,
-                        )?.also { next -> playing = next }
+                        val next = if (failed.source.id.startsWith("live-catchup-")) {
+                            LiveArchiveFallback.resolve(failed, tried)
+                        } else {
+                            val providers = PrivacyFilter.visibleProviders(
+                                iptvStore.state.providers.filter { it.enabled },
+                                privacyGate,
+                            )
+                            LiveChannelFallback.resolveWithMissing(
+                                failed = failed,
+                                triedUrls = tried,
+                                providers = providers,
+                                cachedChannels = { providerId -> iptvRepository.cachedChannels(providerId) },
+                                loadChannels = { provider ->
+                                    runCatching { iptvRepository.channels(provider) }.getOrNull()
+                                },
+                                privacy = privacyGate,
+                                persisted = iptvStore.state,
+                            )
+                        }
+                        next?.also { playing = it }
                     },
                     onFinishedWatching = { completed ->
                         // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een

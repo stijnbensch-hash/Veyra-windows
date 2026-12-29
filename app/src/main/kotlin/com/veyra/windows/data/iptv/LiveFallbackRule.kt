@@ -1,5 +1,6 @@
 package com.veyra.windows.data.iptv
 
+import java.net.URI
 import java.text.Normalizer
 import java.util.Locale
 
@@ -83,11 +84,18 @@ object LiveFallbackRule {
 
     /** Archief: een andere timeshift-route is herstel, hetzelfde pad opnieuw niet. */
     fun assessArchive(failedPath: String, candidatePath: String): LiveFallbackVerdict {
-        val failed = failedPath.trim()
-        val candidate = candidatePath.trim()
+        val failed = archivePath(failedPath)
+        val candidate = archivePath(candidatePath)
         if (failed.isEmpty() || candidate.isEmpty()) return LiveFallbackVerdict.NoRecovery("no_identity")
         if (failed == candidate) return LiveFallbackVerdict.NoRecovery("same_archive_route")
         return LiveFallbackVerdict.Recovery(LiveFallbackKind.SameChannel)
+    }
+
+    /** Het pad van een archiefadres zonder host en query: hetzelfde pad met andere query is geen nieuwe weg. */
+    private fun archivePath(value: String): String {
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return ""
+        return runCatching { URI(trimmed).rawPath }.getOrNull()?.trim().orEmpty().ifEmpty { trimmed }
     }
 }
 

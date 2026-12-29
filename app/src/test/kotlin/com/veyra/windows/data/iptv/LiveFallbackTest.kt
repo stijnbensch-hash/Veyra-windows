@@ -414,4 +414,39 @@ class LiveFallbackTest {
             ),
         )
     }
+
+    @Test
+    fun terugkijkenKrijgtEenAndereArchiefvormMaarNietHetzelfdePad() {
+        val first = "http://portal.example.com/timeshift/user/pass/60/2026-12-29:20-00-00/12345.ts"
+        val failed = PlaybackRequest(
+            source = PlayableSource(
+                id = "live-catchup-c1-0",
+                serverId = "iptv-p1",
+                serverName = "Aanbieder A",
+                name = "Journaal",
+                description = "NPO 1 · Terugkijken",
+                url = first,
+                group = "IPTV",
+            ),
+            title = "Journaal",
+            queryTitle = "Journaal",
+            contentId = "live-catchup:c1:0",
+            isLive = true,
+        )
+        val next = LiveArchiveFallback.resolve(failed, setOf(first))
+        assertNotNull(next)
+        assertEquals("http://portal.example.com/timeshift/user/pass/60/2026-12-29:20-00-00/12345", next.source.url)
+        val php = LiveArchiveFallback.resolve(next, setOf(first, next.source.url))
+        assertNotNull(php)
+        assertTrue(php.source.url.endsWith("/streaming/timeshift.php?username=user&password=pass&stream=12345&start=2026-12-29:20-00&duration=60"))
+        assertNull(LiveArchiveFallback.resolve(php, setOf(first, next.source.url, php.source.url)))
+
+        // Hetzelfde pad met een andere query is geen nieuwe route.
+        assertTrue(
+            LiveFallbackRule.assessArchive(
+                "http://portal.example.com/streaming/timeshift.php?username=user&duration=60",
+                "http://portal.example.com/streaming/timeshift.php?username=user&duration=90",
+            ) is LiveFallbackVerdict.NoRecovery,
+        )
+    }
 }
