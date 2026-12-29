@@ -311,6 +311,16 @@ fun VeyraNowScreen(
     // volledige raster (`VeyraContinueWatchingGridView`) vervangt de Now-pagina tot Terug.
     var showAllContinue by remember { mutableStateOf(false) }
     LaunchedEffect(continueRow.isEmpty()) { if (continueRow.isEmpty()) showAllContinue = false }
+    // Apple's `VeyraTitleMenuItems`: een verborgen titel komt via het kaartmenu terug in "Verder kijken"
+    // en "Binnenkort"; andere titels hebben deze knop niet.
+    fun unhideAction(tmdbId: Long?, isMovie: Boolean): (() -> Unit)? {
+        val key = HiddenTitlesStore.key(tmdbId, isMovie) ?: return null
+        if (hiddenTitles?.contains(key) != true) return null
+        return {
+            hiddenTitles.unhide(key)
+            onPersonalChange()
+        }
+    }
     if (showAllContinue) {
         ContinueWatchingGridPage(
             items = continueRow,
@@ -380,6 +390,7 @@ fun VeyraNowScreen(
                     followLabel = followLabel,
                     onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                     onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onUnhide = unhideAction(entry.tmdbId, !entry.isEpisode),
                     onPrivacy = if (canPrivacy) {
                         {
                             val gateNow = privacy
@@ -474,6 +485,8 @@ fun VeyraNowScreen(
                 },
                 onOpenSimilar = onOpenSimilar,
                 onOpenArtwork = onOpenArtwork,
+                hiddenTitles = hiddenTitles,
+                onPersonalChange = onPersonalChange,
                 onHideContinue = { entry ->
                     val key = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
                     if (key != null) {
@@ -554,6 +567,8 @@ private fun NowContent(
     onPrivacyToggle: (CatalogItem) -> Unit,
     onOpenSimilar: ((CatalogItem) -> Unit)?,
     onOpenArtwork: ((CatalogItem) -> Unit)?,
+    hiddenTitles: HiddenTitlesStore?,
+    onPersonalChange: () -> Unit,
     onHideContinue: (WatchProgressEntry) -> Unit,
     onHideUpcoming: (NowReminder) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
@@ -562,6 +577,16 @@ private fun NowContent(
     onQueueMove: (String, Int) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
 ) {
+    // Apple's `VeyraTitleMenuItems`: een verborgen titel komt via het kaartmenu terug in "Verder kijken"
+    // en "Binnenkort"; andere titels hebben deze knop niet.
+    fun unhideAction(tmdbId: Long?, isMovie: Boolean): (() -> Unit)? {
+        val key = HiddenTitlesStore.key(tmdbId, isMovie) ?: return null
+        if (hiddenTitles?.contains(key) != true) return null
+        return {
+            hiddenTitles.unhide(key)
+            onPersonalChange()
+        }
+    }
     // Volgorde van Apple's Now-pagina (`VeyraNowGroup.allCases`): "VERDER KIJKEN", dan de rij en
     // aanbevelingen ("VOOR JOU"), dan "BINNENKORT" (de dagblokken van later). Elke groep heeft
     // Apple's kop: witte titel in hoofdletters met 2 punten spatiëring, een cyaan tellercapsule en
@@ -648,6 +673,7 @@ private fun NowContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onUnhide = unhideAction(entry.tmdbId, !entry.isEpisode),
                                 onPrivacy = if (canPrivacy) {
                                     { onPrivacyToggle(menuItem) }
                                 } else {
@@ -697,6 +723,7 @@ private fun NowContent(
                                 onMoveDown = { onQueueMove(entry.id, 1) },
                                 canMoveDown = index < queue.lastIndex,
                                 onRemove = { onQueueRemove(entry.id) },
+                                onUnhide = unhideAction(entry.tmdbId, entry.isMovie),
                             ) {
                                 WideCard(
                                     artUrl = entry.backdropUrl,
@@ -769,6 +796,7 @@ private fun NowContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onUnhide = unhideAction(item.id.toLong().takeIf { it > 0 }, item.kind == com.veyra.windows.data.MediaKind.Movie),
                                 onPrivacy = if (canPrivacy) {
                                     { onPrivacyToggle(item) }
                                 } else {
@@ -807,6 +835,8 @@ private fun NowContent(
                 onPrivacyToggle = onPrivacyToggle,
                 onOpenSimilar = onOpenSimilar,
                 onOpenArtwork = onOpenArtwork,
+                hiddenTitles = hiddenTitles,
+                onPersonalChange = onPersonalChange,
             )
         }
         // Apple's Now-pagina kent onderaan de rijen geen smaakkaart: de smaak zit in de
@@ -926,7 +956,19 @@ private fun TimelineDay(
     onPrivacyToggle: (CatalogItem) -> Unit,
     onOpenSimilar: ((CatalogItem) -> Unit)?,
     onOpenArtwork: ((CatalogItem) -> Unit)?,
+    hiddenTitles: HiddenTitlesStore?,
+    onPersonalChange: () -> Unit,
 ) {
+    // Apple's `VeyraTitleMenuItems`: een verborgen titel komt via het kaartmenu terug in "Verder kijken"
+    // en "Binnenkort"; andere titels hebben deze knop niet.
+    fun unhideAction(tmdbId: Long?, isMovie: Boolean): (() -> Unit)? {
+        val key = HiddenTitlesStore.key(tmdbId, isMovie) ?: return null
+        if (hiddenTitles?.contains(key) != true) return null
+        return {
+            hiddenTitles.unhide(key)
+            onPersonalChange()
+        }
+    }
     val now = rememberCurrentTime()
     val nowMillis = now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -983,6 +1025,7 @@ private fun TimelineDay(
                     followLabel = followLabel,
                     onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                     onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onUnhide = unhideAction(reminder.tmdbId, reminder.isMovie),
                     onPrivacy = if (canPrivacy) {
                         { onPrivacyToggle(menuItem) }
                     } else {

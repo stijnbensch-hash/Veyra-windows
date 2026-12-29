@@ -7,7 +7,8 @@ import com.veyra.windows.data.CatalogItem
  * De acties van Apple's `VeyraTitleMenuItems` (`Shared/Components/VeyraTitleMenu.swift`) en
  * `traktMarkWatchedMenu` (`Shared/Components/VeyraWatchedBadge.swift`) op een kaart in een raster
  * (Kijklijst, Films, Series): dezelfde oordelen, rij- en volgacties, "Vergelijkbaar", "Ander beeld",
- * "Maak privé" en, uit `traktMarkWatchedMenu`, "Voortgang resetten" en "Markeer als (niet) bekeken"
+ * "Weer tonen in Verder kijken" (alleen voor een verborgen titel), "Maak privé" en, uit
+ * `traktMarkWatchedMenu`, "Voortgang resetten" en "Markeer als (niet) bekeken"
  * als op Home en Veyra Now. Eén object in plaats van tien losse callbacks, zodat elk raster
  * hetzelfde menu krijgt; een `null`-actie laat de knop weg.
  */
@@ -20,6 +21,10 @@ data class CardTitleMenu(
     val followLabel: (CatalogItem) -> String = { "Volg deze serie" },
     val onOpenSimilar: ((CatalogItem) -> Unit)? = null,
     val onOpenArtwork: ((CatalogItem) -> Unit)? = null,
+    /** "Weer tonen in Verder kijken" (Apple: `VeyraTitleMenuItems`): alleen voor een verborgen titel. */
+    val onUnhide: ((CatalogItem) -> Unit)? = null,
+    /** Apple's `VeyraHiddenTitles.isHidden(tmdbID:isMovie:)`: een verborgen film of serie. */
+    val canUnhide: (CatalogItem) -> Boolean = { false },
     val onTogglePrivacy: ((CatalogItem) -> Unit)? = null,
     val privacyLabel: (CatalogItem) -> String = { "Maak privé" },
     val onToggleWatched: ((CatalogItem) -> Unit)? = null,
@@ -46,6 +51,9 @@ fun CardTitleMenuHost(
     val toggleWatched: (() -> Unit)? = menu?.onToggleWatched
         ?.takeIf { menu.canToggleWatched(item) }
         ?.let { callback -> { callback(item) } }
+    val unhide: (() -> Unit)? = menu?.onUnhide
+        ?.takeIf { menu.canUnhide(item) }
+        ?.let { callback -> { callback(item) } }
     HomeCardMenu(
         onInterested = menu?.onInterested?.let { callback -> { callback(item) } },
         onDismiss = menu?.onNotInterested?.let { callback -> { callback(item) } },
@@ -55,6 +63,7 @@ fun CardTitleMenuHost(
         followLabel = menu?.followLabel?.invoke(item) ?: "Volg deze serie",
         onSimilar = menu?.onOpenSimilar?.let { callback -> { callback(item) } },
         onArtwork = menu?.onOpenArtwork?.let { callback -> { callback(item) } },
+        onUnhide = unhide,
         onPrivacy = menu?.onTogglePrivacy?.let { callback -> { callback(item) } },
         privacyLabel = menu?.privacyLabel?.invoke(item) ?: "Maak privé",
         onDelete = onDelete?.let { callback -> { callback() } },

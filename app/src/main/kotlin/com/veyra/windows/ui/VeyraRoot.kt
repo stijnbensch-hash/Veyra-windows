@@ -1125,6 +1125,24 @@ fun VeyraRoot(
                             followLabel = cardMenuFollowLabel,
                             onOpenSimilar = { item -> cardSimilarLoading = item },
                             onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
+                            // Apple's `VeyraTitleMenuItems`: een titel die in Verder kijken of Binnenkort
+                            // verborgen is, komt hier terug (op dit toestel).
+                            onUnhide = { item ->
+                                val key = HiddenTitlesStore.key(
+                                    item.id.toLong().takeIf { it > 0 },
+                                    item.kind == MediaKind.Movie,
+                                )
+                                if (key != null) hiddenTitlesStore.unhide(key)
+                                personalChanged()
+                            },
+                            canUnhide = { item ->
+                                hiddenTitlesStore.contains(
+                                    HiddenTitlesStore.key(
+                                        item.id.toLong().takeIf { it > 0 },
+                                        item.kind == MediaKind.Movie,
+                                    ),
+                                )
+                            },
                             onTogglePrivacy = cardMenuTogglePrivacy,
                             privacyLabel = cardMenuPrivacyLabel,
                             onToggleWatched = cardMenuToggleWatched,

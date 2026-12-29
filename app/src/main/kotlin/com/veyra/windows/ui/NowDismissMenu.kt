@@ -36,8 +36,8 @@ fun NowDismissMenu(
  * "Herinner mij · <titel>" op Binnenkort, "Verwijder uit Verder kijken" (verbergt de titel in
  * `VeyraHiddenTitles`), "Interessant" / "Niet interessant" en "Vandaag niet tonen", en de
  * titelacties "Zet in mijn rij" / "Haal uit mijn rij", "Volg deze film/serie" / "Niet meer
- * volgen", "Vergelijkbaar", "Ander beeld" en "Maak privé" / "Niet meer privé". Zonder acties
- * doet het menu niets.
+ * volgen", "Vergelijkbaar", "Ander beeld", "Weer tonen in Verder kijken" (alleen voor een
+ * verborgen titel) en "Maak privé" / "Niet meer privé". Zonder acties doet het menu niets.
  */
 @Composable
 fun HomeCardMenu(
@@ -55,6 +55,8 @@ fun HomeCardMenu(
     onSimilar: (() -> Unit)? = null,
     /** "Ander beeld" (Apple: `VeyraTitleMenuItems`): kies een andere achtergrond of poster. */
     onArtwork: (() -> Unit)? = null,
+    /** "Weer tonen in Verder kijken" (Apple: `VeyraTitleMenuItems`), alleen als de titel verborgen is. */
+    onUnhide: (() -> Unit)? = null,
     /** "Maak privé" / "Niet meer privé" (Apple: `VeyraTitleMenuItems`, alleen met pincode). */
     onPrivacy: (() -> Unit)? = null,
     privacyLabel: String = "Maak privé",
@@ -99,6 +101,7 @@ fun HomeCardMenu(
                 onFollow?.let { add(ContextMenuItem(followLabel, it)) }
                 onSimilar?.let { add(ContextMenuItem("Vergelijkbaar", it)) }
                 onArtwork?.let { add(ContextMenuItem("Ander beeld", it)) }
+                onUnhide?.let { add(ContextMenuItem("Weer tonen in Verder kijken", it)) }
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
                 onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
                 onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
@@ -112,7 +115,7 @@ fun HomeCardMenu(
         enabled = onMoveUp != null || onMoveDown != null || onRemove != null ||
             onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
-            onSimilar != null || onArtwork != null || onPrivacy != null ||
+            onSimilar != null || onArtwork != null || onUnhide != null || onPrivacy != null ||
             onWatchlist != null || onDelete != null || onResetProgress != null || onWatched != null ||
             onShowAll != null || onEditRow != null,
     ) {

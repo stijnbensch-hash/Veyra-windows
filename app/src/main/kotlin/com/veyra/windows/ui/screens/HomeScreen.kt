@@ -1743,6 +1743,16 @@ private fun HomeContent(
             onPersonalChange()
         }
     }
+    // Apple's `VeyraTitleMenuItems`: een verborgen titel komt via het kaartmenu terug in "Verder kijken"
+    // en "Binnenkort"; andere titels hebben deze knop niet.
+    fun unhideMenuAction(tmdbId: Long?, isMovie: Boolean): (() -> Unit)? {
+        val key = HiddenTitlesStore.key(tmdbId, isMovie) ?: return null
+        if (hiddenTitles?.contains(key) != true) return null
+        return {
+            hiddenTitles.unhide(key)
+            onPersonalChange()
+        }
+    }
     if (showAllContinue) {
         ContinueWatchingGridPage(
             items = continueWatching.map { entry ->
@@ -1786,6 +1796,7 @@ private fun HomeContent(
                     followLabel = followLabel,
                     onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                     onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onUnhide = unhideMenuAction(entry.tmdbId, !entry.isEpisode),
                     onPrivacy = privacyAction,
                     privacyLabel = privacyLabel,
                 ) { card() }
@@ -1969,6 +1980,7 @@ private fun HomeContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onUnhide = unhideMenuAction(entry.tmdbId, !entry.isEpisode),
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                                 onEditRow = rowEditAction(HomeRow.Continue),
@@ -2113,6 +2125,7 @@ private fun HomeContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onUnhide = unhideMenuAction(reminder.tmdbId, reminder.isMovie),
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                                 onEditRow = rowEditAction(HomeRow.Upcoming),
@@ -2182,6 +2195,7 @@ private fun HomeContent(
                                 onMoveDown = { onQueueMove(entry.id, 1) },
                                 canMoveDown = index < queue.lastIndex,
                                 onRemove = { onQueueRemove(entry.id) },
+                                onUnhide = unhideMenuAction(entry.tmdbId, entry.isMovie),
                             ) {
                                 WideCard(
                                     artUrl = entry.backdropUrl,
@@ -2271,6 +2285,7 @@ private fun HomeContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
                                 onEditRow = rowEditAction(HomeRow.Recommended),
@@ -2306,6 +2321,7 @@ private fun HomeContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
                                 onEditRow = rowEditAction(HomeRow.MoreLike),
@@ -2350,6 +2366,7 @@ private fun HomeContent(
                                 followLabel = followLabel,
                                 onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
                                 onEditRow = rowEditAction(HomeRow.Taste),
@@ -2601,6 +2618,7 @@ private fun HomeContent(
                                     }
                                 },
                                 followLabel = "Niet meer volgen",
+                                onUnhide = unhideMenuAction(card.entry.tmdbId, false),
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -2731,6 +2749,7 @@ private fun HomeContent(
                             HomeCardMenu(
                                 onRemove = onRemoveFromWatchlist?.let { remove -> { remove(item) } },
                                 removeLabel = "Verwijderen van kijklijst",
+                                onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
                                 onEditRow = rowEditAction(HomeRow.Watchlist),
                             ) {
                                 PosterCard(
@@ -2770,6 +2789,7 @@ private fun HomeContent(
                                     } else {
                                         "Zet in kijklijst"
                                     },
+                                    onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
                                     onDelete = { scope.launch { social?.hideSharedItem(shared) } },
                                     onEditRow = rowEditAction(HomeRow.Shared),
                                 ) {
