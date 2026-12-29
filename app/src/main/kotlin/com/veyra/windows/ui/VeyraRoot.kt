@@ -1754,6 +1754,7 @@ fun VeyraRoot(
                                     sportsStore = sportsStore,
                                     sportsTeamDirectory = sportsTeamDirectory,
                                     sportsDb = sportsDbClient,
+                                    espnClient = espnClient,
                                     backupManager = backupManager,
                                     personalVersion = personalVersion,
                                     onPersonalChange = personalChanged,

@@ -613,6 +613,13 @@ class TmdbClient(
     /** De taal-loze beelden (`/images?include_image_language=null`) per titel, voor tekstloze posters en achtergronden. */
     private val textlessImagesCache = HashMap<String, TmdbImagesDto?>()
 
+    /** "Cache legen" (Apple: `AppCacheManager.clearAll`): de onthouden logo's, taal-loze beelden en landenlijst weg. */
+    fun clearCaches() {
+        synchronized(logoCache) { logoCache.clear() }
+        synchronized(textlessImagesCache) { textlessImagesCache.clear() }
+        countryCache = null
+    }
+
     /** De taalfilter op cataloguslijsten (Apple: `TMDBCatalogLanguageFilter.allows`). */
     private fun List<CatalogItem>.languageFiltered(): List<CatalogItem> =
         filter { CatalogLanguageRule.allows(it.originalLanguage, catalogLanguages) }

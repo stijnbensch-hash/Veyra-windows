@@ -124,6 +124,7 @@ import com.veyra.windows.data.settings.RatingSource
 import com.veyra.windows.data.settings.SettingsSearch
 import com.veyra.windows.data.settings.SettingsSearchEntry
 import com.veyra.windows.data.shortcuts.VeyraShortcut
+import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.data.sports.SportsTeamDirectory
 import com.veyra.windows.data.sports.TheSportsDbClient
@@ -166,6 +167,8 @@ fun SettingsScreen(
     sportsStore: SportsStore,
     sportsTeamDirectory: SportsTeamDirectory,
     sportsDb: TheSportsDbClient,
+    /** ESPN-client met standen, ranglijsten en nieuws in het geheugen, voor "Cache legen". */
+    espnClient: EspnSportsClient? = null,
     backupManager: PersonalBackupManager,
     personalVersion: Int,
     onPersonalChange: () -> Unit,
@@ -1910,16 +1913,19 @@ fun SettingsScreen(
                     SettingsPage.Data -> {
                         Card("Cache") {
                             Text(
-                                text = "Veyra bewaart posters en achtergronden in het geheugen zolang de app open is. Wissen haalt alleen die beelden weg; ze worden opnieuw geladen zodra ze weer in beeld komen.",
+                                text = "Wist de beelden in het geheugen, de zenderlijst en de gids, en de onthouden sport- en metadatacaches. Ze worden opnieuw geladen zodra ze weer nodig zijn.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
                             Spacer(Modifier.height(12.dp))
                             VeyraButton(
-                                text = "Afbeeldingscache wissen",
+                                text = "Cache legen",
                                 onClick = {
                                     ImageStore.clearMemory()
-                                    cacheMessage = "Afbeeldingscache gewist."
+                                    iptvRepository.clear()
+                                    client.clearCaches()
+                                    espnClient?.clearCaches()
+                                    cacheMessage = "Cache gewist. Afbeeldingen, zenderlijst en gids worden opnieuw geladen."
                                 },
                             )
                             cacheMessage?.let { text ->

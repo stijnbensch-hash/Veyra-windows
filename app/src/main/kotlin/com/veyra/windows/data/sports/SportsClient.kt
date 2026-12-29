@@ -36,6 +36,16 @@ class EspnSportsClient(
     private val newsCache = HashMap<String, CacheEntry<List<SportsNewsItem>>>()
     private val ttlMillis = 600_000L
 
+    /** "Cache legen" (Apple: `AppCacheManager.clearAll` → `SportEventStore.clear`): standen, ranglijsten en nieuws weg. */
+    fun clearCaches() {
+        synchronized(lock) {
+            standingsCache.clear()
+            rankingsCache.clear()
+            pollRanksCache.clear()
+            newsCache.clear()
+        }
+    }
+
     /**
      * Wedstrijden van één dag. ESPN groepeert scoreboards naar Amerikaanse oostkustdagen, dus we
      * vragen de oostkustdagen op die de lokale dag overlappen en filteren daarna op de lokale dag.
