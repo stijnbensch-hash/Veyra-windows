@@ -26,7 +26,6 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.veyra.windows.theme.VeyraFrame
-import com.veyra.windows.ui.VeyraIconButton
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,10 +67,8 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -405,11 +401,8 @@ fun VeyraNowScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VeyraIconButton(
-                icon = Icons.Filled.Refresh,
-                contentDescription = "Vernieuwen",
-                onClick = { attempt += 1 },
-            )
+            // Apple's Now-pagina (`VeyraNowScreen.header`): links geen vernieuwknop; de datumregel
+            // staat rechtsboven, met 56 punten ruimte voor de sluitknop. De pagina laadt zelf.
             Spacer(Modifier.weight(1f))
             ClockPill(now = clockNow, modifier = Modifier.padding(end = 56.dp))
         }
@@ -813,11 +806,9 @@ private fun NowContent(
                 onOpenArtwork = onOpenArtwork,
             )
         }
-        if (!state.taste.isEmpty || state.taste.summary.isNotBlank()) {
-            item(key = "taste") {
-                TasteCard(state.taste)
-            }
-        }
+        // Apple's Now-pagina kent onderaan de rijen geen smaakkaart: de smaak zit in de
+        // aanbevelingen ("Omdat je X keek") en in Instellingen > Veyra Now. De smaakkaart was
+        // een Windows-toevoeging en is weg.
     }
 }
 
@@ -914,74 +905,6 @@ private fun nowDayLabel(day: NowTimelineDay): String {
         today -> "Vandaag"
         today.plusDays(1) -> "Morgen"
         else -> DateTimeFormatter.ofPattern("EEE d MMM", Locale.forLanguageTag("nl-NL")).format(date)
-    }
-}
-
-@Composable
-private fun TasteCard(taste: NowTaste) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 760.dp)
-            .veyraCard(radius = 18.dp)
-            .padding(18.dp),
-    ) {
-        Text(
-            text = "JOUW SMAAK",
-            color = VeyraColors.cyan,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.4.sp,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = taste.summary,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        if (!taste.isEmpty) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                taste.chosenGenres.forEach { slug ->
-                    VeyraChip(text = com.veyra.windows.data.personal.TasteChoices.label(slug), onClick = {})
-                }
-                // Uit "welke van deze twee?" (Apple: `VeyraPairwiseTasteStore.preferredGenres`), zolang je
-                // geen eigen genres koos; de gekozen en de geleerde genres staan anders dubbel.
-                if (taste.chosenGenres.isEmpty()) {
-                    taste.pairwiseGenres.forEach { slug ->
-                        VeyraChip(text = com.veyra.windows.data.personal.TasteChoices.label(slug), onClick = {})
-                    }
-                }
-                if (taste.favoriteCount > 0) {
-                    VeyraChip(text = if (taste.favoriteCount == 1) "1 favoriet" else "${taste.favoriteCount} favorieten", onClick = {})
-                }
-                if (taste.ratedCount > 0) {
-                    VeyraChip(
-                        text = if (taste.lovedCount > 0) "${taste.ratedCount} cijfers · ${taste.lovedCount} top" else "${taste.ratedCount} cijfers",
-                        onClick = {},
-                    )
-                }
-                if (taste.watchEventCount > 0) {
-                    VeyraChip(
-                        text = when {
-                            taste.watchedSeries > 0 && taste.watchedMovies > 0 -> "${taste.watchedSeries} series · ${taste.watchedMovies} films"
-                            taste.watchedSeries > 0 -> "${taste.watchedSeries} series bekeken"
-                            else -> "${taste.watchedMovies} films bekeken"
-                        },
-                        onClick = {},
-                    )
-                }
-            }
-            taste.topSeries.firstOrNull()?.let { (name, count) ->
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Meest bekeken: $name ($count)",
-                    color = VeyraColors.secondary,
-                    fontSize = 13.sp,
-                )
-            }
-        }
     }
 }
 
