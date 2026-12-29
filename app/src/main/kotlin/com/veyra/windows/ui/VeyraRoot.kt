@@ -1342,6 +1342,55 @@ fun VeyraRoot(
                                     },
                                     onOpenSimilar = { item -> cardSimilarLoading = item },
                                     onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
+                                    // Apple's `VeyraTitleMenuItems` op een favorietkaart: de oordelen
+                                    // wisselen dezelfde weggetik-lijst als Home (`dismissNowSetting` /
+                                    // `restoreNowSetting`), "Mijn rij" deelt `now-queue.json` en volgen
+                                    // deelt het kijkgeheugen met Home.
+                                    onInterested = { item -> restoreNowSetting(NowDismissals.id(item)) },
+                                    onNotInterested = { item -> dismissNowSetting(NowDismissals.id(item), false) },
+                                    onToggleQueue = { item ->
+                                        nowQueueStore.toggle(
+                                            title = item.title,
+                                            detail = null,
+                                            tmdbId = item.id.toLong().takeIf { it > 0 },
+                                            isMovie = item.kind == MediaKind.Movie,
+                                            backdropUrl = item.cardUrl(780),
+                                            logoUrl = ClearLogoStore.cached(item.kind, item.id),
+                                        )
+                                        personalChanged()
+                                    },
+                                    queueLabel = { item ->
+                                        val id = NowQueueStore.key(
+                                            item.id.toLong().takeIf { it > 0 },
+                                            item.kind == MediaKind.Movie,
+                                            item.title,
+                                        )
+                                        if (nowQueueStore.contains(id)) "Haal uit mijn rij" else "Zet in mijn rij"
+                                    },
+                                    onToggleFollow = if (settings.useWatchMemory) {
+                                        { item ->
+                                            if (watchMemoryStore.isFollowing(item.title)) {
+                                                watchMemoryStore.unfollow(item.title)
+                                            } else {
+                                                watchMemoryStore.follow(
+                                                    item.title,
+                                                    if (item.kind == MediaKind.Movie) "movie" else "series",
+                                                    item.id.toLong().takeIf { it > 0 },
+                                                )
+                                            }
+                                            personalChanged()
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    followLabel = { item ->
+                                        when {
+                                            watchMemoryStore.isFollowing(item.title) -> "Niet meer volgen"
+                                            item.kind == MediaKind.Movie -> "Volg deze film"
+                                            else -> "Volg deze serie"
+                                        }
+                                    },
+                                    onPersonalChange = personalChanged,
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
