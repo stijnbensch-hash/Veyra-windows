@@ -1,6 +1,7 @@
 package com.veyra.windows.data.home
 
 import com.veyra.windows.data.personal.WatchEvent
+import com.veyra.windows.data.trakt.TraktTitle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -98,5 +99,49 @@ class TasteSeedsTest {
         val recent = TasteSeeds.seeds(signals, strategy = RailStrategy.RECENT, coWatch = matrix)
         assertEquals(2.0, recent.single().weight, 1e-9)
         assertTrue(clustered.single().weight > recent.single().weight)
+    }
+
+    @Test
+    fun aHighTraktRatingOutsideYourHistoryJoinsAsALighterSeed() {
+        val signals = listOf(TasteSignal("tmdb:movie:1", 1, true, "Een", 4.0, 1, now))
+        val trakt = listOf(
+            TraktTitle(kind = "movie", title = "Trakt film", year = 2020, tmdbId = 7L, rating = 9),
+            TraktTitle(kind = "show", title = "Trakt serie", year = 2021, tmdbId = 8L, rating = 10),
+            TraktTitle(kind = "movie", title = "Matige film", year = 2022, tmdbId = 9L, rating = 8),
+            TraktTitle(kind = "episode", title = "Afl 1", year = 2020, tmdbId = 10L, rating = 10),
+            // Je eigen cijfer in Veyra gaat voor, ook als Trakt hoger is.
+            TraktTitle(kind = "movie", title = "Eigen oordeel", year = 2020, tmdbId = 11L, rating = 10),
+        )
+        val seeds = TasteSeeds.seeds(
+            signals = signals,
+            ratings = mapOf("movie:11" to 6),
+            strategy = RailStrategy.RECENT,
+            traktRatings = trakt,
+        )
+        assertEquals(listOf("tmdb:movie:1", "tmdb:movie:7", "tmdb:tv:8"), seeds.map { it.contentId })
+        // Het lokale zaadje weegt 4,0; de Trakt-zaadjes de helft daarvan.
+        assertEquals(2.0, seeds[1].weight, 1e-9)
+        assertEquals("Trakt film", seeds[1].title)
+        assertTrue(seeds.none { it.contentId == "tmdb:movie:9" || it.contentId == "tmdb:tv:10" || it.contentId == "tmdb:movie:11" })
+    }
+
+    @Test
+    fun traktSeedsDoNotDuplicateATitleAlreadyInYourHistoryOrExceedTheLimit() {
+        val signals = listOf(TasteSignal("tmdb:tv:100", 100, false, "Serie", 2.0, 1, now))
+        val trakt = listOf(
+            TraktTitle(kind = "show", title = "Serie", year = 2020, tmdbId = 100L, rating = 10),
+            TraktTitle(kind = "movie", title = "Film A", year = 2021, tmdbId = 101L, rating = 10),
+            TraktTitle(kind = "movie", title = "Film B", year = 2022, tmdbId = 102L, rating = 9),
+            TraktTitle(kind = "movie", title = "Film C", year = 2023, tmdbId = 103L, rating = 9),
+        )
+        val seeds = TasteSeeds.seeds(signals, strategy = RailStrategy.RECENT, limit = 3, traktRatings = trakt)
+        assertEquals(3, seeds.size)
+        assertEquals(1, seeds.count { it.contentId == "tmdb:tv:100" })
+        // Zonder lokaal zaadje is het referentiegewicht 1,0; Trakt-zaadjes wegen dan 0,5. Omdat er
+        // dan geen geschiedenis is die de serie al bevat, doet ook die mee (als eerste in de lijst).
+        val cold = TasteSeeds.seeds(emptyList(), strategy = RailStrategy.RECENT, traktRatings = trakt)
+        assertEquals(0.5, cold.first().weight, 1e-9)
+        assertEquals("tmdb:tv:100", cold.first().contentId)
+        assertEquals(4, cold.size)
     }
 }

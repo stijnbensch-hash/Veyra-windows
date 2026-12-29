@@ -1,6 +1,7 @@
 package com.veyra.windows.data.home
 
 import com.veyra.windows.data.personal.NowSeed
+import com.veyra.windows.data.trakt.TraktTitle
 
 /**
  * De zaadjes voor de smaakrij, gewogen per strategie (Apple's `VeyraHomeTasteRail.seeds`,
@@ -35,6 +36,12 @@ object TasteSeeds {
      * De zwaarste zaadjes: wat je recent en vaak keek en waar je niet vroegtijdig mee stopte,
      * gewogen met je eigen cijfers en per strategie. [ratings] is gesleuteld op `movie:<id>` /
      * `tv:<id>` (zie `TitleRatingsStore.contentKey`).
+     *
+     * Zwaar beoordeelde titels die (nog) niet in de lokale geschiedenis staan -- bijvoorbeeld
+     * elders gekeken en op Trakt beoordeeld -- doen ook mee als [traktRatings] een cijfer van 9
+     * of hoger geeft en er lokaal geen lager cijfer tegenover staat. Zo iemand met een 8 of
+     * lager in Veyra zelf, blijft weg. Ze wegen de helft van het zwaarste lokale zaadje
+     * (Apple's `VeyraHomeTasteRail.seeds`).
      */
     fun seeds(
         signals: List<TasteSignal>,
@@ -42,16 +49,19 @@ object TasteSeeds {
         strategy: RailStrategy = RailStrategy.CLUSTERED,
         coWatch: CoWatchMatrix? = null,
         limit: Int = MAX_SEEDS,
+        traktRatings: List<TraktTitle> = emptyList(),
     ): List<NowSeed> {
         if (limit <= 0) return emptyList()
         val usable = coWatch?.takeIf { it.isUsable }
         val result = ArrayList<NowSeed>()
+        val seen = HashSet<String>()
         for (signal in signals) {
             if (signal.abandoned) continue
             val tmdbId = signal.tmdbId ?: continue
             if (signal.title.isBlank()) continue
             val key = "${if (signal.isMovie) "movie" else "tv"}:$tmdbId"
             val factor = ratingMultiplier(ratings[key]) ?: continue
+            seen.add(key)
             val cluster = usable?.clusterWeight(key) ?: 0.0
             result.add(
                 NowSeed(
@@ -60,6 +70,29 @@ object TasteSeeds {
                     isMovie = signal.isMovie,
                     tmdbId = tmdbId,
                     weight = signal.weight * seedFactor(strategy, factor, cluster),
+                ),
+            )
+        }
+        // Zwaar beoordeeld maar niet in de lokale geschiedenis.
+        val topWeight = result.maxOfOrNull { it.weight } ?: 1.0
+        for (entry in traktRatings.take(200)) {
+            if (entry.kind != "movie" && entry.kind != "show") continue
+            val rating = entry.rating ?: continue
+            val tmdbId = entry.tmdbId?.takeIf { it > 0 } ?: continue
+            if (entry.title.isBlank()) continue
+            val isMovie = entry.kind == "movie"
+            val key = "${if (isMovie) "movie" else "tv"}:$tmdbId"
+            // Je eigen cijfer in Veyra gaat voor: een titel die je daar lager zet is geen voorbeeld
+            // meer, wat Trakt ook zegt.
+            if ((ratings[key] ?: rating) < 9 || key in seen) continue
+            seen.add(key)
+            result.add(
+                NowSeed(
+                    contentId = "tmdb:$key",
+                    title = entry.title,
+                    isMovie = isMovie,
+                    tmdbId = tmdbId,
+                    weight = topWeight * 0.5,
                 ),
             )
         }

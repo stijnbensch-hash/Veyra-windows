@@ -1413,6 +1413,7 @@ fun VeyraRoot(
                                     heroUnwatchedOnly = settings.heroUnwatchedOnly,
                                     heroStyle = settings.heroStyle,
                                     playerOpen = playing != null,
+                                    traktRatings = traktController.library.ratings,
                                     heroPrimarySource = settings.heroPrimarySource,
                                     heroSecondarySource = settings.heroSecondarySource,
                                     homeCardSize = settings.homeCardSize,

@@ -147,6 +147,7 @@ import com.veyra.windows.data.kronix.KronixHomeRule
 import com.veyra.windows.data.kronix.KronixSocialController
 import com.veyra.windows.data.kronix.KronixSocialRule
 import com.veyra.windows.data.trakt.TraktCalendarEntry
+import com.veyra.windows.data.trakt.TraktTitle
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
@@ -446,6 +447,8 @@ fun HomeScreen(
     kronixCalendar: List<KronixCalendarRow> = emptyList(),
     /** De kalender van Trakt (Apple: `TraktHome.upcoming`): komende afleveringen met exacte uitzendtijd. */
     traktCalendar: List<TraktCalendarEntry> = emptyList(),
+    /** Je Trakt-beoordelingen op titelniveau (Apple: `TraktStore.shared.ratings`): zware cijfers buiten de lokale geschiedenis zijn zaadje voor de smaakrij. */
+    traktRatings: List<TraktTitle> = emptyList(),
     iptvStore: IptvStore? = null,
     iptvRepository: IptvRepository? = null,
     /** Sport op Home (Apple: `SportSection`): de aangezette competities van ESPN. */
@@ -651,7 +654,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, traktRatings, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -697,6 +700,7 @@ fun HomeScreen(
                 ratings = tasteRatings,
                 strategy = railStrategy,
                 coWatch = coWatch,
+                traktRatings = traktRatings,
             )
             // Zonder eigen geschiedenis (koud startscherm) blijven de gewone lijsten de bron, zoals voorheen.
             val tasteSeeds = signalSeeds.ifEmpty { seeds }
