@@ -143,6 +143,21 @@ class PersonalBackupManager(
     }
 
     /**
+     * Schrijft een back-up naar de plek die de kijker kiest in het venster van Windows
+     * (Apple: `fileExporter`). De map wordt aangemaakt als die nog niet bestaat; staat het
+     * bestand in [backupDir], dan ruimt [prune] de oudere back-ups op.
+     */
+    fun createBackupAt(target: Path): Result<Path> = runCatching {
+        target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+        Files.writeString(target, PersonalBackupCodec.encode(snapshot()))
+        if (target.toAbsolutePath().parent == backupDir.toAbsolutePath()) prune()
+        target
+    }
+
+    /** De voorgestelde naam in de kies-dialoog: dezelfde tijdstempel als [createBackup] gebruikt. */
+    fun suggestedBackupName(): String = PersonalBackupCodec.fileName(now())
+
+    /**
      * De gemaakte back-ups, nieuwste eerst. De volgorde komt uit de tijd in de bestandsnaam
      * (`veyra-backup-20261227-143000.json`, met `-2` en verder als twee back-ups in dezelfde
      * seconde vallen), niet uit de bestandstijd: twee back-ups die in dezelfde milliseconde

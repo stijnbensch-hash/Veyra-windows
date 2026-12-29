@@ -53,6 +53,21 @@ class PersonalBackupTest {
     }
 
     @Test
+    fun backupCanBeSavedAtTheChosenFile() {
+        val dir = Files.createTempDirectory("veyra-backup-chosen-test")
+        val fixture = Fixture(dir) { 1_800_000_000_000L }
+        fixture.favorites.add(movie)
+        val chosen = dir.resolve("elders").resolve("mijn-veyra-backup.json")
+        val saved = fixture.manager.createBackupAt(chosen).getOrThrow()
+        assertEquals(chosen.toAbsolutePath(), saved.toAbsolutePath())
+        assertTrue(Files.exists(chosen))
+        val restored = PersonalBackupCodec.decode(Files.readString(chosen)).getOrThrow()
+        assertEquals(1, restored.favorites.size)
+        assertEquals("The Matrix", restored.favorites.single().title)
+        assertTrue(fixture.manager.suggestedBackupName().startsWith("veyra-backup-"))
+    }
+
+    @Test
     fun backupKeepsPersonalDataButNoSettingsOrServers() {
         val dir = Files.createTempDirectory("veyra-backup-test")
         val fixture = Fixture(dir) { 1_800_000_000_000L }

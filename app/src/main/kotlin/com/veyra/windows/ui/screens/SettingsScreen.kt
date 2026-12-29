@@ -2164,7 +2164,7 @@ fun SettingsScreen(
                     SettingsPage.Backup -> {
                         Card("Back-up") {
                             Text(
-                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand in de back-upmap. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
+                                text = "Favorieten, kijklijst, cijfers, collecties, geschiedenis en herinneringen staan alleen op deze pc. Een back-up bewaart ze in één leesbaar JSON-bestand; je kiest zelf waar het komt te staan. Instellingen, mediaservers, wachtwoorden en tokens zitten er bewust niet in.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -2173,15 +2173,23 @@ fun SettingsScreen(
                                 VeyraButton(
                                     text = "Maak back-up",
                                     onClick = {
-                                        backupManager.createBackup().fold(
-                                            onSuccess = {
-                                                backupMessage = "Bewaard als ${it.fileName}" to true
-                                                backupTick += 1
-                                            },
-                                            onFailure = {
-                                                backupMessage = (it.message ?: "Bewaren lukte niet.") to false
-                                            },
+                                        val chosen = FileDialogs.chooseSaveFile(
+                                            title = "Back-up bewaren",
+                                            defaultName = backupManager.suggestedBackupName(),
+                                            extension = "json",
+                                            startDir = backupManager.backupDir,
                                         )
+                                        if (chosen != null) {
+                                            backupManager.createBackupAt(chosen).fold(
+                                                onSuccess = {
+                                                    backupMessage = "Bewaard als ${it.fileName}" to true
+                                                    backupTick += 1
+                                                },
+                                                onFailure = {
+                                                    backupMessage = (it.message ?: "Bewaren lukte niet.") to false
+                                                },
+                                            )
+                                        }
                                         confirmRestore = false
                                     },
                                 )
