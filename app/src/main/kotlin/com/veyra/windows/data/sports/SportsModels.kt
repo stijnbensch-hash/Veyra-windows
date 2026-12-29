@@ -152,6 +152,21 @@ data class SportsMatch(
 
     val showsScore: Boolean get() = phase == Phase.Live || phase == Phase.Finished
 
+    /**
+     * De duur van een wedstrijd per sport (Apple: `SportEvent.init(match:)` in
+     * `VeyraBentoAdapters.swift`): American football 200 minuten, basketbal 150, voetbal 110.
+     * Daaruit volgt de eindtijd die de zenderkeuze aan de server meegeeft.
+     */
+    val durationMinutes: Int
+        get() = when (league.sport) {
+            SportCategory.AmericanFootball -> 200
+            SportCategory.Basketball -> 150
+            SportCategory.Football -> 110
+        }
+
+    /** De verwachte eindtijd: aftrap plus [durationMinutes]. */
+    val endDate: Long get() = date + durationMinutes * 60_000L
+
     val homeLabel: String get() = homeRank?.let { "#$it ${home.name}" } ?: home.name
     val awayLabel: String get() = awayRank?.let { "#$it ${away.name}" } ?: away.name
     val rankedTitle: String get() = "$homeLabel – $awayLabel"

@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.home.UserActivity
+import com.veyra.windows.data.diagnostics.AppHealthLog
+import com.veyra.windows.data.diagnostics.AppHealthWatcher
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -368,6 +370,14 @@ fun VeyraRoot(
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
+    // Appgezondheid (Apple: `VeyraAppHealthWatcher`, F23-T07): per minuut starttijd, hangs, frames,
+    // geheugen en het logboek naar Cortex, alleen na de opt-in `settings.technicalMeasurements`.
+    val appHealthWatcher = remember {
+        AppHealthWatcher(
+            isLinked = { kronixController.linked },
+            pushAuthenticated = { body, platform -> kronixController.pushAppHealth(body, platform) },
+        )
+    }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
     val backupManager = remember {
@@ -679,6 +689,18 @@ fun VeyraRoot(
     }
 
     val privacyLocked = privacyGate.isLocked
+    // Appgezondheid volgt de technische-metingen-schakelaar: aan betekent meten en per minuut één
+    // rij naar Cortex (via Kronix als dit toestel gekoppeld is, anders via de openbare cijfersroute).
+    LaunchedEffect(settings.technicalMeasurements) {
+        if (settings.technicalMeasurements) appHealthWatcher.start() else appHealthWatcher.stop()
+    }
+    DisposableEffect(appHealthWatcher) {
+        AppHealthLog.sink = { level, area, text -> appHealthWatcher.write(level, area, text) }
+        onDispose {
+            AppHealthLog.sink = null
+            appHealthWatcher.stop()
+        }
+    }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     LaunchedEffect(Unit) {
         if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
@@ -1634,7 +1656,7 @@ fun VeyraRoot(
                                         val request = SportChannelsRequest(
                                             teams = listOf(match.home.name, match.away.name),
                                             start = match.date,
-                                            end = match.date + 2 * 60 * 60 * 1000L,
+                                            end = match.endDate,
                                             title = match.rankedTitle,
                                             competition = match.league.name,
                                             broadcast = match.tvBroadcast,

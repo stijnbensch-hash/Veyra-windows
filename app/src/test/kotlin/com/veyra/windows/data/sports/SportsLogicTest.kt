@@ -281,6 +281,15 @@ class SportsLogicTest {
     }
 
     @Test
+    fun matchEndTimeFollowsSportDurationLikeApple() {
+        val kickoff = 1_000_000L
+        assertEquals(110 * 60_000L, match("soccer", league = bel, date = kickoff).endDate - kickoff)
+        assertEquals(150 * 60_000L, match("basketball", league = nba, date = kickoff).endDate - kickoff)
+        assertEquals(200 * 60_000L, match("football", league = nfl, date = kickoff).endDate - kickoff)
+        assertEquals(kickoff + 110 * 60_000L, match("soccer", league = bel, date = kickoff).endDate)
+    }
+
+    @Test
     fun theSportsDbSportForEachCategory() {
         assertEquals("Soccer", SportCategory.Football.theSportsDbSport())
         assertEquals("American Football", SportCategory.AmericanFootball.theSportsDbSport())
