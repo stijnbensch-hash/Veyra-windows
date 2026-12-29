@@ -58,6 +58,7 @@ import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.HomeCardMenu
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraEmptyState
@@ -158,6 +159,12 @@ fun FavoritesScreen(
     version: Int,
     privacy: PrivacyGate? = null,
     watchedKeys: Set<String> = emptySet(),
+    /**
+     * "Verwijder uit favorieten" in het rechtsklikmenu van een favorietkaart (Apple:
+     * `VeyraFavoritesView`). Haalt de titel uit de favorieten en, als ze gekoppeld zijn, uit
+     * Kronix en van Trakt. `null` laat de knop weg.
+     */
+    onRemoveFavorite: ((CatalogItem) -> Unit)? = null,
 ) {
     val entries = remember(version, favorites, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -201,6 +208,8 @@ fun FavoritesScreen(
         onOpenItem = onOpenItem,
         keyPrefix = "fav",
         watchedKeys = watchedKeys,
+        onCardRemove = onRemoveFavorite,
+        cardRemoveLabel = "Verwijder uit favorieten",
     )
 }
 
@@ -457,6 +466,9 @@ private fun SavedTitlesContent(
     onOpenItem: (CatalogItem) -> Unit,
     keyPrefix: String,
     watchedKeys: Set<String> = emptySet(),
+    /** Rechtsklikmenu-actie op een kaart in het raster (bijv. "Verwijder uit favorieten"). */
+    onCardRemove: ((CatalogItem) -> Unit)? = null,
+    cardRemoveLabel: String = "",
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -498,13 +510,18 @@ private fun SavedTitlesContent(
                     items = items,
                     key = { item -> "$keyPrefix:${item.key}:${item.title}" },
                 ) { item ->
-                    PosterCard(
-                        item = item,
-                        onClick = { onOpenItem(item) },
-                        streamAvailable = ShelfSourceIndex.hasSource(item),
-                        genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                        watched = item.watchedState(watchedKeys),
-                    )
+                    HomeCardMenu(
+                        onRemove = onCardRemove?.let { remove -> { remove(item) } },
+                        removeLabel = cardRemoveLabel,
+                    ) {
+                        PosterCard(
+                            item = item,
+                            onClick = { onOpenItem(item) },
+                            streamAvailable = ShelfSourceIndex.hasSource(item),
+                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                            watched = item.watchedState(watchedKeys),
+                        )
+                    }
                 }
             }
         }

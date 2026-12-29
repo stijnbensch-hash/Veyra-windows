@@ -1326,6 +1326,14 @@ fun VeyraRoot(
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     watchedKeys = watchedStatusKeys,
+                                    // "Verwijder uit favorieten" in het kaartmenu (Apple: `VeyraFavoritesView`):
+                                    // lokaal weg, en mee met Kronix en Trakt.
+                                    onRemoveFavorite = { item ->
+                                        favoritesStore.remove(item)
+                                        if (kronixController.linked) kronixController.onFavorite(item, false)
+                                        rootScope.launch { traktController.mirrorFavorite(item, false) }
+                                        personalChanged()
+                                    },
                                 )
                                 VeyraDestination.Watchlist -> WatchlistScreen(
                                     watchlist = watchlistStore,
