@@ -115,6 +115,7 @@ import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
+import com.veyra.windows.data.home.TasteRailRule
 import com.veyra.windows.data.home.NowTimedGroup
 import com.veyra.windows.data.home.NowTimedLogic
 import com.veyra.windows.data.home.NewOnChannelsRule
@@ -776,13 +777,31 @@ fun HomeScreen(
                 // aanbevelingen van het zwaarste zaadje (je laatst bekeken titel), kwaliteit eerst
                 // (hoge beoordeling bovenop), zonder wat je al kent of kijkt.
                 val tasteSeed = seeds.firstOrNull()
-                val tastePool = tasteBySeed.firstOrNull().orEmpty()
+                // De aanbevelingen van alle zaadjes samen (Apple's `VeyraRecommendationService.pool`):
+                // een titel die meerdere zaadjes aanraden weegt zwaarder dan eentje die bij één zaadje hoort.
+                val tastePool = tasteBySeed.flatten().distinctBy { it.key }
+                val tasteSeedCounts = HashMap<String, Int>()
+                for (pool in tasteBySeed) {
+                    for (item in pool) {
+                        tasteSeedCounts[item.key] = (tasteSeedCounts[item.key] ?: 0) + 1
+                    }
+                }
+                val tasteWeightedGenres = NowLogic.genreWeights(
+                    favoriteList, watchList, ratingMap, TasteChoices.genres,
+                )
+                val tasteProfileGenres = tasteWeightedGenres.map { it.first }.take(2)
+                val tasteRegion = tasteProfileGenres.firstOrNull()
+                    ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
+                    .orEmpty()
                 val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
-                    tastePool
-                        .filter { (it.rating ?: 0.0) >= 6.5 }
-                        .distinctBy { it.key }
-                        .sortedWith(compareByDescending<CatalogItem> { it.rating ?: 0.0 }.thenBy { it.title })
-                        .take(HomeLogic.TASTE_LIMIT)
+                    TasteRailRule.rank(
+                        items = tastePool,
+                        weights = tasteWeightedGenres.toMap(),
+                        region = tasteRegion,
+                        seedCounts = tasteSeedCounts,
+                        exposurePenalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
+                        limit = HomeLogic.TASTE_LIMIT,
+                    )
                 } else {
                     emptyList()
                 }
@@ -809,13 +828,6 @@ fun HomeScreen(
                 // Apple's `VeyraTasteRail.railReason`: de sterkste genres uit je smaakprofiel, niet het
                 // genre van het zaadje of van de aanbevolen titels zelf, plus de herkomstregio van het
                 // sterkste genre (Apple's `originCountries(forGenre:)`, uit je taalverdeling per genre).
-                val tasteWeightedGenres = NowLogic.genreWeights(
-                    favoriteList, watchList, ratingMap, TasteChoices.genres,
-                )
-                val tasteProfileGenres = tasteWeightedGenres.map { it.first }.take(2)
-                val tasteRegion = tasteProfileGenres.firstOrNull()
-                    ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
-                    .orEmpty()
                 val tasteSubtitle = tasteSeed
                     ?.takeUnless(isSeedHidden)
                     ?.let { HomeLogic.tasteRailReason(tasteProfileGenres, tasteRegion) }
@@ -1507,8 +1519,8 @@ private fun HomeContent(
     // eigen keuze blijven staan (zie `CatalogItem.backdropUrl`).
     // "Voor jou": deze titels stonden op het scherm. Een keer per titel per kijkmoment; een titel
     // die je daarna kijkt verdwijnt uit de telling (Apple: `VeyraExposureStore`).
-    LaunchedEffect(state.recommended, exposure) {
-        exposure?.recordShown(state.recommended.map { ExposureKeys.of(it) })
+    LaunchedEffect(state.recommended, state.taste, exposure) {
+        exposure?.recordShown((state.recommended + state.taste).map { ExposureKeys.of(it) })
     }
     LaunchedEffect(watchedKeys, exposure) {
         exposure?.settle(watchedKeys)

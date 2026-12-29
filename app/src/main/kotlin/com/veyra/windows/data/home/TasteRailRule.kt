@@ -1,0 +1,159 @@
+package com.veyra.windows.data.home
+
+import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.personal.NowLogic
+import com.veyra.windows.data.personal.TasteRegions
+import com.veyra.windows.data.search.SearchRanking
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * De volgorde van de smaakrij ("Omdat je X keek"), los van het netwerk (Apple's
+ * `VeyraTasteRail.score`/`rank` en `VeyraTasteRegions.isFrom`, 27 december 2026).
+ *
+ * Waarom dit naast de gewone sortering op cijfer staat: een 8,4 met twintigduizend stemmen hoort
+ * boven een 9,1 met drie stemmen, een titel uit je eigen regio en genre telt zwaarder, een titel
+ * die meerdere zaadjes aanraden weegt meer dan eentje die bij één zaadje hoort, en wat al vaker
+ * voorbij kwam zonder opening zakt een stukje. De volgorde houdt ook rekening met afwisseling:
+ * één genre vult de rij niet.
+ */
+object TasteRailRule {
+    const val PER_GENRE_LIMIT = 3
+    const val QUALITY_WEIGHT = 0.7
+    const val AFFINITY_WEIGHT = 2.0
+    const val POPULARITY_WEIGHT = 0.3
+    const val RELATED_WEIGHT = 0.5
+    const val REGION_BOOST = 0.45
+    const val PRIOR_MINIMUM_SAMPLES = 5
+
+    /**
+     * De dominante regio van je smaak vergeleken met één kandidaat. Een kandidaat met een expliciet
+     * land (series) telt als "uit de regio" als dat land erin staat. Zonder land (films) telt de
+     * oorspronkelijke taal: de landen die daarbij horen moeten allemaal in de regio liggen
+     * (Deens → Denemarken → Scandinavië), anders zou een taal die ook buiten de regio voorkomt
+     * ("en" → US, GB) onterecht meeliften.
+     */
+    fun isFrom(region: Collection<String>, country: String?, originalLanguage: String?): Boolean {
+        if (region.isEmpty()) return false
+        val wanted = region.map { it.uppercase() }.toSet()
+        country?.trim()?.takeIf { it.isNotEmpty() }?.let { return it.uppercase() in wanted }
+        val language = TasteRegions.normalizedLanguage(originalLanguage) ?: return false
+        val countries = TasteRegions.countriesForLanguage(language)
+        return countries.isNotEmpty() && countries.all { it in wanted }
+    }
+
+    /** De genreslug(s) van een titel, in TMDB's volgorde (de eerste is het hoofdgenre). */
+    fun genreSlugs(item: CatalogItem): List<String> =
+        item.genreIds.mapNotNull { NowLogic.slugFor(item.kind, it) }
+
+    /**
+     * Het genre-gemiddelde van deze kandidaten (Apple's `VeyraQuality.pooled`): een genre met
+     * genoeg titels en stemmen krijgt zijn eigen prior in plaats van het algemene 6,8.
+     * Minder dan [minimumSamples] titels is te weinig om iets te beweren en telt niet mee.
+     */
+    fun genrePriors(items: List<CatalogItem>, minimumSamples: Int = PRIOR_MINIMUM_SAMPLES): Map<String, Double> {
+        val sum = HashMap<String, Double>()
+        val count = HashMap<String, Int>()
+        for (item in items) {
+            val average = item.rating ?: continue
+            if (average <= 0.0 || (item.voteCount ?: 0) < 50) continue
+            for (genre in genreSlugs(item).toSet()) {
+                sum[genre] = (sum[genre] ?: 0.0) + average
+                count[genre] = (count[genre] ?: 0) + 1
+            }
+        }
+        val result = HashMap<String, Double>()
+        for ((genre, total) in count) {
+            if (total < minimumSamples) continue
+            val mean = (sum[genre] ?: 0.0) / total
+            result[genre] = min(8.5, max(5.5, mean))
+        }
+        return result
+    }
+
+    /** De smaakovereenkomst van één titel: gematchte genres opgeteld (begrensd op 1), plus een regio-bonus. */
+    fun affinity(
+        item: CatalogItem,
+        weights: Map<String, Double>,
+        region: Collection<String>,
+    ): Double {
+        var value = 0.0
+        for (slug in genreSlugs(item)) value += (weights[slug] ?: 0.0).coerceIn(0.0, 1.0)
+        val genres = min(1.0, value / 2.0)
+        val regional = if (isFrom(region, item.originCountry, item.originalLanguage)) REGION_BOOST else 0.0
+        return (genres + regional).coerceIn(0.0, 1.5)
+    }
+
+    /** De volledige score van één titel (Apple's `VeyraTasteRail.score`). Alleen de volgorde telt. */
+    fun score(
+        item: CatalogItem,
+        weights: Map<String, Double>,
+        region: Collection<String>,
+        genrePriors: Map<String, Double> = emptyMap(),
+        seedCount: Int = 1,
+        exposurePenalty: Double = 0.0,
+    ): Double {
+        val prior = genreSlugs(item).firstOrNull()?.let { genrePriors[it] } ?: SearchRanking.PRIOR_RATING
+        val quality = SearchRanking.qualityScore(item.rating, item.voteCount, prior = prior)
+            ?: SearchRanking.PRIOR_RATING
+        val known = min(1.0, log10(1.0 + max(item.popularity ?: 0.0, 0.0)) / 4.0)
+        val related = RELATED_WEIGHT * min(3, max(1, seedCount))
+        return quality * QUALITY_WEIGHT +
+            affinity(item, weights, region) * AFFINITY_WEIGHT +
+            known * POPULARITY_WEIGHT +
+            related -
+            max(0.0, exposurePenalty)
+    }
+
+    /**
+     * De rij, beste eerst, zonder dubbels, met maximaal [perGenreLimit] titels per hoofdgenre zodat
+     * één genre de rij niet vult (Apple's `VeyraTasteRail.rank`). Te veel van hetzelfde schuift naar
+     * achteren in plaats van weg te vallen.
+     */
+    fun rank(
+        items: List<CatalogItem>,
+        weights: Map<String, Double>,
+        region: Collection<String> = emptyList(),
+        seedCounts: Map<String, Int> = emptyMap(),
+        exposurePenalty: (CatalogItem) -> Double = { 0.0 },
+        limit: Int = 18,
+        perGenreLimit: Int = PER_GENRE_LIMIT,
+    ): List<CatalogItem> {
+        if (items.isEmpty() || limit <= 0) return emptyList()
+        val priors = genrePriors(items)
+        val seen = HashSet<String>()
+        val scored = items
+            .filter { it.title.isNotBlank() }
+            .filter { seen.add(it.key) }
+            .map { item ->
+                item to score(
+                    item = item,
+                    weights = weights,
+                    region = region,
+                    genrePriors = priors,
+                    seedCount = seedCounts[item.key] ?: 1,
+                    exposurePenalty = exposurePenalty(item),
+                )
+            }
+            .sortedWith(compareByDescending<Pair<CatalogItem, Double>> { it.second }.thenBy { it.first.id })
+        val genreCounts = HashMap<String, Int>()
+        val kept = ArrayList<CatalogItem>(limit)
+        val overflow = ArrayList<CatalogItem>()
+        for ((item, _) in scored) {
+            val primary = genreSlugs(item).firstOrNull()
+            if (primary != null && (genreCounts[primary] ?: 0) >= perGenreLimit) {
+                overflow.add(item)
+                continue
+            }
+            if (primary != null) genreCounts[primary] = (genreCounts[primary] ?: 0) + 1
+            kept.add(item)
+            if (kept.size >= limit) break
+        }
+        for (item in overflow) {
+            if (kept.size >= limit) break
+            kept.add(item)
+        }
+        return kept
+    }
+}

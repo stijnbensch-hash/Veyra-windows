@@ -273,6 +273,7 @@ private data class TmdbItemDto(
     val genre_ids: List<Int> = emptyList(),
     val runtime: Int? = null,
     val genres: List<TmdbGenreDto> = emptyList(),
+    val origin_country: List<String> = emptyList(),
     val original_language: String? = null,
     val profile_path: String? = null,
     val known_for_department: String? = null,
@@ -471,6 +472,7 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         runtimeMinutes = runtime?.takeIf { it > 0 },
         releaseDate = date?.trim()?.takeIf { it.isNotEmpty() },
         originalLanguage = original_language?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+        originCountry = origin_country.firstOrNull { it.isNotBlank() }?.trim()?.uppercase(Locale.ROOT),
         originalTitle = (if (kind == MediaKind.Series) original_name ?: original_title else original_title ?: original_name)
             ?.trim()?.takeIf { it.isNotEmpty() },
         popularity = popularity,

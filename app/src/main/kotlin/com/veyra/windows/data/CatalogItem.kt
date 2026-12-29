@@ -32,6 +32,8 @@ data class CatalogItem(
     val releaseDate: String? = null,
     /** Oorspronkelijke taal (ISO 639-1) zoals TMDB die meegaf, voor de taalfilter op cataloguslijsten. */
     val originalLanguage: String? = null,
+    /** Oorspronkelijk land (ISO 3166-1) zoals TMDB het bij een serie meegaf (Apple: `candidate.country`). */
+    val originCountry: String? = null,
     /** Oorspronkelijke titel van TMDB, voor de rangorde van zoekresultaten (Apple's `VeyraSearchRanking`). */
     val originalTitle: String? = null,
     /** Populariteit van TMDB, als tiebreaker binnen dezelfde trede van de zoekrangorde. */

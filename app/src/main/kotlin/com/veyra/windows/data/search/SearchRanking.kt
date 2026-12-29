@@ -151,11 +151,11 @@ object SearchRanking {
     }
 
     /** TMDB's score, gecorrigeerd voor het aantal stemmen (Apple's `VeyraQuality.score`). */
-    fun qualityScore(average: Double?, votes: Int?, imdb: Double? = null): Double? {
+    fun qualityScore(average: Double?, votes: Int?, imdb: Double? = null, prior: Double = PRIOR_RATING): Double? {
         val tmdb = average?.takeIf { it > 0 }?.let { avg ->
             val count = maxOf(votes ?: 0, 0).toDouble()
             val weight = count / (count + PRIOR_VOTES)
-            weight * avg + (1 - weight) * minOf(9.0, maxOf(3.0, PRIOR_RATING))
+            weight * avg + (1 - weight) * minOf(9.0, maxOf(3.0, prior))
         }
         return when {
             tmdb != null && imdb != null -> tmdb * (1 - IMDB_SHARE) + imdb * IMDB_SHARE
