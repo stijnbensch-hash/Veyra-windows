@@ -1,6 +1,9 @@
 package com.veyra.windows.data.servers
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -9,6 +12,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * Plex als mediaserver, port van Apple's `PlexClient.swift` en Google TV's `PlexClient.kt`:
@@ -284,6 +288,17 @@ class PlexClient(
         )
     }
 
+    /** Een server van het account, met het eerst bereikbare adres en het token waarmee Veyra erop mag. */
+    data class ServerChoice(
+        val id: String,
+        val name: String,
+        val url: String,
+        val token: String,
+    )
+
+    /** Code die de gebruiker op plex.tv/link invoert (Apple: `PlexClient.PIN`). */
+    data class Pin(val id: Int, val code: String)
+
     companion object {
         data class LoginResult(
             val userId: String,
@@ -301,6 +316,177 @@ class PlexClient(
             "X-Plex-Device-Name" to "Veyra Windows",
             "X-Plex-Platform" to "Windows",
         )
+
+        private fun timeoutClient(http: OkHttpClient, seconds: Long): OkHttpClient =
+            http.newBuilder().callTimeout(seconds, TimeUnit.SECONDS).build()
+
+        /**
+         * Vraagt een korte code aan die de gebruiker op plex.tv/link invoert. Werkt ook met
+         * tweestapsverificatie, Google- en Apple-aanmelding; Veyra ziet het wachtwoord nooit.
+         * Port van Apple's `PlexClient.requestPIN`.
+         */
+        suspend fun requestPin(
+            deviceId: String = ServerIdentity.deviceId(),
+            http: OkHttpClient = ServerHttp.client,
+        ): Pin {
+            val endpoint = "https://plex.tv/api/v2/pins".toHttpUrlOrNull()
+                ?: throw ServerFailure("Onverwacht antwoord van Plex.")
+            val request = Request.Builder().url(endpoint).post(FormBody.Builder().build()).apply {
+                commonHeaders(deviceId).forEach { (key, value) -> header(key, value) }
+            }.build()
+            val reply = ServerHttp.call(
+                request,
+                timeoutClient(http, 20),
+                maxBytes = 1L * 1024 * 1024,
+                networkMessage = "Geen verbinding met Plex.",
+            )
+            if (reply.code !in 200..201) throw ServerFailure("Plex gaf foutcode ${reply.code}.", reply.code)
+            val payload = try {
+                JSONObject(reply.body)
+            } catch (_: Exception) {
+                throw ServerFailure("Onverwacht antwoord van Plex.")
+            }
+            val id = payload.optInt("id", 0)
+            val code = payload.optString("code").takeIf { it.isNotBlank() }
+            if (id <= 0 || code == null) throw ServerFailure("Onverwacht antwoord van Plex.")
+            return Pin(id, code)
+        }
+
+        /**
+         * Geeft het token zodra de gebruiker de code op plex.tv/link goedkeurde; `null` zolang dat
+         * niet is gebeurd. Een verlopen of onbekende code geeft een fout. Port van Apple's `checkPIN`.
+         */
+        suspend fun checkPin(
+            pin: Pin,
+            deviceId: String = ServerIdentity.deviceId(),
+            http: OkHttpClient = ServerHttp.client,
+        ): String? {
+            val endpoint = "https://plex.tv/api/v2/pins/${pin.id}".toHttpUrlOrNull()
+                ?: throw ServerFailure("Onverwacht antwoord van Plex.")
+            val url = endpoint.newBuilder()
+                .addQueryParameter("code", pin.code)
+                .addQueryParameter("X-Plex-Client-Identifier", deviceId)
+                .build()
+            val request = Request.Builder().url(url).get().apply {
+                commonHeaders(deviceId).forEach { (key, value) -> header(key, value) }
+            }.build()
+            val reply = ServerHttp.call(
+                request,
+                timeoutClient(http, 15),
+                maxBytes = 1L * 1024 * 1024,
+                networkMessage = "Geen verbinding met Plex.",
+            )
+            if (reply.code == 404) throw ServerFailure("De code is verlopen. Vraag een nieuwe aan.", 404)
+            if (reply.code != 200) throw ServerFailure("Plex gaf foutcode ${reply.code}.", reply.code)
+            val token = try {
+                JSONObject(reply.body).optString("authToken").takeIf { it.isNotBlank() }
+            } catch (_: Exception) {
+                throw ServerFailure("Onverwacht antwoord van Plex.")
+            }
+            return token
+        }
+
+        /** Naam en id van het account achter een token. Port van Apple's `PlexClient.account`. */
+        suspend fun account(
+            token: String,
+            deviceId: String = ServerIdentity.deviceId(),
+            http: OkHttpClient = ServerHttp.client,
+        ): Pair<String, String> {
+            val endpoint = "https://plex.tv/api/v2/user".toHttpUrlOrNull()
+                ?: throw ServerFailure("Onverwacht antwoord van Plex.")
+            val request = Request.Builder().url(endpoint).get().apply {
+                commonHeaders(deviceId).forEach { (key, value) -> header(key, value) }
+                header("X-Plex-Token", token)
+            }.build()
+            val reply = ServerHttp.call(
+                request,
+                timeoutClient(http, 15),
+                maxBytes = 1L * 1024 * 1024,
+                networkMessage = "Geen verbinding met Plex.",
+            )
+            if (reply.code != 200) throw ServerFailure("Plex gaf foutcode ${reply.code}.", reply.code)
+            val payload = try {
+                JSONObject(reply.body)
+            } catch (_: Exception) {
+                throw ServerFailure("Onverwacht antwoord van Plex.")
+            }
+            val id = if (payload.has("id") && !payload.isNull("id")) payload.optLong("id").takeIf { it > 0 }?.toString() else null
+            val username = payload.optString("username").ifBlank { payload.optString("title") }.ifBlank { "Plex" }
+            return (id ?: "plex") to username
+        }
+
+        /**
+         * De servers die dit account mag gebruiken, elk met het eerst bereikbare adres: eerst lokaal,
+         * dan extern, en pas als laatste de relay van Plex (traag en beperkt). Port van Apple's `servers`.
+         */
+        suspend fun servers(
+            userToken: String,
+            deviceId: String = ServerIdentity.deviceId(),
+            http: OkHttpClient = ServerHttp.client,
+        ): List<ServerChoice> {
+            val endpoint = "https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=0"
+                .toHttpUrlOrNull() ?: throw ServerFailure("Onverwacht antwoord van Plex.")
+            val request = Request.Builder().url(endpoint).get().apply {
+                commonHeaders(deviceId).forEach { (key, value) -> header(key, value) }
+                header("X-Plex-Token", userToken)
+            }.build()
+            val reply = ServerHttp.call(
+                request,
+                timeoutClient(http, 20),
+                maxBytes = 2L * 1024 * 1024,
+                networkMessage = "Geen verbinding met Plex.",
+            )
+            if (reply.code != 200) throw ServerFailure("Plex gaf foutcode ${reply.code}.", reply.code)
+            val resources = try {
+                JSONArray(reply.body)
+            } catch (_: Exception) {
+                throw ServerFailure("Onverwacht antwoord van Plex.")
+            }
+            data class Candidate(
+                val id: String,
+                val name: String,
+                val token: String,
+                val connections: List<PlexLinkRule.Connection>,
+            )
+            val candidates = (0 until resources.length()).mapNotNull { index ->
+                val resource = resources.optJSONObject(index) ?: return@mapNotNull null
+                if (!resource.optString("provides").contains("server")) return@mapNotNull null
+                val id = resource.optString("clientIdentifier").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = resource.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val connectionsJson = resource.optJSONArray("connections") ?: return@mapNotNull null
+                val connections = (0 until connectionsJson.length()).mapNotNull { connectionIndex ->
+                    val connection = connectionsJson.optJSONObject(connectionIndex) ?: return@mapNotNull null
+                    val uri = connection.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    PlexLinkRule.Connection(
+                        uri = uri,
+                        local = connection.optBoolean("local", false),
+                        relay = connection.optBoolean("relay", false),
+                    )
+                }
+                val token = resource.optString("accessToken").takeIf { it.isNotBlank() } ?: userToken
+                Candidate(id, name, token, connections)
+            }
+            val pingHttp = timeoutClient(http, 4)
+            return coroutineScope {
+                candidates.map { candidate ->
+                    async {
+                        val reachable = PlexLinkRule.ordered(candidate.connections).firstOrNull { connection ->
+                            try {
+                                PlexClient(connection.uri, "", deviceId, pingHttp).identity()
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+                        reachable?.let {
+                            ServerChoice(candidate.id, candidate.name, it.uri, candidate.token)
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+                    .sortedBy { it.name.lowercase(Locale.ROOT) }
+            }
+        }
 
         /**
          * Meldt aan bij plex.tv met gebruikersnaam en wachtwoord (Apple: `PlexClient.authenticate`) en
