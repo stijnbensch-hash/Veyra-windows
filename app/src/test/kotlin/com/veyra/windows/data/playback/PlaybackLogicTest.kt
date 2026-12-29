@@ -226,6 +226,41 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun rememberedSubtitleSkipsCommentaryAndForcedTracks() {
+        val settings = PlaybackSettings().copy(subtitleMode = SubtitleMode.Full)
+        val tracks = listOf(
+            TrackDescriptor("dut", title = "Dutch commentary"),
+            TrackDescriptor("dut", title = "Nederlands (geforceerd)", forced = true),
+            TrackDescriptor("dut", title = "Nederlands SDH", hearingImpaired = true),
+            TrackDescriptor("dut", title = "Nederlands"),
+            TrackDescriptor("eng", title = "English"),
+        )
+        assertEquals(
+            3,
+            PlaybackLanguages.subtitleChoice(
+                tracks,
+                TrackDescriptor("eng"),
+                settings,
+                rememberedSubtitle = "dut",
+            ).trackIndex,
+        )
+        // Alleen een verplicht spoor in de onthouden taal: dan is er geen volledige ondertitel om te zetten.
+        val onlyForced = listOf(
+            TrackDescriptor("dut", forced = true),
+            TrackDescriptor("eng", title = "English"),
+        )
+        assertEquals(
+            1,
+            PlaybackLanguages.subtitleChoice(
+                onlyForced,
+                TrackDescriptor("eng"),
+                settings,
+                rememberedSubtitle = "dut",
+            ).trackIndex,
+        )
+    }
+
+    @Test
     fun cleanSubtitleGoesBeforeAnSdhTrackInTheSameLanguage() {
         val settings = PlaybackSettings().copy(
             subtitleMode = SubtitleMode.Full,

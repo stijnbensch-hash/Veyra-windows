@@ -481,8 +481,10 @@ object PlaybackLanguages {
         // (Apple's `chooseSubtitle`: de onthouden keuze staat vóór `autoSelect`).
         if (!rememberedSubtitle.isNullOrEmpty()) {
             if (rememberedSubtitle == SubtitleHabit.OFF) return SubtitleChoice(null, disabled = true)
-            val matches = tracks.indices.filter { sameLanguage(tracks[it].language, rememberedSubtitle) }
-            val match = matches.firstOrNull { !tracks[it].forced } ?: matches.firstOrNull()
+            // Een onthouden taal kiest hetzelfde beste volledige spoor als de automatische stand:
+            // geen commentaar, geen spoor met alleen verplichte regels en een schoon spoor vóór SDH
+            // (Apple's `chooseSubtitle` met `bestFull`, sinds `c587014e`).
+            val match = bestFull { sameLanguage(it.language, rememberedSubtitle) }
             if (match != null) return SubtitleChoice(match, disabled = false)
         }
         if (settings.subtitleMode == SubtitleMode.Off) return SubtitleChoice(null, disabled = true)
