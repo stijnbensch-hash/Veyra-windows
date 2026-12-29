@@ -49,6 +49,21 @@ internal object HomeLiveMatches {
     /** Vanaf zoveel milliseconden vóór de aftrap staat een wedstrijd in het balkje (Apple: `VeyraHomeLiveMatches.lead`). */
     const val LEAD_MS = 30 * 60_000L
 
+    /** Hoe vaak de wedstrijden op Home worden opgehaald terwijl er een wedstrijd van je team loopt. */
+    const val LIVE_REFRESH_MS = 60_000L
+
+    /** En anders, zoals voorheen: elke vijf minuten. */
+    const val IDLE_REFRESH_MS = 300_000L
+
+    /**
+     * Apple's `VeyraBentoSportModel` (26 december 2026, `0714b5ee`): een lopende wedstrijd van je
+     * team ververst elke minuut, anders is vijf minuten genoeg.
+     */
+    fun refreshIntervalMs(matches: List<SportsMatch>, favoriteIds: Set<String>, now: Long): Long {
+        val live = matches.any { it.phase == SportsMatch.Phase.Live && shows(it, favoriteIds, now) }
+        return if (live) LIVE_REFRESH_MS else IDLE_REFRESH_MS
+    }
+
     /** Hoort deze wedstrijd in het balkje? Live, of een van mijn teams dat binnen [LEAD_MS] begint. */
     fun shows(match: SportsMatch, favoriteIds: Set<String>, now: Long): Boolean {
         if (match.home.id !in favoriteIds && match.away.id !in favoriteIds) return false

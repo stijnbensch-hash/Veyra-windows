@@ -67,4 +67,17 @@ class HomeLiveMatchesTest {
         val result = HomeLiveMatches.ordered(listOf(soon, live, close, other), favorites, now)
         assertEquals(listOf("live", "close", "soon"), result.map { it.id })
     }
+
+    @Test
+    fun refreshIsEveryMinuteOnlyWhileAFavoriteMatchIsLive() {
+        val live = match("live", date = now - 60_000L, phase = SportsMatch.Phase.Live)
+        val soon = match("soon", date = now + 5 * 60_000L)
+        val otherLive = match("other", date = now - 60_000L, phase = SportsMatch.Phase.Live, home = "soccer:3", away = "soccer:4")
+        assertEquals(HomeLiveMatches.LIVE_REFRESH_MS, HomeLiveMatches.refreshIntervalMs(listOf(live, soon), favorites, now))
+        assertEquals(HomeLiveMatches.IDLE_REFRESH_MS, HomeLiveMatches.refreshIntervalMs(listOf(soon), favorites, now))
+        assertEquals(HomeLiveMatches.IDLE_REFRESH_MS, HomeLiveMatches.refreshIntervalMs(listOf(otherLive), favorites, now))
+        assertEquals(HomeLiveMatches.IDLE_REFRESH_MS, HomeLiveMatches.refreshIntervalMs(emptyList(), favorites, now))
+        assertEquals(60_000L, HomeLiveMatches.LIVE_REFRESH_MS)
+        assertEquals(300_000L, HomeLiveMatches.IDLE_REFRESH_MS)
+    }
 }

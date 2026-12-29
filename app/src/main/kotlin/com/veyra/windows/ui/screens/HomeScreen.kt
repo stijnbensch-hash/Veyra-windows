@@ -1100,7 +1100,8 @@ fun HomeScreen(
                 .filter { store.isLeagueEnabled(it.league.id) }
                 .distinctBy { it.id }
                 .sortedWith(compareBy<SportsMatch> { it.date }.thenBy { it.id })
-            delay(300_000L)
+            // Een wedstrijd van je favoriete team die nu loopt ververst elke minuut; anders elke vijf.
+            delay(HomeLiveMatches.refreshIntervalMs(sportMatches, store.favoriteIds(), System.currentTimeMillis()))
         }
     }
     LaunchedEffect(sportsStore) {
