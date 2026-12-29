@@ -83,8 +83,9 @@ internal fun HomeTimedSection(
 /**
  * Een wedstrijdkaart (Apple: `VeyraNowScreen.ribbonCard` voor een sportitem): de twee teamlogo's
  * in het midden, de stand rechtsonder bij een lopende of afgelopen wedstrijd, het label links
- * boven ("SPORT · LIVE", "SPORT · STRAKS", "SPORT · EINDSTAND") en bij een komende wedstrijd het
- * tijdstip rechts. Rechtsklik: "Kijk live", "Kies zender…", "Niet interessant", "Vandaag niet tonen".
+ * boven ("SPORT · LIVE", "SPORT · STRAKS", "SPORT · EINDSTAND"; niet in "Jouw teams") en bij een
+ * komende wedstrijd het tijdstip rechts. Rechtsklik: "Kijk live", "Kies zender…", "Niet
+ * interessant", "Vandaag niet tonen".
  */
 @Composable
 private fun TimedSportCard(
@@ -118,7 +119,10 @@ private fun TimedSportCard(
             teamLogos = match.home to match.away,
             title = match.rankedTitle,
             subtitle = item.detail,
-            captionTag = item.label,
+            // In "Jouw teams" staat de kop al boven de rij: daar geen losse cyaan "SPORT"-tag
+            // boven de kaarten. In de tijdvakken ("Nu", "Later vandaag", "Zojuist") blijft het
+            // label staan, want daar zegt het waar de kaart bij hoort.
+            captionTag = if (item.group == NowTimedGroup.Teams) null else item.label,
             captionTagLive = item.live,
             captionTrailing = if (item.live) null else NowTimedLogic.timeText(item.time, now),
             reason = item.reason,
