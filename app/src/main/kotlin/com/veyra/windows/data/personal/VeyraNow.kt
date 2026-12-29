@@ -185,6 +185,8 @@ data class NowTaste(
     val topDecade: Int?,
     val summary: String,
     val isEmpty: Boolean,
+    /** Zelf gekozen genres uit "Leer Veyra kennen" (Apple: `VeyraTasteChoices`), als TMDB-slugs. */
+    val chosenGenres: List<String> = emptyList(),
 )
 
 /** Eén regel in de tijdlijn van Veyra Now: wat eraan komt, gegroepeerd per dag. */
@@ -278,13 +280,18 @@ object NowLogic {
     /** De kop boven een "Omdat je keek"-rij. */
     fun becauseLabel(seedTitle: String): String = "Omdat je $seedTitle keek"
 
-    /** Je smaakprofiel uit favorieten, kijklijst, cijfers en geschiedenis. */
+    /**
+     * Je smaakprofiel uit favorieten, kijklijst, cijfers en geschiedenis, aangevuld met je eigen
+     * genrekeuze (Apple: `VeyraTasteChoices`, die zonder geschiedenis het profiel op gang trekt).
+     */
     fun taste(
         favorites: List<SavedTitle>,
         watchlistCount: Int,
         ratings: Collection<TitleRating>,
         events: List<WatchEvent>,
+        chosenGenres: List<String> = TasteChoices.genres,
     ): NowTaste {
+        val chosen = TasteChoices.normalize(chosenGenres)
         val values = ratings.map { it.value }
         val average = values.takeIf { it.isNotEmpty() }?.average()?.let { kotlin.math.round(it * 10) / 10.0 }
         val movies = events.filter { it.kind == "movie" }.map { it.contentId }.distinct().size
@@ -304,7 +311,7 @@ object NowLogic {
             .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenByDescending { it.key })
             ?.key
         val loved = values.count { it >= 8 }
-        val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty()
+        val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty() && chosen.isEmpty()
         val parts = ArrayList<String>()
         if (series > 0 || movies > 0) {
             parts.add(if (series > movies) "Je kijkt vooral series" else if (movies > series) "Je kijkt vooral films" else "Je kijkt films en series")
@@ -314,6 +321,7 @@ object NowLogic {
         }
         if (average != null) parts.add("gemiddeld cijfer ${formatOneDecimal(average)}")
         if (decade != null) parts.add("vaak uit de jaren ${decade % 100}")
+        if (chosen.isNotEmpty()) parts.add("gekozen genres: " + chosen.joinToString(", ") { TasteChoices.label(it).lowercase(Locale.ROOT) })
         if (parts.isEmpty() && !isEmpty) parts.add("Veyra Now leert van je lijst en je cijfers")
         val summary = if (isEmpty) "Veyra Now leert van wat je kijkt." else parts.joinToString(" · ") + "."
         return NowTaste(
@@ -329,6 +337,7 @@ object NowLogic {
             topDecade = decade,
             summary = summary,
             isEmpty = isEmpty,
+            chosenGenres = chosen,
         )
     }
 

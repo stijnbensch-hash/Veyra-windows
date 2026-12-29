@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.CatalogLanguageFilter
 import com.veyra.windows.data.PosterEnrichmentMode
@@ -982,6 +983,72 @@ fun SettingsScreen(
                                 chosen = settings.chosenIptvSeriesCategories,
                                 onChosenChange = { onSave(settings.copy(chosenIptvSeriesCategories = it)) },
                             )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        // Apple's "Wat Veyra onthoudt" > "Leer Veyra kennen": zelf gekozen genres
+                        // (`VeyraTasteChoices`, maximaal vijf). Zonder kijkgeschiedenis trekt die keuze
+                        // het smaakprofiel van Veyra Now op gang; later telt hij licht mee.
+                        Card("Leer Veyra kennen") {
+                            var tasteLimit by remember { mutableStateOf(false) }
+                            Text(
+                                text = "Kies maximaal ${TasteChoices.maxChoices} genres die je graag kijkt. Veyra Now gebruikt ze in je smaakprofiel, ook voordat je iets hebt bekeken.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            TasteChoices.available.chunked(4).forEachIndexed { rowIndex, row ->
+                                if (rowIndex > 0) Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    row.forEach { (slug, label) ->
+                                        VeyraChip(
+                                            text = label,
+                                            selected = slug in settings.tasteGenres,
+                                            onClick = {
+                                                val next = TasteChoices.toggling(slug, settings.tasteGenres)
+                                                if (next == null) {
+                                                    tasteLimit = true
+                                                } else {
+                                                    tasteLimit = false
+                                                    onSave(settings.copy(tasteGenres = next))
+                                                }
+                                            },
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                }
+                            }
+                            if (tasteLimit) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = "Je kunt maximaal ${TasteChoices.maxChoices} genres kiezen. Zet er eerst een uit.",
+                                    color = VeyraColors.amber,
+                                    fontSize = 12.sp,
+                                )
+                            } else if (settings.tasteGenres.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Gekozen: " + settings.tasteGenres.joinToString(", ") { TasteChoices.label(it) },
+                                        style = MaterialTheme.typography.body2,
+                                        color = VeyraColors.secondary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    VeyraButton(
+                                        text = "Wissen",
+                                        prominent = false,
+                                        onClick = {
+                                            tasteLimit = false
+                                            onSave(settings.copy(tasteGenres = emptyList()))
+                                        },
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
                         Card("Indeling") {

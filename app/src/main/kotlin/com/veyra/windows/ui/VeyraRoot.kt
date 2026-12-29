@@ -76,6 +76,7 @@ import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
 import com.veyra.windows.data.personal.PersonalPreferencesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.buildWatchedStatus
@@ -488,6 +489,10 @@ fun VeyraRoot(
     }
     LaunchedEffect(settings.shownRatings) {
         RatingVisibility.configure(settings.shownRatings)
+    }
+    // Instellingen > Home > Veyra Now > "Leer Veyra kennen" (Apple: `VeyraTasteChoices`).
+    LaunchedEffect(settings.tasteGenres) {
+        TasteChoices.configure(settings.tasteGenres)
     }
     // Instellingen > Metadata > Artwork: clearlogo's verbergen voor de gewone titeltekst.
     LaunchedEffect(settings.hideClearLogo) {

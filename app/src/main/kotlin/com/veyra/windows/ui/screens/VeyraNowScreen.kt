@@ -121,7 +121,7 @@ fun VeyraNowScreen(
     val fallbackWatchedKeys = remember(version, history) { history.watchedKeys() }
     val watchedKeys = if (privacyLocked == true) emptySet() else watchedStatusKeys ?: fallbackWatchedKeys
 
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, com.veyra.windows.data.personal.TasteChoices.genres) {
         state = NowLoad.Loading
         state = try {
             val favoriteList = PrivacyFilter.visibleSaved(favorites.all(), privacy)
@@ -285,6 +285,9 @@ private fun TasteCard(taste: NowTaste) {
         if (!taste.isEmpty) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                taste.chosenGenres.forEach { slug ->
+                    VeyraChip(text = com.veyra.windows.data.personal.TasteChoices.label(slug), onClick = {})
+                }
                 if (taste.favoriteCount > 0) {
                     VeyraChip(text = if (taste.favoriteCount == 1) "1 favoriet" else "${taste.favoriteCount} favorieten", onClick = {})
                 }

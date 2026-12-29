@@ -118,6 +118,11 @@ data class AppSettings(
     val showNowReleases: Boolean = true,
     /** "Aanbevelingen op basis van je kijkgeschiedenis" (Apple: `showTaste`). */
     val showNowTaste: Boolean = true,
+    /**
+     * Zelf gekozen genres van "Leer Veyra kennen" (Apple: `VeyraTasteChoices`, maximaal vijf TMDB-
+     * slugs). Leeg = nog geen keuze.
+     */
+    val tasteGenres: List<String> = emptyList(),
     /** "Sport en jouw teams" (Apple: `showSport`). */
     val showNowSport: Boolean = true,
     /** "Nieuw op je zenders" (Apple: `showNewOnChannels`, dekt beide zenderrijen). */
