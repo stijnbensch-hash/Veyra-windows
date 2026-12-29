@@ -121,6 +121,7 @@ import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvChannelIndex
 import com.veyra.windows.data.iptv.IptvFilm
 import com.veyra.windows.data.iptv.IptvSeries
 import com.veyra.windows.data.iptv.IptvSourceType
@@ -1010,8 +1011,11 @@ fun HomeScreen(
                         }.programmes
                         val lineup = channels.map { channel -> channel to guide[channel.id].orEmpty() }
                         val found = NewOnChannelsRule.items(lineup, System.currentTimeMillis())
+                        // Op id opzoeken in plaats van voor elke vondst de hele zenderlijst aflopen
+                        // (Apple's `VeyraEPGStore.visibleChannel(id:)`, 27 december 2026).
+                        val channelIndex = IptvChannelIndex(channels)
                         newOnChannels = found.mapNotNull { programme ->
-                            val channel = channels.firstOrNull { it.id == programme.channelId } ?: return@mapNotNull null
+                            val channel = channelIndex.channel(programme.channelId) ?: return@mapNotNull null
                             HomeNewOnChannelsCard(programme, channel, guide[channel.id].orEmpty())
                         }
                     }
@@ -1055,7 +1059,8 @@ fun HomeScreen(
                     val channels = withContext(Dispatchers.IO) {
                         PrivacyFilter.visibleChannels(repository.allChannels(providers, now = at).channels, privacy)
                     }
-                    val wanted = recentChannels.mapNotNull { id -> channels.firstOrNull { it.id == id } }
+                    val channelIndex = IptvChannelIndex(channels)
+                    val wanted = recentChannels.mapNotNull { id -> channelIndex.channel(id) }
                         .take(HomeGuideLogic.CHANNEL_LIMIT)
                     if (wanted.isEmpty()) {
                         guideRows = emptyList()

@@ -71,6 +71,7 @@ import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvCatchUpSource
 import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.IptvChannelIndex
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
@@ -232,11 +233,20 @@ fun LiveTvScreen(
     val favorites = persisted.favoriteChannelIds
     val favoriteSet = remember(favorites) { favorites.toSet() }
     val hidden = persisted.hiddenCategories
+    val hiddenSet = remember(hidden) { hidden.toSet() }
+    // Een index op id en groep: met tienduizenden zenders liep Live tv anders voor elke groep en
+    // elke recente zender de hele lijst af (Apple, `76062fd1` en `f00a02d3`).
+    val channelIndex = remember(channels) { IptvChannelIndex(channels) }
+    val selectedFolderChannelIds = remember(persisted.folders, selectedFilter) {
+        persisted.folders.firstOrNull { LiveFolders.categoryId(it.id) == selectedFilter }
+            ?.channelIds?.toSet()
+            .orEmpty()
+    }
 
-    val visibleChannels = remember(channels, selectedFilter, searchQuery, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, persisted.hiddenCategories) {
+    val visibleChannels = remember(channels, selectedFilter, searchQuery, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hiddenSet, selectedFolderChannelIds) {
         val query = searchQuery.trim().lowercase(Locale.ROOT)
         channels.filter { channel ->
-            if (hidden.any { it == categoryKey(channel) }) return@filter false
+            if (categoryKey(channel) in hiddenSet) return@filter false
             val matchesQuery = query.isEmpty() ||
                 channel.name.lowercase(Locale.ROOT).contains(query) ||
                 (channel.group?.lowercase(Locale.ROOT)?.contains(query) == true) ||
@@ -247,10 +257,7 @@ fun LiveTvScreen(
                 selectedFilter == "fav" -> channel.id in persisted.favoriteChannelIds
                 selectedFilter == "recent" -> channel.id in persisted.recentChannelIds
                 selectedFilter.startsWith("group:") -> channel.group == selectedFilter.removePrefix("group:")
-                selectedFilter.startsWith(LiveFolders.CATEGORY_PREFIX) -> {
-                    val folder = persisted.folders.firstOrNull { LiveFolders.categoryId(it.id) == selectedFilter }
-                    folder != null && channel.id in folder.channelIds
-                }
+                selectedFilter.startsWith(LiveFolders.CATEGORY_PREFIX) -> channel.id in selectedFolderChannelIds
                 else -> true
             }
         }
@@ -262,15 +269,15 @@ fun LiveTvScreen(
     val filterOptions = remember(channels, groups, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hidden) {
         buildList {
             add(FilterOption("all", "Alle zenders"))
-            if (persisted.favoriteChannelIds.any { id -> channels.any { it.id == id } }) {
+            if (persisted.favoriteChannelIds.any { channelIndex.contains(it) }) {
                 add(FilterOption("fav", "Favorieten"))
             }
-            if (persisted.recentChannelIds.any { id -> channels.any { it.id == id } }) {
+            if (persisted.recentChannelIds.any { channelIndex.contains(it) }) {
                 add(FilterOption("recent", "Recent"))
             }
             persisted.folders.forEach { folder -> add(FilterOption(LiveFolders.categoryId(folder.id), folder.title)) }
             groups.forEach { group ->
-                val entry = channels.firstOrNull { it.group == group }
+                val entry = channelIndex.firstInGroup(group)
                 val key = entry?.let(::categoryKey)
                 if (key == null || key !in hidden) add(FilterOption("group:$group", group))
             }
@@ -355,7 +362,7 @@ fun LiveTvScreen(
     }
 
     fun startMultiview() {
-        val chosen = persisted.multiviewChannelIds.mapNotNull { id -> channels.firstOrNull { it.id == id } }
+        val chosen = persisted.multiviewChannelIds.mapNotNull { id -> channelIndex.channel(id) }
             .ifEmpty { channels.filter { it.id in favoriteSet } }
         onOpenMultiview(channels, chosen.take(Multiview.MAX))
     }
@@ -562,7 +569,7 @@ fun LiveTvScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             groups.forEach { group ->
-                                val entry = channels.firstOrNull { it.group == group }
+                                val entry = channelIndex.firstInGroup(group)
                                 val key = entry?.let(::categoryKey)
                                 val isHidden = key != null && key in hidden
                                 VeyraChip(
