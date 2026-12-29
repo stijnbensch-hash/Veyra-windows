@@ -53,6 +53,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.personal.FavoritesSort
+import com.veyra.windows.data.personal.SavedTitle
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -237,6 +238,13 @@ fun WatchlistScreen(
     cardMenu: CardTitleMenu? = null,
     /** "Verwijderen van kijklijst" in het kaartmenu (Apple: `WatchlistView`): lokaal en mee met Kronix/Trakt. */
     onRemoveWatchlist: ((CatalogItem) -> Unit)? = null,
+    /**
+     * Apple's `WatchlistView.kronixMoveButtons`: alleen met Kronix als bron is de kijklijst te
+     * herordenen ("Naar het begin", "Een plek naar voren", "Een plek naar achteren", "Naar het einde").
+     */
+    reorderEnabled: Boolean = false,
+    /** De titels die van tijdstip veranderden, zodat Kronix ze met een nieuw tijdstip krijgt. */
+    onReordered: ((List<SavedTitle>) -> Unit)? = null,
 ) {
     val entries = remember(version, watchlist, privacy?.isLocked, privacy?.store?.state) {
         PrivacyFilter.visibleSaved(watchlist.all(), privacy)
@@ -301,6 +309,26 @@ fun WatchlistScreen(
         // Apple's `WatchlistView` zet `traktMarkWatchedMenu(item) { Verwijderen van kijklijst }`:
         // de verwijderknop staat vóór de titelacties, anders dan op Favorieten.
         cardRemoveFirst = true,
+        cardMoves = if (reorderEnabled && onReordered != null) {
+            val kindSaved = entries.filter { it.isMovie == (resolvedKind == MediaKind.Movie) }
+            val ids = kindSaved.map { it.id }
+            val move: (String, String, Boolean) -> Unit = { id, otherId, before ->
+                val changed = watchlist.move(id, otherId, before)
+                if (changed.isNotEmpty()) onReordered.invoke(changed)
+            }
+            val movesFor: (CatalogItem) -> CardMoves? = { item ->
+                val id = TitleKey.of(item)
+                val index = ids.indexOf(id)
+                if (index < 0 || ids.size < 2) null
+                else CardMoves(
+                    toStart = if (index > 0) ({ move(id, ids[0], true) }) else null,
+                    up = if (index > 0) ({ move(id, ids[index - 1], true) }) else null,
+                    down = if (index < ids.lastIndex) ({ move(id, ids[index + 1], false) }) else null,
+                    toEnd = if (index < ids.lastIndex) ({ move(id, ids[ids.lastIndex], false) }) else null,
+                )
+            }
+            movesFor
+        } else null,
     )
 }
 
@@ -467,6 +495,14 @@ private fun SavedKindButton(
     }
 }
 
+/** De vier herordeningacties van een kijklijstkaart; aan de uiteinden valt een knop weg. */
+private data class CardMoves(
+    val toStart: (() -> Unit)? = null,
+    val up: (() -> Unit)? = null,
+    val down: (() -> Unit)? = null,
+    val toEnd: (() -> Unit)? = null,
+)
+
 @Composable
 private fun SavedTitlesContent(
     title: String,
@@ -490,6 +526,8 @@ private fun SavedTitlesContent(
     cardRemoveLabel: String = "",
     /** Zet [onCardRemove] vóór de titelacties, zoals Apple's kijklijstmenu; anders erachter. */
     cardRemoveFirst: Boolean = false,
+    /** Kijklijst-herordening per kaart (Apple: `WatchlistView.kronixMoveButtons`). */
+    cardMoves: ((CatalogItem) -> CardMoves?)? = null,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -531,6 +569,7 @@ private fun SavedTitlesContent(
                     items = items,
                     key = { item -> "$keyPrefix:${item.key}:${item.title}" },
                 ) { item ->
+                    val moves = cardMoves?.invoke(item)
                     CardTitleMenuHost(
                         menu = cardMenu,
                         item = item,
@@ -539,6 +578,10 @@ private fun SavedTitlesContent(
                         onDelete = onCardRemove?.let { remove -> { remove(item) } },
                         deleteLabel = cardRemoveLabel,
                         deleteFirst = cardRemoveFirst,
+                        onMoveToStart = moves?.toStart,
+                        onMoveUp = moves?.up,
+                        onMoveDown = moves?.down,
+                        onMoveToEnd = moves?.toEnd,
                     ) {
                         PosterCard(
                             item = item,

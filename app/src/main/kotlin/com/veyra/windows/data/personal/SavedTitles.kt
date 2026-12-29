@@ -145,6 +145,41 @@ class SavedTitlesStore(
         return removed
     }
 
+    /**
+     * Zet een titel direct voor of na een andere in de lijst (Apple: `VeyraTitleWatchlist.move`).
+     * Nieuwste bovenaan: bij Kronix bepaalt het tijdstip van een rij de plek, en een rij kan daar
+     * alleen een later tijdstip krijgen (de laatste wijziging wint). Daarom wordt er niets naar
+     * beneden gezet: wat onder de nieuwe plek hoort houdt zijn tijdstip, en wat erboven hoort
+     * krijgt zo nodig net een milliseconde meer dan de titel eronder. Alleen de titels die echt
+     * verschuiven worden gewijzigd en teruggegeven, zodat de aanroeper ze naar Kronix kan sturen.
+     */
+    @Synchronized
+    fun move(id: String, otherId: String, before: Boolean): List<SavedTitle> {
+        if (id == otherId) return emptyList()
+        val order = entries.sortedByDescending { it.addedAt }.toMutableList()
+        val from = order.indexOfFirst { it.id == id }
+        if (from < 0) return emptyList()
+        val moving = order.removeAt(from)
+        val target = order.indexOfFirst { it.id == otherId }
+        if (target < 0) return emptyList()
+        order.add(if (before) target else target + 1, moving)
+        val changed = mutableListOf<SavedTitle>()
+        if (order.size > 1) {
+            for (index in order.size - 2 downTo 0) {
+                val floor = order[index + 1].addedAt + 1
+                if (order[index].addedAt < floor) {
+                    order[index] = order[index].copy(addedAt = floor)
+                    changed += order[index]
+                }
+            }
+        }
+        if (changed.isEmpty()) return emptyList()
+        entries.clear()
+        entries.addAll(order)
+        save()
+        return changed
+    }
+
     /** Geeft terug of de titel er hierna in staat. */
     @Synchronized
     fun toggle(item: CatalogItem): Boolean {

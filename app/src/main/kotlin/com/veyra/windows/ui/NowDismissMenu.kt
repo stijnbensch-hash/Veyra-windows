@@ -80,10 +80,14 @@ fun HomeCardMenu(
     onShowAll: (() -> Unit)? = null,
     showAllLabel: String = "Alles tonen",
     /** "Mijn rij"-kaarten (Apple: het `contextMenu` van `queueContent`): Omhoog, Omlaag, Haal uit mijn rij. */
+    onMoveToStart: (() -> Unit)? = null,
     onMoveUp: (() -> Unit)? = null,
     canMoveUp: Boolean = true,
+    moveUpLabel: String = "Omhoog",
     onMoveDown: (() -> Unit)? = null,
     canMoveDown: Boolean = true,
+    moveDownLabel: String = "Omlaag",
+    onMoveToEnd: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     removeLabel: String = "Haal uit mijn rij",
     /** "Rij bewerken…" (Apple: `VeyraRowEditButton` in `VeyraRowEditor.swift`), op de kaarten van Home. */
@@ -94,8 +98,10 @@ fun HomeCardMenu(
         items = {
             buildList {
                 // Compose' ContextMenuItem kent geen uitgegrijsde stand; aan de uiteinden valt de knop weg.
-                onMoveUp?.takeIf { canMoveUp }?.let { add(ContextMenuItem("Omhoog", it)) }
-                onMoveDown?.takeIf { canMoveDown }?.let { add(ContextMenuItem("Omlaag", it)) }
+                onMoveToStart?.let { add(ContextMenuItem("Naar het begin", it)) }
+                onMoveUp?.takeIf { canMoveUp }?.let { add(ContextMenuItem(moveUpLabel, it)) }
+                onMoveDown?.takeIf { canMoveDown }?.let { add(ContextMenuItem(moveDownLabel, it)) }
+                onMoveToEnd?.let { add(ContextMenuItem("Naar het einde", it)) }
                 onRemove?.let { add(ContextMenuItem(removeLabel, it)) }
                 onRemind?.let { add(ContextMenuItem(remindLabel, it)) }
                 onHideContinue?.let { add(ContextMenuItem("Verwijder uit Verder kijken", it)) }

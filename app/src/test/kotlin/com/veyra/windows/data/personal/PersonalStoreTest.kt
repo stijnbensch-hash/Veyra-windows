@@ -134,6 +134,49 @@ class PersonalStoreTest {
     }
 
     @Test
+    fun watchlistMoveRaisesOnlyTheTimestampsThatNeedToShift() {
+        val dir = Files.createTempDirectory("veyra-watchlist-move")
+        val file = dir.resolve("watchlist.json")
+        var clock = 1_000L
+        val store = SavedTitlesStore(file, now = { clock }, limit = SavedTitlesStore.MAX_WATCHLIST)
+        store.add(movie(1, "A")); clock = 2_000L
+        store.add(movie(2, "B")); clock = 3_000L
+        store.add(movie(3, "C"))
+        assertEquals(listOf("C", "B", "A"), store.all().map { it.title })
+
+        // Eén plek naar voren: alleen de verplaatste titel krijgt een tijdstip net boven zijn nieuwe buur.
+        val up = store.move("tmdb-m-1", "tmdb-m-2", before = true)
+        assertEquals(listOf("tmdb-m-1"), up.map { it.id })
+        assertEquals(1L + 2_000L, up.single().addedAt)
+        assertEquals(listOf("C", "A", "B"), store.all().map { it.title })
+
+        // Naar het begin: alleen de titel bovenaan krijgt een tijdstip boven de vorige kop.
+        val toStart = store.move("tmdb-m-1", "tmdb-m-3", before = true)
+        assertEquals(listOf("tmdb-m-1"), toStart.map { it.id })
+        assertEquals(listOf("A", "C", "B"), store.all().map { it.title })
+        assertTrue(store.all().zipWithNext().all { (left, right) -> left.addedAt > right.addedAt })
+
+        // Eén plek naar achteren en naar het einde: de titels erboven krijgen het nieuwere tijdstip.
+        val down = store.move("tmdb-m-1", "tmdb-m-3", before = false)
+        assertEquals(listOf("tmdb-m-3"), down.map { it.id })
+        assertEquals(listOf("C", "A", "B"), store.all().map { it.title })
+        val toEnd = store.move("tmdb-m-3", "tmdb-m-2", before = false)
+        assertEquals(setOf("tmdb-m-1", "tmdb-m-2"), toEnd.map { it.id }.toSet())
+        assertEquals(listOf("A", "B", "C"), store.all().map { it.title })
+        assertTrue(store.all().zipWithNext().all { (left, right) -> left.addedAt > right.addedAt })
+
+        // Niets verandert: geen wijzigingen en geen nieuw tijdstip.
+        val before = store.all().map { it.addedAt }
+        assertTrue(store.move("tmdb-m-1", "tmdb-m-1", before = true).isEmpty())
+        assertTrue(store.move("tmdb-m-9", "tmdb-m-2", before = true).isEmpty())
+        assertTrue(store.move("tmdb-m-1", "tmdb-m-2", before = true).isEmpty())
+        assertEquals(before, store.all().map { it.addedAt })
+
+        // Na herladen staat dezelfde volgorde op schijf.
+        assertEquals(listOf("A", "B", "C"), SavedTitlesStore(file).all().map { it.title })
+    }
+
+    @Test
     fun favoritesSortPutsMissingValuesLast() {
         val a = movie(1, "Beta", year = "2001", rating = 7.0)
         val b = movie(2, "Alpha", year = "2018", rating = 8.0)

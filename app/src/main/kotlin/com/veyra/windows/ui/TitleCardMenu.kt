@@ -48,6 +48,11 @@ fun CardTitleMenuHost(
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "",
     deleteFirst: Boolean = false,
+    /** Kijklijst-herordening (Apple: `WatchlistView.kronixMoveButtons`): vier knoppen, `null` aan de uiteinden. */
+    onMoveToStart: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onMoveToEnd: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val resetProgress: (() -> Unit)? = menu?.onResetProgress
@@ -60,6 +65,12 @@ fun CardTitleMenuHost(
         ?.takeIf { menu.canUnhide(item) }
         ?.let { callback -> { callback(item) } }
     HomeCardMenu(
+        onMoveToStart = onMoveToStart,
+        onMoveUp = onMoveUp,
+        moveUpLabel = "Een plek naar voren",
+        onMoveDown = onMoveDown,
+        moveDownLabel = "Een plek naar achteren",
+        onMoveToEnd = onMoveToEnd,
         onInterested = menu?.onInterested?.let { callback -> { callback(item) } },
         onDismiss = menu?.onNotInterested?.let { callback -> { callback(item) } },
         onQueue = menu?.onToggleQueue?.let { callback -> { callback(item) } },

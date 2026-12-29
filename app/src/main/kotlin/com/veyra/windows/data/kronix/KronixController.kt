@@ -895,6 +895,21 @@ class KronixController(
     }
 
     /**
+     * De kijklijst is herordend (Apple: `VeyraTitleWatchlist.move`): de titels die verschoven zijn
+     * gaan met hun nieuwe tijdstip naar Kronix, dat daar de volgorde mee bepaalt.
+     */
+    fun onWatchlistMoved(changed: List<SavedTitle>) {
+        val changes = changed.mapNotNull { entry ->
+            val ref = entryRef(entry) ?: return@mapNotNull null
+            favoriteChange("watchlist", ref, entry.title, entry.posterUrl, entry.year, entry.addedAt, present = true)
+        }
+        if (changes.isEmpty() || !linked) return
+        outbox.addLibrary(changes)
+        pendingOutbox = outbox.pendingCount()
+        scheduleFlush(1_200L)
+    }
+
+    /**
      * Een titel verborgen in Verder kijken/Binnenkort (Apple: `VeyraHiddenTitles.pushToKronix`).
      * Zonder koppeling blijft de keuze lokaal en wordt ze als onverzonden bewaard, zodat een
      * volgende ronde van Kronix haar niet wist.

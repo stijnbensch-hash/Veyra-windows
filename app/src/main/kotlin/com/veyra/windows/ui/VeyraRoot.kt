@@ -1548,6 +1548,13 @@ fun VeyraRoot(
                                         rootScope.launch { traktController.mirrorWatchlist(item, false) }
                                         personalChanged()
                                     },
+                                    // Apple's `WatchlistView.kronixMoveButtons`: met Kronix als bron is
+                                    // de kijklijst te herordenen en gaan de verschoven tijdstippen mee.
+                                    reorderEnabled = kronixController.linked,
+                                    onReordered = { changed ->
+                                        kronixController.onWatchlistMoved(changed)
+                                        personalChanged()
+                                    },
                                 )
                                 VeyraDestination.History -> HistoryScreen(
                                     history = historyStore,
