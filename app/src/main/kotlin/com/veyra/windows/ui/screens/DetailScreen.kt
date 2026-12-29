@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.CastPerson
+import com.veyra.windows.data.DescriptionLanguage
 import com.veyra.windows.data.DetailRefreshRule
 import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
@@ -580,10 +581,9 @@ fun DetailScreen(
                 )
             }
 
-            // De omschrijving van het item, anders die van de TMDB-detailvraag; zolang die nog loopt
-            // toont Apple een voortgangsindicator in plaats van "geen beschrijving".
-            val overview = item.overview.trim().takeIf { it.isNotBlank() }
-                ?: movieDetails?.overview?.trim()?.takeIf { it.isNotBlank() }
+            // De Nederlandse omschrijving gaat voor de Engelse die een mediaserver of Trakt meebracht;
+            // zolang de detailvraag nog loopt toont Apple een voortgangsindicator zonder beschrijving.
+            val overview = DescriptionLanguage.choose(item.overview, movieDetails?.overview)
             if (overview != null) {
                 Text(
                     text = overview,
@@ -967,6 +967,17 @@ private fun SeriesDetailPage(
 ) {
     val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
+    // Een serie uit Trakt of een mediaserver brengt vaak Engelse tekst mee; de Nederlandse
+    // omschrijving van TMDB gaat dan voor (Apple: `VeyraDescriptionFallback.choose`, W1479).
+    var seriesOverview by remember(item.key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item.key, client) {
+        if (item.id <= 0 || !client.hasToken) return@LaunchedEffect
+        if (item.overview.isNotBlank() && DescriptionLanguage.isNative(item.overview)) return@LaunchedEffect
+        val loaded = runCatching {
+            withContext(Dispatchers.IO) { client.details(MediaKind.Series, item.id) }
+        }.getOrNull()
+        seriesOverview = DescriptionLanguage.cleaned(loaded?.overview) ?: seriesOverview
+    }
     var showSimilar by remember(item.key) { mutableStateOf(false) }
     var showArtwork by remember(item.key) { mutableStateOf(false) }
     var artworkOptions by remember(item.key) { mutableStateOf<TitleArtworkOptions?>(null) }
@@ -1094,7 +1105,8 @@ private fun SeriesDetailPage(
                             )
                         }
                         Text(
-                            text = item.overview.ifBlank { "Geen Nederlandse beschrijving beschikbaar." },
+                            text = DescriptionLanguage.choose(item.overview, seriesOverview)
+                                ?: "Geen Nederlandse beschrijving beschikbaar.",
                             style = MaterialTheme.typography.body1,
                             color = VeyraColors.secondary,
                         )
