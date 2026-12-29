@@ -34,7 +34,11 @@ data class AskLiveRow(val channel: IptvChannel, val title: String, val start: Lo
 interface AskCatalog {
     suspend fun byFilter(filter: AskFilter, isMovie: Boolean): List<CatalogItem>
     suspend fun like(name: String, media: AskMedia): List<CatalogItem>
-    suspend fun person(name: String): List<CatalogItem>
+    suspend fun person(
+        name: String,
+        filter: AskFilter = AskFilter(),
+        media: AskMedia = AskMedia.Any,
+    ): List<CatalogItem>
 }
 
 object AskEngine {
@@ -105,7 +109,12 @@ object AskEngine {
         val found = runCatching {
             when {
                 intent.like != null -> Found(catalog.like(intent.like, intent.media), true, intent.like, null)
-                intent.person != null -> Found(catalog.person(intent.person), true, null, intent.person)
+                intent.person != null -> Found(
+                    catalog.person(intent.person, intent.filter, intent.media),
+                    true,
+                    null,
+                    intent.person,
+                )
                 else -> {
                     val filter = intent.filter
                     val (films, series) = coroutineScope {
@@ -242,24 +251,30 @@ class TmdbAskCatalog(private val client: TmdbClient) : AskCatalog {
         return (recommendations + similar).filter { it.id != best.id }.distinctBy { it.id }
     }
 
-    override suspend fun person(name: String): List<CatalogItem> {
+    override suspend fun person(name: String, filter: AskFilter, media: AskMedia): List<CatalogItem> {
         val id = runCatching { client.searchPersonId(name) }.getOrNull() ?: return emptyList()
         val (films, series) = coroutineScope {
             val filmsTask = async {
+                if (media == AskMedia.Series) return@async emptyList()
+                val params = filter.params(true) ?: return@async emptyList()
                 runCatching {
                     client.discover(
                         MediaKind.Movie,
-                        mapOf("with_people" to id.toString(), "sort_by" to "popularity.desc", "vote_count.gte" to "100"),
+                        params + mapOf(
+                            "with_people" to id.toString(),
+                            "sort_by" to "popularity.desc",
+                            "vote_count.gte" to "100",
+                        ),
                     )
                 }.getOrDefault(emptyList())
             }
             val seriesTask = async {
-                runCatching {
-                    client.discover(
-                        MediaKind.Series,
-                        mapOf("with_people" to id.toString(), "sort_by" to "popularity.desc", "vote_count.gte" to "50"),
-                    )
-                }.getOrDefault(emptyList())
+                if (media == AskMedia.Movie) return@async emptyList()
+                // Series uit de filmografie, niet uit `discover` met `with_people`: anders komen er
+                // willekeurige praatprogramma's en realityseries mee (Apple: `PersonService.combinedCredits`,
+                // commit f8213cd7). Alleen echte rollen met minstens vijftig stemmen.
+                val credits = runCatching { client.personCredits(id) }.getOrDefault(emptyList())
+                AskPersonCredits.seriesFromCredits(credits, filter)
             }
             filmsTask.await() to seriesTask.await()
         }

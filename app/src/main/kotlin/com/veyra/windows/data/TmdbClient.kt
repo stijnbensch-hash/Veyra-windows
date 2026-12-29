@@ -518,6 +518,8 @@ data class PersonCredit(
     val voteCount: Int?,
     val popularity: Double?,
     val genreIds: List<Int> = emptyList(),
+    /** In hoeveel afleveringen iemand meespeelt; alleen bij series (Apple: `TMDBPersonCredit.episodeCount`). */
+    val episodeCount: Int? = null,
 ) {
     val year: String? get() = date?.takeIf { it.length >= 4 }?.take(4)?.takeIf { it.all(Char::isDigit) }
     /** Rol als acteur, anders de crewfunctie (regisseur, producer, ...). */
@@ -571,6 +573,7 @@ private data class TmdbPersonCreditDto(
     val vote_count: Int? = null,
     val popularity: Double? = null,
     val genre_ids: List<Int> = emptyList(),
+    val episode_count: Int? = null,
 ) {
     fun toCredit(): PersonCredit? {
         val movie = media_type == "movie" || (media_type == null && title != null)
@@ -588,6 +591,7 @@ private data class TmdbPersonCreditDto(
             voteCount = vote_count,
             popularity = popularity,
             genreIds = genre_ids,
+            episodeCount = episode_count,
         )
     }
 }

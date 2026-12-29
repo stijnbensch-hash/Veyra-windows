@@ -41,7 +41,7 @@ private class FakeCatalog(
         return if (isMovie) films else series
     }
     override suspend fun like(name: String, media: AskMedia): List<CatalogItem> = liked
-    override suspend fun person(name: String): List<CatalogItem> = withPerson
+    override suspend fun person(name: String, filter: AskFilter, media: AskMedia): List<CatalogItem> = withPerson
 }
 
 class AskEngineTest {
