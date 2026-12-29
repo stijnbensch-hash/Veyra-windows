@@ -82,6 +82,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.PlaybackTarget
+import com.veyra.windows.data.sources.SourceFormatterStore
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraButton
 import kotlinx.coroutines.CancellationException
@@ -412,6 +413,10 @@ fun SourceSelectionScreen(
                             SourceRow(
                                 source = source,
                                 wide = wide,
+                                itemTitle = target.title,
+                                itemYear = target.query.year,
+                                itemSeason = target.query.season,
+                                itemEpisode = target.query.episode,
                                 footerLabel = sourceOrderStore.displayName(source.originLabel),
                                 badge = originBadges[source.originLabel],
                                 titleMismatch = sourceTitleCheck && SourceTitleMatch.isLikelyMismatch(source, target.query),
@@ -713,6 +718,10 @@ private fun PillChip(
 private fun SourceRow(
     source: PlayableSource,
     wide: Boolean,
+    itemTitle: String,
+    itemYear: Int?,
+    itemSeason: Int?,
+    itemEpisode: Int?,
     footerLabel: String,
     badge: SourceBadges.Kind?,
     titleMismatch: Boolean,
@@ -722,7 +731,13 @@ private fun SourceRow(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val tags = FormatFilterRules.keysFor(source).map { FormatFilters.short(it) }
-    val size = formatSizeBytes(source.sizeBytes)
+    // Instellingen > Bronverschijning > Bronformatter (Apple: `SourceFormatterStore.presentation`):
+    // naam en beschrijving van de bron volgens de Veyra-formatter of het eigen sjabloon.
+    val revision = SourceFormatterStore.revision
+    val presentation = remember(source, itemTitle, itemYear, itemSeason, itemEpisode, revision) {
+        SourceFormatterStore.presentation(source, itemTitle, itemYear, itemSeason, itemEpisode)
+    }
+    val size = presentation.sizeText ?: formatSizeBytes(source.sizeBytes)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -749,15 +764,15 @@ private fun SourceRow(
             verticalArrangement = Arrangement.spacedBy(if (wide) 9.dp else 7.dp),
         ) {
             Text(
-                text = source.name,
+                text = presentation.name,
                 color = Color.White,
                 fontSize = if (wide) 22.sp else 17.sp,
                 lineHeight = if (wide) 28.sp else 22.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (source.description.isNotBlank()) {
+            if (presentation.description.isNotBlank()) {
                 Text(
-                    text = source.description,
+                    text = presentation.description,
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = if (wide) 16.sp else 13.sp,
                     lineHeight = if (wide) 22.sp else 18.sp,

@@ -530,6 +530,10 @@ fun VeyraRoot(
     LaunchedEffect(mdbListController) {
         PosterEnrichmentStore.configureMdbList { mdbListController.apiKey() }
     }
+    // Instellingen > Bronverschijning > Bronformatter (Apple: `SourceFormatterStore.shared`).
+    LaunchedEffect(Unit) {
+        com.veyra.windows.data.sources.SourceFormatterStore.configure()
+    }
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null
         selection = null

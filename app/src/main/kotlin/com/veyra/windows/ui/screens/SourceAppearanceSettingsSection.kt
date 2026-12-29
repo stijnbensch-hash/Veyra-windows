@@ -28,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.servers.FormatFilters
+import com.veyra.windows.data.sources.SourceFormatterStore
+import com.veyra.windows.data.sources.SourceFormatterTemplate
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -232,6 +234,153 @@ fun SourceAppearanceSettingsSection(
         }
         Text(
             text = "Een label verschijnt hier zodra je het een keer als bron bent tegengekomen. De eigen naam wordt bewaard in %APPDATA%\\Veyra\\source-order.json.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    // Apple's `SourceFormatterSettingsView`: pas alleen de tekst bij Selecteer bron aan.
+    // De Veyra-standaard blijft actief tot je zelf een sjabloon opslaat.
+    val formatter = SourceFormatterStore
+    var nameCode by remember { mutableStateOf(formatter.template.name) }
+    var descriptionCode by remember { mutableStateOf(formatter.template.description) }
+    var jsonCode by remember { mutableStateOf("") }
+    var formatterStatus by remember { mutableStateOf<String?>(null) }
+    val draft = remember(nameCode, descriptionCode) { SourceFormatterTemplate(nameCode, descriptionCode) }
+    val preview = remember(draft) { SourceFormatterStore.preview(draft) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Bronformatter", style = MaterialTheme.typography.h4, color = Color.White)
+        Text(
+            text = if (formatter.usesCustom) "Eigen formatter actief" else "Veyra-formatter actief",
+            color = VeyraColors.secondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "Pas alleen de tekst bij Selecteer bron aan. Je badgekeuze blijft behouden. Ontbrekende brongegevens worden niet verzonnen.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraButton(
+                text = "Gebruik Veyra-standaard",
+                prominent = false,
+                onClick = {
+                    formatter.reset()
+                    nameCode = formatter.template.name
+                    descriptionCode = formatter.template.description
+                    formatterStatus = "De Veyra-formatter is hersteld."
+                },
+            )
+        }
+        Text(
+            text = "Voorbeeld",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (preview != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color.White.copy(alpha = 0.045f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(preview.first, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (preview.second.isNotBlank()) {
+                    Text(preview.second, color = VeyraColors.secondary, fontSize = 13.sp)
+                }
+            }
+        } else {
+            Text("Corrigeer de formattercode om het voorbeeld te bekijken.", color = VeyraColors.faint, fontSize = 13.sp)
+        }
+        Text(
+            text = "Naam / kopregel",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        VeyraTextField(
+            value = nameCode,
+            onValueChange = { nameCode = it; formatterStatus = null },
+            placeholder = "Formatter voor de naam",
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = false,
+            minLines = 2,
+        )
+        Text(
+            text = "Beschrijving",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        VeyraTextField(
+            value = descriptionCode,
+            onValueChange = { descriptionCode = it; formatterStatus = null },
+            placeholder = "Formatter voor de beschrijving",
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = false,
+            minLines = 5,
+        )
+        VeyraButton(
+            text = "Formatter opslaan",
+            onClick = {
+                formatterStatus = runCatching { formatter.save(draft) }.fold(
+                    onSuccess = { "Je formatter is opgeslagen." },
+                    onFailure = { error -> error.message ?: "De formatter kon niet worden opgeslagen." },
+                )
+            },
+        )
+        formatterStatus?.let { message ->
+            Text(message, color = VeyraColors.green, fontSize = 12.sp)
+        }
+        Text(
+            text = "Een ongeldige formatter wordt niet opgeslagen; je vorige keuze blijft actief.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+        Text(
+            text = "Eigen JSON",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        VeyraTextField(
+            value = jsonCode,
+            onValueChange = { jsonCode = it },
+            placeholder = "Plak JSON met name en description",
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = false,
+            minLines = 3,
+        )
+        VeyraButton(
+            text = "JSON overnemen in editor",
+            prominent = false,
+            onClick = {
+                formatterStatus = runCatching {
+                    val value = SourceFormatterStore.decode(jsonCode)
+                    nameCode = value.name
+                    descriptionCode = value.description
+                    "JSON geladen. Controleer het voorbeeld en sla de formatter op."
+                }.fold(
+                    onSuccess = { it },
+                    onFailure = { error -> error.message ?: "De JSON kon niet worden gelezen." },
+                )
+            },
+        )
+        Text(
+            text = "Gebruik bijvoorbeeld {stream.title}, {stream.resolution}, {stream.quality}, {stream.encode}, {stream.filename}, {stream.indexer} of {addon.name}. Alleen indien aanwezig: {stream.quality::exists[\"🎥 {stream.quality}\"||\"\"]}. Ondersteund: join, replace, first, last, bytes, rbytes, rbitrate, sbitrate, time, smallcaps, star, exists, istrue, isfalse, >getal, >=getal, <getal, <=getal, =tekst en ~tekst. Streamadressen en aanmeldgegevens kun je niet opvragen.",
             color = VeyraColors.faint,
             fontSize = 12.sp,
         )
