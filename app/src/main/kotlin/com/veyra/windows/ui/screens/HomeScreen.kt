@@ -46,8 +46,6 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartDisplay
@@ -2048,8 +2046,9 @@ private fun HomeContent(
             }
         }
         // "Mijn rij" (Apple: `homeBlocks` zet `now-queue` na de gids en vóór de getimede rijen):
-        // een korte lijst titels die je straks wilt kijken, met het nummer op het beeld en
-        // omhoog/omlaag/weghalen erop; de kaart opent de titel.
+        // een korte lijst titels die je straks wilt kijken, met het nummer en het kruisje op het
+        // beeld; verplaatsen gaat via het rechterklikmenu ("Omhoog", "Omlaag"), zoals Apple's
+        // `queueCard`. De kaart opent de titel.
         HomeRow.Queue -> if (showNowQueue && queue.isNotEmpty()) {
             block("queue") {
                 HomeSection(title = "Mijn rij", count = queue.size) {
@@ -2071,10 +2070,6 @@ private fun HomeContent(
                                     title = entry.title,
                                     subtitle = entry.detail,
                                     queueNumber = index + 1,
-                                    canMoveUp = index > 0,
-                                    canMoveDown = index < queue.lastIndex,
-                                    onMoveUp = { onQueueMove(entry.id, -1) },
-                                    onMoveDown = { onQueueMove(entry.id, 1) },
                                     onRemove = { onQueueRemove(entry.id) },
                                     onClick = { onQueueOpen(entry) },
                                 )
@@ -3323,12 +3318,9 @@ internal fun WideCard(
     captionTrailing: String? = null,
     /** "premiere" of "finale": de aflevering opent of sluit haar seizoen (Apple: `VeyraSeasonMarkBadge`). */
     seasonMark: String? = null,
-    /** "Mijn rij": het volgnummer op het beeld, met de knoppen om de titel te verplaatsen of weg te halen. */
+    /** "Mijn rij": het volgnummer linksboven op het beeld (Apple: `cardArt(number:)`). */
     queueNumber: Int? = null,
-    canMoveUp: Boolean = true,
-    canMoveDown: Boolean = true,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null,
+    /** "Mijn rij": het kruisje rechtsboven op het beeld (Apple: de `xmark`-knop van `queueCard`). */
     onRemove: (() -> Unit)? = null,
     progress: Float? = null,
     /** De ijsblauwe kijkbalk onderaan het beeld (Apple: `VeyraHairline` met `playProgress`). */
@@ -3364,9 +3356,9 @@ internal fun WideCard(
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() ||
-            queueNumber != null || onRemove != null
-        ) {
+        // Apple's `cardCaption`: alleen voor het label links en de tijd rechts. Een kaart in
+        // "Mijn rij" heeft die regel niet; daar staan het nummer en het kruisje op het beeld.
+        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3384,23 +3376,6 @@ internal fun WideCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                // "Mijn rij": de titel een plek omhoog of omlaag zetten (Apple: contextmenu "Omhoog"/"Omlaag").
-                if (onMoveUp != null) {
-                    QueueArrowButton(
-                        icon = Icons.Filled.KeyboardArrowUp,
-                        description = "Omhoog",
-                        enabled = canMoveUp,
-                        onClick = onMoveUp,
-                    )
-                }
-                if (onMoveDown != null) {
-                    QueueArrowButton(
-                        icon = Icons.Filled.KeyboardArrowDown,
-                        description = "Omlaag",
-                        enabled = canMoveDown,
-                        onClick = onMoveDown,
-                    )
-                }
                 if (!captionTrailing.isNullOrBlank()) {
                     Text(
                         text = captionTrailing,
@@ -3652,30 +3627,6 @@ internal fun WideCard(
                 }
             }
         }
-    }
-}
-
-/** Een klein rond pijltje om een titel in "Mijn rij" omhoog of omlaag te zetten. */
-@Composable
-private fun QueueArrowButton(
-    icon: ImageVector,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = Color.White.copy(alpha = if (enabled) 0.85f else 0.25f),
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

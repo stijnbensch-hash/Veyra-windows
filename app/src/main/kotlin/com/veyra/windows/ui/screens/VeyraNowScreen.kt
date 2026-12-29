@@ -669,8 +669,9 @@ private fun NowContent(
             }
         }
         // "Mijn rij" (Apple's Now-pagina: `queueSection` / `queueContent` met de kop "MIJN RIJ"): de
-        // kaarten van 230 breed met het volgnummer op het beeld, de knoppen omhoog/omlaag in de
-        // labelregel en het kruisje rechtsboven; een tik opent de titel. Staat vóór "VOOR JOU".
+        // kaarten van 230 breed met het volgnummer linksboven en het kruisje rechtsboven op het
+        // beeld; verplaatsen gaat via het rechterklikmenu, zoals Apple's `queueCard` (het menu
+        // "Omhoog", "Omlaag", "Haal uit mijn rij"). Een tik opent de titel. Staat vóór "VOOR JOU".
         if (queue.isNotEmpty()) {
             item(key = "queue") {
                 Column {
@@ -697,10 +698,6 @@ private fun NowContent(
                                     title = entry.title,
                                     subtitle = entry.detail,
                                     queueNumber = index + 1,
-                                    canMoveUp = index > 0,
-                                    canMoveDown = index < queue.lastIndex,
-                                    onMoveUp = { onQueueMove(entry.id, -1) },
-                                    onMoveDown = { onQueueMove(entry.id, 1) },
                                     onRemove = { onQueueRemove(entry.id) },
                                     onClick = { onQueueOpen(entry) },
                                 )
