@@ -1618,7 +1618,14 @@ private fun HomeContent(
             items = continueWatching.map { entry ->
                 val left = episodesLeft(entry)
                 if (left == null || left == entry.episodesLeft) entry else entry.copy(episodesLeft = left)
-            },
+            }
+                // Dezelfde weggetikte titels als de rij verbergt (W1377).
+                .filterNot {
+                    NowDismissals.isHidden(
+                        nowDismissedIds, nowSnoozedUntil,
+                        NowDismissals.continueId(it.contentId), System.currentTimeMillis(),
+                    )
+                },
             watchedStatus = watchedStatus,
             kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
@@ -1631,6 +1638,8 @@ private fun HomeContent(
                 val (queueLabel, queueAction) = queueMenuAction(menuItem)
                 val (followLabel, followAction) = followMenuAction(menuItem)
                 val (privacyLabel, privacyAction) = privacyMenuAction(menuItem)
+                val dismissId = NowDismissals.continueId(entry.contentId)
+                val (dismiss, snooze) = dismissMenuForId(dismissId)
                 HomeCardMenu(
                     onHideContinue = hideKey?.let { key ->
                         {
@@ -1638,6 +1647,9 @@ private fun HomeContent(
                             onPersonalChange()
                         }
                     },
+                    onInterested = interestedFor(dismissId),
+                    onDismiss = dismiss,
+                    onSnooze = snooze,
                     onQueue = queueAction,
                     queueLabel = queueLabel,
                     onFollow = followAction,

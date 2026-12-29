@@ -281,10 +281,21 @@ fun VeyraNowScreen(
     val queueIds = remember(queueEntries) { queueEntries.map { it.id }.toSet() }
     // "Verder kijken" op de Now-pagina (Apple's `home-continue`: `hidingHiddenTitles` en
     // `hidingPrivateListTitles`): verborgen titels en privétitels blijven weg; een ruwe
-    // TMDB-sleutel zonder echte titel levert geen kaart op.
-    val continueRow = remember(continueWatching, hiddenTitles, version, privacyLocked, privacyState) {
+    // TMDB-sleutel zonder echte titel levert geen kaart op. Een Titel die je met "Niet interessant"
+    // of "Vandaag niet tonen" weg tikte, blijft hier ook weg (net als op Home, W1377).
+    val continueRow = remember(
+        continueWatching, hiddenTitles, version, privacyLocked, privacyState,
+        nowDismissedIds, nowSnoozedUntil,
+    ) {
+        val dismissalClock = System.currentTimeMillis()
         PrivacyFilter.visibleProgress(continueWatching, privacy)
             .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true }
+            .filterNot {
+                NowDismissals.isHidden(
+                    nowDismissedIds, nowSnoozedUntil,
+                    NowDismissals.continueId(it.contentId), dismissalClock,
+                )
+            }
             .filter { continueDisplayTitle(it).isNotBlank() }
     }
     var clockNow by remember { mutableStateOf(LocalDateTime.now()) }
@@ -327,6 +338,7 @@ fun VeyraNowScreen(
                     "Maak priv\u00E9"
                 }
                 val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
+                val dismissId = NowDismissals.continueId(entry.contentId)
                 HomeCardMenu(
                     onHideContinue = hideKey?.let { key ->
                         {
@@ -334,6 +346,9 @@ fun VeyraNowScreen(
                             onPersonalChange()
                         }
                     },
+                    onInterested = onRestoreNow?.let { cb -> { cb(dismissId) } },
+                    onDismiss = onDismissNow?.let { cb -> { cb(dismissId, false) } },
+                    onSnooze = onDismissNow?.let { cb -> { cb(dismissId, true) } },
                     onQueue = {
                         queue?.toggle(
                             title = menuItem.title,
@@ -620,8 +635,12 @@ private fun NowContent(
                             } else {
                                 "Maak priv\u00E9"
                             }
+                            val dismissId = NowDismissals.continueId(entry.contentId)
                             HomeCardMenu(
                                 onHideContinue = { onHideContinue(entry) },
+                                onInterested = onRestoreNow?.let { cb -> { cb(dismissId) } },
+                                onDismiss = onDismissNow?.let { cb -> { cb(dismissId, false) } },
+                                onSnooze = onDismissNow?.let { cb -> { cb(dismissId, true) } },
                                 onQueue = { onToggleQueue(menuItem) },
                                 queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
                                 onFollow = watchMemory?.let { { onToggleFollow(menuItem) } },
