@@ -31,6 +31,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -307,14 +308,32 @@ fun VeyraTextField(
     // "Een oogje om je wachtwoord of sleutel te zien terwijl je hem invult" (Apple's
     // `VeyraSecretField`, 28 december 2026): een bewaard geheim blijft verborgen tot het veld
     // leeg is gemaakt of opnieuw ingevuld; een pincode krijgt geen oog.
-    val saved = remember(isSecret) { value }
+    var saved by remember(isSecret) { mutableStateOf(value) }
+    var lastSeen by remember(isSecret) { mutableStateOf(value) }
     var revealed by remember(isSecret) { mutableStateOf(false) }
     var typedAnew by remember(isSecret) { mutableStateOf(false) }
-    val canReveal = revealable && SecretRevealRule.canReveal(saved, typedAnew)
+    // Een bewaard geheim dat pas na het eerste beeld binnenkomt (asynchrone instellingen of
+    // inloggegevens) geldt als bewaard: het veld begint leeg en vult zich later. Alleen een
+    // wijziging die niet via dit veld kwam telt daarvoor; wat je zelf typt niet.
+    val external = value != lastSeen
+    val effectiveSaved = if (external) value else saved
+    val effectiveTypedAnew = if (external) false else typedAnew
+    SideEffect {
+        if (external) {
+            saved = value
+            lastSeen = value
+            typedAnew = false
+            revealed = false
+        }
+    }
+    val canReveal = revealable && SecretRevealRule.canReveal(effectiveSaved, effectiveTypedAnew)
     BasicTextField(
         value = value,
         onValueChange = { next ->
-            if (isSecret) typedAnew = SecretRevealRule.afterChange(value, next, typedAnew)
+            if (isSecret) {
+                typedAnew = SecretRevealRule.afterChange(value, next, effectiveTypedAnew)
+                lastSeen = next
+            }
             onValueChange(next)
         },
         enabled = enabled,
