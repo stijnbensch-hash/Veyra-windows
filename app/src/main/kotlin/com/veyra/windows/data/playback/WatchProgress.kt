@@ -138,6 +138,7 @@ class WatchProgressStore(
     }
     private val entries: MutableList<WatchProgressEntry> = load().toMutableList()
     private var cachedAll: List<WatchProgressEntry>? = null
+    private var cachedById: Map<String, WatchProgressEntry>? = null
 
     private fun load(): List<WatchProgressEntry> = runCatching {
         if (Files.exists(file)) json.decodeFromString<List<WatchProgressEntry>>(Files.readString(file)) else emptyList()
@@ -148,8 +149,15 @@ class WatchProgressStore(
     fun all(): List<WatchProgressEntry> =
         cachedAll ?: entries.toList().also { cachedAll = it }
 
+    /** Eén regel op zijn id; de opzoektabel wordt één keer gebouwd tot er iets geschreven wordt (Apple: f01f8d12). */
     @Synchronized
-    fun entry(contentId: String): WatchProgressEntry? = entries.firstOrNull { it.contentId == contentId }
+    fun entry(contentId: String): WatchProgressEntry? {
+        val index = cachedById ?: HashMap<String, WatchProgressEntry>(entries.size * 2).also { map ->
+            for (item in entries) map.putIfAbsent(item.contentId, item)
+            cachedById = map
+        }
+        return index[contentId]
+    }
 
     /** Houdt de voortgang van deze weergave bij; 0 tot de clip klaar is. */
     @Synchronized
@@ -287,7 +295,7 @@ class WatchProgressStore(
     }
 
     @Synchronized
-    fun isWatched(contentId: String): Boolean = entries.firstOrNull { it.contentId == contentId }?.finished == true
+    fun isWatched(contentId: String): Boolean = entry(contentId)?.finished == true
 
     /**
      * Neemt de voortgang van een ander toestel over (Kronix, Apple: `KronixHistorySync.pullProgress`). Was hier een
@@ -553,6 +561,7 @@ class WatchProgressStore(
 
     private fun save() {
         cachedAll = null
+        cachedById = null
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(entries.toList()))
