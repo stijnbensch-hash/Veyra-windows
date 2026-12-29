@@ -84,13 +84,20 @@ fun SportChannelDialog(
                         color = VeyraColors.secondary,
                         fontSize = 13.sp,
                     )
-                    val notes = buildList {
-                        if (result.excludedTimeshift > 0) add("${result.excludedTimeshift} timeshift-zender(s) overgeslagen")
-                        if (result.excludedArchive > 0) add("${result.excludedArchive} archiefzender(s) overgeslagen")
-                    }
-                    if (notes.isNotEmpty()) {
+                    // Apple's `exclusionsLine`: één regel met het aantal afgewezen zenders en de vier
+                    // gronden (timeshift, archief, verkeerde datum, andere sport), ook als de telling
+                    // van de zenderserver komt.
+                    if (result.totalExcluded > 0) {
                         Spacer(Modifier.height(6.dp))
-                        Text(notes.joinToString(" · "), color = VeyraColors.faint, fontSize = 12.sp)
+                        Text(
+                            text = "${result.totalExcluded} zenders afgewezen: " +
+                                "${result.excludedTimeshift} timeshift, " +
+                                "${result.excludedArchive} archief, " +
+                                "${result.excludedWrongDate} met een verkeerde datum, " +
+                                "${result.excludedAnotherSport} met een andere sport.",
+                            color = VeyraColors.faint,
+                            fontSize = 12.sp,
+                        )
                     }
                 }
                 result != null -> Column(
@@ -153,6 +160,22 @@ private fun SportChannelRow(pick: SportChannelMatch, onPlay: () -> Unit) {
         if (detail.isNotBlank()) {
             Spacer(Modifier.height(3.dp))
             Text(detail, color = VeyraColors.secondary, fontSize = 12.sp)
+        }
+        // Beeldkwaliteit en de gemeten starttijd van de stream, zoals de zenderserver ze gaf
+        // (Apple's `serverDetails`). Bij een lokale match uit de gids zijn die er niet.
+        val serverDetails = listOfNotNull(
+            pick.qualityLabel?.takeIf { it.isNotBlank() },
+            pick.latencyMs?.takeIf { it > 0 }?.let { "$it ms" },
+        ).joinToString(" · ")
+        if (serverDetails.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = serverDetails,
+                color = VeyraColors.cyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }

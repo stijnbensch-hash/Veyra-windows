@@ -163,6 +163,8 @@ import com.veyra.windows.ui.screens.SettingsScreen
 import com.veyra.windows.ui.screens.SimklScreen
 import com.veyra.windows.ui.screens.SourceSelectionScreen
 import com.veyra.windows.data.sports.SportChannelMatcher
+import com.veyra.windows.data.sports.SportChannelsClient
+import com.veyra.windows.data.sports.SportChannelsRequest
 import com.veyra.windows.ui.screens.SportsScreen
 import com.veyra.windows.ui.screens.SurpriseScreen
 import com.veyra.windows.ui.screens.TraktScreen
@@ -1591,8 +1593,23 @@ fun VeyraRoot(
                                     searchChannels = { match ->
                                         val providers = iptvStore.state.providers
                                         val channels = iptvRepository.allChannels(providers).channels
-                                        val guide = iptvRepository.guide(providers, channels).programmes
-                                        SportChannelMatcher.search(match, channels, guide)
+                                        // Eerst de zenderserver van de aanbieder (`/sports/channels`): die kent
+                                        // de volledige gids, meet de starttijd van elke stream en rangschikt op
+                                        // zekerheid, beeldkwaliteit en snelheid. Kent de server de route niet,
+                                        // dan matcht de app zelf op de bewaarde gids zoals voorheen (W524627).
+                                        val request = SportChannelsRequest(
+                                            teams = listOf(match.home.name, match.away.name),
+                                            start = match.date,
+                                            end = match.date + 2 * 60 * 60 * 1000L,
+                                            title = match.rankedTitle,
+                                            competition = match.league.name,
+                                            broadcast = match.tvBroadcast,
+                                            abbreviations = listOf(match.home.abbreviation, match.away.abbreviation),
+                                        )
+                                        SportChannelsClient.search(providers, channels, request) ?: run {
+                                            val guide = iptvRepository.guide(providers, channels).programmes
+                                            SportChannelMatcher.search(match, channels, guide)
+                                        }
                                     },
                                     onPlayChannel = { channel, programme ->
                                         val channelTitle = channel.name

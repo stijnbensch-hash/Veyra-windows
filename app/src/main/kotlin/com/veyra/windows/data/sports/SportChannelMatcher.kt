@@ -10,6 +10,8 @@ enum class SportChannelConfidence(val label: String, val certain: Boolean) {
     Competition("Vermoeden", false),
     Broadcaster("Omroep", true),
     Named("Ploegnamen", true),
+    /** Door de gebruiker zelf aan deze wedstrijd gehangen: wint van elke automaat (Apple: `.pinned`). */
+    Pinned("Vastgezet", true),
 }
 
 /** Eén zender uit de IPTV-lijst die de wedstrijd (volgens de gids of de zendernaam) uitzendt. */
@@ -22,6 +24,15 @@ data class SportChannelMatch(
     val end: Long,
     val score: Int,
     val confidence: SportChannelConfidence,
+    /**
+     * Beeldkwaliteit zoals de zenderserver die noemt ("4K", "FHD", "HD"). `null` bij een
+     * matching op de bewaarde gids, die de streams niet meet (Apple: `qualityLabel`).
+     */
+    val qualityLabel: String? = null,
+    /** Gemeten starttijd van de stream in ms, van de zenderserver (`/sports/channels`). */
+    val latencyMs: Int? = null,
+    /** Of de zenderserver terugkijken voor deze zender aanbiedt. */
+    val supportsCatchUp: Boolean = false,
 ) {
     val isLive: Boolean get() = start <= System.currentTimeMillis() && System.currentTimeMillis() < end
 }
@@ -31,8 +42,11 @@ data class SportChannelSearchResult(
     val matches: List<SportChannelMatch> = emptyList(),
     val excludedTimeshift: Int = 0,
     val excludedArchive: Int = 0,
+    val excludedWrongDate: Int = 0,
+    val excludedAnotherSport: Int = 0,
 ) {
     val isEmpty: Boolean get() = matches.isEmpty()
+    val totalExcluded: Int get() = excludedTimeshift + excludedArchive + excludedWrongDate + excludedAnotherSport
 }
 
 /**
