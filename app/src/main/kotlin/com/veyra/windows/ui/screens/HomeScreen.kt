@@ -1486,13 +1486,17 @@ private fun HomeContent(
     // rechterklikmenu van een kaart op een rij van de Home-indeling. De vaste blokken van Apple's
     // Now-pagina (gids, mijn rij, tijdvakken) hebben op Apple geen rij-editor en hier dus ook niet;
     // zonder opslag (`onHomeLayoutChange == null`) valt de knop weg.
-    var editingRow by remember { mutableStateOf<HomeRow?>(null) }
+    var editingRow by remember { mutableStateOf<Pair<String, String>?>(null) }
     fun rowEditAction(row: HomeRow): (() -> Unit)? {
         if (onHomeLayoutChange == null) return null
         if (row == HomeRow.Guide || row == HomeRow.Queue || row == HomeRow.Teams ||
             row == HomeRow.Now || row == HomeRow.LaterToday || row == HomeRow.Recent
         ) return null
-        return { editingRow = row }
+        return { editingRow = row.key to row.title }
+    }
+    fun shelfEditAction(shelf: HomeShelf): (() -> Unit)? {
+        if (onHomeLayoutChange == null) return null
+        return { editingRow = HomeLayout.shelfEntry(shelf.id) to shelf.name }
     }
     // Tekstloze achtergronden voor de brede kaarten en de hero (Apple: `VeyraTMDBArtwork`); zodra
     // ze binnen zijn, tekenen die kaarten meteen het beeld zonder titel erop. Kronix-beeld en een
@@ -1999,12 +2003,31 @@ private fun HomeContent(
                     // van een plank is `posters`, niet `wide`).
                     BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
                         itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
-                            PosterCard(
-                                item = item,
-                                watched = item.watchedState(watchedKeys),
-                                onClick = { onOpenItem(item) },
-                                modifier = Modifier.width(PosterCardWidth),
-                            )
+                            val (dismiss, snooze) = dismissMenu(item)
+                            val (queueLabel, queueAction) = queueMenuAction(item)
+                            val (followLabel, followAction) = followMenuAction(item)
+                            HomeCardMenu(
+                                onInterested = interestedFor(NowDismissals.id(item)),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onUnhide = unhideMenuAction(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie),
+                                onPrivacy = privacyMenuAction(item).second,
+                                privacyLabel = privacyMenuAction(item).first,
+                                onEditRow = shelfEditAction(shelf),
+                            ) {
+                                PosterCard(
+                                    item = item,
+                                    watched = item.watchedState(watchedKeys),
+                                    onClick = { onOpenItem(item) },
+                                    modifier = Modifier.width(PosterCardWidth),
+                                )
+                            }
                         }
                     }
                 }
@@ -2989,11 +3012,12 @@ private fun HomeContent(
         }
         // Het venster "Rij bewerken…" (Apple: `VeyraRowEditSheet`): staat bovenop de lijst zodra
         // een kaart op een rij het opent.
-        editingRow?.let { row ->
+        editingRow?.let { (key, title) ->
             val applyLayout = onHomeLayoutChange
             if (applyLayout != null) {
                 HomeRowEditDialog(
-                    row = row,
+                    key = key,
+                    title = title,
                     layout = homeLayout,
                     onApply = applyLayout,
                     onDismiss = { editingRow = null },

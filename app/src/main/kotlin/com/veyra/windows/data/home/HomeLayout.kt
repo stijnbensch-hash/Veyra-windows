@@ -199,7 +199,10 @@ data class HomeLayout(
     val orderedRows: List<HomeRow>
         get() = orderedKeys.mapNotNull { key -> HomeRow.entries.firstOrNull { it.key == key } }
 
-    fun isVisible(row: HomeRow): Boolean = row.key !in hidden
+    fun isVisible(row: HomeRow): Boolean = isVisibleKey(row.key)
+
+    /** Hetzelfde voor een willekeurige rij, ook een eigen plank (`shelf:<id>`). */
+    fun isVisibleKey(key: String): Boolean = key !in hidden
 
     /** De planning van een rij of plank; leeg betekent altijd. */
     fun scheduleFor(key: String): RowSchedule = schedules[key] ?: RowSchedule()
@@ -217,9 +220,12 @@ data class HomeLayout(
     fun isShelfAvailable(key: String, at: ZonedDateTime = ZonedDateTime.now()): Boolean =
         isShelfVisible(key) && scheduleFor(key).allows(at)
 
-    fun setVisible(row: HomeRow, visible: Boolean): HomeLayout {
-        val nextHidden = hidden.filterNot { it == row.key }.toMutableList()
-        if (!visible) nextHidden.add(row.key)
+    fun setVisible(row: HomeRow, visible: Boolean): HomeLayout = setVisibleKey(row.key, visible)
+
+    /** Verbergt of toont een willekeurige rij, ook een eigen plank (`shelf:<id>`). */
+    fun setVisibleKey(key: String, visible: Boolean): HomeLayout {
+        val nextHidden = hidden.filterNot { it == key }.toMutableList()
+        if (!visible) nextHidden.add(key)
         return copy(hidden = nextHidden.sortedBy { defaultOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, preset = null)
     }
 
@@ -233,11 +239,7 @@ data class HomeLayout(
     fun isShelfVisible(key: String): Boolean = isVisible(HomeRow.Shelves) && key !in hidden
 
     /** Verbergt één eigen plank of zet hem terug; de plank houdt zijn plek in de volgorde. */
-    fun setShelfVisible(key: String, visible: Boolean): HomeLayout {
-        val nextHidden = hidden.filterNot { it == key }.toMutableList()
-        if (!visible) nextHidden.add(key)
-        return copy(hidden = nextHidden, preset = null)
-    }
+    fun setShelfVisible(key: String, visible: Boolean): HomeLayout = setVisibleKey(key, visible)
 
     /**
      * Geeft elke bestaande eigen plank die nog geen eigen plek heeft er één, direct onder "Eigen

@@ -206,4 +206,24 @@ class HomeLayoutTest {
         assertFalse(hiddenEvening.isAvailable(HomeRow.Streaming, at20))
         assertTrue(evening.setSchedule(HomeRow.Streaming.key, RowSchedule()).schedules.isEmpty())
     }
+
+    @Test
+    fun eigenPlankHeeftDezelfdePlanningEnVerbergknop() {
+        val shelfKey = HomeLayout.shelfEntry(7)
+        val evening = HomeLayout.standard.setSchedule(
+            shelfKey, RowSchedule(dayparts = listOf("avond")),
+        )
+        val at20 = ZonedDateTime.of(2026, 3, 3, 20, 0, 0, 0, ZoneId.of("Europe/Amsterdam"))
+        val at9 = at20.withHour(9)
+        // De plank houdt zijn eigen plek in de volgorde, ook zonder dat "Eigen planken" aan staat.
+        val entries20 = evening.visibleSections(listOf(shelfKey), at20)
+        assertTrue(entries20.any { it is HomeSectionEntry.Shelf && it.key == shelfKey })
+        assertFalse(evening.visibleSections(listOf(shelfKey), at9).any { it is HomeSectionEntry.Shelf && it.key == shelfKey })
+        assertTrue(evening.isShelfAvailable(shelfKey, at20))
+        assertFalse(evening.isShelfAvailable(shelfKey, at9))
+        val hidden = evening.setVisibleKey(shelfKey, false)
+        assertFalse(hidden.isVisibleKey(shelfKey))
+        assertFalse(hidden.visibleSections(listOf(shelfKey), at20).any { it is HomeSectionEntry.Shelf && it.key == shelfKey })
+        assertTrue(hidden.setVisibleKey(shelfKey, true).isVisibleKey(shelfKey))
+    }
 }

@@ -62,6 +62,16 @@ fun HomeRowEditDialog(
     layout: HomeLayout,
     onApply: (HomeLayout) -> Unit,
     onDismiss: () -> Unit,
+) = HomeRowEditDialog(row.key, row.title, layout, onApply, onDismiss)
+
+/** Hetzelfde venster voor een eigen plank (`shelf:<id>`), die geen [HomeRow] is maar dezelfde planning kent. */
+@Composable
+fun HomeRowEditDialog(
+    key: String,
+    title: String,
+    layout: HomeLayout,
+    onApply: (HomeLayout) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         val shape = RoundedCornerShape(24.dp)
@@ -76,7 +86,7 @@ fun HomeRowEditDialog(
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                text = row.title,
+                text = title,
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -87,19 +97,19 @@ fun HomeRowEditDialog(
             RowEditChoice(
                 icon = Icons.Filled.KeyboardArrowUp,
                 label = "Rij omhoog",
-                onClick = { onApply(layout.move(row, -1)) },
+                onClick = { onApply(layout.moveEntry(key, -1)) },
             )
             RowEditChoice(
                 icon = Icons.Filled.KeyboardArrowDown,
                 label = "Rij omlaag",
-                onClick = { onApply(layout.move(row, 1)) },
+                onClick = { onApply(layout.moveEntry(key, 1)) },
             )
             RowEditChoice(
                 icon = Icons.Filled.VisibilityOff,
                 label = "Rij verbergen",
                 tint = VeyraColors.red,
                 onClick = {
-                    onApply(layout.setVisible(row, false))
+                    onApply(layout.setVisibleKey(key, false))
                     onDismiss()
                 },
             )
@@ -117,7 +127,7 @@ fun HomeRowEditDialog(
             }
             Spacer(Modifier.height(8.dp))
             // Apple's `scheduleChoices` (VeyraRowEditor.swift): niets aangevinkt betekent altijd.
-            val schedule = layout.scheduleFor(row.key)
+            val schedule = layout.scheduleFor(key)
             Text(
                 text = "Tonen op (niets = altijd)",
                 color = VeyraColors.secondary,
@@ -137,7 +147,7 @@ fun HomeRowEditDialog(
                     onClick = {
                         val next = if (selected) schedule.copy(dayparts = schedule.dayparts - part)
                         else schedule.copy(dayparts = schedule.dayparts + part)
-                        onApply(layout.setSchedule(row.key, next))
+                        onApply(layout.setSchedule(key, next))
                     },
                 )
             }
@@ -151,7 +161,7 @@ fun HomeRowEditDialog(
                     onClick = {
                         val next = if (selected) schedule.copy(weekdays = schedule.weekdays - day)
                         else schedule.copy(weekdays = schedule.weekdays + day)
-                        onApply(layout.setSchedule(row.key, next))
+                        onApply(layout.setSchedule(key, next))
                     },
                 )
             }
@@ -159,7 +169,7 @@ fun HomeRowEditDialog(
                 RowEditChoice(
                     icon = Icons.AutoMirrored.Filled.Undo,
                     label = "Altijd tonen",
-                    onClick = { onApply(layout.setSchedule(row.key, RowSchedule())) },
+                    onClick = { onApply(layout.setSchedule(key, RowSchedule())) },
                 )
             }
             Spacer(Modifier.height(10.dp))
