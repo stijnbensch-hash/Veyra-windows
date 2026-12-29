@@ -61,6 +61,10 @@ object PosterEnrichmentStore {
     private val digitalRecords = mutableStateMapOf<Int, PosterEnrichmentRules.DigitalRecord>()
     private val digitalInFlight = mutableSetOf<Int>()
 
+    /** Leeftijdsclassificatie per "movie:id"/"tv:id" (Apple: `certificationCache`); null = niet geladen. */
+    private val certifications = mutableStateMapOf<String, String>()
+    private val certificationInFlight = mutableSetOf<String>()
+
     // Instellingen > Metadata > Posterverrijking (Apple: `PosterEnrichmentDefaults`): de
     // schakelaars en de bron, in snapshot-state zodat elke poster meteen bijtekent.
     var mode by mutableStateOf(com.veyra.windows.data.PosterEnrichmentMode.BetterPosters)
@@ -73,6 +77,9 @@ object PosterEnrichmentStore {
         private set
     var showDigitalRelease by mutableStateOf(true)
         private set
+    /** "Leeftijdsclassificatie" (Apple: `posterEnrichment.showAgeRating`, standaard uit). */
+    var showAgeRating by mutableStateOf(false)
+        private set
 
     /** Hoeveel films Veyra Mind al kent voor het digitale-release-teken (Apple's `knownCount`). */
     val knownDigitalCount: Int get() = digitalRecords.size
@@ -83,12 +90,14 @@ object PosterEnrichmentStore {
         showRating: Boolean,
         showTrending: Boolean,
         showDigitalRelease: Boolean,
+        showAgeRating: Boolean = false,
     ) {
         this.mode = mode
         this.showGenre = showGenre
         this.showRating = showRating
         this.showTrending = showTrending
         this.showDigitalRelease = showDigitalRelease
+        this.showAgeRating = showAgeRating
     }
 
     /**
@@ -110,6 +119,8 @@ object PosterEnrichmentStore {
             inCinemaIds.clear()
             returningById.clear()
             returningInFlight.clear()
+            certifications.clear()
+            certificationInFlight.clear()
             trendingLoadedAt = 0L
             trendingJob = null
         }
@@ -130,6 +141,32 @@ object PosterEnrichmentStore {
 
     fun digitalDate(movieId: Int): LocalDate? = if (movieId > 0) digitalRecords[movieId]?.date else null
 
+    /** De leeftijdsclassificatie van een titel, of null als die nog niet geladen of onbekend is. */
+    fun certification(kind: MediaKind, id: Int): String? {
+        if (id <= 0) return null
+        val key = if (kind == MediaKind.Movie) "movie:$id" else "tv:$id"
+        return certifications[key]?.takeIf { it.isNotBlank() }
+    }
+
+    private fun loadCertificationIfNeeded(item: CatalogItem) {
+        val client = client ?: return
+        if (!client.hasToken || item.id <= 0 || !showAgeRating) return
+        val key = if (item.kind == MediaKind.Movie) "movie:${item.id}" else "tv:${item.id}"
+        if (certifications.containsKey(key) || !certificationInFlight.add(key)) return
+        scope.launch {
+            val value = runCatching {
+                if (item.kind == MediaKind.Movie) {
+                    client.releaseDates(item.id)?.let { PosterEnrichmentRules.certification(it) }
+                } else {
+                    client.contentRating(item.id)
+                }
+            }.getOrNull()
+            certificationInFlight.remove(key)
+            // Alleen een geslaagd antwoord bewaren; een netwerkstoring mag geen "geen classificatie" worden.
+            if (value != null) certifications[key] = value
+        }
+    }
+
     fun digitalAvailable(movieId: Int, now: Long = System.currentTimeMillis()): Boolean =
         movieId > 0 && PosterEnrichmentRules.isAvailable(digitalRecords[movieId], now)
 
@@ -143,6 +180,7 @@ object PosterEnrichmentStore {
             MediaKind.Movie -> loadDigitalIfNeeded(item.id)
             MediaKind.Series -> loadReturningIfNeeded(item.id)
         }
+        loadCertificationIfNeeded(item)
     }
 
     private fun loadTrendingIfNeeded() {

@@ -509,6 +509,7 @@ fun VeyraRoot(
         settings.posterShowRating,
         settings.posterShowTrending,
         settings.posterShowDigitalRelease,
+        settings.posterShowAgeRating,
     ) {
         PosterEnrichmentStore.configureDisplay(
             mode = settings.posterEnrichmentMode,
@@ -516,6 +517,7 @@ fun VeyraRoot(
             showRating = settings.posterShowRating,
             showTrending = settings.posterShowTrending,
             showDigitalRelease = settings.posterShowDigitalRelease,
+            showAgeRating = settings.posterShowAgeRating,
         )
     }
     val openItem: (CatalogItem) -> Unit = {

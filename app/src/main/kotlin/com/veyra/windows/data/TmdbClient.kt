@@ -287,6 +287,17 @@ private data class TmdbReleaseDate(
 )
 
 @Serializable
+private data class TmdbContentRatingsPayload(
+    val results: List<TmdbContentRating> = emptyList(),
+)
+
+@Serializable
+private data class TmdbContentRating(
+    val iso_3166_1: String = "",
+    val rating: String = "",
+)
+
+@Serializable
 private data class TmdbImagesDto(
     val logos: List<TmdbLogoDto> = emptyList(),
     val backdrops: List<TmdbArtworkDto> = emptyList(),
@@ -604,9 +615,21 @@ class TmdbClient(
                     country = entry.iso_3166_1,
                     type = type,
                     date = PosterEnrichmentRules.parseDate(release.release_date),
+                    certification = release.certification?.takeIf { it.isNotBlank() },
                 )
             }
         }
+    }.getOrNull()
+
+    /**
+     * De leeftijdsclassificatie van een serie uit TMDB's `content_ratings` (Apple:
+     * `PosterEnrichmentDataStore.certification(tvID:)`): Nederland eerst, dan de VS, anders de
+     * eerste niet-lege waarde.
+     */
+    suspend fun contentRating(tvId: Int): String? = runCatching {
+        val body = get("tv/$tvId/content_ratings", emptyMap())
+        val entries = json.decodeFromString<TmdbContentRatingsPayload>(body).results
+        PosterEnrichmentRules.pickCertification(entries.map { it.iso_3166_1 to listOf(it.rating) })
     }.getOrNull()
 
     suspend fun popularMovies(page: Int = 1): List<CatalogItem> =

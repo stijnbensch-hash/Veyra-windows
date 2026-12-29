@@ -156,4 +156,33 @@ class PosterEnrichmentRulesTest {
             PosterEnrichmentRules.ribbon(isMovie = false, inCinema = true, rank = null, isFresh = false, returning = false),
         )
     }
+
+    @Test
+    fun `certification prefers the Netherlands then the United States then the first value`() {
+        assertEquals(
+            "12",
+            PosterEnrichmentRules.pickCertification(
+                listOf("US" to listOf("PG-13"), "NL" to listOf("12")),
+            ),
+        )
+        assertEquals(
+            "PG-13",
+            PosterEnrichmentRules.pickCertification(listOf("GB" to listOf("12A"), "US" to listOf("PG-13"))),
+        )
+        assertEquals(
+            "12A",
+            PosterEnrichmentRules.pickCertification(listOf("GB" to listOf("", "12A"))),
+        )
+        assertEquals(null, PosterEnrichmentRules.pickCertification(listOf("US" to listOf(""))))
+    }
+
+    @Test
+    fun `movie certifications come from the release dates payload`() {
+        val releases = listOf(
+            PosterEnrichmentRules.Release("US", 3, null, "PG-13"),
+            PosterEnrichmentRules.Release("NL", 3, null, "12"),
+        )
+        assertEquals("12", PosterEnrichmentRules.certification(releases))
+        assertEquals(null, PosterEnrichmentRules.certification(listOf(PosterEnrichmentRules.Release("NL", 3, null, null))))
+    }
 }

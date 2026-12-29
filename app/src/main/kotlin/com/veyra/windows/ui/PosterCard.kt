@@ -100,6 +100,7 @@ fun PosterCard(
         listOfNotNull(
             genre?.takeIf { it.isNotBlank() && PosterEnrichmentStore.showGenre },
             item.rating?.takeIf { it > 0 && PosterEnrichmentStore.showRating }?.let { "★ ${formatRating(it)}" },
+            PosterEnrichmentStore.certification(item.kind, item.id).takeIf { PosterEnrichmentStore.showAgeRating },
         ).joinToString(" · ").takeIf { it.isNotEmpty() }
     }
     // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
@@ -114,7 +115,8 @@ fun PosterCard(
     val logoBitmap = rememberRemoteBitmap(logoUrl)
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
     // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
-    LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn) {
+    val showAgeRating = PosterEnrichmentStore.showAgeRating
+    LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn, showAgeRating) {
         if (enrichmentOn) PosterEnrichmentStore.loadIfNeeded(item)
     }
     val isMovie = item.kind == MediaKind.Movie

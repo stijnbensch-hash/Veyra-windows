@@ -42,7 +42,12 @@ object PosterEnrichmentRules {
     /** Apple: `maxRecords` — bovengrens voor de bewaarde lijst. */
     const val MAX_RECORDS = 600
 
-    data class Release(val country: String, val type: Int, val date: LocalDate?)
+    data class Release(
+        val country: String,
+        val type: Int,
+        val date: LocalDate?,
+        val certification: String? = null,
+    )
 
     /** Apple's `VeyraDigitalReleaseRecord`: datum (als TMDB die kent) en moment van laatste controle. */
     data class DigitalRecord(val date: LocalDate?, val checkedAt: Long)
@@ -76,6 +81,30 @@ object PosterEnrichmentRules {
             digital.filter { it.country == country }.mapNotNull { it.date }.minOrNull()?.let { return it }
         }
         return digital.mapNotNull { it.date }.minOrNull()
+    }
+
+    /**
+     * Apple's `pickCertification`: Nederland eerst, dan de Verenigde Staten, anders de eerste
+     * niet-lege classificatie in de volgorde die de bron gaf. Leeg of null = geen classificatie.
+     */
+    fun pickCertification(entries: List<Pair<String, List<String>>>): String? {
+        fun firstValue(country: String): String? =
+            entries.firstOrNull { it.first == country }?.second?.firstOrNull { it.isNotBlank() }
+        return firstValue("NL")
+            ?: firstValue("US")
+            ?: entries.flatMap { it.second }.firstOrNull { it.isNotBlank() }
+    }
+
+    /** De classificatie van een film uit dezelfde `release_dates` als het digitale releasemerk. */
+    fun certification(releases: List<Release>): String? {
+        val entries = LinkedHashMap<String, MutableList<String>>()
+        releases.forEach { release ->
+            val cert = release.certification?.trim().orEmpty()
+            if (cert.isNotEmpty()) {
+                entries.getOrPut(release.country) { ArrayList() }.add(cert)
+            }
+        }
+        return pickCertification(entries.map { it.key to it.value })
     }
 
     /** Apple's `isAvailable`: een datum in de toekomst telt niet. */

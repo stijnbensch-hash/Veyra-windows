@@ -612,6 +612,11 @@ fun SettingsScreen(
                                         onClick = { onSave(settings.copy(posterShowRating = !settings.posterShowRating)) },
                                     )
                                     VeyraChip(
+                                        text = "Leeftijdsclassificatie",
+                                        selected = settings.posterShowAgeRating,
+                                        onClick = { onSave(settings.copy(posterShowAgeRating = !settings.posterShowAgeRating)) },
+                                    )
+                                    VeyraChip(
                                         text = "Trendlabels",
                                         selected = settings.posterShowTrending,
                                         onClick = { onSave(settings.copy(posterShowTrending = !settings.posterShowTrending)) },

@@ -144,6 +144,8 @@ data class AppSettings(
     val posterShowGenre: Boolean = true,
     /** Beoordeling in de posterbadge (Apple: `showRatingKey`, standaard aan). */
     val posterShowRating: Boolean = true,
+    /** "Leeftijdsclassificatie" (Apple: `posterEnrichment.showAgeRating`, standaard uit). */
+    val posterShowAgeRating: Boolean = false,
     /** Trendlint bovenaan de poster: #N, Trending of Nieuw (Apple: `showTrendLabelsKey`, standaard aan). */
     val posterShowTrending: Boolean = true,
     /** Digitaal-verschenen-teken bij films (Apple: `showDigitalReleaseKey`, standaard aan). */
