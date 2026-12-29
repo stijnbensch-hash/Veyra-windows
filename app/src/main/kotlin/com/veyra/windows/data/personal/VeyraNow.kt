@@ -1,5 +1,6 @@
 package com.veyra.windows.data.personal
 
+import com.veyra.windows.data.ask.AskFilter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesAiring
@@ -285,6 +286,31 @@ object NowLogic {
 
     /** De kop boven een "Omdat je keek"-rij. */
     fun becauseLabel(seedTitle: String): String = "Omdat je $seedTitle keek"
+
+    /** De redenregel bij een titel uit je gekozen genres (Apple: "Je kijkt veel <genre>"). */
+    fun tasteReason(slug: String): String = "Je kijkt veel ${TasteChoices.label(slug)}"
+
+    /**
+     * De TMDB-zoekopdracht voor "Op je smaak" uit één van je gekozen genres (Apple's smaakkeuze:
+     * hoge beoordeling, genoeg stemmen, Nederlandstalige titels eruit). De films en series hebben
+     * elk hun eigen genrenummers; een genre dat TMDB voor series niet kent (thriller, horror,
+     * romantiek, geschiedenis, muziek) gaat via de trefwoorden van `AskLike`.
+     */
+    fun tasteDiscoverParams(slug: String, isMovie: Boolean): Map<String, String>? {
+        val kindPhrase = if (isMovie) "movie" else "tv"
+        val base = mapOf(
+            "language" to "nl-NL",
+            "sort_by" to "vote_average.desc",
+            "vote_count.gte" to if (isMovie) "300" else "150",
+            "include_adult" to "false",
+        )
+        AskFilter.genreId(slug, isMovie)?.let { id ->
+            return base + ("with_genres" to id.toString())
+        }
+        if (isMovie) return null
+        val keywords = AskFilter.seriesKeywords[slug]?.takeIf { it.isNotEmpty() } ?: return null
+        return base + ("with_keywords" to keywords.joinToString("|"))
+    }
 
     /**
      * Je smaakprofiel uit favorieten, kijklijst, cijfers en geschiedenis, aangevuld met je eigen

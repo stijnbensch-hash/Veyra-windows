@@ -71,7 +71,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private data class NowRail(val seedTitle: String, val items: List<CatalogItem>)
+private data class NowRail(val seedTitle: String, val items: List<CatalogItem>, val reason: String)
 
 private sealed interface NowLoad {
     object Loading : NowLoad
@@ -151,7 +151,30 @@ fun VeyraNowScreen(
                             client.recommendations(seed.kind, seed.tmdbId.toInt())
                         }.getOrDefault(emptyList())
                         val visible = PrivacyFilter.visibleCatalog(items, privacy)
-                        NowRail(seed.title, NowLogic.filterUnseen(visible, seen).take(18))
+                        NowRail(seed.title, NowLogic.filterUnseen(visible, seen).take(18), NowLogic.becauseLabel(seed.title))
+                    }
+                }
+                // "Op je smaak" uit je eigen genrekeuze ("Leer Veyra kennen"): ook zonder
+                // kijkgeschiedenis vult Veyra Now zich, in de genres die je koos, hoog beoordeeld
+                // en nog niet gezien. Films en series wisselen elkaar af.
+                val tasteTask = com.veyra.windows.data.personal.TasteChoices.genres.map { slug ->
+                    async {
+                        val movies = NowLogic.tasteDiscoverParams(slug, isMovie = true)?.let { params ->
+                            runCatching { client.discover(com.veyra.windows.data.MediaKind.Movie, params) }.getOrDefault(emptyList())
+                        }.orEmpty()
+                        val series = NowLogic.tasteDiscoverParams(slug, isMovie = false)?.let { params ->
+                            runCatching { client.discover(com.veyra.windows.data.MediaKind.Series, params) }.getOrDefault(emptyList())
+                        }.orEmpty()
+                        val mixed = buildList {
+                            val most = maxOf(movies.size, series.size)
+                            for (i in 0 until most) {
+                                movies.getOrNull(i)?.let { add(it) }
+                                series.getOrNull(i)?.let { add(it) }
+                            }
+                        }
+                        val visible = PrivacyFilter.visibleCatalog(mixed, privacy)
+                        val label = com.veyra.windows.data.personal.TasteChoices.label(slug)
+                        NowRail(label, NowLogic.filterUnseen(visible, seen).take(18), NowLogic.tasteReason(slug))
                     }
                 }
                 val airingTask = watchSeries.map { saved ->
@@ -160,7 +183,7 @@ fun VeyraNowScreen(
                         NowLogic.reminderFromAiring(saved, airing, stamp)
                     }
                 }
-                railsTask.awaitAll().filter { it.items.isNotEmpty() } to airingTask.awaitAll().filterNotNull()
+                (railsTask.awaitAll() + tasteTask.awaitAll()).filter { it.items.isNotEmpty() } to airingTask.awaitAll().filterNotNull()
             }
             val (rails, derived) = loaded
             val stored = PrivacyFilter.visibleReminders(reminders.all(), privacy)
@@ -283,7 +306,7 @@ private fun NowContent(
         // boven het beeld het label "OP JE SMAAK", onder het beeld de tekstbalk met titel, soort
         // (Film/Serie) en in cyaan de redenregel "Omdat je X keek" (Apple: `cardCaption` + `cardBar`).
         val picks = state.rails
-            .flatMap { rail -> rail.items.map { item -> item to NowLogic.becauseLabel(rail.seedTitle) } }
+            .flatMap { rail -> rail.items.map { item -> item to rail.reason } }
             .distinctBy { (item, _) -> item.key }
         if (picks.isNotEmpty()) {
             item(key = "picks") {

@@ -204,4 +204,20 @@ class NowLogicTest {
         assertEquals(setOf("action", "science-fiction"), taste.genreWeights.map { it.first }.toSet())
     }
 
+    @Test
+    fun `gekozen genres geven een discover-opdracht voor films en series`() {
+        val movie = NowLogic.tasteDiscoverParams("action", isMovie = true)!!
+        assertEquals("28", movie["with_genres"])
+        assertEquals("vote_average.desc", movie["sort_by"])
+        assertEquals("Je kijkt veel Actie", NowLogic.tasteReason("action"))
+        val series = NowLogic.tasteDiscoverParams("comedy", isMovie = false)!!
+        assertEquals("35", series["with_genres"])
+        // Series kennen thriller niet als genre: via de trefwoorden van AskFilter.
+        val thriller = NowLogic.tasteDiscoverParams("thriller", isMovie = false)!!
+        assertTrue(thriller.containsKey("with_keywords"))
+        assertFalse(thriller.containsKey("with_genres"))
+        // Een onbekend genre geeft niets.
+        assertEquals(null, NowLogic.tasteDiscoverParams("onbekend", isMovie = true))
+    }
+
 }
