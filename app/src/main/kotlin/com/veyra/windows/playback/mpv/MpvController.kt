@@ -14,9 +14,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 import java.util.Locale
 import java.util.concurrent.Semaphore
@@ -31,8 +31,8 @@ import java.util.concurrent.TimeUnit
  *  - één renderthread tekent zodra mpv een nieuw beeld meldt (`mpv_render_context_update` /
  *    `render`) via de gekozen renderaankant ([VideoBackend]) en geeft dat beeld als een Skia-
  *    afbeelding door aan [frameListener]. Zo kan Compose het beeld in de layout zetten en overheen
- *    de bediening tekenen. De GPU-achterkant draait in een verborgen OpenGL-venster en doet zo ook
- *    HDR-toonmapping; zonder OpenGL valt de speler terug op de software-renderer.
+ *    de bediening tekenen. Op Windows tekent de GPU-achterkant via Direct3D 11 zero-copy in Skia;
+ *    zonder D3D11 valt de speler terug op OpenGL en daarna op de software-renderer.
  *
  * Alle mpv-functies zijn thread-safe (de client-API van mpv mag van elke thread worden aangeroepen);
  * de gebeurtenis- en renderthread zijn daemons en sluiten mee met [close].
@@ -46,9 +46,9 @@ class MpvController private constructor(
     private val _state = MutableStateFlow(MpvState())
     val state: StateFlow<MpvState> = _state.asStateFlow()
 
-    /** Wordt aangeroepen met elk nieuw videobeeld, vanuit de renderthread. */
+    /** Wordt aangeroepen met elk nieuw videobeeld, vanuit de renderthread. De afnemer sluit het frame. */
     @Volatile
-    var frameListener: ((Bitmap) -> Unit)? = null
+    var frameListener: ((VideoFrame) -> Unit)? = null
 
     /**
      * Wordt naast [frameListener] aangeroepen met de ruwe BGRA-bytes van elk nieuw beeld (B,G,R,X; rijlengte
@@ -502,11 +502,14 @@ class MpvController private constructor(
      */
     fun setRenderSize(widthPx: Int, heightPx: Int) {
         if (widthPx <= 0 || heightPx <= 0) return
-        // Begrenzen: software-renderen op 1080p is het hoogste wat op gewone pc's soepel blijft.
-        var width = widthPx.coerceAtMost(MAX_RENDER_WIDTH)
-        var height = heightPx.coerceAtMost(MAX_RENDER_HEIGHT)
-        if (widthPx > MAX_RENDER_WIDTH || heightPx > MAX_RENDER_HEIGHT) {
-            val scale = minOf(MAX_RENDER_WIDTH.toDouble() / widthPx, MAX_RENDER_HEIGHT.toDouble() / heightPx)
+        // De GPU-achterkant kan tot 4K (3840×2160) direct op de videokaart tekenen; software
+        // blijft op 1080p voor vloeiend afspelen op gewone pc's.
+        val maxWidth = if (backend.isGpu) 3840 else 1920
+        val maxHeight = if (backend.isGpu) 2160 else 1080
+        var width = widthPx.coerceAtMost(maxWidth)
+        var height = heightPx.coerceAtMost(maxHeight)
+        if (widthPx > maxWidth || heightPx > maxHeight) {
+            val scale = minOf(maxWidth.toDouble() / widthPx, maxHeight.toDouble() / heightPx)
             width = (widthPx * scale).toInt().coerceAtLeast(16)
             height = (heightPx * scale).toInt().coerceAtLeast(16)
         }
@@ -544,24 +547,40 @@ class MpvController private constructor(
         val width = targetWidth
         val height = targetHeight
         if (width <= 0 || height <= 0) return
-        val frame = backend.render(mpv, renderContext, width, height)
+        val listener = frameListener
+        val rawListener = rawFrameListener
+        // Ruwe bytes zijn alleen nodig voor Hue; anders blijft het D3D11-pad zero-copy.
+        val frame = backend.render(mpv, renderContext, width, height, wantBytes = rawListener != null)
         if (frame == null) {
             if (force) sizeDirty = true
             return
         }
         mpv.mpv_render_context_report_swap(renderContext)
 
-        val listener = frameListener
-        val rawListener = rawFrameListener
-        if (listener == null && rawListener == null) return
-        runCatching {
-            rawListener?.let { raw -> runCatching { raw(frame.bytes, frame.width, frame.height, frame.stride) } }
-            if (listener != null) {
-                val info = ImageInfo(frame.width, frame.height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
-                val bitmap = Bitmap()
-                bitmap.installPixels(info, frame.bytes, frame.stride)
-                listener(bitmap)
+        if (rawListener != null) {
+            val bytes = frame.bytes
+            if (bytes != null) {
+                runCatching { rawListener(bytes, frame.width, frame.height, frame.stride) }
             }
+        }
+        if (listener == null) {
+            runCatching { frame.image?.close() }
+            runCatching { frame.release?.invoke() }
+            return
+        }
+        val image = frame.image ?: frame.bytes?.let { bytes ->
+            runCatching {
+                val info = ImageInfo(frame.width, frame.height, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
+                Image.makeRaster(info, bytes, frame.stride)
+            }.getOrNull()
+        }
+        if (image == null) {
+            runCatching { frame.release?.invoke() }
+            return
+        }
+        val videoFrame = VideoFrame(image, frame.width, frame.height, frame.release)
+        runCatching { listener(videoFrame) }.onFailure {
+            runCatching { videoFrame.close() }
         }
     }
 
@@ -594,8 +613,6 @@ class MpvController private constructor(
 
     companion object {
         private const val POSITION_EMIT_MS = 100L
-        private const val MAX_RENDER_WIDTH = 1920
-        private const val MAX_RENDER_HEIGHT = 1080
 
         /**
          * Maakt de speler: laadt libmpv, kiest de renderaankant (GPU met HDR-toonmapping, anders
@@ -610,16 +627,21 @@ class MpvController private constructor(
                 error("libmpv-2.dll is niet gevonden of kon niet worden geladen. Zet het bestand naast Veyra.exe (in de map van de app, in app\\resources\\mpv of in %APPDATA%\\Veyra).$detail")
                 return null
             }
-            val handle = library.mpv_create()
-            if (handle == null) {
-                error("De speler kon niet worden gestart (mpv_create mislukte).")
-                return null
-            }
-            // Kies de renderaankant: eerst de GPU (HDR-toonmapping zoals Apple en Strand), anders
-            // software. `-Dveyra.mpv.sw=1` of `VEYRA_MPV_SW=1` dwingt software af (voor diagnose).
+            // Kies de renderaankant: Direct3D 11 (zero-copy op Windows), anders OpenGL (HDR-
+            // toonmapping), anders software. `-Dveyra.mpv.sw=1`, `VEYRA_MPV_SW=1` of
+            // `-Dveyra.mpv.gl=1` / `VEYRA_MPV_GL=1` dwingt een terugvalpad af (voor diagnose).
             val forceSoftware = System.getProperty("veyra.mpv.sw") == "1" || System.getenv("VEYRA_MPV_SW") == "1"
-            val backend: VideoBackend = if (forceSoftware) SwVideoBackend() else (GlVideoBackend.tryCreate() ?: SwVideoBackend())
-            val options = listOf(
+            val forceGl = System.getProperty("veyra.mpv.gl") == "1" || System.getenv("VEYRA_MPV_GL") == "1"
+            val factories: List<() -> VideoBackend?> = when {
+                forceSoftware -> listOf({ SwVideoBackend() })
+                forceGl -> listOf({ GlVideoBackend.tryCreate() }, { SwVideoBackend() })
+                else -> listOf(
+                    { D3D11VideoBackend.tryCreate() },
+                    { GlVideoBackend.tryCreate() },
+                    { SwVideoBackend() },
+                )
+            }
+            val baseOptions = listOf(
                 "hwdec" to "auto-safe",
                 "keep-open" to "yes",
                 "idle" to "yes",
@@ -640,44 +662,77 @@ class MpvController private constructor(
                 "tls-verify" to "yes",
                 "demuxer-lavf-o" to "protocol_blacklist=file",
                 "user-agent" to "Veyra v0.3",
-            ) + backend.options
-            var failure: String? = null
-            for ((name, value) in options) {
-                val result = library.mpv_set_option_string(handle, name, value)
-                if (result < 0 && name == "vo") {
-                    failure = "De optie $name kon niet worden gezet: ${library.mpv_error_string(result)}"
+            )
+            var lastError: String? = null
+            for (factory in factories) {
+                val backend = runCatching { factory() }.getOrNull() ?: continue
+                val handle = library.mpv_create()
+                if (handle == null) {
+                    backend.close()
+                    error("De speler kon niet worden gestart (mpv_create mislukte).")
+                    return null
+                }
+                var renderContext: Pointer? = null
+                var succeeded = false
+                try {
+                    var optionError: String? = null
+                    for ((name, value) in baseOptions + backend.options) {
+                        val result = library.mpv_set_option_string(handle, name, value)
+                        if (result < 0 && name == "vo") {
+                            optionError = "De optie $name kon niet worden gezet: ${library.mpv_error_string(result)}"
+                        }
+                    }
+                    if (optionError != null) {
+                        lastError = optionError
+                        continue
+                    }
+                    val initResult = library.mpv_initialize(handle)
+                    if (initResult < 0) {
+                        lastError = "De speler kon niet worden gestart: ${library.mpv_error_string(initResult) ?: "foutcode $initResult"}."
+                        continue
+                    }
+                    library.mpv_request_log_messages(handle, "error")
+
+                    renderContext = backend.createRenderContext(library, handle)
+                    if (renderContext == null) {
+                        val detail = when (backend) {
+                            is D3D11VideoBackend -> backend.lastFailure
+                            is GlVideoBackend -> backend.lastFailure
+                            else -> null
+                        }
+                        lastError = if (detail != null) {
+                            "De beeldweergave van de speler kon niet worden gestart: $detail."
+                        } else {
+                            "De beeldweergave van de speler kon niet worden gestart (mpv_render_context_create mislukte)."
+                        }
+                        continue
+                    }
+
+                    // Eigenschappen die de speler volgt; mpv stuurt bij elke wijziging een gebeurtenis.
+                    library.mpv_observe_property(handle, OBS_PAUSE, "pause", LibMpv.FORMAT_FLAG)
+                    library.mpv_observe_property(handle, OBS_EOF, "eof-reached", LibMpv.FORMAT_FLAG)
+                    library.mpv_observe_property(handle, OBS_TIME, "time-pos", LibMpv.FORMAT_DOUBLE)
+                    library.mpv_observe_property(handle, OBS_DURATION, "duration", LibMpv.FORMAT_DOUBLE)
+                    library.mpv_observe_property(handle, OBS_TRACKS, "track-list", LibMpv.FORMAT_NONE)
+                    library.mpv_observe_property(handle, OBS_VOLUME, "volume", LibMpv.FORMAT_DOUBLE)
+                    library.mpv_observe_property(handle, OBS_BUFFERING, "paused-for-cache", LibMpv.FORMAT_FLAG)
+
+                    val controller = MpvController(library, handle, renderContext, backend)
+                    succeeded = true
+                    return controller
+                } catch (t: Throwable) {
+                    lastError = t.message ?: "De speler kon niet worden gestart."
+                } finally {
+                    // Bij succes is de controller nu eigenaar; anders ruimen we hier op.
+                    if (!succeeded) {
+                        renderContext?.let { runCatching { library.mpv_render_context_free(it) } }
+                        runCatching { library.mpv_terminate_destroy(handle) }
+                        runCatching { backend.close() }
+                    }
                 }
             }
-            if (failure != null) {
-                runCatching { library.mpv_terminate_destroy(handle) }
-                error(failure)
-                return null
-            }
-            val initResult = library.mpv_initialize(handle)
-            if (initResult < 0) {
-                runCatching { library.mpv_terminate_destroy(handle) }
-                error("De speler kon niet worden gestart: ${library.mpv_error_string(initResult) ?: "foutcode $initResult"}.")
-                return null
-            }
-            library.mpv_request_log_messages(handle, "error")
-
-            val renderContext = backend.createRenderContext(library, handle)
-            if (renderContext == null) {
-                runCatching { library.mpv_terminate_destroy(handle) }
-                error("De beeldweergave van de speler kon niet worden gestart (mpv_render_context_create mislukte).")
-                return null
-            }
-
-            // Eigenschappen die de speler volgt; mpv stuurt bij elke wijziging een gebeurtenis.
-            library.mpv_observe_property(handle, OBS_PAUSE, "pause", LibMpv.FORMAT_FLAG)
-            library.mpv_observe_property(handle, OBS_EOF, "eof-reached", LibMpv.FORMAT_FLAG)
-            library.mpv_observe_property(handle, OBS_TIME, "time-pos", LibMpv.FORMAT_DOUBLE)
-            library.mpv_observe_property(handle, OBS_DURATION, "duration", LibMpv.FORMAT_DOUBLE)
-            library.mpv_observe_property(handle, OBS_TRACKS, "track-list", LibMpv.FORMAT_NONE)
-            library.mpv_observe_property(handle, OBS_VOLUME, "volume", LibMpv.FORMAT_DOUBLE)
-            library.mpv_observe_property(handle, OBS_BUFFERING, "paused-for-cache", LibMpv.FORMAT_FLAG)
-
-            return MpvController(library, handle, renderContext, backend)
+            error(lastError ?: "De speler kon niet worden gestart.")
+            return null
         }
 
         private const val OBS_PAUSE = 1L

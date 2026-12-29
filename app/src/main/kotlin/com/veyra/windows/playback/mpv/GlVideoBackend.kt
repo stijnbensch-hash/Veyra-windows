@@ -114,7 +114,7 @@ class GlVideoBackend private constructor() : VideoBackend {
         }
     }
 
-    override fun render(library: LibMpv, context: Pointer, width: Int, height: Int): RenderedFrame? {
+    override fun render(library: LibMpv, context: Pointer, width: Int, height: Int, wantBytes: Boolean): RenderedFrame? {
         if (!makeCurrent()) return null
         return try {
             opengl.glViewport(0, 0, width, height)

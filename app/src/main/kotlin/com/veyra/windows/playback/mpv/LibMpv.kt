@@ -92,6 +92,9 @@ interface LibMpv : Library {
         const val RENDER_PARAM_SW_FORMAT = 18
         const val RENDER_PARAM_SW_STRIDE = 19
         const val RENDER_PARAM_SW_POINTER = 20
+        const val RENDER_PARAM_D3D11_INIT_PARAMS = 21
+        const val RENDER_PARAM_D3D11_FBO = 22
+        const val RENDER_PARAM_RENDERER = 23
 
         const val RENDER_UPDATE_FRAME = 1L
 

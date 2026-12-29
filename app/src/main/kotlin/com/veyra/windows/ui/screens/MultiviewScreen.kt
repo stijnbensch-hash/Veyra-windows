@@ -38,8 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -54,6 +52,8 @@ import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.Multiview
 import com.veyra.windows.playback.mpv.MpvController
+import com.veyra.windows.playback.mpv.VideoFrame
+import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.RemoteImage
@@ -275,7 +275,7 @@ private fun MultiviewTile(
 ) {
     val scope = rememberCoroutineScope()
     var controller by remember { mutableStateOf<MpvController?>(null) }
-    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var frame by remember { mutableStateOf<VideoFrame?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
@@ -284,8 +284,12 @@ private fun MultiviewTile(
             scope.launch(Dispatchers.Main) { error = message }
         }
         controller = created
-        created?.frameListener = { image ->
-            scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() }
+        created?.frameListener = { next ->
+            scope.launch(Dispatchers.Main) {
+                val old = frame
+                frame = next
+                old?.close()
+            }
         }
         created?.errorListener = { mpvError ->
             scope.launch(Dispatchers.Main) { error = mpvError.message }
@@ -297,6 +301,8 @@ private fun MultiviewTile(
             created?.frameListener = null
             created?.errorListener = null
             created?.endedListener = null
+            frame?.close()
+            frame = null
             created?.close()
             controller = null
         }
@@ -305,6 +311,7 @@ private fun MultiviewTile(
     LaunchedEffect(channel?.streamUrl) {
         val activeController = controller ?: return@LaunchedEffect
         error = null
+        frame?.close()
         frame = null
         if (channel == null) {
             loading = false
@@ -329,7 +336,7 @@ private fun MultiviewTile(
             .border(if (active) 1.5.dp else 0.5.dp, if (active) VeyraColors.cyan else Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onActivate),
     ) {
-        val bitmap = frame
+        val videoFrame = frame
         if (channel == null) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -341,12 +348,10 @@ private fun MultiviewTile(
                 VeyraButton("Kies zender", onClick = onPick)
             }
         } else {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = channel.name,
+            if (videoFrame != null) {
+                VideoFrameView(
+                    frame = videoFrame,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
                 )
             } else {
                 Column(

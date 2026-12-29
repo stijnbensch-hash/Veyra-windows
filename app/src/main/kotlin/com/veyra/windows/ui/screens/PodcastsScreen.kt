@@ -78,6 +78,7 @@ import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.VeyraTextField
 import com.veyra.windows.ui.rememberRemoteBitmap
+import com.veyra.windows.ui.VideoFrameView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -1234,10 +1235,8 @@ private fun PodcastPlayingView(
             ) {
                 val frame = player.frame
                 if (frame != null) {
-                    Image(
-                        bitmap = frame,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
+                    VideoFrameView(
+                        frame = frame,
                         modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().aspectRatio(16f / 9f)
                             .clip(RoundedCornerShape(16.dp)).background(Color.Black),
                     )

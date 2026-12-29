@@ -3,13 +3,12 @@ package com.veyra.windows.data.musicvideo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.playback.mpv.LibMpv
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvError
+import com.veyra.windows.playback.mpv.VideoFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +71,7 @@ class MusicVideoPlayer(
         private set
 
     /** Het beeld van de clip als mpv een frame geeft; de bediening staat eroverheen. */
-    var frame by mutableStateOf<ImageBitmap?>(null)
+    var frame by mutableStateOf<VideoFrame?>(null)
         private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -90,7 +89,13 @@ class MusicVideoPlayer(
         val created = mpvFactory { message -> startupError = message }
         if (created == null) return null
         controller = created
-        created.frameListener = { image -> scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() } }
+        created.frameListener = { next ->
+            scope.launch(Dispatchers.Main) {
+                val old = frame
+                frame = next
+                old?.close()
+            }
+        }
         created.loadedListener = { duration ->
             scope.launch {
                 val current = state
@@ -372,7 +377,7 @@ class MusicVideoPlayer(
             return
         }
         active.setVolume(volume)
-        frame = null
+        publishFrame(null)
         active.load(playable.url, playable.headers, startAt)
         active.play()
         state = state.copy(loading = true, playing = false, error = null)
@@ -427,6 +432,12 @@ class MusicVideoPlayer(
     }
 
     /** Zonder het venster te sluiten: de speler en zijn mpv losmaken. */
+    private fun publishFrame(next: VideoFrame?) {
+        val old = frame
+        frame = next
+        old?.close()
+    }
+
     fun dispose() {
         close()
         controller?.close()
@@ -440,7 +451,7 @@ class MusicVideoPlayer(
         ticker?.cancel()
         ticker = null
         controller?.stop()
-        frame = null
+        publishFrame(null)
     }
 
     private fun handleEnded(reason: MpvEndReason, error: MpvError?) {

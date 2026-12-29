@@ -8,10 +8,14 @@ import com.sun.jna.Pointer
  * (Skia-bitmap, Philips Hue) hetzelfde pad blijft gebruiken.
  */
 class RenderedFrame(
-    val bytes: ByteArray,
+    val bytes: ByteArray?,
     val width: Int,
     val height: Int,
-    val stride: Int,
+    val stride: Int = 0,
+    /** Een al op de GPU klaargezette Skia-afbeelding (D3D11-pad); mag null zijn voor CPU-achterkanten. */
+    val image: org.jetbrains.skia.Image? = null,
+    /** Wordt aangeroepen zodra de afnemer klaar is met dit frame (geeft een GPU-slot vrij). */
+    val release: (() -> Unit)? = null,
 )
 
 /**
@@ -37,8 +41,11 @@ interface VideoBackend {
     /** Richt de achterkant in op een nieuwe uitvoermaat (pixels). */
     fun setRenderSize(width: Int, height: Int)
 
-    /** Tekent het huidige beeld. Geeft null als er (nog) geen beeld is of het tekenen mislukt. */
-    fun render(library: LibMpv, context: Pointer, width: Int, height: Int): RenderedFrame?
+    /**
+     * Tekent het huidige beeld. Geeft null als er (nog) geen beeld is of het tekenen mislukt.
+     * [wantBytes] vraagt om ruwe BGRA-bytes (alleen nodig voor de Hue-verlichting).
+     */
+    fun render(library: LibMpv, context: Pointer, width: Int, height: Int, wantBytes: Boolean = false): RenderedFrame?
 
     /** Geeft alle middelen vrij. Veilig om meer dan één keer aan te roepen. */
     fun close()

@@ -73,8 +73,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -93,6 +91,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.servers.SourceReliability
+import com.veyra.windows.playback.mpv.VideoFrame
+import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
@@ -189,7 +189,7 @@ fun PlayerScreen(
 
     var controller by remember { mutableStateOf<MpvController?>(null) }
     var startupError by remember { mutableStateOf<String?>(null) }
-    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
+    var frame by remember { mutableStateOf<VideoFrame?>(null) }
     var state by remember { mutableStateOf(MpvState()) }
     var prepared by remember { mutableStateOf(false) }
     var segments by remember { mutableStateOf<List<SkipSegment>>(emptyList()) }
@@ -367,11 +367,12 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         val created = MpvController.create { message -> startupError = message }
         controller = created
-        created?.frameListener = { image ->
-            scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() }
-        }
-        created?.rawFrameListener = { bytes, width, height, stride ->
-            lightSource.onFrame(bytes, width, height, stride, contentIdState.value)
+        created?.frameListener = { next ->
+            scope.launch(Dispatchers.Main) {
+                val old = frame
+                frame = next
+                old?.close()
+            }
         }
         onDispose {
             measurementRecorder?.let { recorder ->
@@ -402,11 +403,24 @@ fun PlayerScreen(
             kronix?.onWatchStopped()
             created?.frameListener = null
             created?.rawFrameListener = null
+            frame?.close()
+            frame = null
             created?.loadedListener = null
             created?.endedListener = null
             created?.errorListener = null
             created?.close()
             controller = null
+        }
+    }
+
+    // De Hue-verlichting leest alleen ruwe pixels als er echt lampen meekijken; anders blijft het
+    // Direct3D 11-pad volledig zero-copy zonder CPU-teruglezing.
+    LaunchedEffect(controller, lightsAvailable) {
+        val active = controller
+        active?.rawFrameListener = if (lightsAvailable) { bytes, width, height, stride ->
+            lightSource.onFrame(bytes, width, height, stride, contentIdState.value)
+        } else {
+            null
         }
     }
 
@@ -793,14 +807,10 @@ fun PlayerScreen(
                 .onSizeChanged { size -> controller?.setRenderSize(size.width, size.height) },
             contentAlignment = Alignment.Center,
         ) {
-            frame?.let { bitmap ->
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = request.displayTitle,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                )
-            }
+            VideoFrameView(
+                frame = frame,
+                modifier = Modifier.fillMaxSize(),
+            )
             if (frame == null && startupError == null && errorText == null) {
                 if (settings.introCard && !request.isLive) {
                     // Intro-kaart als laadscherm (Apple: `VeyraPlaybackIntroOverlay`): de regel met

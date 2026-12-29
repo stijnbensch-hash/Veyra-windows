@@ -43,6 +43,7 @@ import com.veyra.windows.data.musicvideo.MusicVideoQueueState
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraPill
 
@@ -79,11 +80,9 @@ fun MusicVideoPlayerOverlay(
         // Het filmbeeld (of, zolang mpv nog geen frame geeft, de hoes van de clip).
         val frame = player.frame
         if (frame != null) {
-            Image(
-                bitmap = frame,
-                contentDescription = current.title,
+            VideoFrameView(
+                frame = frame,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
             )
         } else {
             RemoteImage(

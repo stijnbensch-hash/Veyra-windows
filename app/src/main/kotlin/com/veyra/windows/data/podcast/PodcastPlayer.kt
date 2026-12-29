@@ -3,12 +3,11 @@ package com.veyra.windows.data.podcast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.veyra.windows.playback.mpv.LibMpv
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvError
+import com.veyra.windows.playback.mpv.VideoFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,7 @@ class PodcastPlayer(
         private set
 
     /** Het beeld van een videopodcast, als mpv een frame geeft (Apple: het videovlak boven de bediening). */
-    var frame by mutableStateOf<ImageBitmap?>(null)
+    var frame by mutableStateOf<VideoFrame?>(null)
         private set
 
     val rate: Float get() = store.state.value.speed
@@ -83,7 +82,13 @@ class PodcastPlayer(
             return null
         }
         controller = created
-        created.frameListener = { image -> scope.launch(Dispatchers.Main) { frame = image.asComposeImageBitmap() } }
+        created.frameListener = { next ->
+            scope.launch(Dispatchers.Main) {
+                val old = frame
+                frame = next
+                old?.close()
+            }
+        }
         created.loadedListener = { duration ->
             scope.launch {
                 now = now?.copy(
@@ -135,7 +140,7 @@ class PodcastPlayer(
         val active = ensureController() ?: return
         active.setVolume(volume)
         active.setProperty("speed", speedValue(rate))
-        frame = null
+        publishFrame(null)
         active.load(target.episode.mediaUrl, emptyMap(), target.position.toDouble())
         active.play()
         now = target.copy(loading = true, playing = false, error = null)
@@ -285,13 +290,19 @@ class PodcastPlayer(
         if (playing && clock() - lastSaved >= SAVE_EVERY) save()
     }
 
+    private fun publishFrame(next: VideoFrame?) {
+        val old = frame
+        frame = next
+        old?.close()
+    }
+
     fun stop() {
         clearSleep()
         save()
         ticker?.cancel()
         ticker = null
         controller?.stop()
-        frame = null
+        publishFrame(null)
         now = null
     }
 

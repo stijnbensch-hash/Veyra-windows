@@ -49,7 +49,7 @@ class SwVideoBackend : VideoBackend {
         bufferStride = stride
     }
 
-    override fun render(library: LibMpv, context: Pointer, width: Int, height: Int): RenderedFrame? {
+    override fun render(library: LibMpv, context: Pointer, width: Int, height: Int, wantBytes: Boolean): RenderedFrame? {
         val pixels = buffer ?: return null
         if (width != bufferWidth || height != bufferHeight) return null
         val stride = bufferStride
