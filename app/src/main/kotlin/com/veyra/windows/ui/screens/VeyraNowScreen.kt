@@ -1007,10 +1007,11 @@ private fun TimelineDay(
         )
         Spacer(Modifier.height(4.dp))
         // Apple's Now-pagina toont de herinneringen per dag als kaarten van 230 breed (Apple:
-        // `VeyraNowScreen.card`): boven het beeld het label "BINNENKORT", op het beeld het
-        // seizoensteken, de bel als de herinnering aanstaat en het bekeken-merkteken, en onder het
-        // beeld de tekstbalk met titel en afleveringsregel. Rechtsklik wisselt de herinnering
-        // ("Herinner mij · <titel>"), zoals Apple's kaartmenu.
+        // `VeyraNowScreen.card`): links in de labelregel leeg (het label "BINNENKORT" is daar
+        // verborgen), rechts de datum, op het beeld het seizoensteken, de bel als de herinnering
+        // aanstaat en het bekeken-merkteken, en onder het beeld de tekstbalk met titel en
+        // afleveringsregel. Rechtsklik wisselt de herinnering ("Herinner mij · <titel>"), zoals
+        // Apple's kaartmenu.
         LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             items(
                 items = day.entries,
@@ -1064,7 +1065,9 @@ private fun TimelineDay(
                         logoUrl = reminder.posterUrl,
                         title = reminder.title,
                         subtitle = entry.detailLine,
-                        captionTag = "BINNENKORT",
+                        // Apple's Now-pagina verbergt het label "BINNENKORT" boven de kaart
+                        // (`hidesTag` voor `home-upcoming-`, en `hidesCardTag: true` op de groep);
+                        // alleen de datum staat rechts in de labelregel.
                         // Apple's `cardCaption(trailing:)`: het tijdstip rechts in de labelregel. Een
                         // herinnering kent alleen een dag (geen uur), dus wordt het "Vandaag", "Morgen"
                         // of "wo 9 dec", precies zoals Apple's `timeText` een datum zonder uur toont;
