@@ -275,6 +275,52 @@ class LiveFallbackTest {
     }
 
     @Test
+    fun antwoordendeAanbiederGaatVoorZwijgendeEnEenZwijgendeWordtNietOvergeslagen() {
+        val failedProvider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+        )
+        val silent = IptvProvider(id = "p2", kind = IptvSourceType.M3u, name = "Aanbieder B", playlistUrl = "http://b.example/playlist.m3u")
+        val answering = IptvProvider(id = "p3", kind = IptvSourceType.M3u, name = "Aanbieder C", playlistUrl = "http://c.example/playlist.m3u")
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", "http://primary.example.com:8080/live/user/pass/1.ts", failedProvider)),
+            "p2" to listOf(channel("c2", "NPO 1 HD", "http://b.example/live/2.ts", silent)),
+            "p3" to listOf(channel("c3", "NPO 1 HD", "http://c.example/live/2.ts", answering)),
+        )
+        val circuit = IptvHostCircuit(path = null)
+        circuit.noteAbsent(silent.playlistUrl)
+        circuit.noteSuccess(answering.playlistUrl)
+        val failed = liveRequest()
+        val next = LiveChannelFallback.resolve(
+            failed = failed,
+            triedUrls = setOf(failed.source.url),
+            providers = listOf(failedProvider, silent, answering),
+            cachedChannels = { cached[it] },
+            circuit = circuit,
+        )
+        assertNotNull(next)
+        assertEquals("http://c.example/live/2.ts", next.source.url)
+
+        // Zweeg iedereen, dan valt er niets voor te trekken en doet de eerste deelnemer gewoon mee.
+        val deaf = IptvHostCircuit(path = null)
+        deaf.noteAbsent(silent.playlistUrl)
+        deaf.noteAbsent(answering.playlistUrl)
+        val stillThere = LiveChannelFallback.resolve(
+            failed = failed,
+            triedUrls = setOf(failed.source.url),
+            providers = listOf(failedProvider, silent, answering),
+            cachedChannels = { cached[it] },
+            circuit = deaf,
+        )
+        assertNotNull(stillThere)
+        assertEquals("http://b.example/live/2.ts", stillThere.source.url)
+    }
+
+    @Test
     fun noOtherProviderMeansNoRecovery() {
         val provider = IptvProvider(
             id = "p1",

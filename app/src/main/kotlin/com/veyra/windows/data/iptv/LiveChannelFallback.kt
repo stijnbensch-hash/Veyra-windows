@@ -21,6 +21,7 @@ object LiveChannelFallback {
         privacy: PrivacyGate? = null,
         persisted: IptvPersistedState = IptvPersistedState(),
         trail: LiveFallbackTrail = LiveFallbackTrail.shared,
+        circuit: IptvHostCircuit = IptvHostCircuit.shared,
     ): PlaybackRequest? {
         if (!failed.isLive) return null
         val source = failed.source
@@ -68,12 +69,16 @@ object LiveChannelFallback {
             }
         }
 
-        // Daarna dezelfde zender bij een andere ingestelde aanbieder; de beste treffer wint.
+        // Daarna dezelfde zender bij een andere ingestelde aanbieder. Wie deze sessie al antwoordde gaat voor,
+        // daarna wie het nog onbekend is, en wie net zweeg komt achteraan -- overslaan mag niet, want na een
+        // korte storing van het eigen netwerk zweeg elke aanbieder (Apple: 3992d91a, 27 december 2026).
         val nearby = LiveChannelMatch.nearby()
         var bestScore = 0
+        var bestPriority = Int.MAX_VALUE
         var best: Pair<IptvChannel, IptvProvider>? = null
         for ((provider, channels) in cached) {
             if (provider.id == failedProvider?.id) continue
+            val priority = providerStanding(provider, circuit)
             for (channel in channels) {
                 if (channel.streamUrl in triedUrls || channel.streamUrl in recentFailures) continue
                 val matchIdentity = LiveChannelMatch.identity(ChannelMatching.baseName(channel.name), channel.tvgId)
@@ -87,7 +92,9 @@ object LiveChannelFallback {
                 )
                 val verdict = LiveFallbackRule.assess(failedIdentity, candidateIdentity, LiveFallbackKind.OtherProvider)
                 if (!verdict.isRecovery) continue
-                if (score > bestScore) {
+                val better = priority < bestPriority || (priority == bestPriority && score > bestScore)
+                if (better) {
+                    bestPriority = priority
                     bestScore = score
                     best = channel to provider
                 }
@@ -112,5 +119,19 @@ object LiveChannelFallback {
             posterUrl = failed.posterUrl
                 ?: IptvChannelOverrides.effectiveLogoUrl(channel, persisted.channelLogos),
         )
+    }
+
+    /** 0 = antwoordde deze sessie al, 1 = nog onbekend, 2 = zweeg onlangs (Apple: `IPTVHostCircuit.Standing`). */
+    private fun providerStanding(provider: IptvProvider, circuit: IptvHostCircuit): Int {
+        val portal = when (provider.kind) {
+            IptvSourceType.Xtream -> provider.portalUrl
+            IptvSourceType.M3u -> provider.playlistUrl.trim()
+        }
+        if (portal.isEmpty()) return 1
+        return when {
+            circuit.answered(portal) -> 0
+            circuit.isDown(portal) || circuit.remainingWaitMs(portal) > 0L -> 2
+            else -> 1
+        }
     }
 }
