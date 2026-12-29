@@ -50,6 +50,7 @@ import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.personal.HiddenTitlesStore
+import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.personal.NowRemindersStore
@@ -127,6 +128,14 @@ fun VeyraNowScreen(
     hiddenTitles: HiddenTitlesStore? = null,
     /** Seizoenspremière of -finale uit Kronix' rails (Apple: `resolvedSeasonMark`). */
     kronixSeasonMarks: Map<String, String> = emptyMap(),
+    /** "Niet interessant" (Apple: `VeyraNowSettings.dismissedIDs`): weggetikte titels blijven uit "Voor jou". */
+    nowDismissedIds: List<String> = emptyList(),
+    /** "Vandaag niet" (Apple: `VeyraNowSettings.snoozedUntil`): titelsleutel naar epoch-ms waarop de titel terugkomt. */
+    nowSnoozedUntil: Map<String, Long> = emptyMap(),
+    /** Tik een aanbeveling weg: `snooze = false` is "Niet interessant", `true` is "Vandaag niet". */
+    onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
+    /** "Interessant": haalt een titel weer uit de weggetik-lijst. */
+    onRestoreNow: ((id: String) -> Unit)? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -315,6 +324,10 @@ fun VeyraNowScreen(
                 kronixSeasonMarks = kronixSeasonMarks,
                 onContinueWatching = onContinueWatching,
                 onOpenAllContinue = { showAllContinue = true },
+                nowDismissedIds = nowDismissedIds,
+                nowSnoozedUntil = nowSnoozedUntil,
+                onDismissNow = onDismissNow,
+                onRestoreNow = onRestoreNow,
                 onHideContinue = { entry ->
                     val key = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
                     if (key != null) {
@@ -373,6 +386,10 @@ private fun NowContent(
     kronixSeasonMarks: Map<String, String>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
     onOpenAllContinue: () -> Unit,
+    nowDismissedIds: List<String>,
+    nowSnoozedUntil: Map<String, Long>,
+    onDismissNow: ((id: String, snooze: Boolean) -> Unit)?,
+    onRestoreNow: ((id: String) -> Unit)?,
     onHideContinue: (WatchProgressEntry) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
@@ -478,9 +495,17 @@ private fun NowContent(
         // Apple's Now-pagina toont de aanbevelingen als één groep "VOOR JOU" met kaarten van 230 breed:
         // boven het beeld het label "OP JE SMAAK", onder het beeld de tekstbalk met titel, soort
         // (Film/Serie) en in cyaan de redenregel "Omdat je X keek" (Apple: `cardCaption` + `cardBar`).
-        val picks = state.rails
-            .flatMap { rail -> rail.items.map { item -> item to rail.reason } }
-            .distinctBy { (item, _) -> item.key }
+        // "Niet interessant" en "Vandaag niet" houden een weggetikte titel uit de groep
+        // (Apple: `VeyraNowSettings.dismissedIDs` / `snoozedUntil`), net als op Home.
+        val picks = NowDismissals.visible(
+            state.rails
+                .flatMap { rail -> rail.items.map { item -> item to rail.reason } }
+                .distinctBy { (item, _) -> item.key },
+            nowDismissedIds,
+            nowSnoozedUntil,
+            { (item, _) -> NowDismissals.id(item) },
+            System.currentTimeMillis(),
+        )
         if (picks.isNotEmpty()) {
             item(key = "picks") {
                 Column {
@@ -491,15 +516,22 @@ private fun NowContent(
                             items = picks,
                             key = { (item, reason) -> "now:${item.key}:${item.title}:$reason" },
                         ) { (item, reason) ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = if (item.kind == com.veyra.windows.data.MediaKind.Movie) "Film" else "Serie",
-                                captionTag = "OP JE SMAAK",
-                                reason = reason,
-                                watched = item.watchedState(watchedKeys),
-                                onClick = { onOpenItem(item) },
-                            )
+                            val id = NowDismissals.id(item)
+                            HomeCardMenu(
+                                onInterested = onRestoreNow?.let { cb -> { cb(id) } },
+                                onDismiss = onDismissNow?.let { cb -> { cb(id, false) } },
+                                onSnooze = onDismissNow?.let { cb -> { cb(id, true) } },
+                            ) {
+                                WideCard(
+                                    artUrl = item.backdropUrl(780),
+                                    title = item.title,
+                                    subtitle = if (item.kind == com.veyra.windows.data.MediaKind.Movie) "Film" else "Serie",
+                                    captionTag = "OP JE SMAAK",
+                                    reason = reason,
+                                    watched = item.watchedState(watchedKeys),
+                                    onClick = { onOpenItem(item) },
+                                )
+                            }
                         }
                     }
                 }

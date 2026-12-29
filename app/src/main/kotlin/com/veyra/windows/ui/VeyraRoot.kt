@@ -965,6 +965,29 @@ fun VeyraRoot(
                                 )
                             }
                         }
+                        // "Niet interessant" / "Vandaag niet" (Apple: `VeyraNowSettingsStore.dismiss` /
+                        // `snoozeForToday`) en "Interessant" (`restore`), gedeeld door Home en Veyra Now.
+                        val dismissNowSetting: (String, Boolean) -> Unit = { id, snooze ->
+                            val now = System.currentTimeMillis()
+                            val updated = if (snooze) {
+                                settings.copy(
+                                    nowSnoozedUntil = NowDismissals.snoozeForToday(settings.nowSnoozedUntil, id, now),
+                                )
+                            } else {
+                                val (dismissed, snoozed) = NowDismissals.dismiss(
+                                    settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                                )
+                                settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                            }
+                            if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
+                        }
+                        val restoreNowSetting: (String) -> Unit = { id ->
+                            val (dismissed, snoozed) = NowDismissals.restore(
+                                settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                            )
+                            val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                            if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
+                        }
                         when {
                             selectedSource != null -> SourceSelectionScreen(
                                 target = selectedSource,
@@ -1126,31 +1149,9 @@ fun VeyraRoot(
                                     regionCountry = settings.regionCountry,
                                     nowDismissedIds = settings.nowDismissedIds,
                                     nowSnoozedUntil = settings.nowSnoozedUntil,
-                                    // "Niet interessant" / "Vandaag niet" (Apple: `VeyraNowSettingsStore.dismiss` /
-                                    // `snoozeForToday`): bewaard in de app-instellingen, net als de rest van Veyra Now.
-                                    onDismissNow = { id, snooze ->
-                                        val now = System.currentTimeMillis()
-                                        val updated = if (snooze) {
-                                            settings.copy(
-                                                nowSnoozedUntil = NowDismissals.snoozeForToday(settings.nowSnoozedUntil, id, now),
-                                            )
-                                        } else {
-                                            val (dismissed, snoozed) = NowDismissals.dismiss(
-                                                settings.nowDismissedIds, settings.nowSnoozedUntil, id,
-                                            )
-                                            settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
-                                        }
-                                        if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
-                                    },
-                                    // "Interessant" (Apple: `VeyraTasteProfile.recordInterest(true)` /
-                                    // `VeyraNowBrain.restoreTitle`): haalt de titel weer uit de weggetik-lijst.
-                                    onRestoreNow = { id ->
-                                        val (dismissed, snoozed) = NowDismissals.restore(
-                                            settings.nowDismissedIds, settings.nowSnoozedUntil, id,
-                                        )
-                                        val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
-                                        if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
-                                    },
+                                    // "Niet interessant" / "Vandaag niet" en "Interessant" (zie hierboven).
+                                    onDismissNow = dismissNowSetting,
+                                    onRestoreNow = restoreNowSetting,
                                     onOpenSimilar = { item -> cardSimilarLoading = item },
                                     onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                     onPersonalChange = personalChanged,
@@ -1230,6 +1231,12 @@ fun VeyraRoot(
                                     } else {
                                         emptyMap()
                                     },
+                                    // "Niet interessant" / "Vandaag niet" / "Interessant" op de kaarten
+                                    // van "Voor jou" (Apple: `VeyraRibbonDismissMenu`), dezelfde instellingen als op Home.
+                                    nowDismissedIds = settings.nowDismissedIds,
+                                    nowSnoozedUntil = settings.nowSnoozedUntil,
+                                    onDismissNow = dismissNowSetting,
+                                    onRestoreNow = restoreNowSetting,
                                     version = personalVersion,
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,
