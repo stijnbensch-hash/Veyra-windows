@@ -64,6 +64,9 @@ fun HomeCardMenu(
     /** "Verwijder" (Apple: de verwijderknop in het menu van een gedeelde titel). */
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "Verwijder",
+    /** "Alles van <dienst> tonen" (Apple: het menu van een streamingkaart op de Now-pagina). */
+    onShowAll: (() -> Unit)? = null,
+    showAllLabel: String = "Alles tonen",
     /** "Mijn rij"-kaarten (Apple: het `contextMenu` van `queueContent`): Omhoog, Omlaag, Haal uit mijn rij. */
     onMoveUp: (() -> Unit)? = null,
     canMoveUp: Boolean = true,
@@ -92,13 +95,14 @@ fun HomeCardMenu(
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
                 onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
                 onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
+                onShowAll?.let { add(ContextMenuItem(showAllLabel, it)) }
             }
         },
         enabled = onMoveUp != null || onMoveDown != null || onRemove != null ||
             onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
             onSimilar != null || onArtwork != null || onPrivacy != null ||
-            onWatchlist != null || onDelete != null,
+            onWatchlist != null || onDelete != null || onShowAll != null,
     ) {
         content()
     }

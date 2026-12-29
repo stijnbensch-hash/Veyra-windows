@@ -2172,14 +2172,20 @@ private fun HomeContent(
                 HomeSection(title = "Streamingdiensten", count = providers.size) {
                     HomeRail {
                         itemsIndexed(items = providers, key = { index, provider -> "stream:${provider.id}:$index" }) { _, provider ->
-                            WideCard(
-                                artUrl = provider.artUrl,
-                                title = provider.name,
-                                subtitle = null,
-                                onClick = { onOpenStreaming(provider) },
-                                logoFit = true,
-                                logoWhite = streamingLogosWhite,
-                            )
+                            // Apple's `home-streaming` menuContent: "Alles van <dienst> tonen".
+                            HomeCardMenu(
+                                onShowAll = { onOpenStreaming(provider) },
+                                showAllLabel = "Alles van ${provider.name} tonen",
+                            ) {
+                                WideCard(
+                                    artUrl = provider.artUrl,
+                                    title = provider.name,
+                                    subtitle = null,
+                                    onClick = { onOpenStreaming(provider) },
+                                    logoFit = true,
+                                    logoWhite = streamingLogosWhite,
+                                )
+                            }
                         }
                     }
                 }
