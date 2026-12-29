@@ -36,8 +36,6 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.home.UserActivity
-import com.veyra.windows.data.diagnostics.AppHealthLog
-import com.veyra.windows.data.diagnostics.AppHealthWatcher
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -398,14 +396,6 @@ fun VeyraRoot(
     val coWatchStore = remember { com.veyra.windows.data.home.CoWatchStore() }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
-    // Appgezondheid (Apple: `VeyraAppHealthWatcher`, F23-T07): per minuut starttijd, hangs, frames,
-    // geheugen en het logboek naar Cortex, alleen na de opt-in `settings.technicalMeasurements`.
-    val appHealthWatcher = remember {
-        AppHealthWatcher(
-            isLinked = { kronixController.linked },
-            pushAuthenticated = { body, platform -> kronixController.pushAppHealth(body, platform) },
-        )
-    }
     val surpriseShownStore = remember {
         SurpriseShownStore(dataDir.resolve("surprise-shown.json"), profile = { profilesStore.active })
     }
@@ -726,18 +716,6 @@ fun VeyraRoot(
     }
 
     val privacyLocked = privacyGate.isLocked
-    // Appgezondheid volgt de technische-metingen-schakelaar: aan betekent meten en per minuut één
-    // rij naar Cortex (via Kronix als dit toestel gekoppeld is, anders via de openbare cijfersroute).
-    LaunchedEffect(settings.technicalMeasurements) {
-        if (settings.technicalMeasurements) appHealthWatcher.start() else appHealthWatcher.stop()
-    }
-    DisposableEffect(appHealthWatcher) {
-        AppHealthLog.sink = { level, area, text -> appHealthWatcher.write(level, area, text) }
-        onDispose {
-            AppHealthLog.sink = null
-            appHealthWatcher.stop()
-        }
-    }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     LaunchedEffect(Unit) {
         if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
