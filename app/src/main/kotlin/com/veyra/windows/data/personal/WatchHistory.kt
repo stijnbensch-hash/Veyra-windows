@@ -72,6 +72,14 @@ class WatchHistoryStore(
     }
     private val events: MutableList<WatchEvent> = load().toMutableList()
 
+    /**
+     * Afgeleiden van de geschiedenis, tot er iets verandert. Home, de detailpagina's en de
+     * zoekers vragen vaak naar dezelfde kijkstand; zonder deze stand rekende elk scherm die
+     * opnieuw uit (Apple: `VeyraWatchHistoryEngine` bewaart zijn samenvatting, 26 december 2026).
+     */
+    private var cachedAll: List<WatchEvent>? = null
+    private var cachedWatchedKeys: Set<String>? = null
+
     private fun load(): List<WatchEvent> = runCatching {
         if (!Files.exists(file)) return@runCatching emptyList()
         val text = Files.readString(file)
@@ -86,7 +94,7 @@ class WatchHistoryStore(
         .take(MAX_EVENTS)
 
     @Synchronized
-    fun all(): List<WatchEvent> = events.toList()
+    fun all(): List<WatchEvent> = cachedAll ?: events.toList().also { cachedAll = it }
 
     @Synchronized
     fun count(): Int = events.size
@@ -308,12 +316,15 @@ class WatchHistoryStore(
 
     /** De titels die je hebt uitgekeken, in content-id-vorm; een aflevering telt ook voor zijn serie. */
     @Synchronized
-    fun watchedKeys(): Set<String> = HistoryTimeline.watchedKeys(events)
+    fun watchedKeys(): Set<String> =
+        cachedWatchedKeys ?: HistoryTimeline.watchedKeys(events).also { cachedWatchedKeys = it }
 
     @Synchronized
     fun isWatched(contentId: String): Boolean = contentId in watchedKeys()
 
     private fun save() {
+        cachedAll = null
+        cachedWatchedKeys = null
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(events.toList()))

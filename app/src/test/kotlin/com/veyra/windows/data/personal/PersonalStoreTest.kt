@@ -15,6 +15,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class PersonalStoreTest {
@@ -386,5 +387,62 @@ class PersonalStoreTest {
         reloaded.clear()
         assertEquals(0, WatchHistoryStore(file).count())
         assertNotEquals(0, store.count())
+    }
+
+    @Test
+    fun historyCachesSnapshotAndWatchedKeysUntilSomethingChanges() {
+        val dir = Files.createTempDirectory("veyra-history-cache")
+        val file = dir.resolve("history.json")
+        val store = WatchHistoryStore(file, now = { 1_000L })
+        val session = store.begin(request("tmdb:movie:77"))
+        store.finish(session, completed = true)
+
+        val firstAll = store.all()
+        val firstKeys = store.watchedKeys()
+        assertSame(firstAll, store.all())
+        assertSame(firstKeys, store.watchedKeys())
+        assertTrue(store.isWatched("tmdb:movie:77"))
+
+        // Een wijziging in dezelfde beurt maakt de bewaarde stand ongeldig.
+        store.finish(session, completed = false)
+        assertFalse(store.isWatched("tmdb:movie:77"))
+        assertFalse(firstAll === store.all())
+        assertFalse(firstKeys === store.watchedKeys())
+
+        // Ook een samenvoeging van buitenaf werkt de stand bij.
+        store.merge(
+            listOf(
+                WatchEvent(
+                    id = "aflevering-1",
+                    contentId = "tmdb:tv:5:1:2",
+                    title = "De aflevering",
+                    kind = "episode",
+                    startedAt = 2_000L,
+                    completed = true,
+                ),
+            ),
+        )
+        assertTrue(store.isWatched("tmdb:tv:5:1:2"))
+        assertTrue(store.isWatched("tmdb:tv:5"))
+
+        // En het vervangen van de hele geschiedenis wist wat er eerst stond.
+        store.replaceAll(
+            listOf(
+                WatchEvent(
+                    id = "film-2",
+                    contentId = "tmdb:movie:8",
+                    title = "De film",
+                    kind = "movie",
+                    startedAt = 3_000L,
+                    completed = true,
+                ),
+            ),
+        )
+        assertFalse(store.isWatched("tmdb:tv:5"))
+        assertTrue(store.isWatched("tmdb:movie:8"))
+
+        store.removeContent("tmdb:movie:8")
+        assertTrue(store.watchedKeys().isEmpty())
+        assertTrue(store.all().isEmpty())
     }
 }
