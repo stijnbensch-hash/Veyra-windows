@@ -72,3 +72,14 @@ object HeroCurtain {
 
     val HeroCurtainStage.textVisible: Boolean get() = this == HeroCurtainStage.Open
 }
+
+/**
+ * De sterkte van de schaduw onder de hero (Apple's `VeyraHeroStageShade.poolOpacity`):
+ * open 1, alleen beeld 0, in rust 0,5 zodat het donkere vlak achter de verborgen tekst halveert.
+ */
+val HeroCurtainStage.shadeOpacity: Float
+    get() = when (this) {
+        HeroCurtainStage.Open -> 1f
+        HeroCurtainStage.Picture -> 0f
+        HeroCurtainStage.Resting -> 0.5f
+    }

@@ -103,6 +103,7 @@ import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.HeroCurtain
 import com.veyra.windows.data.home.HeroCurtainStage
+import com.veyra.windows.data.home.shadeOpacity
 import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
@@ -3139,6 +3140,7 @@ private fun HomeHero(
                     heroHeight = height,
                     fadesIntoPage = !style.isCard,
                     textVisible = stage == HeroCurtainStage.Open,
+                    shadeOpacity = stage.shadeOpacity,
                 )
             }
             if (items.size > 1 && style.rotates) {
@@ -3211,6 +3213,8 @@ private fun HeroSlide(
     fadesIntoPage: Boolean = true,
     /** Rust de hero (Apple's `VeyraHeroCurtain.resting`): alleen het logo blijft staan. */
     textVisible: Boolean = true,
+    /** Sterkte van de tekstscrims onder de hero (Apple's `VeyraHeroStageShade.poolOpacity`). */
+    shadeOpacity: Float = 1f,
 ) {
     val item = spot.item
     // Apple's `heroRatings(for:)`: de scores uit MDBList waar een sleutel is, anders de TMDB-score;
@@ -3237,6 +3241,7 @@ private fun HeroSlide(
                 url = item.backdropUrl(),
                 contentDescription = item.title,
                 heroHeight = heroHeight,
+                shadeOpacity = shadeOpacity,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

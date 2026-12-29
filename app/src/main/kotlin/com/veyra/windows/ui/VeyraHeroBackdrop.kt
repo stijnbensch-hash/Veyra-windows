@@ -104,6 +104,8 @@ fun VeyraHomeHeroBackdrop(
     url: String?,
     contentDescription: String?,
     heroHeight: Dp,
+    /** Sterkte van de tekstscrims: 1 open, 0,5 in rust, 0 bij alleen beeld (Apple's `poolOpacity`). */
+    shadeOpacity: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
@@ -171,7 +173,7 @@ fun VeyraHomeHeroBackdrop(
             )
             // heroTextScrim, vertical part: one soft transition low in the image for the text.
             Box(
-                Modifier.fillMaxSize().drawBehind {
+                Modifier.fillMaxSize().graphicsLayer { alpha = shadeOpacity }.drawBehind {
                     drawRect(
                         brush = Brush.verticalGradient(
                             *arrayOf(
@@ -193,7 +195,10 @@ fun VeyraHomeHeroBackdrop(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        alpha = shadeOpacity
+                    }
                     .drawBehind {
                         drawRect(
                             brush = Brush.horizontalGradient(

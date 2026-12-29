@@ -56,6 +56,13 @@ class HeroCurtainTest {
     }
 
     @Test
+    fun theShadeUnderTheHeroHalvesInRestAndLeavesOnlyThePictureAtFirst() {
+        assertEquals(1f, HeroCurtainStage.Open.shadeOpacity)
+        assertEquals(0f, HeroCurtainStage.Picture.shadeOpacity)
+        assertEquals(0.5f, HeroCurtainStage.Resting.shadeOpacity)
+    }
+
+    @Test
     fun userActivityStartsUntouchedAndNotesInput() {
         UserActivity.reset(1_000L, touched = false)
         assertTrue(!UserActivity.hasBeenTouched)
