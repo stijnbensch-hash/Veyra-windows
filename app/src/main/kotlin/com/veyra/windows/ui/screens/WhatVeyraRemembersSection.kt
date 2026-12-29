@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -33,6 +34,7 @@ import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
+import kotlin.math.roundToInt
 import com.veyra.windows.ui.VeyraButton
 
 /**
@@ -57,9 +59,15 @@ fun WhatVeyraRemembersSection(
 ) {
     var confirm by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    val favoriteCount = remember(personalVersion) { favorites?.all()?.size ?: 0 }
-    val watchlistCount = remember(personalVersion) { watchlist?.all()?.size ?: 0 }
-    val ratingCount = remember(personalVersion) { ratings?.all()?.size ?: 0 }
+    val favoriteTitles = remember(personalVersion) { favorites?.all().orEmpty() }
+    val watchlistTitles = remember(personalVersion) { watchlist?.all().orEmpty() }
+    val ratingsMap = remember(personalVersion) { ratings?.all().orEmpty() }
+    val favoriteCount = favoriteTitles.size
+    val watchlistCount = watchlistTitles.size
+    val ratingCount = ratingsMap.size
+    val weights = remember(personalVersion, chosenGenres, favoriteTitles, watchlistTitles, ratingsMap) {
+        NowLogic.genreWeights(favoriteTitles, watchlistTitles, ratingsMap, chosenGenres)
+    }
     val collectionCount = remember(personalVersion) { collections?.all()?.size ?: 0 }
     val historyCount = remember(personalVersion) { history.count() }
     val reminderCount = remember(personalVersion) { reminders?.count() ?: 0 }
@@ -112,6 +120,37 @@ fun WhatVeyraRemembersSection(
             Modifier.fillMaxWidth(),
             detail = chosenGenres.joinToString(", ") { TasteChoices.label(it) }.takeIf { it.isNotBlank() },
         )
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Je smaak",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (weights.isEmpty()) {
+            Text(
+                text = "Nog niets geleerd. Kijk een paar titels of bewaar ze, dan verschijnt hier wat je vaak kiest.",
+                style = MaterialTheme.typography.body2,
+                color = VeyraColors.secondary,
+            )
+        } else {
+            weights.forEach { (slug, share) ->
+                CountRow(
+                    label = TasteChoices.label(slug),
+                    count = (share * 100).roundToInt(),
+                    countSuffix = "%",
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Gebaseerd op je favorieten, kijklijst, hoge cijfers en je eigen genrekeuze. Hoger betekent dat je dit vaker kiest.",
+                color = VeyraColors.faint,
+                fontSize = 11.sp,
+            )
+        }
 
         Spacer(Modifier.height(14.dp))
         Text(
@@ -210,6 +249,7 @@ private fun CountRow(
     count: Int,
     modifier: Modifier = Modifier,
     detail: String? = null,
+    countSuffix: String = "",
 ) {
     Column(modifier = modifier) {
         Row(
@@ -219,7 +259,7 @@ private fun CountRow(
         ) {
             Text(label, color = VeyraColors.secondary, fontSize = 13.sp)
             Text(
-                text = count.toString(),
+                text = "$count$countSuffix",
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,

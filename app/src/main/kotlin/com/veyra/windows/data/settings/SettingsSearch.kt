@@ -186,7 +186,8 @@ object SettingsSearch {
                 "Afbeeldingscache", "Afbeeldingscache wissen", "Wis kijkgeschiedenis op dit apparaat", "Persoonlijk",
                 "Exporteer kijkgeschiedenis", "Importeer kijkgeschiedenis", "Wis geïmporteerde Trakt-gegevens",
                 "Wat Veyra onthoudt", "Vergeet mijn cijfers", "Vergeet mijn genres", "Vergeet herinneringen",
-                "Vergeet kijkgeheugen", "Maak mijn rij leeg", "Leer Veyra kennen",
+                "Vergeet kijkgeheugen", "Maak mijn rij leeg", "Leer Veyra kennen", "Je smaak",
+                "genreverdeling", "Genres",
             ),
         )
         page(

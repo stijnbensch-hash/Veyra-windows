@@ -187,6 +187,8 @@ data class NowTaste(
     val isEmpty: Boolean,
     /** Zelf gekozen genres uit "Leer Veyra kennen" (Apple: `VeyraTasteChoices`), als TMDB-slugs. */
     val chosenGenres: List<String> = emptyList(),
+    /** Genres die je het vaakst kiest met hun aandeel (0..1), hoogste eerst (Apple: "Je smaak"). */
+    val genreWeights: List<Pair<String, Double>> = emptyList(),
 )
 
 /** Eén regel in de tijdlijn van Veyra Now: wat eraan komt, gegroepeerd per dag. */
@@ -338,7 +340,87 @@ object NowLogic {
             summary = summary,
             isEmpty = isEmpty,
             chosenGenres = chosen,
+            genreWeights = genreWeights(favorites, emptyList(), emptyMap(), chosen),
         )
+    }
+
+    /**
+     * Je genres en hun aandeel (Apple: "Je smaak" in `VeyraWhatVeyraRemembersView`): favorieten
+     * wegen zwaarder dan de kijklijst en je eigen keuze telt licht mee. Titels zonder genre-nummers
+     * tellen niet. De aandelen zijn het gewicht gedeeld door het totaal en tellen op tot 1.
+     */
+    fun genreWeights(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        ratings: Map<String, TitleRating> = emptyMap(),
+        chosen: List<String> = emptyList(),
+    ): List<Pair<String, Double>> {
+        val weights = LinkedHashMap<String, Double>()
+        fun add(title: SavedTitle, weight: Double) {
+            val kind = if (title.isMovie) MediaKind.Movie else MediaKind.Series
+            for (genreId in title.genreIds) {
+                val slug = slugFor(kind, genreId) ?: continue
+                weights[slug] = (weights[slug] ?: 0.0) + weight
+            }
+        }
+        favorites.forEach { add(it, 1.5) }
+        watchlist.forEach { add(it, 0.75) }
+        // Een hoog cijfer is een sterker signaal dan een bewaarde titel; het cijfer zelf kent geen
+        // genres, dus een beoordeelde titel uit favorieten of kijklijst weegt extra.
+        for ((id, rating) in ratings) {
+            if (rating.value < 8) continue
+            val title = favorites.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: watchlist.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: continue
+            add(title, 1.0)
+        }
+        for (slug in TasteChoices.normalize(chosen)) {
+            weights[slug] = (weights[slug] ?: 0.0) + 0.5
+        }
+        val total = weights.values.sum()
+        if (total <= 0.0) return emptyList()
+        return weights.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { TasteChoices.label(it.key) })
+            .map { it.key to (it.value / total) }
+    }
+
+    /** TMDB-genre-nummer naar de gedeelde slug uit [TasteChoices], voor films en series. */
+    fun slugFor(kind: MediaKind, genreId: Int): String? = if (kind == MediaKind.Movie) {
+        when (genreId) {
+            28 -> "action"
+            12 -> "adventure"
+            16 -> "animation"
+            35 -> "comedy"
+            80 -> "crime"
+            99 -> "documentary"
+            18 -> "drama"
+            10751 -> "family"
+            14 -> "fantasy"
+            36 -> "history"
+            27 -> "horror"
+            9648 -> "mystery"
+            10749 -> "romance"
+            878 -> "science-fiction"
+            53 -> "thriller"
+            10752 -> "war"
+            37 -> "western"
+            else -> null
+        }
+    } else {
+        when (genreId) {
+            10759 -> "action"
+            16 -> "animation"
+            35 -> "comedy"
+            80 -> "crime"
+            99 -> "documentary"
+            18 -> "drama"
+            10751 -> "family"
+            9648 -> "mystery"
+            10765 -> "science-fiction"
+            10768 -> "war"
+            37 -> "western"
+            else -> null
+        }
     }
 
     private fun formatOneDecimal(value: Double): String {

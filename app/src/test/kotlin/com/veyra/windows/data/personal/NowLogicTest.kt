@@ -181,4 +181,27 @@ class NowLogicTest {
         assertFalse(store.remove("tmdb-t-1"))
         assertEquals(0, NowRemindersStore(file).count())
     }
+
+    @Test
+    fun `genreweights tellen favorieten zwaarder dan kijklijst en keuze licht mee`() {
+        val fav = SavedTitle(id = "tmdb:movie:1", title = "Actie", isMovie = true, tmdbId = 1, genreIds = listOf(28, 878))
+        val list = SavedTitle(id = "tmdb:series:2", title = "Serie", isMovie = false, tmdbId = 2, genreIds = listOf(10759, 35))
+        val weights = NowLogic.genreWeights(listOf(fav), listOf(list), chosen = listOf("horror"))
+        val bySlug = weights.toMap()
+        assertEquals(weights.map { it.second }.sum(), 1.0, 1e-9)
+        assertTrue((bySlug["action"] ?: 0.0) > (bySlug["comedy"] ?: 0.0))
+        assertTrue((bySlug["science-fiction"] ?: 0.0) > (bySlug["horror"] ?: 0.0))
+        assertTrue((bySlug["horror"] ?: 0.0) > 0.0)
+        // Een hoog cijfer bij een bekende titel telt extra mee: met een tweede genre erbij krijgt
+        // dat genre daardoor een groter aandeel dan zonder cijfer.
+        val single = SavedTitle(id = "tmdb:movie:3", title = "Drama", isMovie = true, tmdbId = 3, genreIds = listOf(18))
+        val other = SavedTitle(id = "tmdb:movie:4", title = "Komedie", isMovie = true, tmdbId = 4, genreIds = listOf(35))
+        val plain = NowLogic.genreWeights(listOf(single, other), emptyList()).toMap()
+        val rated = NowLogic.genreWeights(listOf(single, other), emptyList(), mapOf(single.id to TitleRating(9))).toMap()
+        assertEquals(0.5, plain["drama"] ?: 0.0, 1e-9)
+        assertTrue((rated["drama"] ?: 0.0) > (rated["comedy"] ?: 0.0))
+        val taste = NowLogic.taste(listOf(fav), 1, emptyList(), emptyList(), chosenGenres = listOf("action"))
+        assertEquals(setOf("action", "science-fiction"), taste.genreWeights.map { it.first }.toSet())
+    }
+
 }
