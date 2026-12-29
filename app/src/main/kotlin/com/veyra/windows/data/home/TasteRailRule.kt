@@ -27,6 +27,8 @@ object TasteRailRule {
     const val POPULARITY_WEIGHT = 0.3
     const val RELATED_WEIGHT = 0.5
     const val REGION_BOOST = 0.45
+    /** Lichte duw voor titels in je overheersende oorspronkelijke taal (Apple: `VeyraTasteRail`). */
+    const val PREFERRED_LANGUAGE_BOOST = 0.15
     const val PRIOR_MINIMUM_SAMPLES = 5
     /** Meer dan dit aantal titels in de vaste kop roteert niet mee (Apple: `min(6, max(1, limit / 3))`). */
     const val ROTATION_PINNED_MAX = 6
@@ -89,13 +91,21 @@ object TasteRailRule {
         weights: Map<String, Double>,
         region: Collection<String>,
         graphRanks: Map<String, Double> = emptyMap(),
+        preferredLanguage: String? = null,
     ): Double {
         var value = 0.0
         for (slug in genreSlugs(item)) value += (weights[slug] ?: 0.0).coerceIn(0.0, 1.0)
         val genres = min(1.0, value / 2.0)
         val regional = if (isFrom(region, item.originCountry, item.originalLanguage)) REGION_BOOST else 0.0
+        // Je kijkt vooral in één taal: een titel in die taal krijgt een lichte duw, zo hard
+        // dat de duw de stemming niet overneemt (Apple: `VeyraTasteRail.affinity`).
+        val preferred = preferredLanguage
+            ?.let { TasteRegions.normalizedLanguage(it) }
+            ?.takeIf { code -> TasteRegions.normalizedLanguage(item.originalLanguage) == code }
+            ?.let { PREFERRED_LANGUAGE_BOOST }
+            ?: 0.0
         val graph = TasteGraph.bonus(graphKey(item), graphRanks)
-        return (genres + regional + graph).coerceIn(0.0, 1.5)
+        return (genres + regional + preferred + graph).coerceIn(0.0, 1.5)
     }
 
     /** De volledige score van één titel (Apple's `VeyraTasteRail.score`). Alleen de volgorde telt. */
@@ -107,6 +117,7 @@ object TasteRailRule {
         seedCount: Int = 1,
         exposurePenalty: Double = 0.0,
         graphRanks: Map<String, Double> = emptyMap(),
+        preferredLanguage: String? = null,
     ): Double {
         val prior = genreSlugs(item).firstOrNull()?.let { genrePriors[it] } ?: SearchRanking.PRIOR_RATING
         val quality = SearchRanking.qualityScore(item.rating, item.voteCount, prior = prior)
@@ -114,7 +125,7 @@ object TasteRailRule {
         val known = min(1.0, log10(1.0 + max(item.popularity ?: 0.0, 0.0)) / 4.0)
         val related = RELATED_WEIGHT * min(3, max(1, seedCount))
         return quality * QUALITY_WEIGHT +
-            affinity(item, weights, region, graphRanks) * AFFINITY_WEIGHT +
+            affinity(item, weights, region, graphRanks, preferredLanguage) * AFFINITY_WEIGHT +
             known * POPULARITY_WEIGHT +
             related -
             max(0.0, exposurePenalty)
@@ -174,6 +185,7 @@ object TasteRailRule {
         limit: Int = 18,
         perGenreLimit: Int = PER_GENRE_LIMIT,
         excluding: Set<String> = emptySet(),
+        preferredLanguage: String? = null,
     ): List<CatalogItem> {
         if (items.isEmpty() || limit <= 0) return emptyList()
         // Weggetikte titels en titels met een eigen onvoldoende (4 of lager) horen niet in de pool;
@@ -194,6 +206,7 @@ object TasteRailRule {
                     seedCount = seedCounts[item.key] ?: 1,
                     exposurePenalty = exposurePenalty(item),
                     graphRanks = graphRanks,
+                    preferredLanguage = preferredLanguage,
                 )
             }
             .sortedWith(compareByDescending<Pair<CatalogItem, Double>> { it.second }.thenBy { it.first.id })

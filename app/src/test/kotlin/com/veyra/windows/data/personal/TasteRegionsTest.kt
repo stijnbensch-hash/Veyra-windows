@@ -47,6 +47,22 @@ class TasteRegionsTest {
     }
 
     @Test
+    fun overheersendeTaalVraagtZesTitelsEnDeHelftVanHetGewicht() {
+        fun saved(id: String, language: String?) = SavedTitle(
+            id = id, title = id, isMovie = false, tmdbId = id.toLong(), originalLanguage = language,
+        )
+        val mostlySwedish = (1..4).map { saved("$it", "sv") } + listOf(saved("5", "en"), saved("6", "en"))
+        assertEquals("sv", NowLogic.preferredLanguage(mostlySwedish, emptyList()))
+        // Vijf titels is te weinig voor een voorkeur, ook al is de taal eenduidig.
+        assertTrue(NowLogic.preferredLanguage(mostlySwedish.take(5), emptyList()) == null)
+        // Engelse titels overheersen hier het gewicht.
+        val mostlyEnglish = listOf(saved("1", "sv"), saved("2", "sv")) + (3..6).map { saved("$it", "en") }
+        assertEquals("en", NowLogic.preferredLanguage(mostlyEnglish, emptyList()))
+        // Zonder talen valt er niets te zeggen.
+        assertTrue(NowLogic.preferredLanguage(listOf(saved("1", null)), emptyList()) == null)
+    }
+
+    @Test
     fun bewaardeTitelOnthoudtOorspronkelijkeTaal() {
         val item = CatalogItem(
             id = 42, kind = MediaKind.Series, title = "Broen", overview = "",

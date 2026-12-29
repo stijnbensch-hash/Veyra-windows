@@ -136,6 +136,26 @@ class TasteRailRuleTest {
     }
 
     @Test
+    fun aTitleInYourOwnLanguageGetsALightBoost() {
+        // Zonder taaldruk wint het laagste id bij een gelijke score; met Zweeds als voorkeur wint de Zweedse titel.
+        val foreign = item(1, language = "en", country = "SE")
+        val swedish = item(2, language = "sv", country = "SE")
+        val weights = mapOf("drama" to 0.5)
+        val ranked = TasteRailRule.rank(
+            items = listOf(foreign, swedish),
+            weights = weights,
+            preferredLanguage = "sv",
+        )
+        assertEquals(swedish.id, ranked.first().id)
+        assertEquals(
+            TasteRailRule.PREFERRED_LANGUAGE_BOOST,
+            TasteRailRule.affinity(swedish, weights, emptyList(), preferredLanguage = "sv") -
+                TasteRailRule.affinity(swedish, weights, emptyList(), preferredLanguage = "en"),
+            1e-9,
+        )
+    }
+
+    @Test
     fun excludedTitlesLeaveNoGapAndFillFromTheNextCandidate() {
         val items = (1..10).map { item(it) }
         val excluded = setOf(TasteRailRule.graphKey(items[0]))

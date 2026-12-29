@@ -532,6 +532,44 @@ object NowLogic {
         return result.mapValues { (_, byLanguage) -> byLanguage.toMap() }
     }
 
+    /**
+     * Je overheersende oorspronkelijke taal (Apple's `VeyraLanguagePreference.dominant`): minstens
+     * zes titels met een taal en één taal die de helft van het gewicht haalt. Favorieten wegen
+     * 1,5, de kijklijst 0,75 en een hoog cijfer (8 of meer) 1,0; een titel telt één keer. Zonder
+     * duidelijke taal `null`, dan stuurt de voorkeur niets bij.
+     */
+    fun preferredLanguage(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        ratings: Map<String, TitleRating> = emptyMap(),
+    ): String? {
+        val samples = LinkedHashMap<String, Pair<String, Double>>()
+        fun add(title: SavedTitle, weight: Double) {
+            val code = TasteRegions.normalizedLanguage(title.originalLanguage) ?: return
+            val previous = samples[title.id]
+            samples[title.id] = code to ((previous?.second ?: 0.0) + weight)
+        }
+        favorites.forEach { add(it, 1.5) }
+        watchlist.forEach { add(it, 0.75) }
+        for ((id, rating) in ratings) {
+            if (rating.value < 8) continue
+            val title = favorites.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: watchlist.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: continue
+            add(title, 1.0)
+        }
+        if (samples.size < 6) return null
+        val totals = LinkedHashMap<String, Double>()
+        for ((_, sample) in samples) {
+            val (code, weight) = sample
+            totals[code] = (totals[code] ?: 0.0) + weight
+        }
+        val sum = totals.values.sum()
+        if (sum <= 0.0) return null
+        val top = totals.maxByOrNull { it.value } ?: return null
+        return top.key.takeIf { top.value / sum >= 0.5 }
+    }
+
     /** De herkomstlanden van één genre uit je taalverdeling (Apple: `originCountries(forGenre:)`). */
     fun tasteRegionCountries(
         favorites: List<SavedTitle>,

@@ -866,6 +866,7 @@ fun HomeScreen(
                         tasteExcluded.add(TasteRailRule.graphKey(item))
                     }
                 }
+                val tasteLanguage = NowLogic.preferredLanguage(favoriteList, watchList, ratingMap)
                 val tasteRanked = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
@@ -876,6 +877,7 @@ fun HomeScreen(
                         graphRanks = tasteGraph,
                         limit = HomeLogic.TASTE_LIMIT,
                         excluding = tasteExcluded,
+                        preferredLanguage = tasteLanguage,
                     )
                 } else {
                     emptyList()
