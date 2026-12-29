@@ -83,10 +83,21 @@ object ViewingWindow {
 
     /**
      * De volgorde zoals Apple's fitbonus hem vooraan zet: titels die in je resterende tijd passen
-     * eerst, titels die er ver over gaan achteraan. De onderlinge volgorde blijft gelijk.
+     * eerst, titels die er ver over gaan achteraan. Binnen dezelfde fitbonus gaan titels die al
+     * vaak voorbij kwamen zonder opening (Apple: `VeyraExposure.penalty`) achter de verse titels,
+     * zodat dezelfde paar titels niet maandenlang bovenaan blijven staan. Zonder korting blijft
+     * de onderlinge volgorde gelijk.
      */
-    fun orderByFit(items: List<CatalogItem>, now: LocalDateTime, bedtimeMinutes: Int?): List<CatalogItem> {
+    fun orderByFit(
+        items: List<CatalogItem>,
+        now: LocalDateTime,
+        bedtimeMinutes: Int?,
+        penalty: (CatalogItem) -> Double = { 0.0 },
+    ): List<CatalogItem> {
         val available = availableNow(now, bedtimeMinutes)
-        return items.sortedByDescending { fitBoost(it.runtimeMinutes, available) }
+        return items.sortedWith(
+            compareByDescending<CatalogItem> { fitBoost(it.runtimeMinutes, available) }
+                .thenBy { penalty(it) },
+        )
     }
 }

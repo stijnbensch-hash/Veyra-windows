@@ -141,6 +141,8 @@ import com.veyra.windows.data.trakt.TraktCalendarEntry
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
+import com.veyra.windows.data.personal.ExposureKeys
+import com.veyra.windows.data.personal.ExposureStore
 import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowDismissals
@@ -506,6 +508,8 @@ fun HomeScreen(
     traktConnected: Boolean = false,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
     watchedKeys: Set<String> = emptySet(),
+    /** Hoe vaak een titel al voorbij kwam zonder opening (Apple: `VeyraExposureStore`). */
+    exposure: ExposureStore? = null,
     /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
     watchedStatus: WatchedStatusKeys? = null,
 ) {
@@ -635,7 +639,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -720,6 +724,7 @@ fun HomeScreen(
                         tasteBySeed.flatten().distinctBy { it.key },
                         LocalDateTime.now(),
                         bedtimeMinutes,
+                        penalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
                     ),
                     limit = HomeLogic.RECOMMENDED_LIMIT,
                 )
@@ -1324,6 +1329,7 @@ fun HomeScreen(
             mdbList = mdbList,
             traktConnected = traktConnected,
             watchedKeys = watchedKeys,
+            exposure = exposure,
             watchedStatus = watchedStatus,
             queue = queueEntries,
             onQueueOpen = { entry ->
@@ -1459,6 +1465,7 @@ private fun HomeContent(
     /** Trakt gekoppeld (Apple: `TraktStore.shared.isConnected`). */
     traktConnected: Boolean = false,
     watchedKeys: Set<String> = emptySet(),
+    exposure: ExposureStore? = null,
     watchedStatus: WatchedStatusKeys? = null,
     queue: List<NowQueueEntry> = emptyList(),
     onQueueOpen: (NowQueueEntry) -> Unit = {},
@@ -1486,6 +1493,14 @@ private fun HomeContent(
     // Tekstloze achtergronden voor de brede kaarten en de hero (Apple: `VeyraTMDBArtwork`); zodra
     // ze binnen zijn, tekenen die kaarten meteen het beeld zonder titel erop. Kronix-beeld en een
     // eigen keuze blijven staan (zie `CatalogItem.backdropUrl`).
+    // "Voor jou": deze titels stonden op het scherm. Een keer per titel per kijkmoment; een titel
+    // die je daarna kijkt verdwijnt uit de telling (Apple: `VeyraExposureStore`).
+    LaunchedEffect(state.recommended, exposure) {
+        exposure?.recordShown(state.recommended.map { ExposureKeys.of(it) })
+    }
+    LaunchedEffect(watchedKeys, exposure) {
+        exposure?.settle(watchedKeys)
+    }
     LaunchedEffect(state.recommended, state.moreLike, state.spotlight) {
         coroutineScope {
             state.recommended.forEach { item ->
@@ -1877,6 +1892,7 @@ private fun HomeContent(
                 HomeHero(
                     items = heroItems,
                     onOpenItem = onOpenItem,
+                    onSlideShown = exposure?.let { store -> { item -> store.recordShown(listOf(ExposureKeys.of(item))) } },
                     now = now,
                     mdbList = mdbList,
                     height = heroHeight,
@@ -3089,6 +3105,7 @@ fun ClockPill(now: LocalDateTime, modifier: Modifier = Modifier) {
 private fun HomeHero(
     items: List<HomeSpotlight>,
     onOpenItem: (CatalogItem) -> Unit,
+    onSlideShown: ((CatalogItem) -> Unit)? = null,
     now: LocalDateTime,
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
@@ -3141,6 +3158,9 @@ private fun HomeHero(
     }
 
     val current = items.getOrNull(safeIndex)?.item
+    LaunchedEffect(items, safeIndex) {
+        current?.let { onSlideShown?.invoke(it) }
+    }
     val dismissCallback = onDismiss
     val interestedCallback = onInterested
     NowDismissMenu(
