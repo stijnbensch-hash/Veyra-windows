@@ -1650,7 +1650,7 @@ private fun HomeContent(
                     actionBesideTitle = true,
                 ) {
                     HomeRail {
-                        itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { _, entry ->
+                        itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { index, entry ->
                             val dismissId = NowDismissals.continueId(entry.contentId)
                             val (dismiss, snooze) = dismissMenuForId(dismissId)
                             val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
@@ -1678,24 +1678,39 @@ private fun HomeContent(
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
-                                WideCard(
-                                    artUrl = entry.backdropUrl,
-                                    logoUrl = entry.logoUrl,
-                                    title = continueDisplayTitle(entry),
-                                    subtitle = HomeLogic.continueSubtitle(entry),
-                                    // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
-                                    // (Apple: `resolvedSeasonMark`).
-                                    seasonMark = SeasonMark.resolved(
-                                        explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
-                                        episodeCode = entry.episodeCode,
-                                    ),
-                                    progress = entry.fraction.coerceIn(0f, 1f),
-                                    // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
-                                    // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
-                                    watchProgress = entry.fraction.coerceIn(0f, 1f),
-                                    episodesLeft = episodesLeft(entry),
-                                    onClick = { onContinueWatching(entry) },
+                                // Apple: `continueRailRow` tekent de eerste titel als uitgelichte kaart
+                                // (`VeyraBentoContinueHeroContent`, 1,5× breed, logo en tekst op het beeld,
+                                // ronde afspeelknop) en de rest als gewone `VeyraBentoContinueMiniContent`.
+                                val continueMark = SeasonMark.resolved(
+                                    explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                                    episodeCode = entry.episodeCode,
                                 )
+                                if (index == 0) {
+                                    ContinueHeroCard(
+                                        entry = entry,
+                                        seasonMark = continueMark,
+                                        title = continueDisplayTitle(entry),
+                                        subtitle = HomeLogic.continueSubtitle(entry),
+                                        episodesLeft = episodesLeft(entry),
+                                        onClick = { onContinueWatching(entry) },
+                                    )
+                                } else {
+                                    WideCard(
+                                        artUrl = entry.backdropUrl,
+                                        logoUrl = entry.logoUrl,
+                                        title = continueDisplayTitle(entry),
+                                        subtitle = HomeLogic.continueSubtitle(entry),
+                                        // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
+                                        // (Apple: `resolvedSeasonMark`).
+                                        seasonMark = continueMark,
+                                        progress = entry.fraction.coerceIn(0f, 1f),
+                                        // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
+                                        // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
+                                        watchProgress = entry.fraction.coerceIn(0f, 1f),
+                                        episodesLeft = episodesLeft(entry),
+                                        onClick = { onContinueWatching(entry) },
+                                    )
+                                }
                             }
                         }
                     }
