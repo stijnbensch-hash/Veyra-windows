@@ -752,6 +752,11 @@ private fun TimelineDay(
                         title = reminder.title,
                         subtitle = entry.detailLine,
                         captionTag = "BINNENKORT",
+                        // Apple's `cardCaption(trailing:)`: het tijdstip rechts in de labelregel. Een
+                        // herinnering kent alleen een dag (geen uur), dus wordt het "Vandaag", "Morgen"
+                        // of "wo 9 dec", precies zoals Apple's `timeText` een datum zonder uur toont;
+                        // een herinnering zonder datum heeft geen tijd en dus geen rechtertekst.
+                        captionTrailing = if (day.date != null) nowDayLabel(day) else null,
                         seasonMark = SeasonMark.resolved(
                             explicit = reminder.seasonMark,
                             episodeCode = reminder.episodeCode,
