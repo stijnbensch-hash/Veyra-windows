@@ -807,14 +807,18 @@ fun HomeScreen(
                     )
                 }
                 // Apple's `VeyraTasteRail.railReason`: de sterkste genres uit je smaakprofiel, niet het
-                // genre van het zaadje of van de aanbevolen titels zelf. Een herkomstregio per genre
-                // (Apple's `originCountries(forGenre:)`) kent Windows nog niet.
-                val tasteProfileGenres = NowLogic.genreWeights(
+                // genre van het zaadje of van de aanbevolen titels zelf, plus de herkomstregio van het
+                // sterkste genre (Apple's `originCountries(forGenre:)`, uit je taalverdeling per genre).
+                val tasteWeightedGenres = NowLogic.genreWeights(
                     favoriteList, watchList, ratingMap, TasteChoices.genres,
-                ).map { it.first }.take(2)
+                )
+                val tasteProfileGenres = tasteWeightedGenres.map { it.first }.take(2)
+                val tasteRegion = tasteProfileGenres.firstOrNull()
+                    ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
+                    .orEmpty()
                 val tasteSubtitle = tasteSeed
                     ?.takeUnless(isSeedHidden)
-                    ?.let { HomeLogic.tasteRailReason(tasteProfileGenres) }
+                    ?.let { HomeLogic.tasteRailReason(tasteProfileGenres, tasteRegion) }
                     .orEmpty()
 
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel

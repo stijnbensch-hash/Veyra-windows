@@ -30,6 +30,8 @@ data class SavedTitle(
     val addedAt: Long = 0L,
     /** De genre-nummers van TMDB, voor "Verras me" en "Vraag Veyra". */
     val genreIds: List<Int> = emptyList(),
+    /** Oorspronkelijke taal (ISO 639-1) zoals TMDB die meegaf, voor de smaakregio per genre. */
+    val originalLanguage: String? = null,
 ) {
     fun toCatalogItem(): CatalogItem = CatalogItem(
         id = tmdbId?.toInt() ?: 0,
@@ -44,6 +46,7 @@ data class SavedTitle(
         posterUrlOverride = posterUrl,
         backdropUrlOverride = backdropUrl,
         genreIds = genreIds,
+        originalLanguage = originalLanguage,
     )
 
     companion object {
@@ -59,6 +62,7 @@ data class SavedTitle(
             rating = item.rating,
             addedAt = addedAt,
             genreIds = item.genreIds,
+            originalLanguage = item.originalLanguage?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
         )
     }
 }

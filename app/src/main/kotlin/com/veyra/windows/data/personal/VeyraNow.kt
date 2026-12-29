@@ -497,6 +497,50 @@ object NowLogic {
             .map { it.key to (it.value / total) }
     }
 
+    /**
+     * De taalverdeling per genre uit je eigen titels (Apple: `VeyraTasteRegions.languageWeights` +
+     * `VeyraTasteProfile.genreLanguages`): alleen titels met een genre en een oorspronkelijke taal
+     * tellen mee, met dezelfde gewichten als [genreWeights] (favorieten 1,5, kijklijst 0,75, een
+     * hoog cijfer 1,0). Keuzes zonder titel dragen geen taal en tellen hier dus niet.
+     */
+    fun genreLanguageWeights(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        ratings: Map<String, TitleRating> = emptyMap(),
+    ): Map<String, Map<String, Double>> {
+        val result = LinkedHashMap<String, MutableMap<String, Double>>()
+        fun add(title: SavedTitle, weight: Double) {
+            val code = TasteRegions.normalizedLanguage(title.originalLanguage) ?: return
+            val kind = if (title.isMovie) MediaKind.Movie else MediaKind.Series
+            for (genreId in title.genreIds) {
+                val slug = slugFor(kind, genreId) ?: continue
+                val byLanguage = result.getOrPut(slug) { LinkedHashMap() }
+                byLanguage[code] = (byLanguage[code] ?: 0.0) + weight
+            }
+        }
+        favorites.forEach { add(it, 1.5) }
+        watchlist.forEach { add(it, 0.75) }
+        for ((id, rating) in ratings) {
+            if (rating.value < 8) continue
+            val title = favorites.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: watchlist.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
+                ?: continue
+            add(title, 1.0)
+        }
+        return result.mapValues { (_, byLanguage) -> byLanguage.toMap() }
+    }
+
+    /** De herkomstlanden van één genre uit je taalverdeling (Apple: `originCountries(forGenre:)`). */
+    fun tasteRegionCountries(
+        favorites: List<SavedTitle>,
+        watchlist: List<SavedTitle>,
+        ratings: Map<String, TitleRating>,
+        genre: String,
+    ): List<String> {
+        val weights = genreLanguageWeights(favorites, watchlist, ratings)[genre].orEmpty()
+        return TasteRegions.originCountries(weights)
+    }
+
     /** TMDB-genre-nummer naar de gedeelde slug uit [TasteChoices], voor films en series. */
     fun slugFor(kind: MediaKind, genreId: Int): String? = if (kind == MediaKind.Movie) {
         when (genreId) {
