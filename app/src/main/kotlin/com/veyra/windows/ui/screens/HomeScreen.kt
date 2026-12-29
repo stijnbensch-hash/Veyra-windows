@@ -1801,17 +1801,22 @@ private fun HomeContent(
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
-                                WideCard(
+                                UpcomingBentoCard(
+                                    card = card.entry,
                                     artUrl = card.artUrl,
-                                    logoUrl = card.logoUrl,
-                                    title = card.entry.reminder.title,
-                                    subtitle = card.entry.detail,
-                                    captionTrailing = card.entry.dateLabel,
-                                    seasonMark = SeasonMark.resolved(
-                                        explicit = card.entry.reminder.seasonMark,
-                                        episodeCode = card.entry.reminder.episodeCode,
-                                    ),
-                                    onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
+                                    reminded = reminders?.find(reminder.titleKey) != null,
+                                    onToggleReminder = {
+                                        val store = reminders
+                                        if (store != null) {
+                                            if (store.find(reminder.titleKey) != null) {
+                                                store.remove(reminder.titleKey)
+                                            } else {
+                                                store.put(reminder)
+                                            }
+                                            onPersonalChange()
+                                        }
+                                    },
+                                    onOpen = { onOpenItem(reminder.toCatalogItem()) },
                                 )
                             }
                         }
