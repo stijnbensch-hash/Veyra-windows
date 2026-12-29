@@ -64,10 +64,14 @@ class IptvRepository(
     /** De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is. */
     suspend fun channels(provider: IptvProvider, force: Boolean = false, now: Long = System.currentTimeMillis()): List<IptvChannel> {
         if (!force) channelCache[provider.id]?.takeIf { now - it.at < IptvPlayback.channelsTtlMs }?.let { return it.channels }
+        // Handmatig vernieuwen tijdens de hostrust: kijk eerst kort of de aanbieder weer
+        // verbindingen aanneemt en hef de rust dan pas op (Apple: `IPTVHostCircuit.recheck`,
+        // 27 december 2026). Anders kreeg de kijker meteen "antwoordt niet" zonder vraag.
+        if (force) recheckProviderHosts(provider)
         val loaded = withContext(Dispatchers.IO) {
             when (provider.kind) {
-                IptvSourceType.M3u -> loadM3u(provider, ignoreRest = force)
-                IptvSourceType.Xtream -> loadXtream(provider, ignoreRest = force)
+                IptvSourceType.M3u -> loadM3u(provider, ignoreRest = false)
+                IptvSourceType.Xtream -> loadXtream(provider, ignoreRest = false)
             }
         }
         if (loaded.isEmpty()) throw IptvFailure("De provider heeft geen live zenders teruggegeven.")
@@ -98,6 +102,34 @@ class IptvRepository(
             }.awaitAll()
         }
         return ChannelsLoad(lists.flatten(), messages.toList())
+    }
+
+    /** Alle adressen van deze aanbieder waarop de hostrust kan rusten, voor een handmatige hercontrole. */
+    private fun providerHostUrls(provider: IptvProvider): List<String> = buildList {
+        when (provider.kind) {
+            IptvSourceType.M3u -> {
+                add(provider.playlistUrl)
+                provider.backupPlaylistUrl?.let { add(it) }
+                playlistGuideUrl[provider.id]?.let { add(it) }
+            }
+            IptvSourceType.Xtream -> {
+                add(provider.portalUrl)
+                provider.backupServerUrl?.let { add(it) }
+                XtreamApi.xmltvUrl(provider)?.let { add(it) }
+                provider.backupServerUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { server ->
+                    XtreamApi.xmltvUrl(
+                        XtreamAddress.parse(server)?.toString() ?: server,
+                        provider.username,
+                        provider.password,
+                    )?.let { add(it) }
+                }
+            }
+        }
+        provider.ownGuideUrl?.let { add(it) }
+    }.map { it.trim() }.filter { M3uParser.isHttp(it) }.distinct()
+
+    private suspend fun recheckProviderHosts(provider: IptvProvider) {
+        for (url in providerHostUrls(provider)) IptvHostCircuit.shared.recheck(url)
     }
 
     private suspend fun loadM3u(provider: IptvProvider, ignoreRest: Boolean = false): List<IptvChannel> {
@@ -264,7 +296,8 @@ class IptvRepository(
             guidePaceStore.save(provider.id, pace)
         }
         val result = try {
-            buildProviderGuide(provider, channels, now, priority, ignoreRest = force)
+            if (force) recheckProviderHosts(provider)
+            buildProviderGuide(provider, channels, now, priority, ignoreRest = false)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {

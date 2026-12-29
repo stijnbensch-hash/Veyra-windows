@@ -1,9 +1,12 @@
 package com.veyra.windows.data.iptv
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.nio.file.Files
 
@@ -130,6 +133,41 @@ class IptvHostCircuitTest {
         assertFalse(c.canProbe("http://iptv.example.com/live/u/p/1.ts"))
         assertEquals("iptv.example.com", IptvHostCircuit.hostOf("https://IPTV.Example.com/x"))
         assertTrue(c.canProbe("niet eens een adres"))
+    }
+
+    @Test
+    fun handmatigVernieuwenControleertDeHostEnHeftDeRustOp() = runBlocking {
+        val now = 1_000_000L
+        val c = circuit({ now })
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val live = "http://127.0.0.1:${server.localPort}/player_api.php?action=get_live_streams"
+            repeat(3) { c.noteReset(live) }
+            assertFalse(c.canProbe(live))
+            assertTrue(c.recheck(live, withinMs = 2_000L))
+            assertTrue(c.canProbe(live))
+            assertFalse(c.isDown(live))
+            assertEquals(0L, c.remainingWaitMs(live))
+        }
+    }
+
+    @Test
+    fun handmatigVernieuwenLaatDeRustStaanAlsDeHostNietAntwoordt() = runBlocking {
+        val now = 1_000_000L
+        val c = circuit({ now })
+        val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        val dead = "http://127.0.0.1:$port/player_api.php?action=get_live_streams"
+        repeat(3) { c.noteReset(dead) }
+        assertFalse(c.recheck(dead, withinMs = 500L))
+        assertFalse(c.canProbe(dead))
+        assertEquals(IptvHostCircuit.FIRST_WAIT_MS, c.remainingWaitMs(dead))
+    }
+
+    @Test
+    fun hercontroleZonderRustGeeftMeteenToestemming() = runBlocking {
+        val now = 1_000_000L
+        val c = circuit({ now })
+        assertTrue(c.recheck("niet eens een adres", withinMs = 1L))
+        assertTrue(c.recheck("http://192.0.2.1:1/player_api.php", withinMs = 100L))
     }
 
     @Test
