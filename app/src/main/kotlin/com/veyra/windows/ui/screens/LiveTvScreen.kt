@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.IptvGuideTheme
+import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,7 +111,7 @@ private fun dayStartMs(now: Long): Long =
     LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
 private fun channelTitle(channel: IptvChannel): String =
-    ChannelMatching.displayName(ChannelMatching.baseName(channel.name))
+    IptvPlayback.channelName(channel.name)
 
 /** De verbergsleutel van een categorie: de Xtream-category-id of anders de groepnaam van de playlists. */
 private fun categoryKey(channel: IptvChannel): String? =
@@ -945,15 +947,33 @@ private fun GuideSlotCell(
 ) {
     val onAir = programme?.isOnAir(now) == true
     val past = programme != null && programme.end <= now
-    val background = when {
-        selectedHere -> VeyraColors.cyan.copy(alpha = 0.28f)
-        onAir -> VeyraColors.cyan.copy(alpha = 0.14f)
-        past -> Color.White.copy(alpha = 0.03f)
-        else -> Color.White.copy(alpha = 0.055f)
+    // Gidsthema (Apple: `IPTVGuideTheme.programmeFill`): Kleurrijk houdt het cyaan, Grijstinten
+    // en Zwart gebruiken grijstinten zonder kleur als accent.
+    val theme = IptvPlayback.settings.guideTheme
+    val background = when (theme) {
+        IptvGuideTheme.Colourful -> when {
+            selectedHere -> VeyraColors.cyan.copy(alpha = 0.28f)
+            onAir -> VeyraColors.cyan.copy(alpha = 0.14f)
+            past -> Color.White.copy(alpha = 0.03f)
+            else -> Color.White.copy(alpha = 0.055f)
+        }
+        IptvGuideTheme.Grey -> when {
+            selectedHere -> Color.White.copy(alpha = 0.28f)
+            onAir -> Color.White.copy(alpha = 0.22f)
+            past -> Color.White.copy(alpha = 0.08f)
+            else -> Color.White.copy(alpha = 0.16f)
+        }
+        IptvGuideTheme.Black -> when {
+            selectedHere -> Color.White.copy(alpha = 0.20f)
+            onAir -> Color.White.copy(alpha = 0.14f)
+            past -> Color.White.copy(alpha = 0.03f)
+            else -> Color.White.copy(alpha = 0.06f)
+        }
     }
+    val accent = if (theme == IptvGuideTheme.Colourful) VeyraColors.cyan else Color.White.copy(alpha = 0.85f)
     val border = when {
-        selectedHere -> VeyraColors.cyan
-        onAir -> VeyraColors.cyan.copy(alpha = 0.40f)
+        selectedHere -> accent
+        onAir -> accent.copy(alpha = 0.40f)
         else -> Color.White.copy(alpha = 0.12f)
     }
     Box(
@@ -1005,7 +1025,7 @@ private fun GuideSlotCell(
                         modifier = Modifier
                             .fillMaxWidth(GuideLogic.progress(programme, now))
                             .fillMaxHeight()
-                            .background(VeyraColors.cyan),
+                            .background(accent),
                     )
                 }
             }

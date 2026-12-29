@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -434,6 +435,14 @@ fun PlayerScreen(
         errorText = null
         playbackRate = 1f
         active.setProperty("speed", "1.0")
+        // Buffering voor live tv (Apple: `IPTVBufferDurationOption`): een hogere stand houdt
+        // meer live beeld klaar in mpv en start trager. Alleen voor live bronnen.
+        if (request.isLive) {
+            val seconds = IptvPlayback.settings.bufferDuration.seconds
+            val ahead = if (seconds > 0) seconds else 1
+            active.setProperty("cache-secs", ahead.toString())
+            active.setProperty("demuxer-readahead-secs", ahead.toString())
+        }
 
         active.loadedListener = { duration ->
             if (!prepared) {

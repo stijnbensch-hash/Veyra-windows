@@ -1,5 +1,6 @@
 package com.veyra.windows.ui
 
+import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -256,6 +257,9 @@ fun VeyraRoot(
     val afterWatchStore = remember { AfterWatchStore() }
     val progressStore = remember { WatchProgressStore() }
     val dataDir = remember { AppPaths.dataDir() }
+    // Live tv-voorkeuren (Apple: `IPTVPlaybackSettingsDefaults`): gidsthema, buffering,
+    // catch-up-correctie en verversintervallen, bewaard in `iptv-settings.json`.
+    remember { IptvPlayback.configure(dataDir.resolve("iptv-settings.json")) }
     remember(dataDir) {
         SourceReliabilityStore(dataDir.resolve("source-reliability.json")).also { SourceReliability.store = it }
     }

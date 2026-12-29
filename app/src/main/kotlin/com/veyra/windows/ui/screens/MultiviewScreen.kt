@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -234,7 +235,7 @@ fun MultiviewScreen(
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        text = ChannelMatching.displayName(ChannelMatching.baseName(channel.name)),
+                                        text = IptvPlayback.channelName(channel.name),
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -396,7 +397,7 @@ private fun MultiviewTile(
             ) {
                 Text(
                     text = listOfNotNull(
-                        ChannelMatching.displayName(ChannelMatching.baseName(channel.name)),
+                        IptvPlayback.channelName(channel.name),
                         channel.group,
                     ).joinToString(" · "),
                     color = Color.White,

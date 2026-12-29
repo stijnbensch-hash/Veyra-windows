@@ -50,7 +50,7 @@ class IptvRepository(
 
     /** De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is. */
     suspend fun channels(provider: IptvProvider, force: Boolean = false, now: Long = System.currentTimeMillis()): List<IptvChannel> {
-        if (!force) channelCache[provider.id]?.takeIf { now - it.at < CHANNEL_TTL_MS }?.let { return it.channels }
+        if (!force) channelCache[provider.id]?.takeIf { now - it.at < IptvPlayback.channelsTtlMs }?.let { return it.channels }
         val loaded = withContext(Dispatchers.IO) {
             when (provider.kind) {
                 IptvSourceType.M3u -> loadM3u(provider)
@@ -210,7 +210,7 @@ class IptvRepository(
         priority: Set<String>,
     ): ProviderGuide {
         if (!force) synchronized(guideLock) {
-            guideCache[provider.id]?.takeIf { now - it.first < GUIDE_TTL_MS }?.let { return it.second }
+            guideCache[provider.id]?.takeIf { now - it.first < IptvPlayback.guideTtlMs }?.let { return it.second }
         }
         val result = buildProviderGuide(provider, channels, now, priority)
         synchronized(guideLock) { guideCache[provider.id] = now to result }

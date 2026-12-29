@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -1123,7 +1124,7 @@ private fun HomeContent(
         val store = iptvStore ?: return
         val play = onPlayLive ?: return
         val at = System.currentTimeMillis()
-        val name = ChannelMatching.displayName(ChannelMatching.baseName(channel.name))
+        val name = IptvPlayback.channelName(channel.name)
         val catchUp = if (programme != null && programme.end <= at) LiveCatchUp.source(channel, programme, at) else null
         if (catchUp != null && programme != null) {
             // Terugkijken op een al afgelopen uitzending, zoals Apple's `playID` ("catchup:…").
