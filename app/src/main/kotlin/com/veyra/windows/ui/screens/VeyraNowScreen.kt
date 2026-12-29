@@ -498,8 +498,41 @@ private fun NowContent(
                                 episodeCode = entry.episodeCode,
                             )
                             val fraction = entry.fraction.takeIf { it > 0f }
+                            // Apple's `VeyraHomeGroups` continue-kaart: "Verwijder uit Verder kijken" gevolgd
+                            // door de volledige titelacties (`VeyraTitleMenuItems`).
+                            val menuItem = continueMenuCatalog(entry)
+                            val queueId = NowQueueStore.key(
+                                entry.tmdbId?.takeIf { it > 0 },
+                                !entry.isEpisode,
+                                menuItem.title,
+                            )
+                            val queued = queueId in queueIds
+                            val followLabel = when {
+                                watchMemory?.isFollowing(menuItem.title) == true -> "Niet meer volgen"
+                                !entry.isEpisode -> "Volg deze film"
+                                else -> "Volg deze serie"
+                            }
+                            val gate = privacy
+                            val canPrivacy = gate != null && gate.hasPIN && menuItem.title.isNotBlank()
+                            val privacyLabel = if (gate != null && canPrivacy && gate.isTitleMarked(menuItem.title)) {
+                                "Niet meer priv\u00E9"
+                            } else {
+                                "Maak priv\u00E9"
+                            }
                             HomeCardMenu(
                                 onHideContinue = { onHideContinue(entry) },
+                                onQueue = { onToggleQueue(menuItem) },
+                                queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
+                                onFollow = watchMemory?.let { { onToggleFollow(menuItem) } },
+                                followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onPrivacy = if (canPrivacy) {
+                                    { onPrivacyToggle(menuItem) }
+                                } else {
+                                    null
+                                },
+                                privacyLabel = privacyLabel,
                             ) {
                                 WideCard(
                                     artUrl = entry.backdropUrl ?: entry.posterUrl,
@@ -869,3 +902,21 @@ private fun TimelineDay(
         }
     }
 }
+
+/**
+ * DeCatalogusvorm van een "Verder kijken"-kaart voor het kaartmenu (Apple: `VeyraTitleMenuItems`).
+ * Een aflevering hoort bij de serie; alleen een film is een film.
+ */
+private fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
+    id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
+    kind = if (entry.isEpisode) com.veyra.windows.data.MediaKind.Series else com.veyra.windows.data.MediaKind.Movie,
+    title = continueDisplayTitle(entry),
+    overview = "",
+    posterPath = null,
+    backdropPath = null,
+    year = entry.year?.toString(),
+    rating = null,
+    imdbId = entry.imdbId,
+    posterUrlOverride = entry.posterUrl,
+    backdropUrlOverride = entry.backdropUrl,
+)
