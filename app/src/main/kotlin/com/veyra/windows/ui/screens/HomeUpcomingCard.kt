@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.Icon
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,6 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.home.HomeUpcoming
 import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.theme.VeyraColors
@@ -45,6 +52,7 @@ import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
+import com.veyra.windows.ui.rememberRemoteBitmap
 
 /**
  * De kaart van "Binnenkort" zoals Apple's `VeyraBentoUpcomingCardContent` (`Shared/Bento/VeyraBentoTiles.swift`)
@@ -166,13 +174,15 @@ internal fun UpcomingBentoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = reminder.title,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            // Apple's `VeyraTitleLogo` in `VeyraBentoUpcomingCardContent` (captionHeight 26): het
+            // clearlogo van de titel als dat er is (uit de bron of `ClearLogoStore`), anders de
+            // titel in kapitalen, 15 vet met 2,1 spatiëring.
+            UpcomingTitleLogo(
+                title = reminder.title,
+                tmdbId = reminder.tmdbId,
+                isMovie = reminder.isMovie,
+                captionHeight = 26.dp,
+                titleSize = 15.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -187,3 +197,49 @@ internal fun UpcomingBentoCard(
 }
 
 private val UpcomingCardWidth = 380.dp
+
+
+/**
+ * De titel onder een Binnenkort-kaart zoals Apple's `VeyraTitleLogo` (`VeyraBentoStyle.swift`):
+ * het clearlogo als de titel er een heeft en clearlogo's aan staan (hooguit vier keer de
+ * bijschrifthoogte breed), anders de titel in kapitales, 15 vet met 2,1 spatiëring en
+ * schaalbaar tot de helft zodat hij in het vak past.
+ */
+@Composable
+private fun UpcomingTitleLogo(
+    title: String,
+    tmdbId: Long?,
+    isMovie: Boolean,
+    captionHeight: androidx.compose.ui.unit.Dp,
+    titleSize: androidx.compose.ui.unit.TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    val kind = if (isMovie) MediaKind.Movie else MediaKind.Series
+    val id = tmdbId?.toInt()?.takeIf { it > 0 } ?: 0
+    val showsLogo = ArtworkOverrides.showsClearLogo && id > 0
+    if (showsLogo) {
+        LaunchedEffect(kind, id, title) { ClearLogoStore.load(kind, id, title) }
+    }
+    val logoUrl = if (showsLogo) ClearLogoStore.cached(kind, id) else null
+    val bitmap = rememberRemoteBitmap(logoUrl)
+    if (bitmap != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bitmap,
+            contentDescription = title,
+            modifier = modifier.heightIn(max = captionHeight).widthIn(max = captionHeight * 4),
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+        )
+    } else {
+        Text(
+            text = title.uppercase(),
+            color = Color.White,
+            fontSize = titleSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (titleSize.value * 0.14f).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier,
+        )
+    }
+}
