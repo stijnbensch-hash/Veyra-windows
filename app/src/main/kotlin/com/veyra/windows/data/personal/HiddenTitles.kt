@@ -23,6 +23,13 @@ data class HiddenTitle(val key: String, val title: String)
  * ("tmdb:movie:603" of "tmdb:tv:1399").
  */
 class HiddenTitlesStore(val file: Path) {
+    /**
+     * Wordt na een eigen verbergen of weer tonen geroepen (niet bij een ronde van Kronix), zodat
+     * Kronix dezelfde rij krijgt (Apple: `VeyraHiddenTitles.pushToKronix` / `unhideInKronix`).
+     */
+    @Volatile
+    var onLocalChange: ((key: String, title: String?, hidden: Boolean) -> Unit)? = null
+
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
@@ -54,17 +61,32 @@ class HiddenTitlesStore(val file: Path) {
         val keys = if (key in current.keys) current.keys else current.keys + key
         val names = if (!title.isNullOrBlank()) current.names + (key to title) else current.names
         save(HiddenTitles(keys = keys.sorted(), names = names))
+        onLocalChange?.invoke(key, title, true)
     }
 
     fun unhide(key: String) {
         val current = load()
-        if (key !in current.keys && key !in current.names) return
+        if (key !in current.keys && key !in current.names) {
+            onLocalChange?.invoke(key, null, false)
+            return
+        }
         save(
             HiddenTitles(
                 keys = current.keys.filterNot { it == key },
                 names = current.names.filterKeys { it != key },
             ),
         )
+        onLocalChange?.invoke(key, null, false)
+    }
+
+    /**
+     * Wat Kronix zegt (alle `hidden`-rijen van het profiel). Vervangt de lijst van dit toestel;
+     * namen van titels die niet meer verborgen zijn gaan mee weg (Apple: `replaceFromKronix`).
+     */
+    fun replaceFromKronix(keys: Set<String>) {
+        val current = load()
+        val names = current.names.filterKeys { it in keys }
+        save(HiddenTitles(keys = keys.sorted(), names = names))
     }
 
     fun hiddenTitles(): List<HiddenTitle> = load().keys

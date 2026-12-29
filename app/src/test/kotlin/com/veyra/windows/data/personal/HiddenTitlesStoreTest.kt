@@ -32,4 +32,32 @@ class HiddenTitlesStoreTest {
         assertFalse(store.isHidden(603, isMovie = true))
         assertTrue(store.hiddenTitles().isEmpty())
     }
+
+    @Test
+    fun localChangesAreReportedAndKronixReplacesTheList() {
+        val file = Files.createTempFile("hidden-titles", ".json")
+        Files.delete(file)
+        val store = HiddenTitlesStore(file)
+        val changes = ArrayList<Triple<String, String?, Boolean>>()
+        store.onLocalChange = { key, title, hidden -> changes += Triple(key, title, hidden) }
+
+        store.hide("tmdb:movie:603", "The Matrix")
+        store.unhide("tmdb:movie:603")
+        assertEquals(
+            listOf(
+                Triple("tmdb:movie:603", "The Matrix", true),
+                Triple("tmdb:movie:603", null, false),
+            ),
+            changes,
+        )
+
+        // Een ronde van Kronix meldt niets terug en laat de namen van niet-verborgen titels weg.
+        store.hide("tmdb:movie:603", "The Matrix")
+        changes.clear()
+        store.replaceFromKronix(setOf("tmdb:tv:1399"))
+        assertTrue(changes.isEmpty())
+        assertFalse(store.isHidden(603, isMovie = true))
+        assertTrue(store.isHidden(1399, isMovie = false))
+        assertEquals(listOf("tmdb:tv:1399"), store.hiddenTitles().map { it.key })
+    }
 }

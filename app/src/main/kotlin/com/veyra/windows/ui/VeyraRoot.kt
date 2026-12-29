@@ -299,6 +299,8 @@ fun VeyraRoot(
     val artworkStore = remember {
         ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
     }
+    // Verborgen titels in Verder kijken/Binnenkort (`VeyraHiddenTitles`): lokaal en via Kronix.
+    val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val kronixController = remember {
         KronixController(
             store = KronixStore(dataDir.resolve("kronix.json")),
@@ -308,14 +310,20 @@ fun VeyraRoot(
             watchlist = watchlistStore,
             ratings = ratingsStore,
             artwork = artworkStore,
+            hiddenTitles = hiddenTitlesStore,
         )
     }
     // Een eigen beeldkeuze gaat (met een korte wachttijd) naar Kronix; wat van Kronix binnenkomt
     // schrijft de store zelf en telt niet als een nieuwe keuze (Apple: `.artworkOverridesChanged`).
-    DisposableEffect(kronixController, artworkStore) {
+    // En verbergen/weer tonen gaat dezelfde weg op (Apple: `VeyraHiddenTitles.pushToKronix`/`unhideInKronix`).
+    DisposableEffect(kronixController, artworkStore, hiddenTitlesStore) {
         artworkStore.onChanged = { kronixController.onArtworkChanged() }
+        hiddenTitlesStore.onLocalChange = { key, title, hidden ->
+            if (hidden) kronixController.onHidden(key, title) else kronixController.onUnhidden(key)
+        }
         onDispose {
             artworkStore.onChanged = null
+            hiddenTitlesStore.onLocalChange = null
             kronixController.close()
         }
     }
@@ -343,7 +351,6 @@ fun VeyraRoot(
     // "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde.
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
     val homeLayoutStore = remember { HomeLayoutStore(dataDir.resolve("home-layout.json")) }
-    val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }

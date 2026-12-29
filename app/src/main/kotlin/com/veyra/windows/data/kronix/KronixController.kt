@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.artwork.ArtworkOverrideStore
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.SavedTitle
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
@@ -140,6 +141,8 @@ class KronixController(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** Eigen artwork per titel ("Ander beeld"); `null` in tests zonder artwork-store. */
     private val artwork: ArtworkOverrideStore? = null,
+    /** Verborgen titels (`VeyraHiddenTitles`), in twee richtingen met Kronix' `hidden`-rijen. */
+    private val hiddenTitles: HiddenTitlesStore? = null,
 ) {
     val configured: Boolean get() = api.isConfigured
     var linked by mutableStateOf(store.isLinked)
@@ -526,6 +529,7 @@ class KronixController(
         applyWatchlist(api.libraryRows("watchlist"), pending)
         applyRatings(api.libraryRows("rating"), pending)
         applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
+        applyHidden(api.libraryRows("hidden"), pending)
     }
 
     /** Alleen de lijsten opnieuw lezen (na een wijziging in de live feed), zonder de geschiedenis. */
@@ -536,6 +540,7 @@ class KronixController(
         applyWatchlist(api.libraryRows("watchlist"), pending)
         applyRatings(api.libraryRows("rating"), pending)
         applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
+        applyHidden(api.libraryRows("hidden"), pending)
         if ("artwork" in kinds) runCatching { artworkSync?.refresh() }
         flushLibrary()
         pendingOutbox = outbox.pendingCount()
@@ -555,6 +560,10 @@ class KronixController(
         for ((key, rating) in ratings.all()) {
             val ref = kronixRefOfKey(key) ?: continue
             changes += KronixLibraryChange("rating", ref.contentId, "", rating.value, rating.ratedAt, deleted = false)
+        }
+        // Verborgen titels gaan bij de eerste ronde mee, zodat de website en de Kronix-app ze ook weglaten.
+        hiddenTitles?.hiddenTitles()?.forEach { entry ->
+            changes += KronixLibraryChange("hidden", entry.key, entry.title.take(200), null, clock(), deleted = false)
         }
         if (changes.isNotEmpty()) outbox.addLibrary(changes)
         store.setLibrarySeeded(true)
@@ -704,6 +713,21 @@ class KronixController(
             }
         }
         ratings.replaceTmdbRatings(values)
+    }
+
+    /** Verborgen titels: Kronix is de bron zodra die gekoppeld is; wachtende wijzigingen van dit toestel winnen. */
+    private fun applyHidden(rows: List<KronixLibraryRow>, pending: List<KronixLibraryChange>) {
+        val store = hiddenTitles ?: return
+        val keys = HashSet<String>()
+        for (row in rows) {
+            if (row.contentID.isNotBlank()) keys += row.contentID
+        }
+        for (change in pending.filter { it.kind == "hidden" }) {
+            val key = change.contentID
+            if (key.isBlank()) continue
+            if (change.deleted) keys.remove(key) else keys.add(key)
+        }
+        store.replaceFromKronix(keys)
     }
 
     // MARK: - Schrijven vanaf dit toestel
@@ -864,6 +888,18 @@ class KronixController(
         val ref = kronixRefOf(item) ?: return
         val entry = SavedTitle.of(item, clock())
         queueLibrary(favoriteChange("watchlist", ref, entry.title, entry.posterUrl, entry.year, clock(), present))
+    }
+
+    /** Een titel verborgen in Verder kijken/Binnenkort (Apple: `VeyraHiddenTitles.pushToKronix`). */
+    fun onHidden(key: String, title: String?) {
+        if (!linked) return
+        queueLibrary(KronixLibraryChange("hidden", key, title.orEmpty().take(200), null, clock(), deleted = false))
+    }
+
+    /** "Weer tonen": de `hidden`-rij verdwijnt ook bij Kronix (Apple: `VeyraHiddenTitles.unhideInKronix`). */
+    fun onUnhidden(key: String) {
+        if (!linked) return
+        queueLibrary(KronixLibraryChange("hidden", key, "", null, clock(), deleted = true))
     }
 
     /** Een cijfer dat gezet of weggehaald werd (`null`). */
@@ -1194,6 +1230,6 @@ class KronixController(
     companion object {
         // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
         private const val MAX_HISTORY_PAGES = 250
-        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork")
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork", "hidden")
     }
 }

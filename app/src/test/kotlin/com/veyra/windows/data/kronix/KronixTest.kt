@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.credential.FileSecretVault
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchEvent
@@ -568,6 +569,7 @@ class KronixControllerTest {
     private val favorites = SavedTitlesStore(dir.resolve("favorites.json"))
     private val watchlist = SavedTitlesStore(dir.resolve("watchlist.json"))
     private val ratings = TitleRatingsStore(dir.resolve("ratings.json"))
+    private val hiddenTitles = HiddenTitlesStore(dir.resolve("hidden-titles.json"))
     private val api = FakeKronixApi()
 
     private fun controller(): KronixController = KronixController(
@@ -577,6 +579,7 @@ class KronixControllerTest {
         favorites = favorites,
         watchlist = watchlist,
         ratings = ratings,
+        hiddenTitles = hiddenTitles,
         api = api,
         clock = { 5_000_000L },
         scope = scope,
@@ -596,6 +599,31 @@ class KronixControllerTest {
     private fun bookTokens() {
         store.saveTokens(KronixTokens("A", "R", 1_000_000_000L, "p1", "Stijn"))
         api.isAuthenticated = true
+    }
+
+    @Test
+    fun verborgenTitelsGaanHeenEnWeerNaarKronix() = runBlocking {
+        bookTokens()
+        hiddenTitles.hide("tmdb:movie:603", "The Matrix")
+        api.libraryRowsByKind["hidden"] = listOf(
+            KronixLibraryRow("hidden", "tmdb:tv:1399", "Dark", null, 4_000L, null, "tmdb:tv:1399", ""),
+        )
+        val c = controller()
+        hiddenTitles.onLocalChange = { key, title, hidden ->
+            if (hidden) c.onHidden(key, title) else c.onUnhidden(key)
+        }
+        c.sync(full = true)
+        // De lokale verberging gaat eenmalig mee en wat Kronix verbergt staat er ook.
+        assertTrue(api.pushedLibrary.any { it.kind == "hidden" && it.contentID == "tmdb:movie:603" && !it.deleted })
+        assertTrue(hiddenTitles.isHidden(603, isMovie = true))
+        assertTrue(hiddenTitles.isHidden(1399, isMovie = false))
+
+        hiddenTitles.unhide("tmdb:movie:603")
+        c.flushPending()
+        assertTrue(api.pushedLibrary.any { it.kind == "hidden" && it.contentID == "tmdb:movie:603" && it.deleted })
+        assertFalse(hiddenTitles.isHidden(603, isMovie = true))
+        assertTrue(hiddenTitles.isHidden(1399, isMovie = false))
+        c.close()
     }
 
     @Test
