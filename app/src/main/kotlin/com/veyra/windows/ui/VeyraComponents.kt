@@ -540,14 +540,15 @@ fun VeyraRailHeader(
                     Text(
                         text = actionLabel,
                         color = if (hovered || focused) VeyraColors.cyan else Color.White.copy(alpha = 0.92f),
-                        fontSize = 15.sp,
+                        // Apple's `VeyraSeeAllButtonStyle`: 17 punten semivetter op de Mac.
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                     )
                     Box(
                         modifier = Modifier
                             .padding(top = 4.dp)
-                            .height(2.dp)
+                            .height(4.dp)
                             .fillMaxWidth(if (hovered || focused) 1f else 0f)
                             .clip(RoundedCornerShape(50))
                             .background(VeyraColors.cyan),

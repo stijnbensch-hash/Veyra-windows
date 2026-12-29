@@ -180,7 +180,7 @@ import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
 import com.veyra.windows.ui.HomeCardMenu
 import com.veyra.windows.ui.NowDismissMenu
-import com.veyra.windows.ui.VeyraNowRailHeader
+import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.CancellationException
@@ -1568,8 +1568,9 @@ private fun HomeContent(
             if (continueRow.isNotEmpty()) block("continue") {
                 // Apple: `onAll: { showAllContinue = true }` — de "Alles"-knop opent het volledige raster.
                 HomeSection(
-                    title = "Verder kijken",
-                    count = continueRow.size,
+                    // Apple's `continueRailRow`: "Verder kijken (N)" met daarnaast de tekstknop "Alles".
+                    title = "Verder kijken (${continueRow.size})",
+                    actionLabel = "Alles",
                     onAction = { showAllContinue = true },
                 ) {
                     HomeRail {
@@ -1626,9 +1627,9 @@ private fun HomeContent(
         HomeRow.Podcasts -> if (podcastContinue.isNotEmpty()) {
             block("podcasts") {
                 HomeSection(
-                    title = "Podcasts: verder luisteren",
-                    count = podcastContinue.size,
-                    onAction = { onNavigate(VeyraDestination.Podcasts) },
+                    // Apple's `VeyraPodcastsHomeRow`: titel "Verder luisteren", ondertitel "Podcasts".
+                    title = "Verder luisteren",
+                    subtitle = "Podcasts",
                 ) {
                     HomeRail {
                         itemsIndexed(
@@ -1654,9 +1655,8 @@ private fun HomeContent(
         HomeRow.PodcastsNew -> if (podcastNew.isNotEmpty()) {
             block("podcastsNew") {
                 HomeSection(
-                    title = "Podcasts: nieuwe afleveringen",
-                    count = podcastNew.size,
-                    onAction = { onNavigate(VeyraDestination.Podcasts) },
+                    title = "Nieuwe afleveringen",
+                    subtitle = "Podcasts",
                 ) {
                     HomeRail {
                         itemsIndexed(
@@ -1677,7 +1677,7 @@ private fun HomeContent(
         }
         HomeRow.Upcoming -> if (showUpcoming && visibleUpcoming.isNotEmpty()) {
             block("upcoming") {
-                HomeSection(title = "Binnenkort", count = visibleUpcoming.size) {
+                HomeSection(title = "Binnenkort") {
                     HomeRail {
                         itemsIndexed(
                             items = visibleUpcoming,
@@ -1753,7 +1753,7 @@ private fun HomeContent(
         // omhoog/omlaag/weghalen erop; de kaart opent de titel.
         HomeRow.Queue -> if (showNowQueue && queue.isNotEmpty()) {
             block("queue") {
-                HomeSection(title = "Mijn rij", count = queue.size) {
+                HomeSection(title = "Mijn rij") {
                     HomeRail {
                         itemsIndexed(items = queue, key = { index, entry -> "queue:${entry.id}:$index" }) { _, entry ->
                             val index = queue.indexOf(entry)
@@ -1777,7 +1777,7 @@ private fun HomeContent(
         }
         HomeRow.Recommended -> if (visibleRecommended.isNotEmpty()) {
             block("recommended") {
-                HomeSection(title = "Aanbevolen voor jou", count = visibleRecommended.size) {
+                HomeSection(title = "Aanbevolen voor jou") {
                     HomeRail {
                         itemsIndexed(items = visibleRecommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
@@ -1807,7 +1807,7 @@ private fun HomeContent(
         }
         HomeRow.MoreLike -> if (visibleMoreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
             block("morelike") {
-                HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = visibleMoreLike.size) {
+                HomeSection(title = "Meer zoals ${state.moreLikeTitle}") {
                     HomeRail {
                         itemsIndexed(items = visibleMoreLike, key = { index, item -> "morelike:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
@@ -1842,7 +1842,6 @@ private fun HomeContent(
                 HomeSection(
                     title = state.tasteTitle,
                     subtitle = state.tasteSubtitle.takeIf { it.isNotBlank() },
-                    count = visibleTaste.size,
                 ) {
                     HomeRail {
                         itemsIndexed(items = visibleTaste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
@@ -1890,7 +1889,7 @@ private fun HomeContent(
         // films van de Xtream-providers als posters met de provider als bronlabel.
         HomeRow.IptvFilms -> if (iptvFilms.isNotEmpty()) {
             block("iptvFilms") {
-                HomeSection(title = "IPTV films", subtitle = "Nieuw toegevoegd", count = iptvFilms.size) {
+                HomeSection(title = "IPTV films", subtitle = "Nieuw toegevoegd") {
                     HomeRail {
                         itemsIndexed(items = iptvFilms, key = { index, film -> "iptv-film:${film.id}:$index" }) { _, film ->
                             PosterCard(
@@ -1915,7 +1914,7 @@ private fun HomeContent(
         // seriebibliotheek van de providers.
         HomeRow.IptvSeries -> if (iptvSeries.isNotEmpty()) {
             block("iptvSeries") {
-                HomeSection(title = "IPTV series", subtitle = "Nieuw toegevoegd", count = iptvSeries.size) {
+                HomeSection(title = "IPTV series", subtitle = "Nieuw toegevoegd") {
                     HomeRail {
                         itemsIndexed(items = iptvSeries, key = { index, show -> "iptv-series:${show.id}:$index" }) { _, show ->
                             val item = iptvCatalogItem(
@@ -1958,7 +1957,7 @@ private fun HomeContent(
         HomeRow.NewOnChannels -> if (showNowNewOnChannels && (newOnChannelsUpcoming.isNotEmpty() || iptvChosenSeries.isNotEmpty())) {
             block("newonchannels") {
                 if (newOnChannelsUpcoming.isNotEmpty()) {
-                    HomeSection(title = "Nieuw op je zenders", count = newOnChannelsUpcoming.size) {
+                    HomeSection(title = "Nieuw op je zenders") {
                         HomeRail {
                             itemsIndexed(
                                 items = newOnChannelsUpcoming,
@@ -1986,7 +1985,7 @@ private fun HomeContent(
                 // uitzendingen: de series uit de seriecategorieën die je zelf koos.
                 if (iptvChosenSeries.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
-                    HomeSection(title = "Nieuw in je gekozen series", count = iptvChosenSeries.size) {
+                    HomeSection(title = "Nieuw in je gekozen series") {
                         HomeRail {
                             itemsIndexed(
                                 items = iptvChosenSeries,
@@ -2016,7 +2015,7 @@ private fun HomeContent(
         }
         HomeRow.NewOnChannelsPast -> if (showNowNewOnChannels && newOnChannelsPast.isNotEmpty()) {
             block("newonchannelspast") {
-                HomeSection(title = "Nieuw afgelopen 2 weken", count = newOnChannelsPast.size) {
+                HomeSection(title = "Nieuw afgelopen 2 weken") {
                     HomeRail {
                         itemsIndexed(
                             items = newOnChannelsPast,
@@ -2123,10 +2122,13 @@ private fun HomeContent(
         }
         HomeRow.Collections -> if (state.collections.isNotEmpty()) {
             block("collections") {
-                // Apple's Now-pagina zet boven een collectiekaart geen label (`hidesTag` voor
-                // `home-collection-`) en heeft bij "COLLECTIES" geen "Alles"-knop: het volledige
-                // overzicht staat in de zijbalk.
-                HomeSection(title = "Collecties", count = state.collections.size) {
+                // Apple's `VeyraYourCollectionsSection`: "Jouw collecties" met de tekstknop
+                // "Bekijk alles" (naar het collectiesoverzicht). Boven een collectiekaart geen label.
+                HomeSection(
+                    title = "Jouw collecties",
+                    actionLabel = "Bekijk alles",
+                    onAction = { onNavigate(VeyraDestination.Collections) },
+                ) {
                     HomeRail {
                         itemsIndexed(items = state.collections, key = { index, card -> "collection:${card.id}:$index" }) { _, card ->
                             WideCard(
@@ -2154,7 +2156,7 @@ private fun HomeContent(
             }
             if (candidates.isNotEmpty()) {
                 block("continueCollections") {
-                    HomeSection(title = "Verder met je collecties", count = candidates.size) {
+                    HomeSection(title = "Verder met je collecties") {
                         HomeRail {
                             itemsIndexed(
                                 items = candidates,
@@ -2173,7 +2175,7 @@ private fun HomeContent(
         HomeRow.Watchlist -> if (state.watchlist.isNotEmpty()) {
             block("watchlist") {
                 // Apple's `VeyraWatchlistSection`: hoogstens twintig, zonder lege kop als de lijst leeg is.
-                HomeSection(title = "Kijklijst", count = state.watchlist.size) {
+                HomeSection(title = "Kijklijst") {
                     HomeRail {
                         itemsIndexed(items = state.watchlist, key = { index, item -> "watchlist:${item.key}:$index" }) { _, item ->
                             PosterCard(
@@ -2192,8 +2194,7 @@ private fun HomeContent(
             block("shared") {
                 val unread = social?.unreadCount ?: 0
                 HomeSection(
-                    title = "Gedeeld door vrienden",
-                    count = sharedItems.size,
+                    title = "Gedeeld met jou",
                     subtitle = if (unread > 0) "$unread nieuw van vrienden" else null,
                 ) {
                     HomeRail {
@@ -2224,7 +2225,7 @@ private fun HomeContent(
         }
         HomeRow.Friends -> if (kronixActive && friendsCards.isNotEmpty()) {
             block("friends") {
-                HomeSection(title = "Wat vrienden kijken", count = friendsCards.size) {
+                HomeSection(title = "Wat vrienden kijken") {
                     HomeRail {
                         itemsIndexed(
                             items = friendsCards,
@@ -2253,7 +2254,7 @@ private fun HomeContent(
         // weektrend als posters, dezelfde lijst als de hero bovenaan.
         HomeRow.Trending -> if (state.trending.isNotEmpty()) {
             block("trending") {
-                HomeSection(title = "Trending", count = state.trending.size) {
+                HomeSection(title = "Trending") {
                     HomeRail {
                         itemsIndexed(items = state.trending, key = { index, item -> "trending:${item.key}:$index" }) { _, item ->
                             PosterCard(
@@ -2271,7 +2272,7 @@ private fun HomeContent(
         // uitgebrachte films van TMDB met dezelfde posterverrijking als elke andere poster.
         HomeRow.ReleasesFilms -> if (showNowReleases && state.newFilms.isNotEmpty()) {
             block("releasesFilms") {
-                HomeSection(title = "Nieuwe films", subtitle = "Recent uitgebracht", count = state.newFilms.size) {
+                HomeSection(title = "Nieuwe films", subtitle = "Recent uitgebracht") {
                     HomeRail {
                         itemsIndexed(items = state.newFilms, key = { index, item -> "release-film:${item.key}:$index" }) { _, item ->
                             PosterCard(
@@ -2290,7 +2291,7 @@ private fun HomeContent(
         // venster voor series (60 dagen).
         HomeRow.ReleasesSeries -> if (showNowReleases && state.newSeries.isNotEmpty()) {
             block("releasesSeries") {
-                HomeSection(title = "Nieuwe series", subtitle = "Recent uitgebracht", count = state.newSeries.size) {
+                HomeSection(title = "Nieuwe series", subtitle = "Recent uitgebracht") {
                     HomeRail {
                         itemsIndexed(items = state.newSeries, key = { index, item -> "release-series:${item.key}:$index" }) { _, item ->
                             PosterCard(
@@ -2755,28 +2756,25 @@ private fun BentoShelfPanel(
 @Composable
 private fun HomeSection(
     title: String,
-    count: Int? = null,
     subtitle: String? = null,
+    actionLabel: String = "Alles bekijken",
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    // Apple's Home-rijen (VeyraHomeGroups / VeyraRailHeader in VeyraSectionTitle.swift): cyaantitel in
+    // hoofdletters, een lopende lijn in ijs→cyaan→rood naar rechts, en de actie als tekstknop
+    // ("Alles bekijken", of "Alles" bij Verder kijken) in plaats van een pil. Het aantal staat, zoals
+    // bij Apple, alleen bij "Verder kijken" in de titel; de losse tellercapsule van de Now-pagina
+    // hoort niet op Home.
     Column(Modifier.padding(horizontal = HomePagePadding)) {
-        VeyraNowRailHeader(
+        VeyraRailHeader(
             title = title,
-            count = count,
+            subtitle = subtitle,
+            actionLabel = actionLabel.takeIf { onAction != null },
             onAction = onAction,
         )
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                color = VeyraColors.ice.copy(alpha = 0.62f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        // Apple: `VeyraHomeTitleMetrics.gap` = 16 punten tussen de kop en de kaarten.
+        Spacer(Modifier.height(16.dp))
         content()
     }
 }

@@ -20,7 +20,7 @@ import com.veyra.windows.data.sports.SportCategory
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.ui.VeyraNowRailHeader
+import com.veyra.windows.ui.VeyraRailHeader
 
 /**
  * De Home-rij "Sport" (Apple: `SportSection` op Home, `VeyraSportsHome`-secties): de kop
@@ -69,15 +69,13 @@ fun HomeSportRow(
     if (rows.isEmpty()) return
 
     Column(modifier.padding(horizontal = 14.dp)) {
-        VeyraNowRailHeader(title = "Sport", onAction = onOpenSports)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "$liveCount live · $comingCount komende",
-            color = VeyraColors.ice.copy(alpha = 0.62f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+        // Apple's `VeyraHomeSectionHeader`: cyaantitel, de lopende lijn en rechts de teller
+        // "X live · Y komende"; geen "Alles"-knop (Sport staat in de zijbalk).
+        VeyraRailHeader(
+            title = "Sport",
+            trailing = "$liveCount live · $comingCount komende",
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(16.dp))
         rows.forEachIndexed { index, (title, matches) ->
             if (index > 0) Spacer(Modifier.height(14.dp))
             Text(
