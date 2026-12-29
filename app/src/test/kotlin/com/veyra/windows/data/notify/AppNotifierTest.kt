@@ -73,6 +73,14 @@ class AppNotifierTest {
     }
 
     @Test
+    fun testmeldingHeeftDeTekstVanApple() {
+        val item = NotificationPlanner.testNotification()
+        assertEquals("Veyra", item.title)
+        assertEquals("Meldingen werken. Je krijgt bericht als er iets nieuws is.", item.body)
+        assertEquals("test", item.key)
+    }
+
+    @Test
     fun logBewaartGemeldeSleutelsOverEenHerstart() {
         val dir = Files.createTempDirectory("veyra-notify")
         val file = dir.resolve("notifications.json")

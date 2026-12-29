@@ -61,6 +61,7 @@ import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.simkl.SimklStore
 import com.veyra.windows.data.notify.DesktopNotifier
 import com.veyra.windows.data.notify.NotificationLogStore
+import com.veyra.windows.data.notify.NotificationPlanner
 import com.veyra.windows.data.notify.NotificationRunner
 import com.veyra.windows.data.lighting.HueLightSession
 import com.veyra.windows.data.lighting.HueLightStore
@@ -1315,6 +1316,12 @@ fun VeyraRoot(
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,
+                                    onTestNotification = {
+                                        rootScope.launch {
+                                            delay(5_000)
+                                            desktopNotifier.notify(NotificationPlanner.testNotification())
+                                        }
+                                    },
                                     client = client,
                                     watchMemory = watchMemoryStore,
                                     nowQueue = nowQueueStore,

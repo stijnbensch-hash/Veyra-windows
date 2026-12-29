@@ -54,6 +54,16 @@ object NotificationPlanner {
     }
 
     fun reminderKey(reminder: NowReminder, date: LocalDate): String = "reminder:${reminder.titleKey}:$date"
+
+    /**
+     * De testmelding onder Instellingen > Meldingen, met Apple's tekst (Apple:
+     * `VeyraNowReminders.sendTestNotification`): laat in één tik zien dat systeemmeldingen aankomen.
+     */
+    fun testNotification(): NotificationItem = NotificationItem(
+        key = "test",
+        title = "Veyra",
+        body = "Meldingen werken. Je krijgt bericht als er iets nieuws is.",
+    )
 }
 
 /** Onthoudt welke meldingen al getoond zijn, zodat een herstart niet opnieuw meldt. */

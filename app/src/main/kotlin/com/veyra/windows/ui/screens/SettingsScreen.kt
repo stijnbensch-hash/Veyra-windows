@@ -197,6 +197,8 @@ fun SettingsScreen(
     /** De Home-indeling (Apple: `VeyraHomeLayoutStore`), aangepast onder Home > Indeling. */
     homeLayoutStore: HomeLayoutStore? = null,
     onQuitApplication: () -> Unit = {},
+    /** "Testmelding sturen" onder Meldingen (Apple: `VeyraNowReminders.sendTestNotification`). */
+    onTestNotification: (() -> Unit)? = null,
     onSave: (AppSettings) -> Boolean,
     onBack: () -> Unit,
     onNavigate: (VeyraDestination) -> Unit = {},
@@ -551,6 +553,20 @@ fun SettingsScreen(
                                         onClick = { onSave(settings.copy(reminderLeadMinutes = minutes)) },
                                     )
                                 }
+                            }
+                            if (onTestNotification != null) {
+                                Spacer(Modifier.height(10.dp))
+                                VeyraButton(
+                                    text = "Testmelding sturen",
+                                    prominent = false,
+                                    onClick = { onTestNotification.invoke() },
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Je krijgt over vijf seconden een melding. Komt die niet aan, kijk dan of meldingen voor Veyra in de Windows-instellingen aan staan en niet op stil bezorgen.",
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
                             }
                         }
                         Spacer(Modifier.height(14.dp))
