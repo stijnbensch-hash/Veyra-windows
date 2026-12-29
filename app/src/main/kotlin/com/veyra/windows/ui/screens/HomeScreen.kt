@@ -265,6 +265,8 @@ private sealed interface HomeLoad {
         val providers: List<StreamingProvider> = emptyList(),
         /** "Trending" (Apple: `BentoTile.trending`): TMDB's weektrend, dezelfde lijst als de hero. */
         val trending: List<CatalogItem> = emptyList(),
+        /** Clearlogo's voor de Trending-kaarten (Apple: `HeroSpotlightItem.logoURL` in `VeyraDiscoveryFlow`). */
+        val trendingLogos: Map<String, String> = emptyMap(),
         /** "Nieuwe films" (Apple: `BentoTile.releasesFilms`, `VeyraTMDBReleases.movies`). */
         val newFilms: List<CatalogItem> = emptyList(),
         /** "Nieuwe series" (Apple: `BentoTile.releasesSeries`, `VeyraTMDBReleases.series`). */
@@ -684,6 +686,22 @@ fun HomeScreen(
                     }
                 }.awaitAll()
 
+                // Clearlogo's voor "Trending" (Apple: `VeyraDiscoveryFlow` toont op de grote kaart het
+                // clearlogo met een regel jaar, soort en genre). Wat de hero al ophaalde wordt hergebruikt;
+                // de rest komt uit de clearlogo-cache of wordt bij TMDB opgevraagd.
+                val trendingShown = trending.distinctBy { it.key }.take(18)
+                val heroLogos = spotlight.mapNotNull { spot ->
+                    spot.logoUrl?.let { spot.item.key to it }
+                }.toMap()
+                val trendingLogos = trendingShown.map { item ->
+                    async {
+                        val logo = heroLogos[item.key]
+                            ?: ClearLogoStore.cached(item.kind, item.id)
+                            ?: runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+                        if (logo != null) item.key to logo else null
+                    }
+                }.awaitAll().filterNotNull().toMap()
+
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
                 val merged = HomeLogic.mergeReminders(storedReminders, calendarReminders + derived)
@@ -758,7 +776,8 @@ fun HomeScreen(
                     moreLike = moreLike,
                     moreLikeTitle = moreLikeSeedTitle,
                     providers = providersTask.await(),
-                    trending = trending.distinctBy { it.key }.take(18),
+                    trending = trendingShown,
+                    trendingLogos = trendingLogos,
                     newFilms = PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy),
                     newSeries = PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy),
                     taste = taste,
@@ -2250,21 +2269,17 @@ private fun HomeContent(
         // Het blok "Eigen planken" levert geen eigen rij meer op: elke plank staat als eigen rij in
         // de volgorde (`HomeSectionEntry.Shelf`), met dit blok als plek en hoofdschakelaar.
         HomeRow.Shelves -> Unit
-        // "Trending" (Apple: `BentoTile.trending`, "Populaire titels van dit moment"): TMDB's
-        // weektrend als posters, dezelfde lijst als de hero bovenaan.
+        // "Trending" (Apple: `BentoTile.trending`, `VeyraDiscoveryFlow`): TMDB's weektrend als
+        // flow met een grote kaart (480x268, clearlogo met jaar, soort en genre) en kleine
+        // buurtegels (128x268); een tik op een kleine kaart haalt hem naar voren.
         HomeRow.Trending -> if (state.trending.isNotEmpty()) {
             block("trending") {
                 HomeSection(title = "Trending") {
-                    HomeRail {
-                        itemsIndexed(items = state.trending, key = { index, item -> "trending:${item.key}:$index" }) { _, item ->
-                            PosterCard(
-                                item = item,
-                                watched = item.watchedState(watchedKeys),
-                                onClick = { onOpenItem(item) },
-                                modifier = Modifier.width(PosterCardWidth),
-                            )
-                        }
-                    }
+                    HomeDiscoveryFlow(
+                        items = state.trending,
+                        logos = state.trendingLogos,
+                        onOpenItem = onOpenItem,
+                    )
                 }
             }
         }
