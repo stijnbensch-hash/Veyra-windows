@@ -403,7 +403,9 @@ fun PlayerScreen(
                 StillWatchingRule.Action.Stop -> {
                     stillWatchingPrompt = false
                     controller?.pause()
-                    closePlayer()
+                    // Apple's `stopForInactivity`: de speler blijft staan met de melding, zodat de
+                    // kijker nog kan sluiten of opnieuw proberen in plaats van plots buiten beeld.
+                    errorText = "Afspelen gestopt: geen reactie op \"Kijk je nog?\"."
                 }
                 StillWatchingRule.Action.None -> Unit
             }
@@ -1424,6 +1426,7 @@ fun PlayerScreen(
                 searching = searchingSubtitles,
                 languageLabel = settings.subtitleLanguage.label,
                 onSearch = {
+                    noteUserActivity()
                     val active = controller ?: return@OnlineSubtitleDialog
                     searchingSubtitles = true
                     subtitleStatus = null
@@ -1442,6 +1445,7 @@ fun PlayerScreen(
                     }
                 },
                 onSelect = { result ->
+                    noteUserActivity()
                     val active = controller ?: return@OnlineSubtitleDialog
                     searchingSubtitles = true
                     subtitleStatus = null
@@ -1476,12 +1480,12 @@ fun PlayerScreen(
                         }
                     }
                 },
-                onDismiss = { showSubtitleSearch = false },
+                onDismiss = { noteUserActivity(); showSubtitleSearch = false },
             )
         }
 
         if (showAttribution) {
-            AttributionDialog(onClose = { showAttribution = false })
+            AttributionDialog(onClose = { noteUserActivity(); showAttribution = false })
         }
 
         // "Kijk je nog?" (Apple: `MacPlayerView` / `VeyraPlayerChrome`, 26 december 2026).
