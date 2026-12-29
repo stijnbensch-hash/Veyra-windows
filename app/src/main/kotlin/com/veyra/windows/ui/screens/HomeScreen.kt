@@ -271,6 +271,8 @@ private sealed interface HomeLoad {
         val trending: List<CatalogItem> = emptyList(),
         /** Clearlogo's voor de Trending-kaarten (Apple: `HeroSpotlightItem.logoURL` in `VeyraDiscoveryFlow`). */
         val trendingLogos: Map<String, String> = emptyMap(),
+        /** Clearlogo's voor de "Voor jou"-mosaiek (Apple: `HeroSpotlightItem.logoURL` in `VeyraMosaicSection`). */
+        val recommendedLogos: Map<String, String> = emptyMap(),
         /** "Nieuwe films" (Apple: `BentoTile.releasesFilms`, `VeyraTMDBReleases.movies`). */
         val newFilms: List<CatalogItem> = emptyList(),
         /** "Nieuwe series" (Apple: `BentoTile.releasesSeries`, `VeyraTMDBReleases.series`). */
@@ -710,6 +712,19 @@ fun HomeScreen(
                     }
                 }.awaitAll().filterNotNull().toMap()
 
+                // Clearlogo's voor "Voor jou" (Apple: `VeyraMosaicSection` toont op elke tegel het
+                // logo van `HeroSpotlightItem.logoURL`, met de titel als terugval). De eerste achttien
+                // (vier collages van vier) krijgen hun logo voorgeladen.
+                val mosaicShown = recommended.distinctBy { it.key }.take(18)
+                val recommendedLogos = mosaicShown.map { item ->
+                    async {
+                        val logo = heroLogos[item.key]
+                            ?: ClearLogoStore.cached(item.kind, item.id)
+                            ?: runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+                        if (logo != null) item.key to logo else null
+                    }
+                }.awaitAll().filterNotNull().toMap()
+
                 val storedReminders = PrivacyFilter.visibleReminders(reminders?.all().orEmpty(), privacy)
                     .filterNot { hiddenTitles?.isHidden(it.tmdbId, it.isMovie) == true }
                 val merged = HomeLogic.mergeReminders(storedReminders, calendarReminders + derived)
@@ -786,6 +801,7 @@ fun HomeScreen(
                     providers = providersTask.await(),
                     trending = trendingShown,
                     trendingLogos = trendingLogos,
+                    recommendedLogos = recommendedLogos,
                     newFilms = PrivacyFilter.visibleCatalog(newFilmsTask.await(), privacy),
                     newSeries = PrivacyFilter.visibleCatalog(newSeriesTask.await(), privacy),
                     taste = taste,
@@ -1842,11 +1858,17 @@ private fun HomeContent(
                 }
             }
         }
+        // "Voor jou" (Apple: `BentoTile.voorJou` -> `voorJouSection` -> `VeyraMosaicSection`):
+        // collages van vier tegels (196×268 groot + 156×129 klein, logo's op de tegels) in plaats
+        // van de brede kaartenrij met "Aanbevolen voor jou". Het kaartmenu blijft per tegel.
         HomeRow.Recommended -> if (visibleRecommended.isNotEmpty()) {
             block("recommended") {
-                HomeSection(title = "Aanbevolen voor jou") {
-                    HomeRail {
-                        itemsIndexed(items = visibleRecommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
+                HomeSection(title = "Voor jou") {
+                    HomeMosaicSection(
+                        items = visibleRecommended,
+                        logos = state.recommendedLogos,
+                        onOpenItem = onOpenItem,
+                        tileMenu = { item, content ->
                             val (dismiss, snooze) = dismissMenu(item)
                             val (queueLabel, queueAction) = queueMenuAction(item)
                             val (followLabel, followAction) = followMenuAction(item)
@@ -1862,17 +1884,9 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
-                            ) {
-                                WideCard(
-                                    artUrl = item.backdropUrl(780),
-                                    title = item.title,
-                                    subtitle = HomeLogic.recommendationDetail(item),
-                                    onClick = { onOpenItem(item) },
-                                    watched = item.watchedState(watchedKeys),
-                                )
-                            }
-                        }
-                    }
+                            ) { content() }
+                        },
+                    )
                 }
             }
         }
