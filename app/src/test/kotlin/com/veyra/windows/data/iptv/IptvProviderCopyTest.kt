@@ -20,6 +20,8 @@ class IptvProviderCopyTest {
         assertEquals("Naam2", IptvProviderCopy.suggestedName("Naam", emptySet()))
         assertEquals("Naam3", IptvProviderCopy.suggestedName("Naam", setOf("Naam", "Naam2")))
         assertEquals("Naam3", IptvProviderCopy.suggestedName("Naam2", setOf("Naam", "Naam2")))
+        assertEquals("Kanaal 24 2", IptvProviderCopy.suggestedName("Kanaal 24", setOf("Kanaal 24")))
+        assertEquals("Kanaal 24 3", IptvProviderCopy.suggestedName("Kanaal 24", setOf("Kanaal 24", "Kanaal 24 2")))
     }
 
     @Test

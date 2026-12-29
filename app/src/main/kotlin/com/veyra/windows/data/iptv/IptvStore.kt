@@ -44,11 +44,16 @@ object IptvProviderCopy {
      * "Naam22" (Apple's `suggestedName`).
      */
     fun suggestedName(name: String, existing: Set<String>): String {
-        val base = name.replace(Regex("\\d+$"), "").ifBlank { name }
         val taken = existing.map { it.lowercase() }.toSet()
+        // "Kanaal 24" houdt zijn naam en krijgt er met een spatie een nummer achter; "Naam2" wordt
+        // "Naam3", tenzij de naam zelf al vrij is. Precies Apple's `suggestedName`.
+        var base = name
+        while (base.lastOrNull()?.isDigit() == true) base = base.dropLast(1)
+        if (base.isEmpty() || base.lowercase() !in taken) base = name
+        val gap = if (base.lastOrNull()?.isDigit() == true) " " else ""
         var n = 2
-        while ("${base}${n}".lowercase() in taken) n += 1
-        return "$base$n"
+        while ("$base$gap$n".lowercase() in taken) n += 1
+        return "$base$gap$n"
     }
 
     /**
