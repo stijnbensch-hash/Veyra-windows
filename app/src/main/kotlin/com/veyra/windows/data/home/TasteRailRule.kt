@@ -173,11 +173,16 @@ object TasteRailRule {
         graphRanks: Map<String, Double> = emptyMap(),
         limit: Int = 18,
         perGenreLimit: Int = PER_GENRE_LIMIT,
+        excluding: Set<String> = emptySet(),
     ): List<CatalogItem> {
         if (items.isEmpty() || limit <= 0) return emptyList()
-        val priors = genrePriors(items)
+        // Weggetikte titels en titels met een eigen onvoldoende (4 of lager) horen niet in de pool;
+        // zo vult de rij die plek met de volgende kandidaat in plaats van een gat (Apple's `excluding`).
+        val pool = if (excluding.isEmpty()) items else items.filterNot { graphKey(it) in excluding }
+        if (pool.isEmpty()) return emptyList()
+        val priors = genrePriors(pool)
         val seen = HashSet<String>()
-        val scored = items
+        val scored = pool
             .filter { it.title.isNotBlank() }
             .filter { seen.add(it.key) }
             .map { item ->

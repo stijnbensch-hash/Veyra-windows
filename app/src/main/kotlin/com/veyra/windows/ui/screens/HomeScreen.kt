@@ -856,6 +856,16 @@ fun HomeScreen(
                 val tasteRegion = tasteProfileGenres.firstOrNull()
                     ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
                     .orEmpty()
+                // Wat je al een onvoldoende gaf (4 of lager) en wat je weg tikte ("Niet interessant"
+                // of "Vandaag niet") gaat vóór het rangschikken uit de pool, zoals bij Apple; anders
+                // valt er na de selectie een gat in de rij in plaats van een volgende titel.
+                val tasteExcluded = HashSet<String>()
+                tasteRatings.forEach { (key, value) -> if (value <= 4) tasteExcluded.add(key) }
+                for (item in tastePool) {
+                    if (NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, NowDismissals.id(item), stamp)) {
+                        tasteExcluded.add(TasteRailRule.graphKey(item))
+                    }
+                }
                 val tasteRanked = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
@@ -865,6 +875,7 @@ fun HomeScreen(
                         exposurePenalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
                         graphRanks = tasteGraph,
                         limit = HomeLogic.TASTE_LIMIT,
+                        excluding = tasteExcluded,
                     )
                 } else {
                     emptyList()

@@ -136,6 +136,19 @@ class TasteRailRuleTest {
     }
 
     @Test
+    fun excludedTitlesLeaveNoGapAndFillFromTheNextCandidate() {
+        val items = (1..10).map { item(it) }
+        val excluded = setOf(TasteRailRule.graphKey(items[0]))
+        val selected = TasteRailRule.rank(
+            items = items,
+            weights = mapOf("drama" to 0.5),
+            limit = 3,
+            excluding = excluded,
+        )
+        assertEquals(listOf(2, 3, 4), selected.map { it.id })
+    }
+
+    @Test
     fun theHeadStaysAndTheTailRotatesPerBucket() {
         // 18 titels, limit 9: kop = min(6, 9/3) = 3, staart 6 uit de overige 15.
         val ranked = (1..18).map { item(it) }
