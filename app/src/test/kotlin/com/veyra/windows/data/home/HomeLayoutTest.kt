@@ -41,21 +41,24 @@ class HomeLayoutTest {
     }
 
     @Test
-    fun defaultOrderFollowsApplesBentoTileConfigurableOrder() {
-        val appleOrder = listOf(
-            "streaming", "volgende", "podcasts", "podcastsNieuw", "muziekvideos", "vandaag",
-            "nieuwOpZenders", "jeVolgt", "collecties", "gedeeld", "vrienden", "kijklijst",
-            "trending", "voorJou", "smaak", "continueCollecties", "sport", "iptvFilms",
-            "iptvSeries", "shelves", "releasesFilms", "releasesSeries",
+    fun defaultOrderFollowsApplesNowPageHomeOrder() {
+        // Apple's Now-pagina op de Mac en Apple TV (`VeyraNowScreen.homeBlocks`): eerst Verder
+        // kijken en Binnenkort, dan de gids, mijn rij, de aanbevelingen, en daarna de rest.
+        val nowPageOrder = listOf(
+            "volgende", "vandaag", "live", "queue", "voorJou", "meerzoals", "streaming",
+            "nieuwOpZenders", "nieuwAfgelopen", "collecties", "gedeeld", "shelves",
         )
-        // De rijen die alleen Windows kent vallen weg; de rest staat in Apple's volgorde.
-        assertEquals(appleOrder, HomeLayout.defaultOrder.filter { it in appleOrder })
+        assertEquals(nowPageOrder, HomeLayout.defaultOrder.filter { it in nowPageOrder })
+        assertEquals(nowPageOrder.take(12), HomeLayout.defaultOrder.take(12))
     }
 
     @Test
     fun aSavedLegacyDefaultLayoutMovesToTheNewDefaultOrder() {
         val legacy = HomeLayout(order = HomeLayout.legacyDefaultOrder)
         assertEquals(HomeLayout.defaultOrder, legacy.orderedKeys)
+        // Ook de indeling van W1330 (BentoTile, de oude iPhone-Home) schuift naar Apple's Now-pagina.
+        val bento = HomeLayout(order = HomeLayout.bentoTileDefaultOrder)
+        assertEquals(HomeLayout.defaultOrder, bento.orderedKeys)
         // Een indeling die de gebruiker zelf verzette, blijft zoals hij hem achterliet.
         val own = listOf("trending", "streaming") + HomeLayout.defaultOrder.filter { it != "trending" && it != "streaming" }
         assertEquals(own, HomeLayout(order = own).orderedKeys)
@@ -63,11 +66,11 @@ class HomeLayoutTest {
 
     @Test
     fun unknownKeysFallAwayAndNewRowsComeAtTheirDefaultPlace() {
-        val normalized = HomeLayout.normalized(listOf("onbekend", "streaming", "vandaag"))
+        val normalized = HomeLayout.normalized(listOf("onbekend", "volgende", "vandaag"))
         assertFalse(normalized.contains("onbekend"))
         assertEquals(HomeRow.entries.size, normalized.size)
         // Nieuwe rijen komen op hun standaardplek, direct na de dichtstbijzijnde voorganger die er
-        // al staat (Apple's `insertionIndex`); met streaming vooraan en vandaag verderop is dat
+        // al staat (Apple's `insertionIndex`); met verder kijken en binnenkort vooraan is dat
         // precies de standaardvolgorde.
         assertEquals(HomeLayout.defaultOrder, normalized)
     }
@@ -99,8 +102,10 @@ class HomeLayoutTest {
         assertEquals(listOf(first, second), shelfSections)
         val shelvesIndex = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.Shelves }
         assertEquals(-1, shelvesIndex)
-        val idx = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.ReleasesFilms }
-        assertEquals(second, (sections[idx - 1] as HomeSectionEntry.Shelf).key)
+        // De planken staan direct onder "Eigen planken" in de volgorde, op de plek van dat blok.
+        val idx = sections.indexOfFirst { it is HomeSectionEntry.Shelf }
+        assertEquals(HomeLayout.defaultOrder.indexOf(HomeRow.Shelves.key), idx)
+        assertEquals(first, (sections[idx] as HomeSectionEntry.Shelf).key)
     }
 
     @Test

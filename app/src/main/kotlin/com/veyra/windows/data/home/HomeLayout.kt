@@ -16,35 +16,38 @@ import java.nio.file.Path
  * `BentoTile.sport` ("Live sport en competities").
  */
 enum class HomeRow(val key: String, val title: String, val detail: String) {
-    // De volgorde van de declaraties is de standaardvolgorde op Home en volgt Apple's
-    // `BentoTile.configurable`: streaming bovenaan, dan verder kijken, podcasts, muziekvideo's,
-    // binnenkort, de zenders, je volgt, collecties, vrienden, kijklijst, trending, voor jou,
-    // smaak, sport, IPTV, planken en de nieuwe releases. De rijen die alleen Windows heeft
-    // (`live`, `nieuwAfgelopen`, `queue`, `meerzoals`) staan na de rij waar ze bij horen.
-    Streaming("streaming", "Streamingdiensten", "Netflix, Disney+ en andere diensten — blijft bovenaan Home"),
+    // De volgorde van de declaraties is de standaardvolgorde op Home. Op de Mac en Apple TV is
+    // Home de Veyra Now-pagina (`VeyraNowScreen.homeBlocks` + `nowScreenHomeGroups` in
+    // `VeyraHomeGroups.swift`): eerst Verder kijken en Binnenkort bovenaan, dan de tv-gids, mijn
+    // rij, de aanbevelingen ("Voor jou", "Meer zoals"), en daarna de rest (streamingdiensten,
+    // nieuw op je zenders, nieuw afgelopen, collecties, gedeeld, planken). De rijen van de oude
+    // iPhone-Home (podcasts, muziekvideo's, kijklijst, trending, smaak, sport, IPTV, releases)
+    // staan daar niet op en komen daarom achteraan; je kunt ze in de indeling zelf verplaatsen.
     Continue("volgende", "Verder kijken", "Titels die je nog aan het kijken bent"),
+    Upcoming("vandaag", "Binnenkort", "Aankomende afleveringen en films"),
+    Guide("live", "TV-gids", "Wat er nu op je favoriete zenders loopt"),
+    Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),
+    Recommended("voorJou", "Voor jou", "Suggesties uit je kijklijst"),
+    MoreLike("meerzoals", "Meer zoals je laatst keek", "Titels die lijken op wat je het laatst bekeek"),
+    Streaming("streaming", "Streamingdiensten", "Netflix, Disney+ en andere diensten"),
+    NewOnChannels("nieuwOpZenders", "Nieuw op je zenders", "Nieuwe series en seizoenen op je favoriete live-zenders"),
+    NewOnChannelsPast("nieuwAfgelopen", "Nieuw afgelopen 2 weken", "Wat de afgelopen twee weken nieuw op je zenders stond"),
+    Collections("collecties", "Jouw collecties", "Je eigen filmcollecties"),
+    Shared("gedeeld", "Gedeeld met jou", "Aanbevelingen en lijsten van vrienden (Kronix)"),
+    Shelves("shelves", "Eigen planken", "Zelf gemaakte planken uit Instellingen"),
+    // Rijen van de oude iPhone-Home en Windows-eigen uitbreidingen (niet op Apple's Now-pagina).
     Podcasts("podcasts", "Podcasts: verder luisteren", "Afleveringen waar je middenin zit"),
     PodcastsNew("podcastsNieuw", "Podcasts: nieuwe afleveringen", "Wat de laatste twee weken bij je podcasts verscheen"),
     MusicVideos("muziekvideos", "Muziekvideo's", "Clips uit je eigen bibliotheek en wat Apple populair noemt"),
-    Upcoming("vandaag", "Binnenkort", "Aankomende afleveringen en films"),
-    Guide("live", "TV-gids", "Wat er nu op je favoriete zenders loopt"),
-    NewOnChannels("nieuwOpZenders", "Nieuw op je zenders", "Nieuwe series en seizoenen op je favoriete live-zenders"),
-    NewOnChannelsPast("nieuwAfgelopen", "Nieuw afgelopen 2 weken", "Wat de afgelopen twee weken nieuw op je zenders stond"),
     Following("jeVolgt", "Je volgt", "Wat je volgt en nog niet kijkt, met de volgende uitzending"),
-    Collections("collecties", "Jouw collecties", "Je eigen filmcollecties"),
-    Shared("gedeeld", "Gedeeld met jou", "Aanbevelingen en lijsten van vrienden (Kronix)"),
     Friends("vrienden", "Wat vrienden kijken", "Per vriend wat ze keken en beoordeelden (Kronix)"),
     Watchlist("kijklijst", "Kijklijst", "Wat je bewaart om later te kijken"),
-    Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),
     Trending("trending", "Trending", "Populaire titels van dit moment"),
-    Recommended("voorJou", "Voor jou", "Suggesties uit je kijklijst"),
-    MoreLike("meerzoals", "Meer zoals je laatst keek", "Titels die lijken op wat je het laatst bekeek"),
     Taste("smaak", "Omdat je dit keek", "Goed beoordeelde titels uit jouw smaak en regio"),
     ContinueCollections("continueCollecties", "Verder met je collecties", "Collecties waarin je nog iets moet afkijken"),
     Sport("sport", "Sport", "Live sport en competities"),
     IptvFilms("iptvFilms", "IPTV films", "Nieuw toegevoegde films van je IPTV-providers"),
     IptvSeries("iptvSeries", "IPTV series", "Nieuw toegevoegde series van je IPTV-providers"),
-    Shelves("shelves", "Eigen planken", "Zelf gemaakte planken uit Instellingen"),
     ReleasesFilms("releasesFilms", "Nieuwe films", "Nieuw uitgebrachte films (TMDB)"),
     ReleasesSeries("releasesSeries", "Nieuwe series", "Nieuw uitgebrachte series (TMDB)"),
 }
@@ -76,6 +79,19 @@ data class HomeLayout(
             "shelves", "muziekvideos", "releasesFilms", "releasesSeries",
         )
 
+        /**
+         * De standaardvolgorde van W1330 tot W1374: Apple's `BentoTile.configurable`, de indeling
+         * van de oude iPhone-Home, met streamingdiensten bovenaan. Op de Mac en Apple TV is Home
+         * de Now-pagina met een eigen volgorde; een bewaarde indeling die nog precies deze is,
+         * schuift daar ook naartoe.
+         */
+        val bentoTileDefaultOrder: List<String> = listOf(
+            "streaming", "volgende", "podcasts", "podcastsNieuw", "muziekvideos", "vandaag", "live",
+            "nieuwOpZenders", "nieuwAfgelopen", "jeVolgt", "collecties", "gedeeld", "vrienden",
+            "kijklijst", "queue", "trending", "voorJou", "meerzoals", "smaak", "continueCollecties",
+            "sport", "iptvFilms", "iptvSeries", "shelves", "releasesFilms", "releasesSeries",
+        )
+
         val standard: HomeLayout = HomeLayout(preset = "alles")
 
         /** De sleutel waaronder een eigen plank (MDBList-lijst) in de volgorde staat (Apple: `shelf:<uuid>`). */
@@ -93,9 +109,9 @@ data class HomeLayout(
          * worden aangevuld (Apple's `orderedEntries`).
          */
         fun normalized(order: List<String>): List<String> {
-            // Een indeling die nog precies de oude standaardvolgorde is, is nooit door de gebruiker
+            // Een indeling die nog precies een oude standaardvolgorde is, is nooit door de gebruiker
             // verzet en krijgt de nieuwe standaardvolgorde.
-            val source = if (order == legacyDefaultOrder) defaultOrder else order
+            val source = if (order == legacyDefaultOrder || order == bentoTileDefaultOrder) defaultOrder else order
             val known = HomeRow.entries.map { it.key }.toSet()
             val result = LinkedHashSet<String>()
             for (key in source) if (key in known || isShelfEntry(key)) result.add(key)
