@@ -189,6 +189,18 @@ object SubtitleMatch {
     /** OpenSubtitles is de hoofdbron; SubDL en SubSource zijn reserve (Apple: `VeyraSubtitleRanking.isBackup`). */
     fun isBackup(provider: SubtitleProvider) = provider != SubtitleProvider.OpenSubtitles
 
+    /**
+     * De bestanden die de automatische keuze op volgorde probeert (Apple: `SubtitleService` probeert
+     * hoogstens drie van de hoofdbron en twee van de achtervang). De achtervang hoort er altijd bij:
+     * zonder deze grens stonden vijf OpenSubtitles-uitkomsten vooraan en viel SubDL of SubSource buiten
+     * de boot als de hoofdbron weigerde (`3036c665`, 27 december 2026).
+     */
+    fun downloadQueue(ordered: List<SubtitleResult>): List<SubtitleResult> {
+        val primary = ordered.filter { !isBackup(it.provider) }.take(3)
+        val backup = ordered.filter { isBackup(it.provider) }.take(2)
+        return primary + backup
+    }
+
     /** Eerst elke uitkomst van OpenSubtitles, dan de reserve; binnen elke groep beste eerst, bij gelijk de bronvolgorde. */
     fun ranked(
         values: List<SubtitleResult>,

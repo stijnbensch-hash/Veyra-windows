@@ -113,6 +113,7 @@ import com.veyra.windows.data.playback.SubtitleError
 import com.veyra.windows.data.playback.SubtitleMode
 import com.veyra.windows.data.playback.SubtitleProvider
 import com.veyra.windows.data.playback.SubtitleHabit
+import com.veyra.windows.data.playback.SubtitleMatch
 import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.TrackDescriptor
 import com.veyra.windows.data.playback.TrackMemoryStore
@@ -1669,7 +1670,7 @@ private suspend fun applyInitialTracks(
         var quotaReached = false
         var lastError: Exception? = null
         var loaded: Pair<java.io.File, SubtitleResult>? = null
-        for (candidate in ordered.take(5)) {
+        for (candidate in SubtitleMatch.downloadQueue(ordered)) {
             if (quotaReached && candidate.provider == SubtitleProvider.OpenSubtitles) continue
             try {
                 val file = withContext(Dispatchers.IO) {

@@ -130,6 +130,14 @@ class PlaybackLogicTest {
         val dedupeA = same.copy(provider = SubtitleProvider.OpenSubtitles)
         val dedupeB = same.copy(id = "4", fileID = 4, provider = SubtitleProvider.SubDL)
         assertEquals(1, SubtitleMatch.deduplicated(listOf(dedupeA, dedupeB)).size)
+        // De achtervang (SubDL/SubSource) valt niet buiten de boot als OpenSubtitles veel uitkomsten geeft.
+        val open = (1..5).map { other.copy(id = "open$it", provider = SubtitleProvider.OpenSubtitles) }
+        val backup = listOf(
+            other.copy(id = "subdl", provider = SubtitleProvider.SubDL),
+            other.copy(id = "subsource", provider = SubtitleProvider.SubSource),
+        )
+        val queue = SubtitleMatch.downloadQueue(open + backup)
+        assertEquals(listOf("open1", "open2", "open3", "subdl", "subsource"), queue.map { it.id })
     }
 
     @Test
