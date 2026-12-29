@@ -304,6 +304,82 @@ fun VeyraNowScreen(
             kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
             onBack = { showAllContinue = false },
+            // Apple's `VeyraContinueWatchingGridView`: hetzelfde kaartmenu als de rij op Now.
+            cardMenu = { entry, card ->
+                val menuItem = continueMenuCatalog(entry)
+                val queueId = NowQueueStore.key(
+                    entry.tmdbId?.takeIf { it > 0 },
+                    !entry.isEpisode,
+                    menuItem.title,
+                )
+                val queued = queueId in queueIds
+                val followLabel = when {
+                    watchMemory?.isFollowing(menuItem.title) == true -> "Niet meer volgen"
+                    !entry.isEpisode -> "Volg deze film"
+                    else -> "Volg deze serie"
+                }
+                val gate = privacy
+                val canPrivacy = gate != null && gate.hasPIN && menuItem.title.isNotBlank()
+                val privacyLabel = if (gate != null && canPrivacy && gate.isTitleMarked(menuItem.title)) {
+                    "Niet meer priv\u00E9"
+                } else {
+                    "Maak priv\u00E9"
+                }
+                val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
+                HomeCardMenu(
+                    onHideContinue = hideKey?.let { key ->
+                        {
+                            hiddenTitles?.hide(key, continueDisplayTitle(entry))
+                            onPersonalChange()
+                        }
+                    },
+                    onQueue = {
+                        queue?.toggle(
+                            title = menuItem.title,
+                            detail = null,
+                            tmdbId = menuItem.id.toLong().takeIf { it > 0 },
+                            isMovie = menuItem.kind == com.veyra.windows.data.MediaKind.Movie,
+                            backdropUrl = menuItem.backdropUrl(),
+                            logoUrl = null,
+                        )
+                        onPersonalChange()
+                    },
+                    queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
+                    onFollow = watchMemory?.let { store ->
+                        {
+                            if (store.isFollowing(menuItem.title)) {
+                                store.unfollow(menuItem.title)
+                            } else {
+                                store.follow(
+                                    menuItem.title,
+                                    if (menuItem.kind == com.veyra.windows.data.MediaKind.Movie) "movie" else "series",
+                                    menuItem.id.toLong().takeIf { it > 0 },
+                                )
+                            }
+                            onPersonalChange()
+                        }
+                    },
+                    followLabel = followLabel,
+                    onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                    onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onPrivacy = if (canPrivacy) {
+                        {
+                            val gateNow = privacy
+                            if (gateNow != null) {
+                                gateNow.setTitle(
+                                    menuItem.title,
+                                    !gateNow.isTitleMarked(menuItem.title),
+                                    TitleKey.contentId(TitleKey.of(menuItem)),
+                                )
+                                onPersonalChange()
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    privacyLabel = privacyLabel,
+                ) { card() }
+            },
         )
         return
     }
@@ -986,21 +1062,3 @@ private fun TimelineDay(
         }
     }
 }
-
-/**
- * DeCatalogusvorm van een "Verder kijken"-kaart voor het kaartmenu (Apple: `VeyraTitleMenuItems`).
- * Een aflevering hoort bij de serie; alleen een film is een film.
- */
-private fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
-    id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
-    kind = if (entry.isEpisode) com.veyra.windows.data.MediaKind.Series else com.veyra.windows.data.MediaKind.Movie,
-    title = continueDisplayTitle(entry),
-    overview = "",
-    posterPath = null,
-    backdropPath = null,
-    year = entry.year?.toString(),
-    rating = null,
-    imdbId = entry.imdbId,
-    posterUrlOverride = entry.posterUrl,
-    backdropUrlOverride = entry.backdropUrl,
-)

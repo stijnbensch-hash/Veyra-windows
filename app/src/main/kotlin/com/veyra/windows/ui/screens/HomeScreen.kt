@@ -261,6 +261,21 @@ private data class ContinueArt(val title: String? = null, val backdrop: String? 
 internal fun continueDisplayTitle(entry: WatchProgressEntry): String =
     cleanEntryTitle(if (entry.isEpisode) entry.seriesTitle ?: entry.title else entry.title)
 
+/** De catalogusvorm van een "Verder kijken"-kaart voor het kaartmenu (`VeyraTitleMenuItems`). */
+internal fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
+    id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
+    kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie,
+    title = continueDisplayTitle(entry),
+    overview = "",
+    posterPath = null,
+    backdropPath = null,
+    year = entry.year?.toString(),
+    rating = null,
+    imdbId = entry.imdbId,
+    posterUrlOverride = entry.posterUrl,
+    backdropUrlOverride = entry.backdropUrl,
+)
+
 /** Apple's `continueRibbonInfo`: "Verder kijken · <basisregel>" bovenin de hero. */
 private fun heroContinueReason(entry: WatchProgressEntry): String {
     val base = if (entry.kind == "episode") {
@@ -1528,18 +1543,6 @@ private fun HomeContent(
         }.take(KronixSocialRule.FRIENDS_CARDS_LIMIT)
     }
 
-    if (showAllContinue) {
-        ContinueWatchingGridPage(
-            items = continueWatching.map { entry ->
-                val left = episodesLeft(entry)
-                if (left == null || left == entry.episodesLeft) entry else entry.copy(episodesLeft = left)
-            },
-            kronixSeasonMarks = kronixSeasonMarks,
-            onPlay = onContinueWatching,
-            onBack = { showAllContinue = false },
-        )
-        return
-    }
 
     // De blokafstanden van Apple's Now-pagina (`VeyraNowScreen`): 38 punten tussen twee rijen
     // (`VStack(spacing: 38)`), onder de hero 10 (`padding(.top, hero == nil ? 38 : 10)`) en
@@ -1623,19 +1626,44 @@ private fun HomeContent(
             onPersonalChange()
         }
     }
-    fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
-        id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
-        kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie,
-        title = continueDisplayTitle(entry),
-        overview = "",
-        posterPath = null,
-        backdropPath = null,
-        year = entry.year?.toString(),
-        rating = null,
-        imdbId = entry.imdbId,
-        posterUrlOverride = entry.posterUrl,
-        backdropUrlOverride = entry.backdropUrl,
-    )
+    if (showAllContinue) {
+        ContinueWatchingGridPage(
+            items = continueWatching.map { entry ->
+                val left = episodesLeft(entry)
+                if (left == null || left == entry.episodesLeft) entry else entry.copy(episodesLeft = left)
+            },
+            kronixSeasonMarks = kronixSeasonMarks,
+            onPlay = onContinueWatching,
+            onBack = { showAllContinue = false },
+            // Apple's `VeyraContinueWatchingGridView`: per kaart hetzelfde menu als in de rij
+            // ("Verwijder uit Verder kijken" plus de titelacties `VeyraTitleMenuItems`).
+            cardMenu = { entry, card ->
+                val menuItem = continueMenuCatalog(entry)
+                val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
+                val (queueLabel, queueAction) = queueMenuAction(menuItem)
+                val (followLabel, followAction) = followMenuAction(menuItem)
+                val (privacyLabel, privacyAction) = privacyMenuAction(menuItem)
+                HomeCardMenu(
+                    onHideContinue = hideKey?.let { key ->
+                        {
+                            hiddenTitles?.hide(key, continueDisplayTitle(entry))
+                            onPersonalChange()
+                        }
+                    },
+                    onQueue = queueAction,
+                    queueLabel = queueLabel,
+                    onFollow = followAction,
+                    followLabel = followLabel,
+                    onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                    onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                    onPrivacy = privacyAction,
+                    privacyLabel = privacyLabel,
+                ) { card() }
+            },
+        )
+        return
+    }
+
     // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
@@ -3585,6 +3613,8 @@ internal fun ContinueWatchingGridPage(
     kronixSeasonMarks: Map<String, String> = emptyMap(),
     onPlay: (WatchProgressEntry) -> Unit,
     onBack: () -> Unit,
+    /** Het kaartmenu van Apple's raster (`VeyraContinueWatchingGridView.contextMenu`): verbergen plus titelacties. */
+    cardMenu: (@Composable (WatchProgressEntry, @Composable () -> Unit) -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -3603,14 +3633,17 @@ internal fun ContinueWatchingGridPage(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             gridItemsIndexed(items = items, key = { index, entry -> "continue-grid:${entry.contentId}:$index" }) { _, entry ->
-                ContinueGridCard(
-                    entry = entry,
-                    seasonMark = SeasonMark.resolved(
-                        explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
-                        episodeCode = entry.episodeCode,
-                    ),
-                    onClick = { onPlay(entry) },
-                )
+                val card: @Composable () -> Unit = {
+                    ContinueGridCard(
+                        entry = entry,
+                        seasonMark = SeasonMark.resolved(
+                            explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                            episodeCode = entry.episodeCode,
+                        ),
+                        onClick = { onPlay(entry) },
+                    )
+                }
+                if (cardMenu != null) cardMenu(entry, card) else card()
             }
         }
     }
