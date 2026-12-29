@@ -39,5 +39,8 @@ fun VideoFrameView(frame: VideoFrame?, modifier: Modifier = Modifier) {
                 true,
             )
         }
+        // Nu dit beeld echt in het frame getekend wordt, weet mpv dat het getoond is; zo wacht de
+        // renderer op de weergave en loopt het beeld niet voor of achter op het geluid.
+        current.markPresented()
     }
 }

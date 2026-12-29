@@ -73,6 +73,14 @@ class MpvController private constructor(
     @Volatile
     private var running = true
 
+    /** Bewaakt het vrijgeven van de rendercontext tegen een late `report_swap` vanuit de UI. */
+    private val lifecycleLock = Any()
+    private var renderContextFreed = false
+
+    /** De laatst gezette audiovertraging en filterketen, zodat een gelijke stand mpv niet opnieuw initialiseert. */
+    private var appliedAudioDelay = 0.0
+    private var appliedAudioFilters = ""
+
     @Volatile
     private var pendingStartSeconds: Double = 0.0
 
@@ -240,13 +248,24 @@ class MpvController private constructor(
         setProperty("sub-shadow-offset", if (shadow) "3" else "0")
     }
 
-    fun setAudioDelay(seconds: Double) = setProperty("audio-delay", format(seconds))
+    fun setAudioDelay(seconds: Double) {
+        // Alleen bij een echte wijziging mpv aanspreken: een onnodige (her)zetting van
+        // `audio-delay`/`af` direct na het laden kan de audioketen opnieuw opstarten en beeld en
+        // geluid uit elkaar trekken.
+        if (seconds == appliedAudioDelay) return
+        appliedAudioDelay = seconds
+        setProperty("audio-delay", format(seconds))
+    }
 
     /**
      * Zet de audioketen van mpv (`af`), bijvoorbeeld `lavfi=[pan=...]` of `lavfi=[acompressor=...]`
      * voor nachtmodus en dialoog versterken; een lege string haalt alle filters weg.
      */
-    fun setAudioFilters(af: String) = setProperty("af", af)
+    fun setAudioFilters(af: String) {
+        if (af == appliedAudioFilters) return
+        appliedAudioFilters = af
+        setProperty("af", af)
+    }
 
     /** Het aantal kanalen van de gekozen audiotrack, of `null` als mpv het (nog) niet weet. */
     fun audioChannelCount(): Int? = getInt64("audio-params/channel-count")?.toInt()?.takeIf { it > 0 }
@@ -572,7 +591,6 @@ class MpvController private constructor(
             if (force) sizeDirty = true
             return
         }
-        mpv.mpv_render_context_report_swap(renderContext)
 
         if (rawListener != null) {
             val bytes = frame.bytes
@@ -583,6 +601,7 @@ class MpvController private constructor(
         if (listener == null) {
             runCatching { frame.image?.close() }
             runCatching { frame.release?.invoke() }
+            reportSwap()
             return
         }
         val image = frame.image ?: frame.bytes?.let { bytes ->
@@ -593,11 +612,37 @@ class MpvController private constructor(
         }
         if (image == null) {
             runCatching { frame.release?.invoke() }
+            reportSwap()
             return
         }
-        val videoFrame = VideoFrame(image, frame.width, frame.height, frame.release)
+        // `report_swap` gaat pas mee wanneer de UI dit beeld werkelijk tekent (of weggegooit);
+        // mpv wacht daarop voordat het volgende beeld klaarstaat, wat de klok van beeld en geluid
+        // op de weergave laat lopen.
+        val videoFrame = VideoFrame(
+            image = image,
+            width = frame.width,
+            height = frame.height,
+            release = frame.release,
+            onPresented = { reportSwap() },
+        )
         runCatching { listener(videoFrame) }.onFailure {
             runCatching { videoFrame.close() }
+        }
+    }
+
+    /** Meldt mpv dat het huidige beeld getoond is; veilig na het sluiten van de speler. */
+    private fun reportSwap() {
+        synchronized(lifecycleLock) {
+            if (renderContextFreed || !running) return
+            runCatching { mpv.mpv_render_context_report_swap(renderContext) }
+        }
+    }
+
+    private fun freeRenderContext() {
+        synchronized(lifecycleLock) {
+            if (renderContextFreed) return
+            renderContextFreed = true
+            runCatching { mpv.mpv_render_context_free(renderContext) }
         }
     }
 
@@ -607,7 +652,7 @@ class MpvController private constructor(
     @Synchronized
     fun close() {
         if (!running && !eventThread.isAlive && !renderThread.isAlive) {
-            runCatching { mpv.mpv_render_context_free(renderContext) }
+            freeRenderContext()
             runCatching { mpv.mpv_terminate_destroy(handle) }
             runCatching { backend.close() }
             return
@@ -623,7 +668,7 @@ class MpvController private constructor(
         loadedListener = null
         endedListener = null
         errorListener = null
-        runCatching { mpv.mpv_render_context_free(renderContext) }
+        freeRenderContext()
         runCatching { mpv.mpv_terminate_destroy(handle) }
         runCatching { backend.close() }
     }
@@ -660,6 +705,8 @@ class MpvController private constructor(
             }
             val baseOptions = listOf(
                 "hwdec" to "auto-safe",
+                // Het geluid is de klok: het beeld volgt steeds de audiotijd.
+                "video-sync" to "audio",
                 "keep-open" to "yes",
                 "idle" to "yes",
                 "config" to "no",

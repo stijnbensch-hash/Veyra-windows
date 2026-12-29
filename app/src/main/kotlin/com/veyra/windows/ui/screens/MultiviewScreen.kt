@@ -51,7 +51,7 @@ import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.Multiview
 import com.veyra.windows.playback.mpv.MpvController
-import com.veyra.windows.playback.mpv.VideoFrame
+import com.veyra.windows.playback.mpv.VideoFrameSink
 import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
@@ -274,7 +274,7 @@ private fun MultiviewTile(
 ) {
     val scope = rememberCoroutineScope()
     var controller by remember { mutableStateOf<MpvController?>(null) }
-    var frame by remember { mutableStateOf<VideoFrame?>(null) }
+    val frames = remember { VideoFrameSink(scope) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
@@ -283,13 +283,7 @@ private fun MultiviewTile(
             scope.launch(Dispatchers.Main) { error = message }
         }
         controller = created
-        created?.frameListener = { next ->
-            scope.launch(Dispatchers.Main) {
-                val old = frame
-                frame = next
-                old?.close()
-            }
-        }
+        created?.let { frames.attach(it) }
         created?.errorListener = { mpvError ->
             scope.launch(Dispatchers.Main) { error = mpvError.message }
         }
@@ -300,8 +294,7 @@ private fun MultiviewTile(
             created?.frameListener = null
             created?.errorListener = null
             created?.endedListener = null
-            frame?.close()
-            frame = null
+            frames.clear()
             created?.close()
             controller = null
         }
@@ -310,8 +303,7 @@ private fun MultiviewTile(
     LaunchedEffect(channel?.streamUrl) {
         val activeController = controller ?: return@LaunchedEffect
         error = null
-        frame?.close()
-        frame = null
+        frames.clear()
         if (channel == null) {
             loading = false
             activeController.stop()
@@ -335,7 +327,7 @@ private fun MultiviewTile(
             .border(if (active) 1.5.dp else 0.5.dp, if (active) VeyraColors.cyan else Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClick = onActivate),
     ) {
-        val videoFrame = frame
+        val videoFrame = frames.frame
         if (channel == null) {
             Column(
                 modifier = Modifier.fillMaxSize(),

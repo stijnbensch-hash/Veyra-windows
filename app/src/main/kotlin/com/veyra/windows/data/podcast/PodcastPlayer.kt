@@ -8,6 +8,7 @@ import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvError
 import com.veyra.windows.playback.mpv.VideoFrame
+import com.veyra.windows.playback.mpv.VideoFrameSink
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,13 +52,14 @@ class PodcastPlayer(
     var sleep by mutableStateOf(PodcastSleep.OFF)
         private set
 
-    /** Het beeld van een videopodcast, als mpv een frame geeft (Apple: het videovlak boven de bediening). */
-    var frame by mutableStateOf<VideoFrame?>(null)
-        private set
-
     val rate: Float get() = store.state.value.speed
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val frames = VideoFrameSink(scope)
+
+    /** Het beeld van een videopodcast, als mpv een frame geeft (Apple: het videovlak boven de bediening). */
+    val frame: VideoFrame? get() = frames.frame
+
     private var controller: MpvController? = null
     private var ticker: Job? = null
     private var sleepDeadline = 0L
@@ -82,13 +84,7 @@ class PodcastPlayer(
             return null
         }
         controller = created
-        created.frameListener = { next ->
-            scope.launch(Dispatchers.Main) {
-                val old = frame
-                frame = next
-                old?.close()
-            }
-        }
+        frames.attach(created)
         created.loadedListener = { duration ->
             scope.launch {
                 now = now?.copy(
@@ -140,7 +136,7 @@ class PodcastPlayer(
         val active = ensureController() ?: return
         active.setVolume(volume)
         active.setProperty("speed", speedValue(rate))
-        publishFrame(null)
+        frames.clear()
         active.load(target.episode.mediaUrl, emptyMap(), target.position.toDouble())
         active.play()
         now = target.copy(loading = true, playing = false, error = null)
@@ -290,19 +286,13 @@ class PodcastPlayer(
         if (playing && clock() - lastSaved >= SAVE_EVERY) save()
     }
 
-    private fun publishFrame(next: VideoFrame?) {
-        val old = frame
-        frame = next
-        old?.close()
-    }
-
     fun stop() {
         clearSleep()
         save()
         ticker?.cancel()
         ticker = null
         controller?.stop()
-        publishFrame(null)
+        frames.clear()
         now = null
     }
 
@@ -322,6 +312,7 @@ class PodcastPlayer(
     /** Zonder het venster te sluiten: de speler en zijn mpv losmaken. */
     fun close() {
         stop()
+        frames.clear()
         controller?.close()
         controller = null
         scope.cancel()

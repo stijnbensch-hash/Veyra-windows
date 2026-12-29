@@ -97,7 +97,7 @@ import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.playback.StallSwitchPolicy
 import com.veyra.windows.data.playback.StallTracker
-import com.veyra.windows.playback.mpv.VideoFrame
+import com.veyra.windows.playback.mpv.VideoFrameSink
 import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
@@ -216,7 +216,7 @@ fun PlayerScreen(
 
     var controller by remember { mutableStateOf<MpvController?>(null) }
     var startupError by remember { mutableStateOf<String?>(null) }
-    var frame by remember { mutableStateOf<VideoFrame?>(null) }
+    val frames = remember { VideoFrameSink(scope) }
     var state by remember { mutableStateOf(MpvState()) }
     var prepared by remember { mutableStateOf(false) }
     var segments by remember { mutableStateOf<List<SkipSegment>>(emptyList()) }
@@ -500,13 +500,7 @@ fun PlayerScreen(
     DisposableEffect(Unit) {
         val created = MpvController.create { message -> startupError = message }
         controller = created
-        created?.frameListener = { next ->
-            scope.launch(Dispatchers.Main) {
-                val old = frame
-                frame = next
-                old?.close()
-            }
-        }
+        created?.let { frames.attach(it) }
         onDispose {
             measurementRecorder?.let { recorder ->
                 val before = created?.state?.value
@@ -536,8 +530,7 @@ fun PlayerScreen(
             kronix?.onWatchStopped()
             created?.frameListener = null
             created?.rawFrameListener = null
-            frame?.close()
-            frame = null
+            frames.clear()
             created?.loadedListener = null
             created?.endedListener = null
             created?.errorListener = null
@@ -1018,11 +1011,12 @@ fun PlayerScreen(
                 .onSizeChanged { size -> controller?.setRenderSize(size.width, size.height) },
             contentAlignment = Alignment.Center,
         ) {
+            val currentFrame = frames.frame
             VideoFrameView(
-                frame = frame,
+                frame = currentFrame,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (frame == null && startupError == null && errorText == null) {
+            if (currentFrame == null && startupError == null && errorText == null) {
                 if (settings.introCard && !request.isLive) {
                     // Intro-kaart als laadscherm (Apple: `VeyraPlaybackIntroOverlay`): de regel met
                     // aflevering of jaar, de titel en een voortgangsring tot het eerste beeld er is.
@@ -1067,7 +1061,7 @@ fun PlayerScreen(
                     }
                 }
             }
-            if (state.buffering && frame != null && !state.paused) {
+            if (state.buffering && currentFrame != null && !state.paused) {
                 CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(46.dp))
             }
             if (countdown != null) {
