@@ -165,5 +165,18 @@ fun buildWatchedStatus(
         }
     }
 
+    // Kronix als bron voor het aantal uitgezonden afleveringen (Apple: `KronixWatchedMirror.build`):
+    // Kronix kent alleen hoeveel er nog open staan (`left`), geen totaal. Met het aantal gezien uit
+    // de eigen geschiedenis is het uitgezonden aantal gezien + openstaand, zodat de kijkbalk van
+    // "Verder kijken" ook zonder Trakt de afleveringsvoortgang toont in plaats van de positie in de
+    // lopende aflevering. Trakt's totaal gaat altijd vóór.
+    for ((key, left) in kronix.left) {
+        val id = SHOW_ID.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 } ?: continue
+        if (key in watched || id in episodeCounts) continue
+        val open = left.takeIf { it > 0 } ?: continue
+        val seen = watchedEpisodes[id]?.size ?: continue
+        if (seen > 0) episodeCounts[id] = seen to seen + open
+    }
+
     return WatchedStatusKeys(watched, partial, episodeCounts)
 }
