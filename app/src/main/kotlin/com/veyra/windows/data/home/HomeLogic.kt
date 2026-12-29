@@ -292,15 +292,37 @@ object HomeLogic {
         return days.flatMap { day ->
             day.entries.map { entry ->
                 val reminder = entry.reminder
-                val detail = listOfNotNull(
-                    reminder.episodeCode?.takeIf { it.isNotBlank() },
-                    reminder.episodeName?.takeIf { it.isNotBlank() },
-                ).joinToString(" · ").ifBlank {
-                    if (reminder.isMovie) "Film" else "Nieuwe aflevering"
-                }
+                // Apple's `UpcomingItem.subtitle` (VeyraBentoTrakt.swift): afleveringscode met de
+                // naam, anders alleen de code, en zonder code geen ondertitel. Een film zegt daar
+                // dus niet "Film" en een serie zonder code niet "Nieuwe aflevering".
+                val detail = upcomingDetail(reminder.episodeCode, reminder.episodeName)
                 HomeUpcoming(reminder = reminder, dateLabel = upcomingDateLabel(reminder.date, today), detail = detail)
             }
         }.take(limit.coerceAtLeast(0))
+    }
+
+    /**
+     * De regel onder een titel in "Binnenkort" zoals Apple's `UpcomingItem.subtitle`: "S02E03 · naam"
+     * als de aflevering een eigen naam heeft, anders alleen "S02E03"; zonder code niets. Een
+     * placeholder-titel ("Episode 3" naast "S02E03") telt als geen naam (`isGenericEpisodeTitle`).
+     */
+    fun upcomingDetail(episodeCode: String?, episodeName: String?): String {
+        val code = episodeCode?.trim()?.takeIf { it.isNotEmpty() } ?: return ""
+        val name = episodeName?.trim()?.takeIf { it.isNotEmpty() && !isGenericEpisodeTitle(it, code) }
+        return if (name != null) "$code · $name" else code
+    }
+
+    /** Apple's `isGenericEpisodeTitle`: "Episode 10" / "Aflevering 10" zegt naast "S11E10" niets extra's. */
+    fun isGenericEpisodeTitle(title: String, code: String?): Boolean {
+        val digits = code?.substringAfterLast('E', "")?.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+        // Leidende nullen weg ("S02E03" -> 3), zodat "Episode 3" én "Episode 03" wegvallen.
+        val number = digits?.trimStart('0')?.ifEmpty { "0" }
+        val pattern = if (number != null) {
+            "^(Episode|Aflevering)\\s*0*$number$"
+        } else {
+            "^(Episode|Aflevering)\\s*\\d+$"
+        }
+        return Regex(pattern, RegexOption.IGNORE_CASE).matches(title.trim())
     }
 
     /** De regel onder een titel in "Verder kijken": "Film" of het afleveringsnummer met naam. */

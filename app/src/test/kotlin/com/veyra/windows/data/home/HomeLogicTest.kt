@@ -164,8 +164,15 @@ class HomeLogicTest {
         assertEquals(listOf("vandaag", "morgen", "serie", "zonder"), upcoming.map { it.reminder.titleKey })
         assertEquals("VANDAAG", upcoming[0].dateLabel.uppercase())
         assertEquals("S01E02", upcoming[0].detail)
-        assertEquals("Film", upcoming.last().detail)
-        assertEquals("Nieuwe aflevering", upcoming.first { it.reminder.titleKey == "serie" }.detail)
+        // Apple's `UpcomingItem.subtitle`: een film of serie zonder code heeft geen ondertitel
+        // (niet "Film" of "Nieuwe aflevering"), en een generieke afleveringstitel valt weg.
+        assertEquals("", upcoming.last().detail)
+        assertEquals("", upcoming.first { it.reminder.titleKey == "serie" }.detail)
+        assertEquals("S02E03", HomeLogic.upcomingDetail("S02E03", "Episode 3"))
+        assertEquals("S02E03 · De verrassing", HomeLogic.upcomingDetail("S02E03", "De verrassing"))
+        assertEquals("", HomeLogic.upcomingDetail(null, "De verrassing"))
+        assertTrue(HomeLogic.isGenericEpisodeTitle("Aflevering 03", code = "S01E3"))
+        assertFalse(HomeLogic.isGenericEpisodeTitle("Pilot", code = "S01E1"))
         // Het label bij "morgen" bestaat en de datum staat vóór de onbekende datum.
         assertTrue(upcoming[1].dateLabel.isNotBlank())
         assertEquals("Datum nog onbekend", upcoming.last().dateLabel)
