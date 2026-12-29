@@ -71,6 +71,36 @@ class SportsLogicTest {
     }
 
     @Test
+    fun visibleFixturesKeepsOneLinePerMatchAcrossCompetitions() {
+        val big12 = SportsLeague.byId("college-football-big12")!!
+        val bigTen = SportsLeague.byId("college-football-big-ten")!!
+        val top25 = SportsLeague.byId("college-football-top25")!!
+        val ohio = team("football/college-football:194", "Ohio State")
+        val michigan = team("football/college-football:130", "Michigan")
+        val duplicateA = match("dup", date = 900, league = bel)
+        val duplicateB = match("dup", date = 900, league = nfl)
+        val conferenceFirst = match("conf-1", league = big12, date = 5_000, home = ohio, away = michigan)
+        val conferenceSecond = match("conf-2", league = bigTen, date = 5_000, home = ohio, away = michigan)
+        val rankedCopy = match("ranked", league = top25, date = 5_000, home = ohio, away = michigan)
+        val rankedAlone = match(
+            "ranked-alone",
+            league = top25,
+            date = 7_000,
+            home = team("football/college-football:87", "Notre Dame"),
+            away = team("football/college-football:99", "Navy"),
+        )
+        // De vaste competitievolgorde beslist welke conference de wedstrijd bezit, niet de antwoordvolgorde.
+        val order = mapOf(big12.id to 1, bigTen.id to 0, top25.id to 2)
+        val visible = SportsLogic.visibleFixtures(
+            listOf(duplicateA, duplicateB, conferenceFirst, conferenceSecond, rankedCopy, rankedAlone),
+            order,
+        )
+        assertEquals(listOf("dup", "conf-2", "ranked-alone"), visible.map { it.id })
+        // Zonder de conferences is een Top 25-wedstrijd gewoon zichtbaar.
+        assertEquals(listOf("ranked"), SportsLogic.visibleFixtures(listOf(rankedCopy), order).map { it.id })
+    }
+
+    @Test
     fun visibleAppliesFilterSearchAndOnlyFavorites() {
         val live = match(
             "l",

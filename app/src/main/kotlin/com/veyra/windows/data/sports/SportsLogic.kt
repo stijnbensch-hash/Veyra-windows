@@ -28,6 +28,35 @@ object SportsLogic {
         "${match.date}|${match.home.id}|${match.away.id}"
 
     /**
+     * Eén wedstrijd is één regel, ook als de bron hem twee keer levert (Apple's
+     * `VeyraSportFixtureList.split`, 27 december 2026): hetzelfde id maar één keer, en een duel
+     * tussen twee conferences (of tussen een conference en de Top 25) onder één competitie. Welke
+     * competitie wint hangt af van [leagueOrder], niet van welk antwoord toevallig eerst binnenkwam.
+     * De pagina en de tegel van de andere competitie houden hun eigen wedstrijd via hun eigen
+     * competitieverzoek; hier gaat het om wat "Vandaag", "Binnenkort" en de meldingen tonen.
+     */
+    fun visibleFixtures(
+        matches: List<SportsMatch>,
+        leagueOrder: Map<String, Int> = SportsLeague.all.mapIndexed { index, league -> league.id to index }.toMap(),
+    ): List<SportsMatch> {
+        val list = ArrayList<SportsMatch>(matches.size)
+        val seenIds = HashSet<String>()
+        for (match in matches) if (seenIds.add(match.id)) list += match
+        val owner = HashMap<String, Pair<Int, Int>>()
+        list.forEachIndexed { index, match ->
+            if (match.league.rankedOnly) return@forEachIndexed
+            val key = matchKey(match)
+            val order = leagueOrder[match.league.id] ?: Int.MAX_VALUE
+            val current = owner[key]
+            if (current == null || order < current.second) owner[key] = index to order
+        }
+        return list.filterIndexed { index, match ->
+            val holder = owner[matchKey(match)]
+            if (match.league.rankedOnly) holder == null else holder == null || holder.first == index
+        }
+    }
+
+    /**
      * De rij bovenaan ("Highlights"): live eerst, dan favorieten, dan programma, dan uitslagen;
      * dubbele wedstrijden (conference + Top 25) vallen samen en de conference-competitie wint.
      */

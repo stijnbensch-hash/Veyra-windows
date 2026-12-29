@@ -166,9 +166,13 @@ fun SportsScreen(
         }
     }
 
-    val shownMatches = remember(matches, badges) {
+    // Alle wedstrijden met badges, voor de tegels per competitie; wat "Vandaag", "Binnenkort",
+    // "Jouw teams" en de rijen tonen valt samen tot één regel per wedstrijd (Apple:
+    // `VeyraSportFixtureList.split`, 27 december 2026).
+    val allMatches = remember(matches, badges) {
         if (badges.isEmpty()) matches else SportsLogic.withBadges(matches, badges)
     }
+    val shownMatches = remember(allMatches) { SportsLogic.visibleFixtures(allMatches) }
     val favoriteTeams = storeState.favoriteTeams
     val favoriteIds = remember(favoriteTeams) { favoriteTeams.mapTo(HashSet()) { it.id } }
     val favoriteLeagueNames = remember(enabledLeagues) { enabledLeagues.mapTo(HashSet()) { it.name } }
@@ -366,11 +370,12 @@ fun SportsScreen(
 
                     // "Jouw competities": alle aangezette competities, gesorteerd op live en eerstvolgende.
                     if (enabledLeagues.isNotEmpty()) {
+                        val tileMatches = remember(allMatches) { allMatches.distinctBy { it.id } }
                         val sortedLeagues = enabledLeagues.sortedWith(
                             compareByDescending<SportsLeague> { league ->
-                                shownMatches.count { it.league.id == league.id && it.phase == SportsMatch.Phase.Live }
+                                tileMatches.count { it.league.id == league.id && it.phase == SportsMatch.Phase.Live }
                             }.thenBy { league ->
-                                shownMatches.filter { it.league.id == league.id && it.date > now }
+                                tileMatches.filter { it.league.id == league.id && it.date > now }
                                     .minOfOrNull { it.date } ?: Long.MAX_VALUE
                             },
                         )

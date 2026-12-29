@@ -186,9 +186,8 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
         val results = coroutineScope {
             leagues.map { league -> async { runCatching { client.scoreboard(league, now) }.getOrNull() } }.awaitAll()
         }
-        val matches = results.filterNotNull().flatten()
+        val matches = SportsLogic.visibleFixtures(results.filterNotNull().flatten())
             .filter { it.home.id in favoriteIds || it.away.id in favoriteIds }
-            .distinctBy { it.id }
         var latest: GoalAlertDetector.Draft? = null
         for (match in matches) {
             if (startAlerts) {
