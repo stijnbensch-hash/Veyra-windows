@@ -72,17 +72,87 @@ object SportChannelMatcher {
         "talk", "show", "magazine", "voorbeschouwing", "nabeschouwing",
     )
 
-    private val ALIASES: Map<String, List<String>> = mapOf(
-        "manchester united" to listOf("man utd", "man united", "manchester utd"),
-        "manchester city" to listOf("man city"),
-        "tottenham hotspur" to listOf("spurs", "tottenham"),
-        "wolverhampton wanderers" to listOf("wolves", "wolverhampton"),
-        "paris saint germain" to listOf("psg", "paris sg"),
-        "bayern munchen" to listOf("bayern", "bayern munich"),
-        "borussia dortmund" to listOf("dortmund", "bvb"),
-        "internazionale" to listOf("inter", "inter milan"),
-        "juventus" to listOf("juve"),
+    /**
+     * Vaste schrijfwijzen per ploeg (Apple: `teamAliasGroups`). Alleen echt gangbare namen: een
+     * alias die ook een andere ploeg kan zijn ("Madrid", "Milaan") staat er niet in, want die zou
+     * de verkeerde wedstrijd als zeker aanmerken en dat is de duurste fout van deze matcher.
+     */
+    private val TEAM_ALIAS_GROUPS: List<Pair<List<String>, List<String>>> = listOf(
+        listOf("manchester united") to listOf("man utd", "man united", "manchester utd"),
+        listOf("manchester city") to listOf("man city"),
+        listOf("tottenham hotspur", "tottenham") to listOf("spurs"),
+        listOf("wolverhampton wanderers", "wolverhampton") to listOf("wolves"),
+        listOf("newcastle united") to listOf("newcastle"),
+        listOf("brighton hove albion", "brighton") to listOf("brighton"),
+        listOf("paris saint germain") to listOf("psg"),
+        listOf("bayern munchen", "bayern munich") to listOf("bayern"),
+        listOf("borussia dortmund") to listOf("dortmund", "bvb"),
+        listOf("internazionale", "inter milan") to listOf("inter"),
+        listOf("juventus") to listOf("juve"),
+        listOf("ajax") to listOf("afc ajax"),
+        listOf("psv") to listOf("psv eindhoven"),
+        listOf("feyenoord") to listOf("feyenoord rotterdam"),
+        listOf("club brugge") to listOf("brugge"),
+        listOf("anderlecht") to listOf("rsc anderlecht"),
+        listOf("atletico madrid") to listOf("atletico"),
+        listOf("barcelona") to listOf("barca"),
+        listOf("liverpool") to listOf("lfc"),
+        listOf("arsenal") to listOf("gunners"),
+        listOf("chelsea") to listOf("cfc"),
+        listOf("los angeles lakers", "la lakers") to listOf("lakers"),
+        listOf("boston celtics") to listOf("celtics"),
+        listOf("new york yankees") to listOf("yankees"),
+        listOf("kansas city chiefs") to listOf("chiefs", "kc chiefs"),
+        listOf("san francisco 49ers") to listOf("49ers"),
     )
+
+    private val QUALIFIER_GROUPS: Map<String, String> = mapOf(
+        "women" to "women", "womens" to "women", "vrouwen" to "women", "dames" to "women",
+        "ladies" to "women", "feminin" to "women", "feminine" to "women", "damen" to "women",
+        "youth" to "youth", "jeugd" to "youth", "junioren" to "youth", "jong" to "youth",
+        "primavera" to "youth", "beloften" to "reserve",
+        "reserve" to "reserve", "reserves" to "reserve", "reserven" to "reserve",
+    )
+
+    private fun aliasesFor(team: String): List<String> {
+        val name = normalize(team)
+        if (name.isEmpty()) return emptyList()
+        val out = mutableListOf<String>()
+        for ((canonical, aliases) in TEAM_ALIAS_GROUPS) {
+            if (canonical.any { name == it || name.contains(it) }) {
+                for (alias in aliases) {
+                    if (alias != name && alias !in out) out += alias
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * Een wedstrijd van vrouwen, jeugd of reserves is een andere wedstrijd dan die van het eerste
+     * elftal, ook als de ploegnaam hetzelfde is. Een gids die de klasse weglaat mag; een gids die
+     * "Ajax Vrouwen" noemt bij een wedstrijd van het eerste elftal is zeker de verkeerde uitzending.
+     */
+    fun qualifiers(text: String): Set<String> {
+        val found = mutableSetOf<String>()
+        val words = normalize(text).split(' ').filter { it.isNotEmpty() }
+        for ((index, word) in words.withIndex()) {
+            QUALIFIER_GROUPS[word]?.let { found += it }
+            if (word.length == 3 && word.startsWith("u") && word.substring(1).toIntOrNull()?.let { it <= 23 } == true) {
+                found += "youth"
+            }
+            if (word == "onder" && index + 1 < words.size && words[index + 1].toIntOrNull()?.let { it <= 23 } == true) {
+                found += "youth"
+            }
+        }
+        return found
+    }
+
+    fun qualifierConflicts(fixture: String, candidate: String): Boolean {
+        val wanted = qualifiers(fixture)
+        val offered = qualifiers(candidate)
+        return !offered.all { it in wanted }
+    }
 
     fun normalize(text: String): String {
         val folded = Normalizer.normalize(text, Normalizer.Form.NFD)
@@ -95,7 +165,9 @@ object SportChannelMatcher {
         val name = normalize(team.name)
         if (name.isEmpty()) return 0
         if (" $name " in haystack) return 2
-        for (alias in ALIASES[name].orEmpty()) {
+        // Ook de namen waaronder een ploeg in een gids voorkomt: "Man Utd" voor Manchester United,
+        // "Spurs" voor Tottenham, "PSG" voor Paris Saint-Germain. Een alias telt als volledige naam.
+        for (alias in aliasesFor(team.name)) {
             if (" $alias " in haystack) return 2
         }
         val words = name.split(' ').filter { it.length >= 4 && it !in STOPWORDS }
@@ -134,6 +206,7 @@ object SportChannelMatcher {
         val windowStart = match.date - 45 * 60_000L
         val windowEnd = match.date + 5 * 60 * 60_000L
         val sportProfileCache = HashMap<String, Boolean>()
+        val fixtureText = listOf(match.home.name, match.away.name, match.league.name).joinToString(" ")
 
         for (channel in channels) {
             if (isTimeshift(channel)) {
@@ -173,6 +246,11 @@ object SportChannelMatcher {
 
             // 1. De gids noemt beide ploegen (titel, ondertitel of beschrijving).
             for (programme in candidates) {
+                // Een vrouwen-, jeugd- of reserveteam in de gids past niet bij een wedstrijd van
+                // het eerste elftal, ook al staat dezelfde ploegnaam erin.
+                if (qualifierConflicts(fixtureText, listOf(programme.title, programme.subtitle).joinToString(" "))) {
+                    continue
+                }
                 val haystack = " " + normalize(listOf(programme.title, programme.subtitle, programme.summary).joinToString(" ")) + " "
                 val home = hit(match.home, haystack)
                 val away = hit(match.away, haystack)
@@ -196,6 +274,7 @@ object SportChannelMatcher {
 
             // 3. De zendernaam zelf noemt beide ploegen ("NFL: Broncos at Cardinals").
             val channelHaystack = " " + normalize(channel.name) + " "
+            if (qualifierConflicts(fixtureText, channel.name)) continue
             val channelHome = hit(match.home, channelHaystack)
             val channelAway = hit(match.away, channelHaystack)
             if (channelHome > 0 && channelAway > 0) {
