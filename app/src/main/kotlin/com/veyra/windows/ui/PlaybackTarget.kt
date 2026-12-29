@@ -25,6 +25,8 @@ data class PlaybackTarget(
     val originalLanguage: String? = null,
     /** De genreslugs van de titel, voor het dagdeel-profiel in de kijkgeschiedenis. */
     val genres: List<String> = emptyList(),
+    /** De beschrijving van de titel, voor de sfeerwoorden in de smaakrij. */
+    val overview: String = "",
 ) {
     /**
      * De regel onder "Selecteer bron" (Apple: `SourceSelectionView.mediaDescription`): het soort bron
@@ -50,6 +52,7 @@ data class PlaybackTarget(
             query = item.toTitleQuery(),
             originalLanguage = item.originalLanguage,
             genres = TasteRailRule.genreSlugs(item).distinct(),
+            overview = item.overview,
         )
 
         /** Een kaart uit "Verder kijken": opnieuw de bronzoeker in voor dezelfde film of aflevering. */
@@ -70,6 +73,7 @@ data class PlaybackTarget(
                 imdbId = entry.imdbId,
             ),
             genres = entry.genres,
+            overview = entry.overview,
         )
 
         fun libraryMovie(item: LibraryItem): PlaybackTarget = PlaybackTarget(
@@ -148,6 +152,7 @@ data class PlaybackTarget(
                 libraryItem = episode,
                 originalLanguage = catalog.originalLanguage,
                 genres = TasteRailRule.genreSlugs(catalog).distinct(),
+                overview = catalog.overview,
             )
         }
     }

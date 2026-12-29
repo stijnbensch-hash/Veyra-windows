@@ -707,6 +707,12 @@ fun HomeScreen(
             val tasteAversion = GenreAversion.fromSignals(tasteSignals)
             // Zonder eigen geschiedenis (koud startscherm) blijven de gewone lijsten de bron, zoals voorheen.
             val tasteSeeds = signalSeeds.ifEmpty { seeds }
+            // De sfeerwoorden van de zaadjes van de smaakrij (Apple's `textTokens(for: seeds)`).
+            val tasteSeedKeys = tasteSeeds.map { it.contentId }.toSet()
+            val tasteSeedTokens = tasteSignals
+                .filter { it.key in tasteSeedKeys }
+                .flatMap { it.tokens }
+                .toSet()
             val tasteGraph = TasteGraph.expansion(
                 coWatch.edges,
                 tasteSeeds.mapNotNull { seed ->
@@ -882,6 +888,7 @@ fun HomeScreen(
                         excluding = tasteExcluded,
                         preferredLanguage = tasteLanguage,
                         aversion = tasteAversion,
+                        seedTokens = tasteSeedTokens,
                     )
                 } else {
                     emptyList()

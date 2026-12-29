@@ -52,6 +52,8 @@ data class WatchProgressEntry(
     val isUpNext: Boolean = false,
     /** De genreslugs van de titel, om "Verder kijken" zonder nieuwe catalogusvraag verder te spelen. */
     val genres: List<String> = emptyList(),
+    /** De beschrijving van de titel, voor de sfeerwoorden in de smaakrij. */
+    val overview: String = "",
 ) {
     val isEpisode: Boolean get() = kind == "episode" || (season != null && episode != null)
 
@@ -191,6 +193,7 @@ class WatchProgressStore(
             finished = finished,
             finishedAt = if (finished) existing?.finishedAt ?: stamp else null,
             genres = request.genres.ifEmpty { existing?.genres.orEmpty() },
+            overview = request.overview.ifEmpty { existing?.overview.orEmpty() },
         )
         upsert(entry)
     }
@@ -220,6 +223,7 @@ class WatchProgressStore(
                 finished = true,
                 finishedAt = stamp,
                 genres = request.genres.ifEmpty { entry(request.contentId)?.genres.orEmpty() },
+                overview = request.overview.ifEmpty { entry(request.contentId)?.overview.orEmpty() },
             ),
         )
     }

@@ -26,6 +26,8 @@ data class TasteSignal(
     val abandoned: Boolean = false,
     /** De genreslugs van de titel, voor de rem op genres waar je vaak mee stopt (Apple: `cachedGenres`). */
     val genres: List<String> = emptyList(),
+    /** De sfeerwoorden uit de beschrijving van de titel (Apple: `VeyraTextMatch.tokens`). */
+    val tokens: List<String> = emptyList(),
 )
 
 object TasteSignals {
@@ -41,6 +43,7 @@ object TasteSignals {
         val durationSeconds: Double,
         val startedAt: Long,
         val genres: List<String>,
+        val overview: String,
     )
 
     /** Een kijkbeurt die nooit echt begon: niet voltooid, onder tien minuten en onder 15%. */
@@ -82,6 +85,7 @@ object TasteSignals {
                     durationSeconds = event.durationSeconds.coerceAtLeast(0.0),
                     startedAt = event.startedAt,
                     genres = event.genres,
+                    overview = event.overview,
                 )
             }
             var weight = 0.0
@@ -89,6 +93,7 @@ object TasteSignals {
             var last = Long.MIN_VALUE
             var title = ""
             var genres: List<String> = emptyList()
+            var overview = ""
             val abandoned = list.all { isAbandoned(it) }
             for (summary in list) {
                 val ageDays = max(0.0, (now - summary.startedAt) / DAY_MS)
@@ -100,8 +105,10 @@ object TasteSignals {
                     last = summary.startedAt
                     title = summary.title
                     if (summary.genres.isNotEmpty()) genres = summary.genres
+                    if (summary.overview.isNotBlank()) overview = summary.overview
                 }
                 if (genres.isEmpty() && summary.genres.isNotEmpty()) genres = summary.genres
+                if (overview.isBlank() && summary.overview.isNotBlank()) overview = summary.overview
             }
             val repeats = 1.0 + 0.5 * (min(max(plays, 1), 6) - 1)
             val tmdbId = tmdbId(key)
@@ -116,6 +123,7 @@ object TasteSignals {
                     lastWatchedAt = last,
                     abandoned = abandoned,
                     genres = genres,
+                    tokens = TasteTextMatch.tokens(overview),
                 ),
             )
         }

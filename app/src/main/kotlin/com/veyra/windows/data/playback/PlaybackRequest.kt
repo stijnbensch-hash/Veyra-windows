@@ -49,6 +49,8 @@ data class PlaybackRequest(
     val alternatives: List<PlayableSource> = emptyList(),
     /** De genreslugs van de titel, voor het dagdeel-profiel in de kijkgeschiedenis. */
     val genres: List<String> = emptyList(),
+    /** De beschrijving van de titel, voor de sfeerwoorden in de smaakrij (Apple: `VeyraTextMatch`). */
+    val overview: String = "",
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 

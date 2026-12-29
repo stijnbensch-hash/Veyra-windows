@@ -44,6 +44,8 @@ data class WatchEvent(
     val syncedToKronix: Boolean = false,
     /** De genreslugs van de titel, voor het dagdeel-profiel (Apple's `VeyraTasteExample.genres`). */
     val genres: List<String> = emptyList(),
+    /** De beschrijving van de titel, voor de sfeerwoorden van de smaakrij (Apple: `VeyraTextMatch`). */
+    val overview: String = "",
 ) {
     companion object {
         const val SOURCE_LOCAL = "local"
@@ -117,6 +119,7 @@ class WatchHistoryStore(
                 episode = request.episode,
                 startedAt = startedAt,
                 genres = request.genres,
+                overview = request.overview,
             ),
         )
         while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)
