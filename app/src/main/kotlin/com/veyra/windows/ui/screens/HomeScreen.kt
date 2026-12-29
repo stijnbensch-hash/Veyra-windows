@@ -1,6 +1,7 @@
 package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.iptv.IptvPlayback
+import com.veyra.windows.data.poster.PosterEnrichmentStore
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -2641,75 +2645,105 @@ private fun HeroSlide(
                     ),
                 ),
         )
+        // Apple's `cinematicContent` (27 december 2026): geen losse "Bekijken"-link op de Mac (de hele hero
+        // is aan te klikken) maar de gegevensregel met leeftijdsgrens, daaronder de cijferrij, drie regels
+        // omschrijving op vaste hoogte en het clearlogo onderin. De kolom is 66% van de breedte (320–760).
+        val density = LocalDensity.current
+        val heroShadow = remember(density) {
+            Shadow(
+                color = Color.Black.copy(alpha = 0.45f),
+                offset = Offset(0f, with(density) { 2.dp.toPx() }),
+                blurRadius = with(density) { 8.dp.toPx() },
+            )
+        }
+        val shadowStyle = remember(heroShadow) { TextStyle(shadow = heroShadow) }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 // Apple's `heroTextBottom`: 12 op de Mac, zodat het logo vlak boven de eerste rij staat.
-                .padding(start = HomePagePadding, end = 120.dp, bottom = 12.dp)
-                .widthIn(max = 520.dp),
+                .padding(start = HomePagePadding, end = HomePagePadding, bottom = 12.dp)
+                .widthIn(max = 760.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .padding(bottom = 8.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onOpen,
-                    ),
-            ) {
-                Text(
-                    text = "Bekijken",
-                    color = VeyraColors.cyan,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "›",
-                    color = VeyraColors.cyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            if (scores != null || item.rating != null) {
-                MetadataRatingsRow(scores = scores, fallbackTmdbRating = item.rating, maxItems = 5)
-            }
             val kind = if (item.kind == MediaKind.Movie) "Film" else "Serie"
             val year = item.year
             val genre = spot.genre.takeIf { it.isNotBlank() }
-            Text(
-                text = buildAnnotatedString {
-                    // Apple's `metaLine` + `accented`: jaar en "Film"/"Serie" in Veyra-cyaan, tussen
-                    // het jaar en het genre drie spaties in plaats van de punt.
-                    val parts = listOfNotNull(year, genre, kind)
-                    parts.forEachIndexed { i, part ->
-                        if (i > 0) {
-                            val previousWasYearOnly = i == 1 && year != null
-                            append(if (previousWasYearOnly) "   " else " · ")
-                        }
-                        val accent = part == year || part == kind
-                        withStyle(SpanStyle(color = if (accent) VeyraColors.cyan else Color.White.copy(alpha = 0.85f))) {
-                            append(part)
+            LaunchedEffect(item.kind, item.id) {
+                if (item.id > 0) PosterEnrichmentStore.loadCertification(item)
+            }
+            val certification = PosterEnrichmentStore.certification(item.kind, item.id)
+            // Apple's gegevensblok: de regel jaar + zes spaties + genre + leeftijdsgrens + "Film"/"Serie"
+            // (jaar en soort in cyaan), daaronder de cijferrij. Vaste minimumhoogte (14 × 2,8 = 39) zodat
+            // de rest van het blok niet verspringt zolang de scores onderweg zijn.
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.heightIn(min = 39.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(19.6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = buildAnnotatedString {
+                                // `accented([jaar, genre], accents: [jaar], separator: "      ")`: na het
+                                // jaar drie spaties in plaats van de punt.
+                                listOfNotNull(year, genre).forEachIndexed { i, part ->
+                                    if (i > 0) append(if (i == 1 && year != null) "   " else "      ")
+                                    val accent = i == 0 && year != null
+                                    withStyle(SpanStyle(color = if (accent) VeyraColors.cyan else Color.White.copy(alpha = 0.88f))) {
+                                        append(part)
+                                    }
+                                }
+                            },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = shadowStyle,
+                        )
+                        if (!certification.isNullOrEmpty()) {
+                            Text(
+                                text = certification,
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
+                                    .padding(horizontal = 8.dp, vertical = 1.dp),
+                                style = shadowStyle,
+                            )
                         }
                     }
-                },
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (item.overview.isNotBlank()) {
-                Text(
-                    text = item.overview,
-                    color = Color.White.copy(alpha = 0.80f),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    Text(
+                        text = kind,
+                        color = VeyraColors.cyan,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        style = shadowStyle,
+                    )
+                }
+                if (scores != null || item.rating != null) {
+                    MetadataRatingsRow(scores = scores, fallbackTmdbRating = item.rating, maxItems = 6)
+                }
             }
+            // Apple's omschrijving: 14 punten, wit 0,9, hooguit drie regels, hooguit 476 breed en met
+            // vaste hoogte voor drie regels (`reservesSpace`).
+            Text(
+                text = item.overview,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                style = shadowStyle,
+                modifier = Modifier.widthIn(max = 476.dp).heightIn(min = 60.dp),
+            )
             // Het clearlogo zoals Apple's hero (`cinematicLogo`): een vast vak van 440×110 met het
             // logo onderin. Zonder logo (of zolang het nog niet binnen is) staat de titel er als
             // terugval; het logo wordt hier zelf ook opgezocht, zodat de hero het altijd krijgt.
@@ -2737,6 +2771,7 @@ private fun HeroSlide(
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    style = shadowStyle,
                 )
             }
         }

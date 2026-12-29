@@ -218,9 +218,12 @@ object PosterEnrichmentStore {
         }
     }
 
-    private fun loadCertificationIfNeeded(item: CatalogItem) {
+    /** Voor de hero: Apple haalt de leeftijdsgrens daar op los van de posterschakelaar. */
+    fun loadCertification(item: CatalogItem) = loadCertificationIfNeeded(item, force = true)
+
+    private fun loadCertificationIfNeeded(item: CatalogItem, force: Boolean = false) {
         val client = client ?: return
-        if (!client.hasToken || item.id <= 0 || !showAgeRating) return
+        if (!client.hasToken || item.id <= 0 || (!force && !showAgeRating)) return
         val key = if (item.kind == MediaKind.Movie) "movie:${item.id}" else "tv:${item.id}"
         if (certifications.containsKey(key) || !certificationInFlight.add(key)) return
         scope.launch {
