@@ -2,11 +2,13 @@ package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,11 +18,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyRowItems
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
@@ -38,9 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.SearchPerson
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -51,7 +60,9 @@ import com.veyra.windows.data.search.SearchLogic
 import com.veyra.windows.data.search.SearchRanking
 import com.veyra.windows.data.search.SearchTypo
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
@@ -78,6 +89,10 @@ private sealed interface SearchLoad {
         val query: String = "",
         /** De verbeterde schrijfwijze als de tikfout hersteld is (Apple's `correctedQuery`). */
         val correctedQuery: String? = null,
+        /** Acteurs en makers uit dezelfde zoekronde (Apple's `VeyraSearchService`). */
+        val people: List<SearchPerson> = emptyList(),
+        /** De zoekopdracht gaat over iemand ("tom hanks"): dan staat de persoon boven de titels. */
+        val isAboutPerson: Boolean = false,
     ) : SearchLoad
 
     data class Failed(val message: String) : SearchLoad
@@ -98,6 +113,8 @@ fun SearchScreen(
     privacy: PrivacyGate? = null,
     history: SearchHistoryStore? = null,
     watchedKeys: Set<String> = emptySet(),
+    /** Een persoon uit de mensenrij openen (Apple: `VeyraSearchService`, personen in de resultaten). */
+    onOpenPerson: (Int, String) -> Unit = { _, _ -> },
 ) {
     var query by remember { mutableStateOf("") }
     var state by remember(client) { mutableStateOf<SearchLoad>(SearchLoad.Idle) }
@@ -121,6 +138,8 @@ fun SearchScreen(
                 result.page,
                 result.totalPages,
                 query = trimmed,
+                people = result.people,
+                isAboutPerson = result.isAboutPerson,
             )
             // Apple's `VeyraSearchService` + `VeyraSearchTypo`: een tikfout geeft bij TMDB niets of
             // een handvol titels waar je woorden niet in staan. Zoek dan de varianten en verbeter.
@@ -143,6 +162,8 @@ fun SearchScreen(
                                 totalPages = found.totalPages,
                                 query = better,
                                 correctedQuery = better,
+                                people = found.people,
+                                isAboutPerson = found.isAboutPerson,
                             )
                         }
                     }
@@ -159,9 +180,12 @@ fun SearchScreen(
     // Zoals Apple's VeyraSearchHistory: pas onthouden als de zoekopdracht even stilstaat en resultaten gaf.
     LaunchedEffect(state, trimmed) {
         val current = state as? SearchLoad.Ready ?: return@LaunchedEffect
-        if (current.items.isNotEmpty() && trimmed.length >= SearchLogic.HISTORY_MIN_LENGTH && history != null) {
+        if ((current.items.isNotEmpty() || current.people.isNotEmpty()) &&
+            trimmed.length >= SearchLogic.HISTORY_MIN_LENGTH && history != null
+        ) {
             delay(1500)
-            recent = history.record(trimmed)
+            // Bij een tikfout de juiste schrijfwijze bewaren: die wil je de volgende keer aantikken.
+            recent = history.record(current.correctedQuery ?: trimmed)
         }
     }
 
@@ -182,6 +206,7 @@ fun SearchScreen(
                         page = next.page,
                         totalPages = next.totalPages,
                         loadingMore = false,
+                        people = (latest.people + next.people).distinctBy { it.id },
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -253,7 +278,8 @@ fun SearchScreen(
             )
             is SearchLoad.Ready -> {
                 val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
-                if (visible.isEmpty()) {
+                val people = current.people
+                if (visible.isEmpty() && people.isEmpty()) {
                     Text(
                         text = "Geen resultaten voor “$trimmed”.",
                         color = VeyraColors.secondary,
@@ -263,56 +289,156 @@ fun SearchScreen(
                     // Apple's `correctedQuery`: laat zien waarop echt gezocht is.
                     if (current.correctedQuery != null) {
                         Text(
-                            text = "Gezocht op “${current.correctedQuery}”.",
+                            text = "Resultaten voor “${current.correctedQuery}”.",
                             color = VeyraColors.secondary,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
-                    val movieCount = SearchLogic.movieCount(visible)
-                    val seriesCount = SearchLogic.seriesCount(visible)
-                    val selectedKind = SearchKind.resolved(kind, movieCount, seriesCount)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SearchKind.entries.forEach { entry ->
-                            val count = if (entry == SearchKind.Films) movieCount else seriesCount
-                            VeyraChip(
-                                text = entry.title(count),
-                                selected = selectedKind == entry,
-                                enabled = count > 0,
-                                onClick = { kind = entry },
-                            )
-                        }
+                    // Apple's `showsPeopleFirst`: een getypte naam ("tom hanks") hoort bij de persoon te
+                    // beginnen, en zonder titels is de persoon het hele antwoord; anders staan de
+                    // acteurs en makers onder de titels.
+                    val showsPeopleFirst = current.isAboutPerson || visible.isEmpty()
+                    if (showsPeopleFirst && people.isNotEmpty()) {
+                        SearchPeopleSection(people, onOpenPerson)
+                        Spacer(Modifier.height(16.dp))
                     }
-                    Spacer(Modifier.height(24.dp))
-                    val shown = SearchLogic.forKind(visible, selectedKind)
-                    LazyVerticalGrid(
-                        // Apple's VeyraPosterMetrics (regulier: 192, kolomafstand 26, rijafstand 22).
-                        columns = GridCells.Adaptive(minSize = 192.dp),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(26.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp),
-                    ) {
-                        items(items = shown, key = { it.key }) { item ->
-                            PosterCard(
-                                item = item,
-                                onClick = { onOpenItem(item) },
-                                streamAvailable = ShelfSourceIndex.hasSource(item),
-                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                                watched = item.watchedState(watchedKeys),
-                            )
-                        }
-                        if (current.page < current.totalPages) {
-                            item(key = "load-more", span = { GridItemSpan(maxLineSpan) }) {
-                                LaunchedEffect(current.page) { loadMore() }
-                                Spacer(Modifier.height(8.dp))
+                    if (visible.isNotEmpty()) {
+                        val movieCount = SearchLogic.movieCount(visible)
+                        val seriesCount = SearchLogic.seriesCount(visible)
+                        val selectedKind = SearchKind.resolved(kind, movieCount, seriesCount)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SearchKind.entries.forEach { entry ->
+                                val count = if (entry == SearchKind.Films) movieCount else seriesCount
+                                VeyraChip(
+                                    text = entry.title(count),
+                                    selected = selectedKind == entry,
+                                    enabled = count > 0,
+                                    onClick = { kind = entry },
+                                )
                             }
                         }
+                        Spacer(Modifier.height(24.dp))
+                        val shown = SearchLogic.forKind(visible, selectedKind)
+                        LazyVerticalGrid(
+                            // Apple's VeyraPosterMetrics (regulier: 192, kolomafstand 26, rijafstand 22).
+                            columns = GridCells.Adaptive(minSize = 192.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(26.dp),
+                            verticalArrangement = Arrangement.spacedBy(22.dp),
+                        ) {
+                            items(items = shown, key = { it.key }) { item ->
+                                PosterCard(
+                                    item = item,
+                                    onClick = { onOpenItem(item) },
+                                    streamAvailable = ShelfSourceIndex.hasSource(item),
+                                    genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                    watched = item.watchedState(watchedKeys),
+                                )
+                            }
+                            if (current.page < current.totalPages) {
+                                item(key = "load-more", span = { GridItemSpan(maxLineSpan) }) {
+                                    LaunchedEffect(current.page) { loadMore() }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Geen films of series voor “$trimmed”.",
+                            color = VeyraColors.secondary,
+                            fontSize = 14.sp,
+                        )
                     }
+                    if (!showsPeopleFirst && people.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        SearchPeopleSection(people, onOpenPerson)
+                        Spacer(Modifier.height(16.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * De rij acteurs en makers (Apple's `VeyraSearchPeopleSection`, 26 december 2026): portret van
+ * 96 breed (4:5) in een kader van 124 met 12 tussenruimte, de naam eronder en waar je hem of
+ * haar van kent ("Forrest Gump, Cast Away"). Een tik opent de persoonspagina.
+ */
+@Composable
+private fun SearchPeopleSection(
+    people: List<SearchPerson>,
+    onOpenPerson: (Int, String) -> Unit,
+) {
+    VeyraSectionTitle("Acteurs en makers")
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        lazyRowItems(items = people, key = { "person:${it.id}" }) { person ->
+            val interaction = remember { MutableInteractionSource() }
+            val hovered by interaction.collectIsHoveredAsState()
+            val shape = RoundedCornerShape(14.dp)
+            Column(
+                modifier = Modifier
+                    .width(124.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .hoverable(interaction)
+                    .clickable(interactionSource = interaction, indication = null) {
+                        onOpenPerson(person.id, person.name)
+                    }
+                    .padding(bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 96.dp, height = 120.dp)
+                        .clip(shape)
+                        .background(VeyraColors.surface)
+                        .border(
+                            width = if (hovered) 2.dp else 1.5.dp,
+                            brush = if (hovered) VeyraFrame.active else VeyraFrame.resting,
+                            shape = shape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = person.name.take(1).uppercase(),
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (person.profileUrl != null) {
+                        RemoteImage(
+                            url = person.profileUrl,
+                            contentDescription = person.name,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+                Text(
+                    text = person.name,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                if (person.knownFor.isNotBlank()) {
+                    Text(
+                        text = person.knownFor,
+                        color = VeyraColors.secondary,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }

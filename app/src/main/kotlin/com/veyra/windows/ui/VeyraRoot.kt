@@ -1570,6 +1570,7 @@ fun VeyraRoot(
                                     privacy = privacyGate,
                                     history = searchHistoryStore,
                                     watchedKeys = watchedStatusKeys,
+                                    onOpenPerson = { id, name -> openPerson = id to name },
                                 )
                                 VeyraDestination.Live -> LiveTvScreen(
                                     store = iptvStore,

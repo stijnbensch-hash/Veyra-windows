@@ -10,6 +10,8 @@ import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
 import com.veyra.windows.data.personal.NowRegionalRule
 import com.veyra.windows.data.poster.PosterEnrichmentRules
+import com.veyra.windows.data.search.SearchPeople
+import com.veyra.windows.data.search.SearchRanking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,6 +39,10 @@ data class CatalogPageResult(
     val items: List<CatalogItem>,
     val page: Int,
     val totalPages: Int,
+    /** Acteurs en makers uit dezelfde `search/multi`-ronde (Apple's `VeyraSearchService` mensenrij). */
+    val people: List<SearchPerson> = emptyList(),
+    /** De zoekopdracht gaat over iemand ("tom hanks"): dan staat de persoon boven de titels. */
+    val isAboutPerson: Boolean = false,
 ) {
     val hasMore: Boolean get() = page < totalPages
 }
@@ -265,6 +271,16 @@ private data class TmdbItemDto(
     val runtime: Int? = null,
     val genres: List<TmdbGenreDto> = emptyList(),
     val original_language: String? = null,
+    val profile_path: String? = null,
+    val known_for_department: String? = null,
+    val adult: Boolean? = null,
+    val known_for: List<TmdbKnownForDto> = emptyList(),
+)
+
+@Serializable
+private data class TmdbKnownForDto(
+    val title: String? = null,
+    val name: String? = null,
 )
 
 @Serializable
@@ -344,6 +360,15 @@ private data class TmdbLogoDto(
 
 @Serializable
 private data class TmdbPersonDto(val id: Int = 0, val name: String? = null)
+
+/** Eén acteur of maker in de zoekresultaten (Apple's `VeyraSearchPerson`): naam, portret en waar je hem van kent. */
+data class SearchPerson(
+    val id: Int,
+    val name: String,
+    val profileUrl: String?,
+    /** Waar je hem of haar van kent: "Forrest Gump, Cast Away". */
+    val knownFor: String = "",
+)
 
 @Serializable
 private data class TmdbPersonSearchDto(val results: List<TmdbPersonDto> = emptyList())
@@ -866,10 +891,38 @@ class TmdbClient(
             mapOf("query" to text, "include_adult" to "false", "page" to page.toString()),
         )
         val dto = json.decodeFromString<TmdbPage<TmdbItemDto>>(body)
+        val plan = SearchRanking.plan(text)
+        val parsed = dto.results.mapNotNull { raw -> raw.toItem()?.let { raw to it } }
+        // Apple's `VeyraSearchService.people`: een persoon is alleen het onderwerp als de bekendste
+        // passende persoon populairder is dan de bekendste passende titel ("tom hanks" wel,
+        // "matrix" niet, ook al heet er iemand zo).
+        val bestTitlePopularity = parsed
+            .filter { (_, catalog) ->
+                SearchRanking.tier(
+                    SearchRanking.Candidate(position = 0, title = catalog.title, originalTitle = catalog.originalTitle),
+                    plan,
+                ) < 4
+            }
+            .maxOfOrNull { (raw, _) -> raw.popularity ?: 0.0 } ?: 0.0
+        val personCandidates = dto.results
+            .filter { it.media_type == "person" && it.id > 0 && it.adult != true && it.profile_path != null }
+            .mapNotNull { item ->
+                val name = item.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                SearchPeople.PersonCandidate(
+                    id = item.id,
+                    name = name,
+                    popularity = item.popularity ?: 0.0,
+                    profileUrl = TmdbImages.url(item.profile_path, 185),
+                    knownForTitles = item.known_for.mapNotNull { it.title ?: it.name }.filter { it.isNotBlank() },
+                )
+            }
+        val selection = SearchPeople.select(personCandidates, plan, bestTitlePopularity)
         return CatalogPageResult(
-            items = dto.results.mapNotNull { it.toItem() },
+            items = parsed.map { it.second },
             page = dto.page.takeIf { it > 0 } ?: page,
             totalPages = dto.total_pages.takeIf { it > 0 } ?: page,
+            people = selection.people,
+            isAboutPerson = selection.isAboutPerson,
         )
     }
 
