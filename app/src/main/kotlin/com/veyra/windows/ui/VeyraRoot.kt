@@ -1169,6 +1169,14 @@ fun VeyraRoot(
                                     onOpenSimilar = { item -> cardSimilarLoading = item },
                                     onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                     onPersonalChange = personalChanged,
+                                    // "Verwijderen van kijklijst" in het kaartmenu van de rij Kijklijst
+                                    // (Apple: `VeyraHomeWatchlistSection`): lokaal weg, en mee met Kronix en Trakt.
+                                    onRemoveFromWatchlist = { item ->
+                                        watchlistStore.remove(item)
+                                        if (kronixController.linked) kronixController.onWatchlist(item, false)
+                                        rootScope.launch { traktController.mirrorWatchlist(item, false) }
+                                        personalChanged()
+                                    },
                                     chosenIptvSeriesCategories = settings.chosenIptvSeriesCategories,
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,

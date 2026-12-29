@@ -468,6 +468,12 @@ fun HomeScreen(
     onOpenArtwork: ((CatalogItem) -> Unit)? = null,
     /** Na een menuactie op een kaart (verbergen, herinnering, volgen): herlaadt de persoonlijke lijsten. */
     onPersonalChange: () -> Unit = {},
+    /**
+     * "Verwijderen van kijklijst" in het kaartmenu van de rij Kijklijst (Apple:
+     * `VeyraHomeWatchlistSection`). Haalt de titel van de kijklijst en uit Kronix' lijst, en
+     * meldt hem af bij Trakt als dat gekoppeld is. `null` laat de knop weg.
+     */
+    onRemoveFromWatchlist: ((CatalogItem) -> Unit)? = null,
     /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
     chosenIptvSeriesCategories: List<String> = emptyList(),
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
@@ -1315,6 +1321,7 @@ fun HomeScreen(
                 }
             },
             watchlistStore = watchlist,
+            onRemoveFromWatchlist = onRemoveFromWatchlist,
         )
     }
 }
@@ -1345,6 +1352,7 @@ private fun HomeContent(
     onOpenSimilar: ((CatalogItem) -> Unit)? = null,
     onOpenArtwork: ((CatalogItem) -> Unit)? = null,
     onPersonalChange: () -> Unit = {},
+    onRemoveFromWatchlist: ((CatalogItem) -> Unit)? = null,
     hiddenTitles: HiddenTitlesStore? = null,
     reminders: NowRemindersStore? = null,
     chosenIptvSeriesCategories: List<String> = emptyList(),
@@ -2706,13 +2714,21 @@ private fun HomeContent(
                 HomeSection(title = "Kijklijst", count = state.watchlist.size) {
                     HomeRail {
                         itemsIndexed(items = state.watchlist, key = { index, item -> "watchlist:${item.key}:$index" }) { _, item ->
-                            PosterCard(
-                                item = item,
-                                onClick = { onOpenItem(item) },
-                                streamAvailable = ShelfSourceIndex.hasSource(item),
-                                watched = item.watchedState(watchedKeys),
-                                modifier = Modifier.width(PosterCardWidth),
-                            )
+                            // Apple's `VeyraHomeWatchlistSection`: rechtsklik "Verwijderen van kijklijst"
+                            // haalt de titel van de kijklijst (en uit Kronix' lijst, en van Trakt).
+                            HomeCardMenu(
+                                onRemove = onRemoveFromWatchlist?.let { remove -> { remove(item) } },
+                                removeLabel = "Verwijderen van kijklijst",
+                                onEditRow = rowEditAction(HomeRow.Watchlist),
+                            ) {
+                                PosterCard(
+                                    item = item,
+                                    onClick = { onOpenItem(item) },
+                                    streamAvailable = ShelfSourceIndex.hasSource(item),
+                                    watched = item.watchedState(watchedKeys),
+                                    modifier = Modifier.width(PosterCardWidth),
+                                )
+                            }
                         }
                     }
                 }
