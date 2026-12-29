@@ -178,6 +178,7 @@ import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
+import com.veyra.windows.ui.HomeCardMenu
 import com.veyra.windows.ui.NowDismissMenu
 import com.veyra.windows.ui.VeyraNowRailHeader
 import com.veyra.windows.ui.MetadataRatingsRow
@@ -374,6 +375,10 @@ fun HomeScreen(
     nowSnoozedUntil: Map<String, Long> = emptyMap(),
     /** Tik een aanbeveling weg: `snooze = false` is "Niet interessant", `true` is "Vandaag niet". */
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
+    /** "Interessant" (Apple: `VeyraTasteProfile.recordInterest(true)`): haalt een titel uit de weggetik-lijst. */
+    onRestoreNow: ((id: String) -> Unit)? = null,
+    /** Na een menuactie op een kaart (verbergen, herinnering, volgen): herlaadt de persoonlijke lijsten. */
+    onPersonalChange: () -> Unit = {},
     /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
     chosenIptvSeriesCategories: List<String> = emptyList(),
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
@@ -1072,6 +1077,10 @@ fun HomeScreen(
             nowDismissedIds = nowDismissedIds,
             nowSnoozedUntil = nowSnoozedUntil,
             onDismissNow = onDismissNow,
+            onRestoreNow = onRestoreNow,
+            onPersonalChange = onPersonalChange,
+            hiddenTitles = hiddenTitles,
+            reminders = reminders,
             chosenIptvSeriesCategories = chosenIptvSeriesCategories,
             watchMemory = watchMemory,
             version = version,
@@ -1117,6 +1126,32 @@ fun HomeScreen(
                 queue?.move(id, offset)
                 queueVersion++
             },
+            onToggleQueue = { item ->
+                queue?.toggle(
+                    title = item.title,
+                    detail = null,
+                    tmdbId = item.id.toLong().takeIf { it > 0 },
+                    isMovie = item.kind == MediaKind.Movie,
+                    backdropUrl = item.backdropUrl(),
+                    logoUrl = null,
+                )
+                queueVersion++
+            },
+            onToggleFollow = { item ->
+                val store = watchMemory
+                if (store != null) {
+                    if (store.isFollowing(item.title)) {
+                        store.unfollow(item.title)
+                    } else {
+                        store.follow(
+                            item.title,
+                            if (item.kind == MediaKind.Movie) "movie" else "series",
+                            item.id.toLong().takeIf { it > 0 },
+                        )
+                    }
+                    onPersonalChange()
+                }
+            },
         )
     }
 }
@@ -1143,6 +1178,10 @@ private fun HomeContent(
     nowDismissedIds: List<String> = emptyList(),
     nowSnoozedUntil: Map<String, Long> = emptyMap(),
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
+    onRestoreNow: ((id: String) -> Unit)? = null,
+    onPersonalChange: () -> Unit = {},
+    hiddenTitles: HiddenTitlesStore? = null,
+    reminders: NowRemindersStore? = null,
     chosenIptvSeriesCategories: List<String> = emptyList(),
     watchMemory: WatchMemoryStore? = null,
     version: Int = 0,
@@ -1184,6 +1223,8 @@ private fun HomeContent(
     onQueueOpen: (NowQueueEntry) -> Unit = {},
     onQueueRemove: (String) -> Unit = {},
     onQueueMove: (String, Int) -> Unit = { _, _ -> },
+    onToggleQueue: ((CatalogItem) -> Unit)? = null,
+    onToggleFollow: ((CatalogItem) -> Unit)? = null,
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
@@ -1401,11 +1442,58 @@ private fun HomeContent(
     val visibleTaste = NowDismissals.visible(
         state.taste, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
     )
+    // "Verder kijken" en "Binnenkort" hebben dezelfde wegklik (Apple's `ribbon-continue-<id>` /
+    // `ribbon-upcoming-<id>`): een aflevering die je wegduwt laat geen gat vallen en komt morgen terug.
+    val visibleUpcoming = state.upcoming.filterNot {
+        NowDismissals.isHidden(
+            nowDismissedIds, nowSnoozedUntil,
+            NowDismissals.upcomingId(it.entry.reminder.titleKey), dismissNow,
+        )
+    }
     fun dismissMenu(item: CatalogItem): Pair<(() -> Unit)?, (() -> Unit)?> {
         val callback = onDismissNow ?: return null to null
         val id = NowDismissals.id(item)
         return ({ callback(id, false) }) to ({ callback(id, true) })
     }
+    fun dismissMenuForId(id: String): Pair<(() -> Unit)?, (() -> Unit)?> {
+        val callback = onDismissNow ?: return null to null
+        return ({ callback(id, false) }) to ({ callback(id, true) })
+    }
+    fun interestedFor(id: String): (() -> Unit)? =
+        onRestoreNow?.let { callback -> { callback(id) } }
+    val queuedIds = remember(queue) { queue.map { it.id }.toSet() }
+    // Apple's `VeyraTitleMenuItems`: "Zet in mijn rij"/"Haal uit mijn rij" en "Volg deze film/serie"/
+    // "Niet meer volgen", op dezelfde kaarten als de oordelen.
+    fun queueMenuAction(item: CatalogItem): Pair<String, (() -> Unit)?> {
+        val callback = onToggleQueue ?: return "Zet in mijn rij" to null
+        val id = NowQueueStore.key(item.id.toLong().takeIf { it > 0 }, item.kind == MediaKind.Movie, item.title)
+        return (if (id in queuedIds) "Haal uit mijn rij" else "Zet in mijn rij") to { callback(item) }
+    }
+    fun followMenuAction(item: CatalogItem): Pair<String, (() -> Unit)?> {
+        val store = watchMemory ?: return "Volg deze serie" to null
+        val movie = item.kind == MediaKind.Movie
+        val label = if (store.isFollowing(item.title)) {
+            "Niet meer volgen"
+        } else if (movie) {
+            "Volg deze film"
+        } else {
+            "Volg deze serie"
+        }
+        return label to { onToggleFollow?.invoke(item) }
+    }
+    fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
+        id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
+        kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie,
+        title = continueDisplayTitle(entry),
+        overview = "",
+        posterPath = null,
+        backdropPath = null,
+        year = entry.year?.toString(),
+        rating = null,
+        imdbId = entry.imdbId,
+        posterUrlOverride = entry.posterUrl,
+        backdropUrlOverride = entry.backdropUrl,
+    )
     // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
@@ -1427,8 +1515,9 @@ private fun HomeContent(
                     mdbList = mdbList,
                     height = heroHeight,
                     style = heroStyle,
+                    // Apple's hero-menu (`heroMenu`): "Interessant" en "Niet interessant", geen "Vandaag niet".
+                    onInterested = onRestoreNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item)) } },
                     onDismiss = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), false) } },
-                    onSnooze = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), true) } },
                 )
             }
         } else {
@@ -1468,8 +1557,15 @@ private fun HomeContent(
         is HomeSectionEntry.Row -> when (entry.row) {
         HomeRow.Continue -> if (showContinueWatching && continueWatching.isNotEmpty()) {
             // Apple: `continueWatchingLimitKey` begrenst de rij op Home; "Alles" opent nog altijd het raster.
-            val continueRow = continueWatching.take(continueWatchingLimit.coerceIn(1, 100))
-            block("continue") {
+            val continueRow = continueWatching
+                .filterNot {
+                    NowDismissals.isHidden(
+                        nowDismissedIds, nowSnoozedUntil,
+                        NowDismissals.continueId(it.contentId), dismissNow,
+                    )
+                }
+                .take(continueWatchingLimit.coerceIn(1, 100))
+            if (continueRow.isNotEmpty()) block("continue") {
                 // Apple: `onAll: { showAllContinue = true }` — de "Alles"-knop opent het volledige raster.
                 HomeSection(
                     title = "Verder kijken",
@@ -1478,24 +1574,48 @@ private fun HomeContent(
                 ) {
                     HomeRail {
                         itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { _, entry ->
-                            WideCard(
-                                artUrl = entry.backdropUrl,
-                                logoUrl = entry.logoUrl,
-                                title = continueDisplayTitle(entry),
-                                subtitle = HomeLogic.continueSubtitle(entry),
-                                // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
-                                // (Apple: `resolvedSeasonMark`).
-                                seasonMark = SeasonMark.resolved(
-                                    explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
-                                    episodeCode = entry.episodeCode,
-                                ),
-                                progress = entry.fraction.coerceIn(0f, 1f),
-                                // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
-                                // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
-                                watchProgress = entry.fraction.coerceIn(0f, 1f),
-                                episodesLeft = episodesLeft(entry),
-                                onClick = { onContinueWatching(entry) },
-                            )
+                            val dismissId = NowDismissals.continueId(entry.contentId)
+                            val (dismiss, snooze) = dismissMenuForId(dismissId)
+                            val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
+                            val menuItem = continueMenuCatalog(entry)
+                            val (queueLabel, queueAction) = queueMenuAction(menuItem)
+                            val (followLabel, followAction) = followMenuAction(menuItem)
+                            HomeCardMenu(
+                                // Apple's `VeyraHomeGroups` + `VeyraTitleMenuItems`: "Verwijder uit Verder kijken"
+                                // verbergt de titel in `VeyraHiddenTitles`; daarna de oordelen en titelacties.
+                                onHideContinue = hideKey?.let { key ->
+                                    {
+                                        hiddenTitles?.hide(key, continueDisplayTitle(entry))
+                                        onPersonalChange()
+                                    }
+                                },
+                                onInterested = interestedFor(dismissId),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                            ) {
+                                WideCard(
+                                    artUrl = entry.backdropUrl,
+                                    logoUrl = entry.logoUrl,
+                                    title = continueDisplayTitle(entry),
+                                    subtitle = HomeLogic.continueSubtitle(entry),
+                                    // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
+                                    // (Apple: `resolvedSeasonMark`).
+                                    seasonMark = SeasonMark.resolved(
+                                        explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                                        episodeCode = entry.episodeCode,
+                                    ),
+                                    progress = entry.fraction.coerceIn(0f, 1f),
+                                    // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
+                                    // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
+                                    watchProgress = entry.fraction.coerceIn(0f, 1f),
+                                    episodesLeft = episodesLeft(entry),
+                                    onClick = { onContinueWatching(entry) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1555,26 +1675,61 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.Upcoming -> if (showUpcoming && state.upcoming.isNotEmpty()) {
+        HomeRow.Upcoming -> if (showUpcoming && visibleUpcoming.isNotEmpty()) {
             block("upcoming") {
-                HomeSection(title = "Binnenkort", count = state.upcoming.size) {
+                HomeSection(title = "Binnenkort", count = visibleUpcoming.size) {
                     HomeRail {
                         itemsIndexed(
-                            items = state.upcoming,
+                            items = visibleUpcoming,
                             key = { index, card -> "upcoming:${card.entry.reminder.titleKey}:$index" },
                         ) { _, card ->
-                            WideCard(
-                                artUrl = card.artUrl,
-                                logoUrl = card.logoUrl,
-                                title = card.entry.reminder.title,
-                                subtitle = card.entry.detail,
-                                captionTrailing = card.entry.dateLabel,
-                                seasonMark = SeasonMark.resolved(
-                                    explicit = card.entry.reminder.seasonMark,
-                                    episodeCode = card.entry.reminder.episodeCode,
-                                ),
-                                onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
-                            )
+                            val dismissId = NowDismissals.upcomingId(card.entry.reminder.titleKey)
+                            val (dismiss, snooze) = dismissMenuForId(dismissId)
+                            val reminder = card.entry.reminder
+                            val hideKey = HiddenTitlesStore.key(reminder.tmdbId, reminder.isMovie)
+                            val menuItem = reminder.toCatalogItem()
+                            val (queueLabel, queueAction) = queueMenuAction(menuItem)
+                            val (followLabel, followAction) = followMenuAction(menuItem)
+                            HomeCardMenu(
+                                // Apple: "Herinner mij · <titel>" bovenaan het kaartmenu van Binnenkort.
+                                onRemind = reminders?.let { store ->
+                                    {
+                                        if (store.find(reminder.titleKey) != null) {
+                                            store.remove(reminder.titleKey)
+                                        } else {
+                                            store.put(reminder)
+                                        }
+                                        onPersonalChange()
+                                    }
+                                },
+                                remindLabel = "Herinner mij · ${reminder.title}",
+                                onHideContinue = hideKey?.let { key ->
+                                    {
+                                        hiddenTitles?.hide(key, reminder.title)
+                                        onPersonalChange()
+                                    }
+                                },
+                                onInterested = interestedFor(dismissId),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                            ) {
+                                WideCard(
+                                    artUrl = card.artUrl,
+                                    logoUrl = card.logoUrl,
+                                    title = card.entry.reminder.title,
+                                    subtitle = card.entry.detail,
+                                    captionTrailing = card.entry.dateLabel,
+                                    seasonMark = SeasonMark.resolved(
+                                        explicit = card.entry.reminder.seasonMark,
+                                        episodeCode = card.entry.reminder.episodeCode,
+                                    ),
+                                    onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1626,7 +1781,17 @@ private fun HomeContent(
                     HomeRail {
                         itemsIndexed(items = visibleRecommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
-                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                            val (queueLabel, queueAction) = queueMenuAction(item)
+                            val (followLabel, followAction) = followMenuAction(item)
+                            HomeCardMenu(
+                                onInterested = interestedFor(NowDismissals.id(item)),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                            ) {
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
                                     title = item.title,
@@ -1646,7 +1811,17 @@ private fun HomeContent(
                     HomeRail {
                         itemsIndexed(items = visibleMoreLike, key = { index, item -> "morelike:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
-                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                            val (queueLabel, queueAction) = queueMenuAction(item)
+                            val (followLabel, followAction) = followMenuAction(item)
+                            HomeCardMenu(
+                                onInterested = interestedFor(NowDismissals.id(item)),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                            ) {
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
                                     title = item.title,
@@ -1672,7 +1847,17 @@ private fun HomeContent(
                     HomeRail {
                         itemsIndexed(items = visibleTaste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
-                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                            val (queueLabel, queueAction) = queueMenuAction(item)
+                            val (followLabel, followAction) = followMenuAction(item)
+                            HomeCardMenu(
+                                onInterested = interestedFor(NowDismissals.id(item)),
+                                onDismiss = dismiss,
+                                onSnooze = snooze,
+                                onQueue = queueAction,
+                                queueLabel = queueLabel,
+                                onFollow = followAction,
+                                followLabel = followLabel,
+                            ) {
                                 PosterCard(
                                     item = item,
                                     genre = HomeLogic.genreLabel(item.kind, item.genreIds),
@@ -2248,9 +2433,9 @@ private fun HomeHero(
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
     style: HeroStyle = HeroStyle.Fullscreen,
-    /** Rechtsklik op de hero: "Niet interessant" / "Vandaag niet" (Apple: hero-menu op "Bekijken"). */
+    /** Rechtsklik op de hero: "Interessant" / "Niet interessant" (Apple: hero-menu op "Bekijken"). */
+    onInterested: ((CatalogItem) -> Unit)? = null,
     onDismiss: ((CatalogItem) -> Unit)? = null,
-    onSnooze: ((CatalogItem) -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -2267,10 +2452,11 @@ private fun HomeHero(
 
     val current = items.getOrNull(safeIndex)?.item
     val dismissCallback = onDismiss
-    val snoozeCallback = onSnooze
+    val interestedCallback = onInterested
     NowDismissMenu(
         onDismiss = if (dismissCallback != null && current != null) ({ dismissCallback(current) }) else null,
-        onSnooze = if (snoozeCallback != null && current != null) ({ snoozeCallback(current) }) else null,
+        onSnooze = null,
+        onInterested = if (interestedCallback != null && current != null) ({ interestedCallback(current) }) else null,
     ) {
         Box(
             modifier = Modifier

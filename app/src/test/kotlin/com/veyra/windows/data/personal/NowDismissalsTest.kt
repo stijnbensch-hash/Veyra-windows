@@ -29,6 +29,12 @@ class NowDismissalsTest {
     }
 
     @Test
+    fun ribbonKeysFollowApplesContinueAndUpcomingPrefixes() {
+        assertEquals("ribbon-continue-tmdb:movie:603", NowDismissals.continueId("tmdb:movie:603"))
+        assertEquals("ribbon-upcoming-tmdb:tv:1399", NowDismissals.upcomingId("tmdb:tv:1399"))
+    }
+
+    @Test
     fun dismissKeepsTheTitleAwayAndReplacesAnEarlierSnooze() {
         val (dismissed, snoozed) = NowDismissals.dismiss(
             emptyList(),

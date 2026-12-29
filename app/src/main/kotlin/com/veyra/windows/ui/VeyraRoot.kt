@@ -1111,6 +1111,16 @@ fun VeyraRoot(
                                         }
                                         if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
                                     },
+                                    // "Interessant" (Apple: `VeyraTasteProfile.recordInterest(true)` /
+                                    // `VeyraNowBrain.restoreTitle`): haalt de titel weer uit de weggetik-lijst.
+                                    onRestoreNow = { id ->
+                                        val (dismissed, snoozed) = NowDismissals.restore(
+                                            settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                                        )
+                                        val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                                        if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
+                                    },
+                                    onPersonalChange = personalChanged,
                                     chosenIptvSeriesCategories = settings.chosenIptvSeriesCategories,
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,

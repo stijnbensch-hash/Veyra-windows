@@ -6,23 +6,66 @@ import androidx.compose.runtime.Composable
 
 /**
  * Rechtsklikmenu op een aanbevelingskaart (Apple: lang indrukken op de kaart in de rail of het
- * Veyra Now-scherm): "Niet interessant" haalt de titel blijvend weg, "Vandaag niet" brengt hem
- * morgenochtend terug. Zonder beide acties doet het menu niets.
+ * Veyra Now-scherm): "Interessant" haalt de titel uit de weggetik-lijst, "Niet interessant" haalt
+ * hem blijvend weg en "Vandaag niet tonen" brengt hem morgenochtend terug. Zonder acties doet het
+ * menu niets.
  */
 @Composable
 fun NowDismissMenu(
     onDismiss: (() -> Unit)?,
     onSnooze: (() -> Unit)?,
+    onInterested: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     ContextMenuArea(
         items = {
             buildList {
+                onInterested?.let { add(ContextMenuItem("Interessant", it)) }
                 onDismiss?.let { add(ContextMenuItem("Niet interessant", it)) }
-                onSnooze?.let { add(ContextMenuItem("Vandaag niet", it)) }
+                onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
             }
         },
-        enabled = onDismiss != null || onSnooze != null,
+        enabled = onInterested != null || onDismiss != null || onSnooze != null,
+    ) {
+        content()
+    }
+}
+
+/**
+ * Rechtsklikmenu op een Home-kaart (Apple: `VeyraHomeGroups.swift` + `VeyraTitleMenuItems`):
+ * "Herinner mij · <titel>" op Binnenkort, "Verwijder uit Verder kijken" (verbergt de titel in
+ * `VeyraHiddenTitles`), "Interessant" / "Niet interessant" en "Vandaag niet tonen", en de
+ * titelacties "Zet in mijn rij" / "Haal uit mijn rij" en "Volg deze film/serie" / "Niet meer
+ * volgen". Zonder acties doet het menu niets.
+ */
+@Composable
+fun HomeCardMenu(
+    onRemind: (() -> Unit)? = null,
+    remindLabel: String = "Herinner mij",
+    onHideContinue: (() -> Unit)? = null,
+    onInterested: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    onSnooze: (() -> Unit)? = null,
+    onQueue: (() -> Unit)? = null,
+    queueLabel: String = "Zet in mijn rij",
+    onFollow: (() -> Unit)? = null,
+    followLabel: String = "Volg deze serie",
+    content: @Composable () -> Unit,
+) {
+    ContextMenuArea(
+        items = {
+            buildList {
+                onRemind?.let { add(ContextMenuItem(remindLabel, it)) }
+                onHideContinue?.let { add(ContextMenuItem("Verwijder uit Verder kijken", it)) }
+                onInterested?.let { add(ContextMenuItem("Interessant", it)) }
+                onDismiss?.let { add(ContextMenuItem("Niet interessant", it)) }
+                onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
+                onQueue?.let { add(ContextMenuItem(queueLabel, it)) }
+                onFollow?.let { add(ContextMenuItem(followLabel, it)) }
+            }
+        },
+        enabled = onRemind != null || onHideContinue != null || onInterested != null ||
+            onDismiss != null || onSnooze != null || onQueue != null || onFollow != null,
     ) {
         content()
     }

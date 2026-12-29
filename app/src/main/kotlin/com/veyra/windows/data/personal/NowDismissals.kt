@@ -14,6 +14,12 @@ object NowDismissals {
     /** De sleutel waaronder een titel weggetikt wordt: "tmdb:movie:603" of "tmdb:tv:1399", anders de titelsleutel. */
     fun id(item: CatalogItem): String = TitleKey.contentId(TitleKey.of(item)) ?: TitleKey.of(item)
 
+    /** De sleutel van een "Verder kijken"-kaart (Apple: `ribbon-continue-<id>`). */
+    fun continueId(contentId: String): String = "ribbon-continue-$contentId"
+
+    /** De sleutel van een "Binnenkort"-kaart (Apple: `ribbon-upcoming-<id>`). */
+    fun upcomingId(titleKey: String): String = "ribbon-upcoming-$titleKey"
+
     /** "Niet interessant" blijft weg; "Vandaag niet" tot het begin van de volgende kalenderdag. */
     fun isHidden(dismissedIds: Collection<String>, snoozedUntil: Map<String, Long>, id: String, now: Long): Boolean {
         if (id in dismissedIds) return true
