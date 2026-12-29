@@ -304,6 +304,7 @@ fun VeyraNowScreen(
             kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
             onBack = { showAllContinue = false },
+            watchedStatus = watchedStatusKeys,
             // Apple's `VeyraContinueWatchingGridView`: hetzelfde kaartmenu als de rij op Now.
             cardMenu = { entry, card ->
                 val menuItem = continueMenuCatalog(entry)

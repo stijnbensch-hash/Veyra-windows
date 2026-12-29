@@ -73,13 +73,15 @@ internal fun ContinueHeroCard(
     episodesLeft: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Apple's `continueProgress`: afleveringsvoortgang bij een serie, anders de positie in de aflevering. */
+    progress: Float? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val tint = rememberPosterTint(entry.backdropUrl)
     val showsLogo = ArtworkOverrides.showsClearLogo && entry.logoUrl != null
     val logoBitmap = rememberRemoteBitmap(if (showsLogo) entry.logoUrl else null)
-    val fraction = entry.fraction.coerceIn(0f, 1f)
+    val fraction = (progress ?: entry.fraction).coerceIn(0f, 1f)
     val showEpisodesLeft = (episodesLeft ?: 0) > 0 && !GeneralDisplaySettings.hideEpisodesRemaining
     Box(
         modifier = modifier
@@ -214,6 +216,8 @@ internal fun ContinueMiniCard(
     episodesLeft: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Apple's `continueProgress`: afleveringsvoortgang bij een serie, anders de positie in de aflevering. */
+    progress: Float? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -222,7 +226,7 @@ internal fun ContinueMiniCard(
     val showsLogo = ArtworkOverrides.showsClearLogo && !entry.logoUrl.isNullOrBlank()
     val logoUrl = if (showsLogo) entry.logoUrl else null
     val left = episodesLeft?.takeIf { it > 0 }
-    val fraction = entry.fraction.coerceIn(0f, 1f)
+    val fraction = (progress ?: entry.fraction).coerceIn(0f, 1f)
     Column(
         modifier = modifier
             .width(ContinueMiniCardWidth)

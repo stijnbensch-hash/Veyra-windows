@@ -1635,6 +1635,7 @@ private fun HomeContent(
                 val left = episodesLeft(entry)
                 if (left == null || left == entry.episodesLeft) entry else entry.copy(episodesLeft = left)
             },
+            watchedStatus = watchedStatus,
             kronixSeasonMarks = kronixSeasonMarks,
             onPlay = onContinueWatching,
             onBack = { showAllContinue = false },
@@ -1800,6 +1801,13 @@ private fun HomeContent(
                                     episodeCode = entry.episodeCode,
                                 )
                                 if (index == 0) {
+                                    // Apple's `VeyraHomeGroups.continueProgress` (W1367): de balk toont
+                                    // de afleveringsvoortgang van een serie, anders de positie in de aflevering.
+                                    val continueBar = if (entry.isEpisode) {
+                                        watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                                    } else {
+                                        entry.fraction
+                                    }
                                     ContinueHeroCard(
                                         entry = entry,
                                         seasonMark = continueMark,
@@ -1807,6 +1815,7 @@ private fun HomeContent(
                                         subtitle = HomeLogic.continueSubtitle(entry),
                                         episodesLeft = episodesLeft(entry),
                                         onClick = { onContinueWatching(entry) },
+                                        progress = continueBar,
                                     )
                                 } else {
                                     // Apple's `VeyraBentoContinueMiniContent`: 380 breed, beeld met
@@ -1818,6 +1827,11 @@ private fun HomeContent(
                                         title = continueDisplayTitle(entry),
                                         episodesLeft = episodesLeft(entry),
                                         onClick = { onContinueWatching(entry) },
+                                        progress = if (entry.isEpisode) {
+                            watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                        } else {
+                            entry.fraction
+                        },
                                     )
                                 }
                             }
@@ -3622,6 +3636,8 @@ internal fun ContinueWatchingGridPage(
     onBack: () -> Unit,
     /** Het kaartmenu van Apple's raster (`VeyraContinueWatchingGridView.contextMenu`): verbergen plus titelacties. */
     cardMenu: (@Composable (WatchProgressEntry, @Composable () -> Unit) -> Unit)? = null,
+    /** Apple's `continueProgress`: de kijkbalk van een serie telt afleveringen, niet de positie in de aflevering. */
+    watchedStatus: WatchedStatusKeys? = null,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -3647,6 +3663,11 @@ internal fun ContinueWatchingGridPage(
                             explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
                             episodeCode = entry.episodeCode,
                         ),
+                        progress = if (entry.isEpisode) {
+                            watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                        } else {
+                            entry.fraction
+                        },
                         onClick = { onPlay(entry) },
                     )
                 }
@@ -3666,6 +3687,7 @@ private fun ContinueGridCard(
     entry: WatchProgressEntry,
     seasonMark: String? = null,
     onClick: () -> Unit,
+    progress: Float? = null,
 ) {
     val artUrl = entry.backdropUrl ?: entry.posterUrl
     val title = continueDisplayTitle(entry)
@@ -3764,7 +3786,7 @@ private fun ContinueGridCard(
                 }
             }
             VeyraHairline(
-                progress = entry.fraction.coerceIn(0f, 1f),
+                progress = (progress ?: entry.fraction).coerceIn(0f, 1f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             )
         }
