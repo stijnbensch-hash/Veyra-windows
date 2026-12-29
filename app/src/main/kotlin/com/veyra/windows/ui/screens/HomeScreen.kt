@@ -98,6 +98,7 @@ import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
+import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -632,7 +633,11 @@ fun HomeScreen(
             val watchList = PrivacyFilter.visibleSaved(watchlist?.all().orEmpty(), privacy)
             val events = PrivacyFilter.visibleEvents(history?.all().orEmpty(), privacy)
             val ratingMap = ratings?.all().orEmpty()
-            val seeds = NowLogic.seeds(favoriteList, watchList, events, limit = HomeLogic.RAIL_SEEDS)
+            // "Voor jou" gebruikt acht zaadjes, verdeeld over films en series (Apple: `VeyraForYou.balanced`).
+            val seeds = ForYouRule.balanced(
+                NowLogic.seeds(favoriteList, watchList, events, limit = ForYouRule.SEED_POOL),
+                limit = HomeLogic.RECOMMENDED_SEEDS,
+            )
             val seen = NowLogic.seenIds(favoriteList, watchList, events)
             val watchSeries = watchList.filter { !it.isMovie && (it.tmdbId ?: 0) > 0 }.take(12)
             val stamp = System.currentTimeMillis()
@@ -690,10 +695,15 @@ fun HomeScreen(
                 // smaakzaden samengevoegd, dubbels eruit, en titels die in je resterende kijktijd
                 // passen eerst (Apple: `VeyraNowBrain.fitBoost` met "Mijn avond stopt rond").
                 val tasteBySeed = tasteTasks.awaitAll()
-                val generalRecommended = ViewingWindow.orderByFit(
-                    tasteBySeed.flatten().distinctBy { it.key },
-                    LocalDateTime.now(),
-                    bedtimeMinutes,
+                // Films en series om en om (Apple: `VeyraSimilarPicksRule.selectMixed`): eerst
+                // samen afkappen gaf een rij van alleen series zodra de sterkste titels series waren.
+                val generalRecommended = ForYouRule.mixed(
+                    ViewingWindow.orderByFit(
+                        tasteBySeed.flatten().distinctBy { it.key },
+                        LocalDateTime.now(),
+                        bedtimeMinutes,
+                    ),
+                    limit = HomeLogic.RECOMMENDED_LIMIT,
                 )
                 // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries.picks` + `VeyraRegionalRule.weave`):
                 // nieuwe titels uit je eigen land, goed genoeg en nog niet gezien, weven tussen de gewone.

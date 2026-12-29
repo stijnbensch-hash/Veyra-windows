@@ -44,6 +44,8 @@ object HomeLogic {
     const val RAIL_LIMIT = 12
     /** Hoeveel "Omdat je ... keek"-rijen op Home staan (de rest van de zaadjes staat op Veyra Now). */
     const val RAIL_SEEDS = 2
+    /** Hoeveel zaadjes "Voor jou" mag gebruiken (Apple: `VeyraForYou.seedCount`, 26 december 2026). */
+    const val RECOMMENDED_SEEDS = 8
     /** Hoeveel titels "Aanbevolen voor jou" op Home toont (Apple: `voorJouItems`, één rij). */
     const val RECOMMENDED_LIMIT = 20
     /** Hoeveel titels "Omdat je dit keek" op Home toont (Apple: `VeyraHomeTasteRail`, standaard 18). */
