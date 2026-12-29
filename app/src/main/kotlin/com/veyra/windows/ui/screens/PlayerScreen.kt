@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -714,6 +715,13 @@ fun PlayerScreen(
         if (keepScreenAwake) KeepAwake.hold() else KeepAwake.release()
     }
     DisposableEffect(Unit) { onDispose { KeepAwake.release() } }
+
+    // Apple's `IPTVChannelHealthStore`: zolang er gekeken wordt geen zendercontroles, zodat het
+    // IPTV-paneel niet met een extra verbinding naast de start van de stream zit.
+    DisposableEffect(Unit) {
+        ChannelHealthStore.shared.beginPlayback()
+        onDispose { ChannelHealthStore.shared.endPlayback() }
+    }
 
     // Aftelklok voor de volgende aflevering.
     LaunchedEffect(countdown, ended, nextEpisodeLabel) {
