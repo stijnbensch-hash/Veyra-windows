@@ -35,6 +35,7 @@ data class ChannelsLoad(
  */
 class IptvRepository(
     private val client: OkHttpClient = companionClient(),
+    private val guidePaceStore: GuideDownloadPaceStore = GuideDownloadPaceStore(),
 ) {
     // Apple's `VeyraEPGService` (39fb6395, 27 december 2026): een aanbieder maakt de gids pas
     // op het moment van de vraag (gemeten 45 tot 125 seconden), dus de oude grens van 90
@@ -241,7 +242,7 @@ class IptvRepository(
             val cached = guideCache[provider.id]
             if (!force) {
                 if (cached != null && now - cached.first < IptvPlayback.guideTtlMs) return cached.second
-                val pace = guidePace.getOrPut(provider.id) { GuideDownloadPace() }
+                val pace = guidePace.getOrPut(provider.id) { guidePaceStore.stored(provider.id) }
                 val hasGuide = cached?.second?.byChannel?.isNotEmpty() == true
                 if (!pace.mayStart(hasGuide, now)) {
                     // Een eerdere gids blijft bruikbaar; zonder gids meldt de aanroeper dat de
@@ -251,18 +252,28 @@ class IptvRepository(
                 }
             }
             // Een expliciete "Vernieuwen" slaat de wachtregel over maar begint wel een nieuwe ronde.
-            guidePace.getOrPut(provider.id) { GuideDownloadPace() }.started(now)
+            val pace = guidePace.getOrPut(provider.id) { guidePaceStore.stored(provider.id) }
+            pace.started(now)
+            guidePaceStore.save(provider.id, pace)
         }
         val result = try {
             buildProviderGuide(provider, channels, now, priority)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            synchronized(guideLock) { guidePace[provider.id]?.failed(now) }
+            synchronized(guideLock) {
+                guidePace[provider.id]?.let { pace ->
+                    pace.failed(now)
+                    guidePaceStore.save(provider.id, pace)
+                }
+            }
             throw failure
         }
         synchronized(guideLock) {
-            guidePace[provider.id]?.loaded(now)
+            guidePace[provider.id]?.let { pace ->
+                pace.loaded(now)
+                guidePaceStore.save(provider.id, pace)
+            }
             guideCache[provider.id] = now to result
         }
         return result
@@ -423,6 +434,7 @@ class IptvRepository(
         synchronized(guideLock) {
             guideCache.remove(providerId)
             guidePace.remove(providerId)
+            guidePaceStore.forget(providerId)
         }
     }
 
@@ -432,6 +444,7 @@ class IptvRepository(
         synchronized(guideLock) {
             guideCache.clear()
             guidePace.clear()
+            guidePaceStore.forgetAll()
         }
     }
 
