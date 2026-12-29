@@ -2311,10 +2311,17 @@ private fun HomeContent(
                 ) {
                     HomeRail {
                         itemsIndexed(items = state.collections, key = { index, card -> "collection:${card.id}:$index" }) { _, card ->
-                            WideCard(
-                                artUrl = card.artUrl,
-                                title = card.name,
+                            // Apple's `VeyraCollectionCard` (230×140, naam 19 bold links, telling 15 medium
+                            // in cyaan rechts, ✓ of amberen "N te gaan"-badge linksboven als je al begon).
+                            val watchedCount = card.items.count { item ->
+                                item.toCatalogItem().watchedState(watchedKeys) == WatchedState.Watched
+                            }
+                            CollectionPosterCard(
+                                name = card.name,
                                 subtitle = HomeLogic.collectionCount(card.count),
+                                artUrl = card.artUrl,
+                                watchedCount = watchedCount,
+                                itemCount = card.items.size,
                                 onClick = { onOpenCollection(card.id) },
                             )
                         }

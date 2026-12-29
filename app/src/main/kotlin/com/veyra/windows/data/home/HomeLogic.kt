@@ -320,5 +320,5 @@ object HomeLogic {
         ).joinToString(" · ")
 
     /** Het aantal titels van een collectie als tekst. */
-    fun collectionCount(count: Int): String = if (count == 1) "1 titel" else "$count titels"
+    fun collectionCount(count: Int): String = if (count == 1) "1 film" else "$count films"
 }
