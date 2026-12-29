@@ -438,6 +438,8 @@ data class Review(
             text = Regex("""</?[a-zA-Z][^>]*>""").replace(text, "")               // HTML-tags
             text = Regex("""(?m)^\s{0,3}(#{1,6}|>)\s*""").replace(text, "")       // koppen/citaten
             text = Regex("""\*\*|__|~~""").replace(text, "")                      // vet/doorhalen
+            text = Regex("""(?<![\w*])\*(?=\S)([^*\n]+?)(?<=\S)\*(?![\w*])""").replace(text) { it.groupValues[1] }
+            text = Regex("""(?<![\w/])_(?=\S)([^_\n]+?)(?<=\S)_(?![\w/])""").replace(text) { it.groupValues[1] }
             return text.trim()
         }
     }
