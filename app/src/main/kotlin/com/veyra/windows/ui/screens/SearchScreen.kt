@@ -143,7 +143,7 @@ fun SearchScreen(
             )
             // Apple's `VeyraSearchService` + `VeyraSearchTypo`: een tikfout geeft bij TMDB niets of
             // een handvol titels waar je woorden niet in staan. Zoek dan de varianten en verbeter.
-            if (SearchTypo.looksWrong(result.items.map { it.title }, trimmed)) {
+            if (!result.fromCommand && SearchTypo.looksWrong(result.items.map { it.title }, trimmed)) {
                 val variants = SearchTypo.variants(trimmed)
                 if (variants.isNotEmpty()) {
                     val known = coroutineScope {

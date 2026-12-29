@@ -11,6 +11,7 @@ import com.veyra.windows.data.home.LogoOption
 import com.veyra.windows.data.personal.NowRegionalRule
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.search.SearchPeople
+import com.veyra.windows.data.search.SearchCommand
 import com.veyra.windows.data.search.SearchRanking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -43,6 +44,8 @@ data class CatalogPageResult(
     val people: List<SearchPerson> = emptyList(),
     /** De zoekopdracht gaat over iemand ("tom hanks"): dan staat de persoon boven de titels. */
     val isAboutPerson: Boolean = false,
+    /** De antwoorden komen uit een zinsopdracht ("zweedse misdaadserie"), niet uit een titelzoekopdracht. */
+    val fromCommand: Boolean = false,
 ) {
     val hasMore: Boolean get() = page < totalPages
 }
@@ -930,8 +933,25 @@ class TmdbClient(
                 )
             }
         val selection = SearchPeople.select(personCandidates, plan, bestTitlePopularity)
+        val textItems = parsed.map { it.second }
+        // Zoeken zoals Vraag Veyra (Apple: `VeyraSearchService.discovery`, W1499): een zin als
+        // "zweedse misdaadserie uit de jaren 90" gaat naar de catalogus met filters. Een echte
+        // titel ("The Dark Knight", "Family Guy", "Civil War") blijft een gewone titelzoekopdracht.
+        val intent = SearchCommand.intent(text)
+        if (SearchCommand.isCommand(text) && SearchCommand.strongTitle(textItems, text, intent) == null) {
+            val found = runCatching { SearchCommand.items(this, intent) }.getOrDefault(emptyList())
+            val merged = (found + textItems).distinctBy { SearchRanking.dedupeKey(it.title, it.year?.toIntOrNull()) }
+            return CatalogPageResult(
+                items = merged,
+                page = 1,
+                totalPages = 1,
+                people = selection.people,
+                isAboutPerson = selection.isAboutPerson,
+                fromCommand = true,
+            )
+        }
         return CatalogPageResult(
-            items = parsed.map { it.second },
+            items = textItems,
             page = dto.page.takeIf { it > 0 } ?: page,
             totalPages = dto.total_pages.takeIf { it > 0 } ?: page,
             people = selection.people,

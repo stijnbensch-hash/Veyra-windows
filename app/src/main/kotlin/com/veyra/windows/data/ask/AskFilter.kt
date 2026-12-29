@@ -284,9 +284,12 @@ object AskRegions {
         return rest in setOf("s", "se", "e", "en", "a", "er", "isch", "ische", "sk", "ska", "k", "t", "es", "anse", "aanse")
     }
 
+    /** Hoort dit woord bij een land? */
+    fun isRegionWord(token: String): Boolean = token.isNotEmpty() && REGION_WORDS.any { matches(token, it.first) }
+
     /** Noemt deze tekst een land? */
     fun hasRegionWord(text: String): Boolean = AskParser.fold(text).split(Regex("[^a-z]+")).any { token ->
-        token.isNotEmpty() && REGION_WORDS.any { matches(token, it.first) }
+        isRegionWord(token)
     }
 
     /** "jaren 90", "jaren '90", "90s", "jaren negentig" en "1990". */
