@@ -137,17 +137,38 @@ class SubtitleService(private val settings: () -> PlaybackSettings) {
             !request.imdbId.isNullOrBlank() -> runCatching {
                 client.search(request.imdbId!!, type, request.season, request.episode, languages, hash)
             }.getOrElse { error ->
-                if (error is SubtitleError.InvalidImdbId) {
-                    client.searchByTitle(request.queryTitle, type, request.year, request.season, request.episode, languages, hash)
-                } else throw error
+                if (error is SubtitleError.InvalidImdbId) numberOrTitleSearch(client, request, type, languages, hash)
+                else throw error
             }
-            else -> client.searchByTitle(request.queryTitle, type, request.year, request.season, request.episode, languages, hash)
+            else -> numberOrTitleSearch(client, request, type, languages, hash)
         }
         Outcome(results, null)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
         Outcome(emptyList(), failure)
+    }
+
+    /**
+     * Zonder geldig IMDb-nummer eerst het TMDB-nummer, en pas als dat niet kan de titel (Apple, 3036c665):
+     * een Nederlandse titel vindt bij OpenSubtitles vaak niets.
+     */
+    private suspend fun numberOrTitleSearch(
+        client: OpenSubtitlesClient,
+        request: PlaybackRequest,
+        type: String,
+        languages: List<String>,
+        hash: String?,
+    ): List<SubtitleResult> {
+        val tmdb = request.tmdbId
+        if (tmdb != null && tmdb > 0) {
+            try {
+                return client.searchByTmdb(tmdb, type, request.season, request.episode, languages, hash)
+            } catch (failure: SubtitleError.InvalidImdbId) {
+                // Geen bruikbaar TMDB-nummer: val terug op de titel.
+            }
+        }
+        return client.searchByTitle(request.queryTitle, type, request.year, request.season, request.episode, languages, hash)
     }
 
     private suspend fun searchSubDl(request: PlaybackRequest, language: PlaybackLanguage, apiKey: String): List<SubtitleResult> =

@@ -30,8 +30,36 @@ class OpenSubtitlesClient(
         episodeNumber: Int?,
         languages: List<String>,
         movieHash: String? = null,
-    ): List<SubtitleResult> = withContext(Dispatchers.IO) {
+    ): List<SubtitleResult> {
         val numericID = normalizeIMDbID(imdbID) ?: throw SubtitleError.InvalidImdbId
+        return searchNumber("imdb_id", numericID, type, seasonNumber, episodeNumber, languages, movieHash)
+    }
+
+    /**
+     * Zoeken op het TMDB-nummer voor een titel zonder bekend IMDb-nummer (Apple's `OpenSubtitlesClient`,
+     * 27 december 2026, 3036c665): even precies, terwijl zoeken op de (vaak Nederlandse) titel dan niets vindt.
+     */
+    suspend fun searchByTmdb(
+        tmdbID: Long,
+        type: String,
+        seasonNumber: Int?,
+        episodeNumber: Int?,
+        languages: List<String>,
+        movieHash: String? = null,
+    ): List<SubtitleResult> {
+        if (tmdbID <= 0) throw SubtitleError.InvalidImdbId
+        return searchNumber("tmdb_id", tmdbID.toString(), type, seasonNumber, episodeNumber, languages, movieHash)
+    }
+
+    private suspend fun searchNumber(
+        numberKey: String,
+        number: String,
+        type: String,
+        seasonNumber: Int?,
+        episodeNumber: Int?,
+        languages: List<String>,
+        movieHash: String?,
+    ): List<SubtitleResult> = withContext(Dispatchers.IO) {
         if (type == "episode" && (seasonNumber == null || episodeNumber == null)) return@withContext emptyList()
         if (type != "movie" && type != "episode") return@withContext emptyList()
 
@@ -40,10 +68,10 @@ class OpenSubtitlesClient(
             .addQueryParameter("languages", languages.joinToString(","))
             .apply {
                 if (type == "movie") {
-                    addQueryParameter("imdb_id", numericID)
+                    addQueryParameter(numberKey, number)
                     addQueryParameter("type", "movie")
                 } else {
-                    addQueryParameter("parent_imdb_id", numericID)
+                    addQueryParameter("parent_$numberKey", number)
                     addQueryParameter("season_number", seasonNumber.toString())
                     addQueryParameter("episode_number", episodeNumber.toString())
                     addQueryParameter("type", "episode")

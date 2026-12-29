@@ -233,6 +233,15 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun openSubtitles406IsTheDayQuota() {
+        val quota = SubtitleError.HttpError(406, "OpenSubtitles")
+        assertTrue(quota.isDayQuota)
+        assertEquals("OpenSubtitles heeft het dagquotum bereikt.", quota.message)
+        assertFalse(SubtitleError.HttpError(406, "SubDL").isDayQuota)
+        assertFalse(SubtitleError.HttpError(429, "OpenSubtitles").isDayQuota)
+    }
+
+    @Test
     fun skipSegmentsPickActiveAndMarkers() {
         val segments = listOf(
             SkipSegment(SkipSegmentType.Intro, 5.0, 70.0),

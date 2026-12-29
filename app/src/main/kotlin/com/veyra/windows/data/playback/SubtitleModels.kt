@@ -93,7 +93,13 @@ sealed class SubtitleError(override val message: String) : Exception(message) {
     object InvalidSubSourcePath : SubtitleError("De downloadlink van SubSource is ongeldig.")
     object EmptyArchive : SubtitleError("In het bestand zat geen leesbare ondertitel.")
     object NoSource : SubtitleError("Geen enkele ondertitelbron gaf een bruikbaar bestand terug.")
-    class HttpError(code: Int, source: String) : SubtitleError("$source gaf HTTP $code.")
+    class HttpError(val code: Int, val source: String) : SubtitleError(
+        if (source == "OpenSubtitles" && code == 406) "OpenSubtitles heeft het dagquotum bereikt."
+        else "$source gaf HTTP $code.",
+    ) {
+        /** 406 is het dagquotum van OpenSubtitles: een volgend bestand van die bron komt dan ook niet (Apple, 3036c665). */
+        val isDayQuota: Boolean get() = source == "OpenSubtitles" && code == 406
+    }
     class Server(message: String, source: String) : SubtitleError(if (message.isBlank()) "$source gaf een fout terug." else "$source: $message")
     class NotFound(source: String) : SubtitleError("$source vond de ondertitel niet.")
 }

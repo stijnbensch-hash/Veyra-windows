@@ -106,7 +106,9 @@ import com.veyra.windows.data.playback.SkipSegment
 import com.veyra.windows.data.playback.SkipSegmentLogic
 import com.veyra.windows.data.playback.SkipSegmentType
 import com.veyra.windows.data.playback.StillWatchingRule
+import com.veyra.windows.data.playback.SubtitleError
 import com.veyra.windows.data.playback.SubtitleMode
+import com.veyra.windows.data.playback.SubtitleProvider
 import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -1500,16 +1502,42 @@ private suspend fun applyInitialTracks(
         onSubtitle(null, emptyList(), null)
         return
     }
-    // Geen ingebakken ondertitel die past: zoek er online een en zet de beste op.
+    // Geen ingebakken ondertitel die past: zoek er online een en zet de beste op. Valt de hoofdbron af
+    // (bijvoorbeeld OpenSubtitles' dagquotum, HTTP 406), dan springt de achtervang in: SubDL en SubSource
+    // staan al in dezelfde lijst (Apple's SubtitleService, 27 december 2026, 3036c665).
     try {
         val results = withContext(Dispatchers.IO) { subtitleService.search(request, settings.subtitleLanguage, request.source) }
-        val best = results.firstOrNull { !it.forced } ?: results.firstOrNull()
-        if (best == null) {
+        if (results.isEmpty()) {
             controller.selectSubtitle(null)
             onSubtitle(null, emptyList(), "Geen online ondertitel gevonden.")
             return
         }
-        val file = withContext(Dispatchers.IO) { subtitleService.download(best, durationSeconds.takeIf { it > 0 }) }
+        val ordered = results.filterNot { it.forced } + results.filter { it.forced }
+        var quotaReached = false
+        var lastError: Exception? = null
+        var loaded: Pair<java.io.File, SubtitleResult>? = null
+        for (candidate in ordered.take(5)) {
+            if (quotaReached && candidate.provider == SubtitleProvider.OpenSubtitles) continue
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    subtitleService.download(candidate, durationSeconds.takeIf { it > 0 })
+                }
+                loaded = file to candidate
+                break
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                lastError = failure
+                if ((failure as? SubtitleError.HttpError)?.isDayQuota == true) quotaReached = true
+            }
+        }
+        val found = loaded
+        if (found == null) {
+            controller.selectSubtitle(null)
+            onSubtitle(null, emptyList(), lastError?.message ?: "Geen online ondertitel gevonden.")
+            return
+        }
+        val (file, best) = found
         controller.setSubtitleDelay(settings.subtitleDelaySeconds)
         controller.addSubtitle(file.absolutePath, select = true)
         onSubtitle(
