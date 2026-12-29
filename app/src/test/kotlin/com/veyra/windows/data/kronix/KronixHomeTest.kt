@@ -43,8 +43,10 @@ class KronixHomeTest {
         assertEquals(5, show.episodesLeft)
         assertEquals(KronixConfiguration.baseURL.trimEnd('/') + "/art/w780/back.jpg", show.backdropUrl)
         assertTrue(show.logoUrl?.endsWith("/art/w500/logo.png") == true)
-        // "next" is een volgende aflevering: geen voortgangsbalk.
+        // "next" is een volgende aflevering: geen voortgangsbalk en isUpNext voor de kijkbalk.
         assertNull(merged[1].remotePercent)
+        assertTrue(merged[1].isUpNext)
+        assertTrue(!show.isUpNext)
     }
 
     @Test

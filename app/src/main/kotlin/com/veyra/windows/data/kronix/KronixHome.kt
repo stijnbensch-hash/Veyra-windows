@@ -81,6 +81,7 @@ object KronixHomeRule {
                 durationSeconds = 0.0,
                 updatedAt = raw.updatedAt,
                 remotePercent = if (upNext) null else raw.percent,
+                isUpNext = upNext,
             )
         }
         val season = raw.season ?: parts.getOrNull(3)?.toIntOrNull() ?: return null
@@ -102,6 +103,7 @@ object KronixHomeRule {
             durationSeconds = 0.0,
             updatedAt = raw.updatedAt,
             remotePercent = if (upNext) null else raw.percent,
+            isUpNext = upNext,
         )
     }
 

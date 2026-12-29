@@ -33,12 +33,15 @@ class WatchedStatusKeys(
      * stuk van de lopende aflevering, gedeeld door het aantal uitgezonden afleveringen. Zonder
      * bekende aantallen of bij een film blijft het de voortgang in de lopende aflevering zelf.
      */
-    fun continueProgress(tmdbId: Long?, fraction: Float): Float {
+    fun continueProgress(tmdbId: Long?, fraction: Float, isUpNext: Boolean = false): Float {
         val base = fraction.coerceIn(0f, 1f)
+        // Apple's `VeyraHomeGroups.continueProgress`: bij "volgende aflevering nog niet begonnen"
+        // telt het lopende stuk 0 (`item.isUpNext ? 0 : item.progress`).
+        val played = if (isUpNext) 0f else base
         val id = tmdbId?.takeIf { it > 0 } ?: return base
         val (seen, aired) = episodes[id] ?: return base
         if (aired <= 0) return base
-        return ((seen + base) / aired).coerceIn(0f, 1f)
+        return ((seen + played) / aired).coerceIn(0f, 1f)
     }
 
     override fun equals(other: Any?): Boolean = when (other) {

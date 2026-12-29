@@ -45,6 +45,11 @@ data class WatchProgressEntry(
      * Zodra deze pc de titel zelf afspeelt, vervalt het en telt de eigen positie en duur (Apple: `KronixProgressRow`).
      */
     val remotePercent: Double? = null,
+    /**
+     * Nog niet aan de volgende aflevering begonnen (Apple: `ContinueItem.isUpNext`): de kaart
+     * wijst naar de volgende aflevering maar de kijkbalk telt voor dat lopende stuk 0.
+     */
+    val isUpNext: Boolean = false,
 ) {
     val isEpisode: Boolean get() = kind == "episode" || (season != null && episode != null)
 

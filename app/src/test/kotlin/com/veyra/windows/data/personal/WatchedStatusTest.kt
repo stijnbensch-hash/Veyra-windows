@@ -26,6 +26,20 @@ class WatchedStatusTest {
     }
 
     @Test
+    fun continueProgressUpNextCountsNoPartialEpisode() {
+        val status = buildWatchedStatus(
+            events = emptyList(),
+            traktShows = WatchedShowDetails(
+                counts = mapOf(1399L to 3),
+                episodes = emptySet(),
+                totals = mapOf(1399L to 10),
+            ),
+        )
+        // Apple: bij "volgende aflevering nog niet begonnen" telt het lopende stuk 0: 3 / 10.
+        assertEquals(0.3f, status.continueProgress(1399L, 0.5f, isUpNext = true), 0.0001f)
+    }
+
+    @Test
     fun continueProgressUsesKronixLeftPlusOwnWatchedEpisodesWhenTraktIsAbsent() {
         fun episode(show: Long, season: Int, episode: Int) = WatchEvent(
             id = "$show-$season-$episode",

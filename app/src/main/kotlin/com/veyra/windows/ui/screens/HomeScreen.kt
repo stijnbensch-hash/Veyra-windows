@@ -1780,7 +1780,7 @@ private fun HomeContent(
                                 // Apple's `VeyraHomeGroups.continueProgress` (W1367): de balk toont
                                 // de afleveringsvoortgang van een serie, anders de positie in de aflevering.
                                 val continueBar = if (entry.isEpisode) {
-                                    watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                                    watchedStatus?.continueProgress(entry.tmdbId, entry.fraction, entry.isUpNext) ?: entry.fraction
                                 } else {
                                     entry.fraction
                                 }
@@ -3714,7 +3714,7 @@ internal fun ContinueWatchingGridPage(
                             episodeCode = entry.episodeCode,
                         ),
                         progress = if (entry.isEpisode) {
-                            watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                            watchedStatus?.continueProgress(entry.tmdbId, entry.fraction, entry.isUpNext) ?: entry.fraction
                         } else {
                             entry.fraction
                         },

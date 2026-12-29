@@ -612,7 +612,7 @@ private fun NowContent(
                             // met bekende aantallen gezien plus het lopende stuk, gedeeld door uitgezonden.
                             val playFraction = entry.fraction.takeIf { it > 0f }
                             val fraction = (if (entry.isEpisode) {
-                                watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                                watchedStatus?.continueProgress(entry.tmdbId, entry.fraction, entry.isUpNext) ?: entry.fraction
                             } else {
                                 entry.fraction
                             }).takeIf { it > 0f }
