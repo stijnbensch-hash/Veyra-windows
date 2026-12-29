@@ -2,6 +2,7 @@ package com.veyra.windows
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,10 +17,13 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.SettingsStore
+import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.lighting.HueLightStore
 import com.veyra.windows.data.updater.SquirrelLifecycle
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import com.veyra.windows.theme.VeyraAppIcon
 import com.veyra.windows.ui.LaunchAnimation
 import com.veyra.windows.ui.VeyraRoot
@@ -68,6 +72,17 @@ fun main(args: Array<String>) {
                 VeyraAppIcon.applyToTaskbar()
                 // Kleinste maat van Apple's Mac-venster (`VeyraMacApp.swift`: minWidth 1000, minHeight 650).
                 window.minimumSize = java.awt.Dimension(1000, 650)
+            }
+            // Terug uit de achtergrond begint de hero opnieuw met alleen het beeld, zoals Apple bij
+            // `didEnterBackground`/`willEnterForeground` (`VeyraHeroStageStore.reopened`): anders
+            // staat de knop er bij het terugkomen nog en vloeit hij dan pas weg.
+            DisposableEffect(window) {
+                val listener = object : WindowAdapter() {
+                    override fun windowLostFocus(e: WindowEvent?) = UserActivity.reopened()
+                    override fun windowGainedFocus(e: WindowEvent?) = UserActivity.reopened()
+                }
+                window.addWindowFocusListener(listener)
+                onDispose { window.removeWindowFocusListener(listener) }
             }
             Box(Modifier.fillMaxSize()) {
                 VeyraRoot(
