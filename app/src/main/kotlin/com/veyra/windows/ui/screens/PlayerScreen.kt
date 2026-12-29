@@ -99,6 +99,7 @@ import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
+import com.veyra.windows.data.playback.LiveRefusalProbe
 import com.veyra.windows.data.playback.LoadedSubtitle
 import com.veyra.windows.data.playback.PlaybackLanguages
 import com.veyra.windows.data.playback.PlaybackRequest
@@ -239,27 +240,53 @@ fun PlayerScreen(
     // eindeloos heen en weer springen (Apple's `VeyraLiveFallbackTrail`).
     var fallbackInProgress by remember { mutableStateOf(false) }
     val triedLiveUrls = remember { HashSet<String>() }
+    // Hoe vaak dezelfde zender al opnieuw gevraagd is na een weigering (Apple: `LiveRefusal.pause`).
+    val liveRetryAttempts = remember { HashMap<String, Int>() }
     val attemptLiveFallback: (String) -> Unit = { message ->
         val resolver = findLiveFallback
         if (fallbackInProgress) {
             // Al bezig; een tweede foutmelding voor dezelfde stroom hoeft niets te doen.
-        } else if (!request.isLive || resolver == null || request.source.url in triedLiveUrls) {
+        } else if (!request.isLive) {
             errorText = message
         } else {
-            triedLiveUrls += request.source.url
             fallbackInProgress = true
             scope.launch(Dispatchers.Main) {
-                val tried = triedLiveUrls.toSet()
-                val next = withContext(Dispatchers.IO) {
-                    runCatching { resolver(request, tried) }.getOrNull()
+                // Een paneel dat nog geen plek vrij heeft, antwoordt soms met een foutstatus, een
+                // lege verbinding, een tekst of een kort filmpje. Eerst even opnieuw vragen voordat
+                // er naar een andere aanbieder wordt gesprongen (Apple: `HLSLiveSession.start`).
+                val refusal = withContext(Dispatchers.IO) {
+                    runCatching {
+                        LiveRefusalProbe.examine(request.source.url, request.source.headers)
+                    }.getOrNull()
                 }
-                fallbackInProgress = false
-                if (next == null) {
-                    errorText = message
-                } else {
-                    // De aanroeper zet de nieuwe bron; de laad-lus hieronder begint dan opnieuw.
+                val attempts = liveRetryAttempts[request.source.url] ?: 0
+                val pause = refusal?.pauseAfterAttempts(attempts)
+                if (refusal != null && pause != null) {
+                    liveRetryAttempts[request.source.url] = attempts + 1
+                    delay(pause)
                     errorText = null
+                    ended = false
+                    reachedEof = false
                     prepared = false
+                    controller?.load(request.source.url, request.source.headers, 0.0)
+                    fallbackInProgress = false
+                } else if (resolver == null || request.source.url in triedLiveUrls) {
+                    errorText = message
+                    fallbackInProgress = false
+                } else {
+                    triedLiveUrls += request.source.url
+                    val tried = triedLiveUrls.toSet()
+                    val next = withContext(Dispatchers.IO) {
+                        runCatching { resolver(request, tried) }.getOrNull()
+                    }
+                    fallbackInProgress = false
+                    if (next == null) {
+                        errorText = message
+                    } else {
+                        // De aanroeper zet de nieuwe bron; de laad-lus hieronder begint dan opnieuw.
+                        errorText = null
+                        prepared = false
+                    }
                 }
             }
         }
