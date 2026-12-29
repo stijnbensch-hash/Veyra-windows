@@ -52,6 +52,8 @@ class HomeLogicTest {
 
     @Test
     fun rotationWrapsAroundAndResumesAfterTheLastShown() {
+        assertEquals(6, HomeLogic.ROTATION_SECONDS)
+        assertEquals(8, HomeLogic.CATALOG_ROTATION_SECONDS)
         assertTrue(HomeLogic.shouldRotate(3, hovered = false, playerOpen = false, rotates = true))
         assertFalse(HomeLogic.shouldRotate(3, hovered = true, playerOpen = false, rotates = true))
         assertFalse(HomeLogic.shouldRotate(3, hovered = false, playerOpen = true, rotates = true))

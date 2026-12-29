@@ -36,8 +36,10 @@ data class HomeUpcoming(
  * genre-namen, de kop van "Verder kijken" en de regels van "Binnenkort".
  */
 object HomeLogic {
-    /** Apple: `VeyraHeroRotation.intervalSeconds` — elke titel staat zes seconden. */
+    /** Apple: `VeyraHeroRotation.intervalSeconds` — elke titel op Home staat zes seconden (27 december 2026). */
     const val ROTATION_SECONDS = 6
+    /** Apple: `VeyraHeroRotation.catalogSeconds` — Films, Series en de streamingcatalogi doen er acht seconden over. */
+    const val CATALOG_ROTATION_SECONDS = 8
     /** Hoeveel titels de wissel hoogstens heeft. */
     const val SPOTLIGHT_LIMIT = 12
     /** Hoeveel aanbevolen titels per "Omdat je ... keek"-rij op Home. */

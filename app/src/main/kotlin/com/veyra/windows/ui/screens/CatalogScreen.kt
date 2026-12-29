@@ -646,7 +646,7 @@ private fun CatalogHero(
     LaunchedEffect(pool.size, hovered) {
         if (pool.size <= 1 || hovered) return@LaunchedEffect
         while (true) {
-            delay(HomeLogic.ROTATION_SECONDS * 1000L)
+            delay(HomeLogic.CATALOG_ROTATION_SECONDS * 1000L)
             index = HomeLogic.nextIndex(safeIndexOf(index, pool.size), pool.size)
         }
     }
