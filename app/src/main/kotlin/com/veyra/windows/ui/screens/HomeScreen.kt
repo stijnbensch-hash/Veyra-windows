@@ -1938,11 +1938,14 @@ private fun HomeContent(
             }
         }
         HomeRow.Upcoming -> if (showUpcoming && visibleUpcoming.isNotEmpty()) {
+            // Apple's Now-groep `home-upcoming` (`VeyraHomeGroups.swift`): hoogstens twintig
+            // kaarten, en de teller in de kop is het aantal dat getoond wordt.
+            val upcomingRow = visibleUpcoming.take(20)
             block("upcoming") {
-                HomeSection(title = "Binnenkort", count = visibleUpcoming.size) {
+                HomeSection(title = "Binnenkort", count = upcomingRow.size) {
                     HomeRail {
                         itemsIndexed(
-                            items = visibleUpcoming,
+                            items = upcomingRow,
                             key = { index, card -> "upcoming:${card.entry.reminder.titleKey}:$index" },
                         ) { _, card ->
                             val dismissId = NowDismissals.upcomingId(card.entry.reminder.titleKey)
