@@ -330,6 +330,33 @@ class IptvLogicTest {
     }
 
     @Test
+    fun archiveCheckKeurtUitzendingenEenKeerPerZender() {
+        val started = ZonedDateTime.of(2026, 12, 27, 12, 0, 0, 0, amsterdam).toInstant().toEpochMilli()
+        val now = started + 3 * 3_600_000L
+        val airing = IptvProgramme("c1", "Film", start = started, end = started + 3_600_000)
+        val xtream = channel(sourceType = IptvSourceType.Xtream, archiveDays = 2)
+        val check = LiveCatchUp.archiveCheck(xtream, now)
+        assertTrue(Timeshift.hasLiveArchiveAddress(xtream.streamUrl))
+        assertTrue(check.canCatchUp(airing))
+        // Een lopende uitzending is pas vanaf begin te zien na drie minuten.
+        val live = airing.copy(start = now - 10 * 60_000L, end = now + 50 * 60_000L)
+        assertTrue(check.canWatchFromStart(live))
+        assertFalse(check.canWatchFromStart(live.copy(start = now - 60_000L, end = now + 59 * 60_000L)))
+        // Ouder dan het archief van de zender: niet terug te kijken, ook al is de URL-vorm goed.
+        assertFalse(check.canCatchUp(airing.copy(start = now - 3 * 86_400_000L, end = now - 3 * 86_400_000L + 3_600_000L)))
+        // Een adres zonder herkenbaar timeshift-pad heeft geen archief, zonder een URL te bouwen.
+        val wrong = channel(sourceType = IptvSourceType.Xtream, archiveDays = 2, streamUrl = "http://example.test/stream/123")
+        assertFalse(Timeshift.hasLiveArchiveAddress(wrong.streamUrl))
+        assertFalse(LiveCatchUp.archiveCheck(wrong, now).canCatchUp(airing))
+
+        // M3U-regel: één dag archief, een ouder programma valt af.
+        val rule = IptvCatchUpRule("append", null, 1)
+        val m3uCheck = LiveCatchUp.archiveCheck(channel(catchUp = rule), now)
+        assertTrue(m3uCheck.canCatchUp(airing))
+        assertFalse(m3uCheck.canCatchUp(airing.copy(start = now - 2 * 86_400_000L, end = now - 2 * 86_400_000L + 3_600_000L)))
+    }
+
+    @Test
     fun liveFoldersEnMultiviewHoudenDeVolgordeEnHetActieveVakBij() {
         assertEquals("Sport", LiveFolders.canAdd(emptyList(), "  Sport  "))
         assertNull(LiveFolders.canAdd(listOf(LiveFolder(title = "Sport")), "sport"))

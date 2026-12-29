@@ -317,16 +317,54 @@ object LiveCatchUp {
     /** Zo lang moet een uitzending al lopen voordat "kijk vanaf begin" zin heeft. */
     const val WATCH_FROM_START_MINIMUM_MS = 3 * 60_000L
 
-    fun source(channel: IptvChannel, programme: IptvProgramme, now: Long): IptvCatchUpSource? {
-        if (programme.start > now) return null
-        // Een uitzending die net begonnen is, is gewoon live kijken.
-        if (programme.end > now && now - programme.start < WATCH_FROM_START_MINIMUM_MS) return null
-        if (channel.catchUp == null) {
+    /**
+     * Wat voor elke uitzending van één zender gelijk is bij de vraag "is dit terug te kijken?"
+     * (Apple: `VeyraEPGStore.ArchiveCheck`): de vorm van het zenderadres, het archief van de
+     * zender en de M3U-regel worden één keer per zender bepaald in plaats van voor elke uitzending
+     * opnieuw een tijdsgebonden terugkijkadres te bouwen.
+     */
+    class ArchiveCheck internal constructor(
+        private val channel: IptvChannel,
+        private val now: Long,
+        private val hasTimeshift: Boolean,
+    ) {
+        fun canCatchUp(programme: IptvProgramme): Boolean =
+            programme.end <= now && isAvailable(programme)
+
+        fun canWatchFromStart(programme: IptvProgramme): Boolean =
+            programme.start <= now &&
+                programme.end > now &&
+                now - programme.start >= WATCH_FROM_START_MINIMUM_MS &&
+                isAvailable(programme)
+
+        private fun isAvailable(programme: IptvProgramme): Boolean {
+            if (programme.start > now) return false
+            // Een uitzending die net begonnen is, is gewoon live kijken.
+            if (now - programme.start <= 15_000L) return false
+            val rule = channel.catchUp
+            if (rule != null) {
+                return now - programme.start <= maxOf(rule.days, 1) * 86_400_000L
+            }
+            if (channel.sourceType != IptvSourceType.Xtream) return false
             // Een Xtream-zender zonder archief (tv_archive 0) heeft geen timeshift-pad.
-            if (channel.sourceType != IptvSourceType.Xtream) return null
-            if (channel.archiveDays <= 0) return null
-            if (now - programme.start > channel.archiveDays * 86_400_000L) return null
+            if (channel.archiveDays <= 0) return false
+            if (now - programme.start > channel.archiveDays * 86_400_000L) return false
+            return hasTimeshift
         }
+    }
+
+    /** Eén keer per zender de vaste gegevens bepalen; daarna keurt [ArchiveCheck] de uitzendingen. */
+    fun archiveCheck(channel: IptvChannel, now: Long): ArchiveCheck =
+        ArchiveCheck(channel, now, Timeshift.hasLiveArchiveAddress(channel.streamUrl))
+
+    fun source(channel: IptvChannel, programme: IptvProgramme, now: Long): IptvCatchUpSource? {
+        val archive = archiveCheck(channel, now)
+        val available = if (programme.end > now) {
+            archive.canWatchFromStart(programme)
+        } else {
+            archive.canCatchUp(programme)
+        }
+        if (!available) return null
         return Timeshift.catchUpFor(channel, programme, now)
     }
 
@@ -339,15 +377,25 @@ object LiveCatchUp {
 object Timeshift {
     private val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd:HH-mm-ss", Locale.ROOT)
 
-    /** Het archiefadres voor één uitzending, of null buiten de x/timeshift/{user}/{pass}/{minuten}/{start}/{id}.ts-vorm. */
-    fun url(liveUrl: String, startMs: Long, minutes: Int, zone: ZoneId = ZoneId.systemDefault()): String? {
+    private data class LiveAddress(
+        val scheme: String,
+        val authority: String,
+        val prefix: String,
+        val user: String,
+        val pass: String,
+        val streamId: String,
+        val extension: String,
+    )
+
+    private fun liveAddress(liveUrl: String): LiveAddress? {
         val uri = runCatching { URI(liveUrl) }.getOrNull() ?: return null
         val scheme = uri.scheme ?: return null
         val authority = uri.rawAuthority ?: return null
         val parts = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
         val marker = parts.indexOfFirst { it.equals("live", ignoreCase = true) }
+        val viaMarker = marker >= 0 && marker + 3 < parts.size
         val liveIndex = when {
-            marker >= 0 && marker + 3 < parts.size -> marker
+            viaMarker -> marker
             parts.size >= 3 && parts.last().substringBeforeLast('.').let { it.isNotEmpty() && it.all(Char::isDigit) } &&
                 parts.none { it.lowercase(Locale.ROOT) in setOf("timeshift", "movie", "series") } -> parts.size - 4
             else -> return null
@@ -358,12 +406,24 @@ object Timeshift {
         val streamId = file.substringBeforeLast('.', file)
         if (user.isEmpty() || pass.isEmpty() || streamId.isEmpty()) return null
         val extension = file.substringAfterLast('.', "")
-        val name = if (extension.isEmpty()) "$streamId.ts" else "$streamId.$extension"
-        val prefix = parts.take(if (marker >= 0 && marker + 3 < parts.size) liveIndex else liveIndex + 1).joinToString("/")
-        val base = if (prefix.isEmpty()) "" else "/$prefix"
+        val prefix = parts.take(if (viaMarker) liveIndex else liveIndex + 1).joinToString("/")
+        return LiveAddress(scheme, authority, prefix, user, pass, streamId, extension)
+    }
+
+    /**
+     * Of dit zenderadres een terugkijkadres heeft (Apple: `IPTVTimeshift.hasTimeshiftAddress`).
+     * Dat hangt alleen van de vorm van het adres af, niet van de uitzending.
+     */
+    fun hasLiveArchiveAddress(liveUrl: String): Boolean = liveAddress(liveUrl) != null
+
+    /** Het archiefadres voor één uitzending, of null buiten de x/timeshift/{user}/{pass}/{minuten}/{start}/{id}.ts-vorm. */
+    fun url(liveUrl: String, startMs: Long, minutes: Int, zone: ZoneId = ZoneId.systemDefault()): String? {
+        val address = liveAddress(liveUrl) ?: return null
+        val name = if (address.extension.isEmpty()) "${address.streamId}.ts" else "${address.streamId}.${address.extension}"
+        val base = if (address.prefix.isEmpty()) "" else "/${address.prefix}"
         val start = stamp.format(Instant.ofEpochMilli(startMs).atZone(zone))
-        val path = "$base/timeshift/$user/$pass/${minutes.coerceAtLeast(1)}/$start/$name"
-        return "$scheme://$authority$path"
+        val path = "$base/timeshift/${address.user}/${address.pass}/${minutes.coerceAtLeast(1)}/$start/$name"
+        return "${address.scheme}://${address.authority}$path"
     }
 
     /** Hetzelfde archief met de andere bestandsextensie (`123.ts` ↔ `123`). */

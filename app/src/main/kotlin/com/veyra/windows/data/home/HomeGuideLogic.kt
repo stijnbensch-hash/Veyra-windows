@@ -75,18 +75,19 @@ object HomeGuideLogic {
 
         val past = ArrayList<IptvProgramme>()
         val pastStarts = HashSet<Long>()
+        val archive = LiveCatchUp.archiveCheck(channel, nowMillis)
         val ended = programmes.filter { it.end <= nowMillis }.sortedByDescending { it.start }
         for (programme in ended) {
             if (past.size >= PAST_COUNT) break
             if (programme.start in pastStarts) continue
-            if (LiveCatchUp.source(channel, programme, nowMillis) == null) continue
+            if (!archive.canCatchUp(programme)) continue
             pastStarts.add(programme.start)
             past.add(programme)
         }
         past.reverse()
 
         val finished = programmes.lastOrNull { it.end <= nowMillis }
-        val catchUp = finished != null && LiveCatchUp.source(channel, finished, nowMillis) != null
+        val catchUp = finished != null && archive.canCatchUp(finished)
         return HomeGuidePlacement(
             past = past,
             upcoming = upcoming,
@@ -100,8 +101,7 @@ object HomeGuideLogic {
      * het is al even bezig en de zender heeft een archief. Korter dan drie minuten is gewoon live kijken.
      */
     fun canWatchFromStart(channel: IptvChannel, programme: IptvProgramme, nowMillis: Long): Boolean =
-        programme.start <= nowMillis && programme.end > nowMillis &&
-            LiveCatchUp.source(channel, programme, nowMillis) != null
+        LiveCatchUp.archiveCheck(channel, nowMillis).canWatchFromStart(programme)
 
     /** De plek van de programmakaart op de rij, voor het verloop van cyaan naar rood (Apple: `VeyraGuideTint`). */
     fun tint(index: Int, count: Int): Pair<Float, Float> {
