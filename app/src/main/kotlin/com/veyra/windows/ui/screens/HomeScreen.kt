@@ -861,7 +861,7 @@ fun HomeScreen(
                 // valt er na de selectie een gat in de rij in plaats van een volgende titel.
                 val tasteExcluded = HashSet<String>()
                 tasteRatings.forEach { (key, value) -> if (value <= 4) tasteExcluded.add(key) }
-                for (item in tastePool) {
+                for (item in tastePool + regionalItems) {
                     if (NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, NowDismissals.id(item), stamp)) {
                         tasteExcluded.add(TasteRailRule.graphKey(item))
                     }
@@ -882,12 +882,28 @@ fun HomeScreen(
                 }
                 // De kop van de rij blijft staan, de staart wisselt per tijdvak van vier uur en
                 // uitgeputte titels zakken naar de staart (Apple's `rotatingSelection`).
-                val taste = TasteRailRule.rotatingSelection(
+                val tasteBase = TasteRailRule.rotatingSelection(
                     ranked = tasteRanked,
                     limit = HomeLogic.TASTE_LIMIT,
                     bucket = RailLedger.rotationBucket(stamp),
                     stale = exposure?.current?.stale(stamp).orEmpty(),
                 )
+                // Meer uit je eigen regio: nieuwe titels uit je land en van je zenders komen op elke
+                // derde plek van de smaakrij tussen de gewone aanbevelingen (Apple's
+                // `VeyraRegionalRule.weave`, net als bij "Voor jou").
+                val regionalTaste = regionalPicks
+                    .mapNotNull { byKey[it] }
+                    .filterNot { TasteRailRule.graphKey(it) in tasteExcluded }
+                val taste = if (regionalTaste.isEmpty()) {
+                    tasteBase
+                } else {
+                    val tasteByKey = (tasteBase + regionalTaste).associateBy { it.key }
+                    NowRegionalRule.weave(
+                        general = tasteBase.map { it.key },
+                        regional = regionalTaste.map { it.key },
+                        limit = HomeLogic.TASTE_LIMIT,
+                    ).mapNotNull { tasteByKey[it] }
+                }
                 // Onthoud wat deze rij voorstelde, met de strategie erbij: de volgende verversing
                 // meet of je er iets van hebt aangezet (Apple's `VeyraRailLedger.record`).
                 if (taste.isNotEmpty()) {
