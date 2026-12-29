@@ -118,6 +118,10 @@ fun VeyraHomeHeroBackdrop(
         val fadeStart = heroBottom * 0.74f
         val fadeMid = heroBottom + (1f - heroBottom) * 0.55f
         val scrimEnd = (heroBottom + (1f - heroBottom) * 0.82f).coerceAtMost(1f)
+        // Apple's `cinemaGlow` (VeyraHeroSpotlightView.swift): de hoofdkleur van het beeld als
+        // zachte gloed onderin de hero, plus een diepere variant aan de andere onderhoek. Zonder
+        // tint of analyse valt Apple terug op het midden onderaan.
+        val tint = rememberPosterTint(url)
 
         Box(
             modifier = Modifier
@@ -171,6 +175,36 @@ fun VeyraHomeHeroBackdrop(
                     .veyraCinematicHeroVignette(),
                 contentScale = ContentScale.Crop,
             )
+            if (tint != null) {
+                val deep = Color(
+                    red = (tint.red * 0.75f + 0.02f).coerceIn(0f, 1f),
+                    green = (tint.green * 0.75f + 0.02f).coerceIn(0f, 1f),
+                    blue = (tint.blue * 0.75f + 0.03f).coerceIn(0f, 1f),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = shadeOpacity }
+                        .drawBehind {
+                            val heroPx = size.height * heroBottom
+                            val longest = maxOf(size.width, heroPx)
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(tint.copy(alpha = 0.26f), Color.Transparent),
+                                    center = Offset(size.width / 2f, heroPx * 0.94f),
+                                    radius = longest * 0.70f,
+                                ),
+                            )
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(deep.copy(alpha = 0.18f), Color.Transparent),
+                                    center = Offset(size.width / 2f, heroPx * 1.02f),
+                                    radius = longest * 0.55f,
+                                ),
+                            )
+                        },
+                )
+            }
             // heroTextScrim, vertical part: one soft transition low in the image for the text.
             Box(
                 Modifier.fillMaxSize().graphicsLayer { alpha = shadeOpacity }.drawBehind {
