@@ -99,6 +99,7 @@ import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.PlaybackSettingsStore
 import com.veyra.windows.data.playback.SubtitleService
+import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.podcast.PodcastPlayer
@@ -293,6 +294,9 @@ fun VeyraRoot(
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val streamingStore = remember { StreamingStore(dataDir.resolve("streaming.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
+    // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
+    // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
+    val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
     val journalStore = remember { JournalStore(dataDir.resolve("journal.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
     val searchHistoryStore = remember { SearchHistoryStore(dataDir.resolve("search-history.json")) }
@@ -859,6 +863,7 @@ fun VeyraRoot(
                     historyStore = historyStore,
                     subtitleService = subtitleService,
                     introDb = introDb,
+                    trackMemory = if (settings.useWatchMemory) trackMemoryStore else null,
                     nextEpisodeLabel = nextLabel,
                     isFullscreen = isFullscreen,
                     onToggleFullscreen = onToggleFullscreen,

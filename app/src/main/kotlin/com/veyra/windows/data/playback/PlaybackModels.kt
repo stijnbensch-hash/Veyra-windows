@@ -383,6 +383,9 @@ object PlaybackLanguages {
         return LANGUAGE_CODES[code] ?: code
     }
 
+    /** Apple's `VeyraLanguageCode.normalized`: een tweeletterige code voor bekende talen, anders de kleine letters. */
+    fun normalizedLanguage(raw: String?): String? = canonicalCode(raw)
+
     /** "en" en "eng" zijn dezelfde taal; een onbekende code matcht alleen exact. */
     private fun sameLanguage(trackLanguage: String?, remembered: String): Boolean {
         val code = canonicalCode(trackLanguage) ?: return false
@@ -459,7 +462,29 @@ object PlaybackLanguages {
         tracks: List<TrackDescriptor>,
         audio: TrackDescriptor?,
         settings: PlaybackSettings,
+        rememberedSubtitle: String? = null,
+        habit: SubtitleHabit? = null,
     ): SubtitleChoice {
+        // Het beste volledige spoor binnen één taal (Apple's `VeyraNativeTrackChoice.bestFull`):
+        // geen verplichte regels of commentaar, en een schoon spoor gaat voor een SDH-spoor.
+        // Bij een gelijke stand houdt het eerste spoor (de volgorde van het bestand) de voorkeur.
+        fun bestFull(matches: (TrackDescriptor) -> Boolean): Int? {
+            val matching = tracks.indices.filter { index ->
+                val track = tracks[index]
+                matches(track) && !track.forced && !isCommentary(track)
+            }
+            if (matching.isEmpty()) return null
+            val clean = matching.filterNot { tracks[it].hearingImpaired }
+            return (clean.ifEmpty { matching }).first()
+        }
+        // De eigen keuze voor deze titel (of serie), ook "uit", gaat voor de automatische stand
+        // (Apple's `chooseSubtitle`: de onthouden keuze staat vóór `autoSelect`).
+        if (!rememberedSubtitle.isNullOrEmpty()) {
+            if (rememberedSubtitle == SubtitleHabit.OFF) return SubtitleChoice(null, disabled = true)
+            val matches = tracks.indices.filter { sameLanguage(tracks[it].language, rememberedSubtitle) }
+            val match = matches.firstOrNull { !tracks[it].forced } ?: matches.firstOrNull()
+            if (match != null) return SubtitleChoice(match, disabled = false)
+        }
         if (settings.subtitleMode == SubtitleMode.Off) return SubtitleChoice(null, disabled = true)
         if (settings.subtitleMode == SubtitleMode.MatchAudio &&
             audio != null &&
@@ -467,14 +492,24 @@ object PlaybackLanguages {
         ) {
             return SubtitleChoice(null, disabled = true)
         }
+        // Veyra leert uit je eigen keuzes welke ondertitel je bij welke audiotaal wilt
+        // (Apple's `VeyraSubtitleMind`). Gewoonlijk geen ondertitels: dan blijft alleen de stand
+        // "Alleen verplichte ondertitels" mogelijk.
+        val habitChoice = habit?.suggestion(PlaybackLanguages.canonicalCode(audio?.language) ?: "")
+        if (habitChoice != null) {
+            if (habitChoice == SubtitleHabit.OFF) {
+                if (settings.subtitleMode != SubtitleMode.ForcedOnly) return SubtitleChoice(null, disabled = true)
+            } else {
+                val match = bestFull { sameLanguage(it.language, habitChoice) }
+                if (match != null) return SubtitleChoice(match, disabled = false)
+            }
+        }
         val forcedOnly = settings.subtitleMode == SubtitleMode.ForcedOnly
         val candidates = tracks.indices.filter { index ->
             if (forcedOnly) tracks[index].forced else !tracks[index].forced && !isCommentary(tracks[index])
         }
-        // Apple's `VeyraNativeTrackChoice.bestFull`: binnen één taal gaat een schoon spoor voor een
-        // SDH-spoor, en bij een gelijke stand houdt het eerste spoor (de volgorde van het bestand)
-        // de voorkeur. Een SDH-spoor is geen reden om je taal over te slaan: is er geen schoon
-        // spoor in je taal, dan is SDH in je taal beter dan een schoon spoor in de terugvaltaal.
+        // Een SDH-spoor is geen reden om je taal over te slaan: is er geen schoon spoor in je taal,
+        // dan is SDH in je taal beter dan een schoon spoor in de terugvaltaal.
         fun best(matches: (TrackDescriptor) -> Boolean): Int? {
             val matching = candidates.filter { matches(tracks[it]) }
             if (matching.isEmpty()) return null

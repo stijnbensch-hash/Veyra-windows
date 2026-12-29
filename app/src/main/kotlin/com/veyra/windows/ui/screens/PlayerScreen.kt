@@ -109,7 +109,10 @@ import com.veyra.windows.data.playback.StillWatchingRule
 import com.veyra.windows.data.playback.SubtitleError
 import com.veyra.windows.data.playback.SubtitleMode
 import com.veyra.windows.data.playback.SubtitleProvider
+import com.veyra.windows.data.playback.SubtitleHabit
 import com.veyra.windows.data.playback.SubtitleSessionState
+import com.veyra.windows.data.playback.TrackDescriptor
+import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
@@ -171,6 +174,8 @@ fun PlayerScreen(
     historyStore: WatchHistoryStore,
     subtitleService: SubtitleService,
     introDb: IntroDbClient,
+    /** Onthouden audiotaal en ondertitel per titel en de ondertitelgewoonte (Apple: `VeyraPlaybackChoiceMemory`). */
+    trackMemory: TrackMemoryStore? = null,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
     /** Staat het venster systeem-volledig scherm (op de monitor of tv waar het venster staat)? */
@@ -551,12 +556,20 @@ fun PlayerScreen(
             active.setProperty("demuxer-readahead-secs", ahead.toString())
         }
 
+        val rememberedAudio = trackMemory?.audioLanguage(request.contentId)
+        val rememberedSubtitle = trackMemory?.subtitleChoice(request.contentId)
+        val habit = trackMemory?.habit()
         active.loadedListener = { duration ->
             if (!prepared) {
                 prepared = true
                 scope.launch(Dispatchers.Main) {
                     if (subtitleSession.shouldAutoSelect()) {
-                        applyInitialTracks(active, settings, request, duration, subtitleService) { loaded, results, status ->
+                        applyInitialTracks(
+                            active, settings, request, duration, subtitleService,
+                            rememberedAudio = rememberedAudio,
+                            rememberedSubtitle = rememberedSubtitle,
+                            habit = habit,
+                        ) { loaded, results, status ->
                             loadedSubtitle = loaded
                             onlineResults = results
                             subtitleStatus = status
@@ -1191,6 +1204,17 @@ fun PlayerScreen(
                                     subtitleMenuOpen = false
                                     subtitleSession = subtitleSession.afterUserChoice()
                                     controller?.selectSubtitle(id)
+                                    if (!request.isLive) {
+                                        val chosen = state.subtitleTracks.firstOrNull { it.id == id }
+                                        if (chosen != null) {
+                                            trackMemory?.recordSubtitleChosen(
+                                                contentId = request.contentId,
+                                                language = chosen.language ?: "",
+                                                audioLanguage = state.audioTracks
+                                                    .firstOrNull { it.id == state.selectedAudioId }?.language,
+                                            )
+                                        }
+                                    }
                                 },
                                 onSelectSecond = { id ->
                                     subtitleMenuOpen = false
@@ -1200,6 +1224,14 @@ fun PlayerScreen(
                                     subtitleMenuOpen = false
                                     subtitleSession = subtitleSession.afterUserTurnedOff()
                                     controller?.selectSubtitle(null)
+                                    if (!request.isLive) {
+                                        trackMemory?.recordSubtitleChosen(
+                                            contentId = request.contentId,
+                                            language = null,
+                                            audioLanguage = state.audioTracks
+                                                .firstOrNull { it.id == state.selectedAudioId }?.language,
+                                        )
+                                    }
                                 },
                                 onOpenSearch = {
                                     subtitleMenuOpen = false
@@ -1228,6 +1260,26 @@ fun PlayerScreen(
                                 onSelect = { id ->
                                     audioMenuOpen = false
                                     controller?.selectAudio(id)
+                                    if (!request.isLive) {
+                                        val chosen = state.audioTracks.firstOrNull { it.id == id }
+                                        val activeSubtitle = if (state.selectedSubtitleId == null) {
+                                            null
+                                        } else {
+                                            state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleId }?.language
+                                                ?: loadedSubtitle?.language
+                                        }
+                                        val elapsed = if (loadStartedAt > 0) {
+                                            System.currentTimeMillis() - loadStartedAt
+                                        } else {
+                                            0L
+                                        }
+                                        trackMemory?.recordAudioChosen(
+                                            contentId = request.contentId,
+                                            language = chosen?.language,
+                                            subtitleLanguage = activeSubtitle,
+                                            storeLanguage = elapsed > 4_000L,
+                                        )
+                                    }
                                 },
                                 onSettingsChange = onSettingsChange,
                             )
@@ -1408,6 +1460,15 @@ fun PlayerScreen(
                                 language = result.language,
                                 delaySeconds = settings.subtitleDelaySeconds,
                             )
+                            if (!request.isLive) {
+                                val current = active.state.value
+                                trackMemory?.recordSubtitleChosen(
+                                    contentId = request.contentId,
+                                    language = result.language,
+                                    audioLanguage = current.audioTracks
+                                        .firstOrNull { it.id == current.selectedAudioId }?.language,
+                                )
+                            }
                         } catch (failure: Exception) {
                             subtitleStatus = failure.message ?: "Ondertitel downloaden lukte niet."
                         } finally {
@@ -1464,23 +1525,36 @@ private suspend fun applyInitialTracks(
     request: PlaybackRequest,
     durationSeconds: Double,
     subtitleService: SubtitleService,
+    rememberedAudio: String? = null,
+    rememberedSubtitle: String? = null,
+    habit: SubtitleHabit? = null,
     onSubtitle: (LoadedSubtitle?, List<SubtitleResult>, String?) -> Unit,
 ) {
     val snapshot = controller.state.value
     val audio = snapshot.audioTracks
+    var chosenAudio: TrackDescriptor? = null
     if (audio.isNotEmpty()) {
+        val descriptors = audio.map { it.toDescriptor() }
         val index = PlaybackLanguages.audioTrackIndex(
-            audio.map { it.toDescriptor() },
+            descriptors,
             settings,
+            rememberedLanguage = rememberedAudio,
             originalLanguage = request.originalLanguage,
         )
         if (index != null && index in audio.indices) {
             controller.selectAudio(audio[index].id)
+            chosenAudio = descriptors.getOrNull(index)
         }
     }
     val audioTrack = audio.firstOrNull { it.selected } ?: audio.firstOrNull()
     val embedded = snapshot.subtitleTracks
-    val choice = PlaybackLanguages.subtitleChoice(embedded.map { it.toDescriptor() }, audioTrack?.toDescriptor(), settings)
+    val choice = PlaybackLanguages.subtitleChoice(
+        embedded.map { it.toDescriptor() },
+        chosenAudio ?: audioTrack?.toDescriptor(),
+        settings,
+        rememberedSubtitle = rememberedSubtitle,
+        habit = habit,
+    )
     if (settings.subtitleMode == SubtitleMode.Off) {
         controller.selectSubtitle(null)
         onSubtitle(null, emptyList(), null)
