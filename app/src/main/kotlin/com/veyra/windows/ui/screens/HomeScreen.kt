@@ -2571,63 +2571,75 @@ private fun HomeContent(
                             val airing = card.programme
                             val row = card.row
                             val live = airing != null && airing.start <= nowMillis
-                            Column(
-                                modifier = Modifier
-                                    .width(200.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(VeyraColors.surface)
-                                    .clickable {
-                                        when {
-                                            live && row != null && airing != null -> playProgramme(row.channel, airing, row.programmes)
-                                            (card.entry.tmdbId ?: 0L) > 0L -> onOpenItem(
-                                                CatalogItem(
-                                                    id = card.entry.tmdbId!!.toInt(),
-                                                    kind = MediaKind.Series,
-                                                    title = card.entry.title,
-                                                    overview = "",
-                                                    posterPath = null,
-                                                    backdropPath = null,
-                                                    year = null,
-                                                    rating = null,
-                                                ),
-                                            )
-                                            airing != null && row != null -> playProgramme(row.channel, airing, row.programmes)
-                                        }
+                            // Apple's `VeyraFollowingHomeRow` geeft elke kaart een contextmenu met
+                            // "Niet meer volgen" (destructief, het hartje eraf).
+                            HomeCardMenu(
+                                onFollow = watchMemory?.let { store ->
+                                    {
+                                        store.unfollow(card.entry.title)
+                                        onPersonalChange()
                                     }
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                },
+                                followLabel = "Niet meer volgen",
                             ) {
-                                Text(
-                                    text = card.entry.title,
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (airing != null && row != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(200.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(VeyraColors.surface)
+                                        .clickable {
+                                            when {
+                                                live && row != null && airing != null -> playProgramme(row.channel, airing, row.programmes)
+                                                (card.entry.tmdbId ?: 0L) > 0L -> onOpenItem(
+                                                    CatalogItem(
+                                                        id = card.entry.tmdbId!!.toInt(),
+                                                        kind = MediaKind.Series,
+                                                        title = card.entry.title,
+                                                        overview = "",
+                                                        posterPath = null,
+                                                        backdropPath = null,
+                                                        year = null,
+                                                        rating = null,
+                                                    ),
+                                                )
+                                                airing != null && row != null -> playProgramme(row.channel, airing, row.programmes)
+                                            }
+                                        }
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     Text(
-                                        text = row.channel.name,
-                                        color = Color.White.copy(alpha = 0.60f),
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
+                                        text = card.entry.title,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        text = if (live) "Nu bezig" else guideTimeFormat.format(
-                                            Instant.ofEpochMilli(airing.start).atZone(ZoneId.systemDefault()),
-                                        ),
-                                        color = VeyraColors.cyan,
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Geen uitzending gepland",
-                                        color = Color.White.copy(alpha = 0.60f),
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                    )
+                                    if (airing != null && row != null) {
+                                        Text(
+                                            text = row.channel.name,
+                                            color = Color.White.copy(alpha = 0.60f),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (live) "Nu bezig" else guideTimeFormat.format(
+                                                Instant.ofEpochMilli(airing.start).atZone(ZoneId.systemDefault()),
+                                            ),
+                                            color = VeyraColors.cyan,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Geen uitzending gepland",
+                                            color = Color.White.copy(alpha = 0.60f),
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }
