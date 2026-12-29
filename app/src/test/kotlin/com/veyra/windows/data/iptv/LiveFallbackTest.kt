@@ -142,6 +142,70 @@ class LiveFallbackTest {
     }
 
     @Test
+    fun zenderDieBijTweeAanbiedersStukIsSpringtNietHeenEnWeer() {
+        val start = 1_000L
+        var now = start
+        val trail = LiveFallbackTrail(clock = { now })
+        val first = "http://a.example.com/1.ts"
+        val second = "http://b.example.com/9.ts"
+        assertEquals(setOf(first), trail.note(first, now))
+        assertEquals(setOf(first, second), trail.note(second, start + 9_000L))
+        // Later mag de eerste weer: de server kan terug zijn.
+        now = start + 125_000L
+        assertEquals(setOf(second), trail.note(second, now))
+    }
+
+    @Test
+    fun eenEerderMislukteRouteWordtOvergeslagen() {
+        val provider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+            backupServerUrl = "https://backup.example.com:8443",
+        )
+        val other = IptvProvider(id = "p2", kind = IptvSourceType.M3u, name = "Aanbieder B", playlistUrl = "http://b.example/playlist.m3u")
+        val firstUrl = "http://primary.example.com:8080/live/user/pass/1.ts"
+        val backupUrl = "https://backup.example.com:8443/live/user/pass/1.ts"
+        val secondUrl = "http://b.example/live/2.ts"
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", firstUrl, provider)),
+            "p2" to listOf(channel("c2", "NPO 1 HD", secondUrl, other)),
+        )
+        val trail = LiveFallbackTrail(clock = { 10_000L })
+        val failed = liveRequest()
+        val next = LiveChannelFallback.resolve(
+            failed = failed,
+            triedUrls = setOf(firstUrl),
+            providers = listOf(provider, other),
+            cachedChannels = { cached[it] },
+            trail = trail,
+        )
+        assertNotNull(next)
+        assertEquals(backupUrl, next.source.url)
+
+        // De reservehost faalt ook: de eerste en de reservehost staan in het spoor, dus nu de andere aanbieder.
+        val backupFailed = next.copy(
+            source = next.source.copy(
+                url = backupUrl,
+                id = "live-c1",
+                serverName = "Aanbieder A",
+            ),
+        )
+        val second = LiveChannelFallback.resolve(
+            failed = backupFailed,
+            triedUrls = setOf(firstUrl, backupUrl),
+            providers = listOf(provider, other),
+            cachedChannels = { cached[it] },
+            trail = trail,
+        )
+        assertNotNull(second)
+        assertEquals(secondUrl, second.source.url)
+    }
+
+    @Test
     fun noOtherProviderMeansNoRecovery() {
         val provider = IptvProvider(
             id = "p1",

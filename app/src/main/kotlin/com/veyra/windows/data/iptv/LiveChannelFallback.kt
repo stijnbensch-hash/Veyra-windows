@@ -19,12 +19,16 @@ object LiveChannelFallback {
         providers: List<IptvProvider>,
         cachedChannels: (String) -> List<IptvChannel>?,
         privacy: PrivacyGate? = null,
+        trail: LiveFallbackTrail = LiveFallbackTrail.shared,
     ): PlaybackRequest? {
         if (!failed.isLive) return null
         val source = failed.source
         if (source.group != "IPTV" && !source.id.startsWith("live-")) return null
         // Terugkijken loopt via de archiefbron en heeft zijn eigen regels; hier alleen de live zender.
         if (source.id.startsWith("live-catchup-")) return null
+        // Een zender die bij twee aanbieders stuk is mag niet heen en weer springen: alles wat de
+        // laatste twee minuten faalde wordt overgeslagen (Apple: `VeyraLiveFallbackTrail`, 27 december 2026).
+        val recentFailures = trail.note(source.url)
         val currentChannelId = source.id.removePrefix("live-").takeIf { source.id.startsWith("live-") }
         val cached = providers.mapNotNull { provider ->
             cachedChannels(provider.id)?.let { provider to PrivacyFilter.visibleChannels(it, privacy) }
@@ -47,7 +51,7 @@ object LiveChannelFallback {
         // Eerst het reserveadres van dezelfde aanbieder: dezelfde zender, alleen een andere host/poort.
         val backup = failedProvider?.backupServerUrl?.trim()?.takeIf { it.isNotEmpty() }
         val backupUrl = backup?.let { LiveChannelMatch.swappingHost(source.url, it) }
-        if (backupUrl != null && backupUrl !in triedUrls) {
+        if (backupUrl != null && backupUrl !in triedUrls && backupUrl !in recentFailures) {
             val candidate = failedIdentity.copy(host = ServerAddress.hostOf(backupUrl).orEmpty())
             // Windows kan niet zien of alleen de host weigerde; een reserveadres met een andere host
             // krijgt daarom bij elke laadfout één kans (Apple vraagt dat alleen na `serverGone`).
@@ -64,7 +68,7 @@ object LiveChannelFallback {
         for ((provider, channels) in cached) {
             if (provider.id == failedProvider?.id) continue
             for (channel in channels) {
-                if (channel.streamUrl in triedUrls) continue
+                if (channel.streamUrl in triedUrls || channel.streamUrl in recentFailures) continue
                 val matchIdentity = LiveChannelMatch.identity(ChannelMatching.baseName(channel.name), channel.tvgId)
                 val score = LiveChannelMatch.score(wanted, matchIdentity, nearby) ?: continue
                 val providerName = channel.providerName.ifBlank { provider.displayName }

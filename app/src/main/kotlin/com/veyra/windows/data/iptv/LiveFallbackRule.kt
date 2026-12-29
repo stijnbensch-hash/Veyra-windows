@@ -90,3 +90,33 @@ object LiveFallbackRule {
         return LiveFallbackVerdict.Recovery(LiveFallbackKind.SameChannel)
     }
 }
+
+/**
+ * De zenderadressen die net niet speelden (Apple: `VeyraLiveFallbackTrail`). Een tweede poging
+ * daarop is geen andere weg, ook niet als een andere aanbieder ertussen zat. Na twee minuten mag
+ * het weer: dan kan een server terug zijn.
+ */
+class LiveFallbackTrail(
+    private val memoryMs: Long = MEMORY_MS,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val failures = HashMap<String, Long>()
+
+    /** Onthoudt deze mislukking en geeft alles terug wat nu nog overgeslagen wordt. */
+    @Synchronized
+    fun note(url: String, now: Long = clock()): Set<String> {
+        failures.entries.removeIf { (_, at) -> now - at >= memoryMs }
+        failures[url] = now
+        return failures.keys.toSet()
+    }
+
+    @Synchronized
+    fun clear() {
+        failures.clear()
+    }
+
+    companion object {
+        const val MEMORY_MS: Long = 120_000L
+        val shared: LiveFallbackTrail by lazy { LiveFallbackTrail() }
+    }
+}
