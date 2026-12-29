@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.runtime.Composable
@@ -3131,6 +3132,8 @@ internal fun WideCard(
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
     /** Redenregel in de tekstbalk, cyaan (Apple: `VeyraNowScreen.cardBar(reason:)`, "Omdat je X keek"). */
     reason: String? = null,
+    /** Herinnering aan: het cyaan belletje linksonder op het beeld (Apple: `cardArt(reminded:)`). */
+    reminded: Boolean = false,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
@@ -3298,6 +3301,16 @@ internal fun WideCard(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+            }
+            // Herinnering aan (Apple: `cardArt(reminded:)`, `bell.fill` 12 punten in cyaan, 8 punten
+            // vanaf de rand linksonder).
+            if (reminded) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = "Herinnering aan",
+                    tint = VeyraColors.cyan,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(14.dp),
+                )
             }
             if (onRemove != null) {
                 Box(

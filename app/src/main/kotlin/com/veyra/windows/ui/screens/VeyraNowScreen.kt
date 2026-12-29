@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import com.veyra.windows.ui.HomeCardMenu
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -56,8 +56,6 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.watchedState
-import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -168,7 +166,25 @@ fun VeyraNowScreen(
             val stored = PrivacyFilter.visibleReminders(reminders.all(), privacy)
             val storedKeys = stored.map { it.titleKey }.toSet()
             val merged = stored + derived.filterNot { it.titleKey in storedKeys }
-            val days = NowLogic.timeline(merged, LocalDate.now())
+            // Het liggende beeld voor de Now-kaarten (Apple: `backdropURL` van de herinnering): één
+            // opzoeking per titel, hoogstens 24; zonder antwoord valt de kaart op de poster terug.
+            val backdrops: Map<String, String> = runCatching {
+                coroutineScope {
+                    merged.filter { (it.tmdbId ?: 0) > 0 }.distinctBy { "${it.isMovie}:${it.tmdbId}" }.take(24).map { reminder ->
+                        async {
+                            val kind = if (reminder.isMovie) com.veyra.windows.data.MediaKind.Movie else com.veyra.windows.data.MediaKind.Series
+                            val detail = runCatching { client.details(kind, reminder.tmdbId!!.toInt()) }.getOrNull()
+                            "${reminder.isMovie}:${reminder.tmdbId}" to detail?.backdropUrl(780)
+                        }
+                    }.awaitAll().mapNotNull { (key, url) -> url?.let { key to it } }.toMap()
+                }
+            }.getOrDefault(emptyMap())
+            val days = NowLogic.timeline(merged, LocalDate.now()).map { day ->
+                day.copy(entries = day.entries.map { entry ->
+                    val url = backdrops["${entry.reminder.isMovie}:${entry.reminder.tmdbId}"]
+                    if (url != null) entry.copy(backdropUrl = url) else entry
+                })
+            }
             NowLoad.Ready(
                 rails = rails,
                 days = days,
@@ -437,68 +453,40 @@ private fun TimelineDay(
             count = day.entries.size,
         )
         Spacer(Modifier.height(4.dp))
-        day.entries.forEach { entry ->
-            val reminder = entry.reminder
-            val remembered = reminder.titleKey in state.rememberedKeys
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .veyraCard(radius = 14.dp)
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val poster = reminder.posterUrl
-                if (poster != null) {
-                    RemoteImage(
-                        url = poster,
-                        contentDescription = reminder.title,
-                        modifier = Modifier
-                            .height(72.dp)
-                            .width(52.dp)
-                            .clip(RoundedCornerShape(8.dp)),
+        // Apple's Now-pagina toont de herinneringen per dag als kaarten van 230 breed (Apple:
+        // `VeyraNowScreen.card`): boven het beeld het label "BINNENKORT", op het beeld het
+        // seizoensteken, de bel als de herinnering aanstaat en het bekeken-merkteken, en onder het
+        // beeld de tekstbalk met titel en afleveringsregel. Rechtsklik wisselt de herinnering
+        // ("Herinner mij · <titel>"), zoals Apple's kaartmenu.
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            items(
+                items = day.entries,
+                key = { entry -> "day:${day.label}:${entry.reminder.titleKey}:${entry.reminder.airDate}:${entry.dateLabel}" },
+            ) { entry ->
+                val reminder = entry.reminder
+                val remembered = reminder.titleKey in state.rememberedKeys
+                HomeCardMenu(
+                    onRemind = { onToggleReminder(reminder) },
+                    remindLabel = if (remembered) {
+                        "Vergeet herinnering · ${reminder.title}"
+                    } else {
+                        "Herinner mij · ${reminder.title}"
+                    },
+                ) {
+                    WideCard(
+                        artUrl = entry.backdropUrl,
+                        logoUrl = reminder.posterUrl,
+                        title = reminder.title,
+                        subtitle = entry.detailLine,
+                        captionTag = "BINNENKORT",
+                        seasonMark = SeasonMark.resolved(
+                            explicit = reminder.seasonMark,
+                            episodeCode = reminder.episodeCode,
+                        ),
+                        reminded = remembered,
+                        onClick = { onOpenItem(reminder.toCatalogItem()) },
                     )
                 }
-                Column(Modifier.weight(1f)) {
-                    // Seizoenspremière of finale voor de titel in "Wat eraan komt" (Apple: `VeyraSeasonMarkBadge`
-                    // in de Binnenkort-kaart); zonder Kronix alleen de première uit de afleveringscode.
-                    val seasonMark = SeasonMark.resolved(
-                        explicit = reminder.seasonMark,
-                        episodeCode = reminder.episodeCode,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (SeasonMark.title(seasonMark) != null) {
-                            SeasonMarkBadge(mark = seasonMark, compact = true)
-                        }
-                        Text(
-                            text = reminder.title,
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = listOfNotNull(entry.dateLabel.takeIf { day.date != null }, entry.detailLine)
-                            .joinToString(" · "),
-                        color = VeyraColors.secondary,
-                        fontSize = 12.sp,
-                    )
-                }
-                VeyraChip(
-                    text = if (remembered) "Herinnering aan" else "Herinner me",
-                    selected = remembered,
-                    onClick = { onToggleReminder(reminder) },
-                )
-                VeyraChip(
-                    text = "Open",
-                    onClick = { onOpenItem(reminder.toCatalogItem()) },
-                )
             }
         }
     }

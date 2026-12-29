@@ -199,6 +199,8 @@ data class NowTimelineEntry(
     val date: LocalDate?,
     val dateLabel: String,
     val detailLine: String,
+    /** Het liggende beeld van TMDB, voor de Now-kaart; leeg als TMDB de titel niet kent. */
+    val backdropUrl: String? = null,
 )
 
 data class NowTimelineDay(
