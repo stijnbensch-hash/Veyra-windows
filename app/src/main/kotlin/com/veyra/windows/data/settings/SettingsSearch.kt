@@ -53,6 +53,8 @@ object SettingsSearch {
                 "Menu & effecten", "Achtergrond", "Achtergrondgloed", "Avondlicht",
                 "Gloed volgt het uur", "Egaal donkere achtergrond",
                 "Standaardindeling herstellen", "Laatste wijziging ongedaan maken", "Blokken op Home",
+                "Rij bewerken", "Tonen op", "Dagdeel", "Weekdag", "Nacht", "Ochtend", "Middag", "Avond",
+                "Altijd tonen", "Planning",
                 "Omhoog", "Omlaag", "Verder kijken tonen", "Aantal tegels", "Binnenkort tonen",
                 "Veyra Pulse-badges tonen", "Pulse-badges", "Podcasts: verder luisteren", "Podcasts: nieuwe afleveringen",
                 "Verder luisteren", "Nieuwe afleveringen", "Alles bekijken",
