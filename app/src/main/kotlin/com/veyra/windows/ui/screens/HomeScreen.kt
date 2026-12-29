@@ -179,6 +179,7 @@ import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraHomeHeroBackdrop
 import com.veyra.windows.ui.rememberRemoteBitmap
+import com.veyra.windows.ui.veyraCinematicHeroVignette
 import com.veyra.windows.ui.veyraHeroBackdropBlend
 import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
@@ -3186,7 +3187,10 @@ private fun HeroSlide(
             RemoteImage(
                 url = item.backdropUrl(),
                 contentDescription = item.title,
-                modifier = Modifier.fillMaxSize().veyraHeroBackdropBlend(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .veyraHeroBackdropBlend()
+                    .veyraCinematicHeroVignette(),
                 contentScale = ContentScale.Crop,
             )
             Box(
