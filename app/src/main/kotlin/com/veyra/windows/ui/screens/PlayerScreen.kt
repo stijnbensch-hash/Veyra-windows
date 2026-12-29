@@ -107,6 +107,7 @@ import com.veyra.windows.data.playback.SkipSegmentLogic
 import com.veyra.windows.data.playback.SkipSegmentType
 import com.veyra.windows.data.playback.StillWatchingRule
 import com.veyra.windows.data.playback.SubtitleMode
+import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
 import com.veyra.windows.data.playback.WatchProgressStore
@@ -205,6 +206,9 @@ fun PlayerScreen(
     var audioMenuOpen by remember { mutableStateOf(false) }
     var subtitleMenuOpen by remember { mutableStateOf(false) }
     var showSubtitleSearch by remember { mutableStateOf(false) }
+    // Zet de kijker de ondertitel uit, dan blijft hij de hele sessie uit, ook bij een automatisch
+    // gestarte volgende aflevering of een herlaadbeurt (Apple, 25 december 2026).
+    var subtitleSession by remember { mutableStateOf(SubtitleSessionState()) }
     var controlsVisible by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableIntStateOf(0) }
     // "Kijk je nog?": de klok telt vanaf de laatste handeling van de kijker en loopt door over
@@ -549,10 +553,19 @@ fun PlayerScreen(
             if (!prepared) {
                 prepared = true
                 scope.launch(Dispatchers.Main) {
-                    applyInitialTracks(active, settings, request, duration, subtitleService) { loaded, results, status ->
-                        loadedSubtitle = loaded
-                        onlineResults = results
-                        subtitleStatus = status
+                    if (subtitleSession.shouldAutoSelect()) {
+                        applyInitialTracks(active, settings, request, duration, subtitleService) { loaded, results, status ->
+                            loadedSubtitle = loaded
+                            onlineResults = results
+                            subtitleStatus = status
+                        }
+                    } else {
+                        // De kijker zette de ondertitels in deze sessie uit: een nieuwe aflevering
+                        // of herlaadbeurt zet geen spoor(ren) meer aan.
+                        active.selectSubtitle(null)
+                        loadedSubtitle = null
+                        onlineResults = emptyList()
+                        subtitleStatus = null
                     }
                     active.setSubtitleDelay(settings.subtitleDelaySeconds)
                     active.applySubtitleAppearance(
@@ -1174,6 +1187,7 @@ fun PlayerScreen(
                                 settings = settings,
                                 onSelectEmbedded = { id ->
                                     subtitleMenuOpen = false
+                                    subtitleSession = subtitleSession.afterUserChoice()
                                     controller?.selectSubtitle(id)
                                 },
                                 onSelectSecond = { id ->
@@ -1182,6 +1196,7 @@ fun PlayerScreen(
                                 },
                                 onToggleOff = {
                                     subtitleMenuOpen = false
+                                    subtitleSession = subtitleSession.afterUserTurnedOff()
                                     controller?.selectSubtitle(null)
                                 },
                                 onOpenSearch = {
@@ -1383,6 +1398,7 @@ fun PlayerScreen(
                             }
                             active.setSubtitleDelay(settings.subtitleDelaySeconds)
                             active.addSubtitle(downloaded.absolutePath, select = true)
+                            subtitleSession = subtitleSession.afterUserChoice()
                             loadedSubtitle = LoadedSubtitle(
                                 path = downloaded.absolutePath,
                                 result = result,
