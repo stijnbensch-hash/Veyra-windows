@@ -696,6 +696,8 @@ fun PlayerScreen(
             }
         }
         historyEventId = if (request.isLive) null else historyStore.begin(request)
+        // Teletekstpagina uit Instellingen > Live TV (Apple: `teletextPageOverride`, W1478).
+        active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
         active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
         active.setVolume(settings.volume)
         audioMenuOpen = false
@@ -1010,7 +1012,8 @@ fun PlayerScreen(
                         val active = controller
                         if (active != null) {
                             errorText = null
-                            active.load(request.source.url, request.source.headers, resumeAt)
+                            active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
+                            active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
                         }
                     })
                     VeyraButton("Sluiten", closePlayer)

@@ -167,6 +167,7 @@ object SettingsSearch {
                 "Gidsthema", "Landcode voor zendernaam verbergen", "Afspeelmotor", "Buffering",
                 "Catch-up-tijdcorrectie", "Zenderlijst verversen", "Programmagids verversen",
                 "Automatisch alles opnieuw laden", "Kanaalcache",
+                "Teletekstpagina", "Teletekst", "Ondertitels teletekst", "888",
             ),
         )
         page(

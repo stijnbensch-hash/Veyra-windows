@@ -17,6 +17,22 @@ class IptvPlaybackSettingsTest {
         assertEquals(IptvCacheRefreshInterval.SixHours, settings.refreshChannelsInterval)
         assertEquals(IptvCacheRefreshInterval.TwelveHours, settings.refreshEPGInterval)
         assertTrue(settings.autoRefreshOnForeground)
+        assertEquals(0, settings.teletextPage)
+        assertEquals(null, settings.teletextPageOverride)
+    }
+
+    @Test
+    fun `teletext page only accepts 100 through 899`() {
+        assertEquals(null, IptvTeletextPage.override(0))
+        assertEquals(null, IptvTeletextPage.override(99))
+        assertEquals(100, IptvTeletextPage.override(100))
+        assertEquals(888, IptvTeletextPage.override(888))
+        assertEquals(899, IptvTeletextPage.override(899))
+        assertEquals(null, IptvTeletextPage.override(900))
+        assertEquals(null, IptvTeletextPage.override(null))
+        assertEquals(888, IptvPlaybackSettings(teletextPage = 888).teletextPageOverride)
+        assertEquals("Automatisch", IptvTeletextPage.label(0))
+        assertEquals("888", IptvTeletextPage.label(888))
     }
 
     @Test

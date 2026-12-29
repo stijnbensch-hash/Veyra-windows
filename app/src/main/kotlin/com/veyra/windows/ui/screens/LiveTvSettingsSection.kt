@@ -29,6 +29,7 @@ import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.iptv.IptvPlaybackSettings
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.iptv.IptvTeletextPage
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
@@ -104,6 +105,23 @@ fun LiveTvSettingsSection(
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Een hogere stand houdt meer live beeld klaar en start trager.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text("Teletekstpagina", color = VeyraColors.faint, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            IptvTeletextPage.choices.forEach { page ->
+                VeyraChip(
+                    text = IptvTeletextPage.label(page),
+                    selected = iptvSettings.teletextPage == page,
+                    onClick = { update(iptvSettings.copy(teletextPage = page)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Een eigen teletekstpagina overschrijft de pagina uit de zendertabel; automatisch houdt de zenderpagina. Geldt vanaf de volgende start van de zender.",
             style = MaterialTheme.typography.body2,
             color = VeyraColors.secondary,
         )

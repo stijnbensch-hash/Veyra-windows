@@ -66,9 +66,27 @@ data class IptvPlaybackSettings(
     val refreshEPGInterval: IptvCacheRefreshInterval = IptvCacheRefreshInterval.TwelveHours,
     /** "Automatisch alles opnieuw laden" (Apple: `autoRefreshOnForeground`, standaard aan). */
     val autoRefreshOnForeground: Boolean = true,
+    /**
+     * Teletekstpagina (Apple: `VeyraLiveEnhancementKeys.teletextPage`, 100–899); 0 of leeg is
+     * automatisch, dus de pagina die de zender zelf noemt (W1478).
+     */
+    val teletextPage: Int = 0,
 ) {
     val catchUpOffsetSeconds: Int
         get() = if (catchUpOffsetMode == IptvCatchUpOffsetMode.Manual) catchUpOffsetManualSeconds.coerceIn(-3_600, 3_600) else 0
+
+    /** De teletekstpagina als eigen keuze, of null wanneer de zenderpagina geldt. */
+    val teletextPageOverride: Int?
+        get() = IptvTeletextPage.override(teletextPage)
+}
+
+/** Apple's `VeyraLiveEnhancementSettings.teletextPage`: alleen 100–899 telt, 0 of leeg is automatisch. */
+object IptvTeletextPage {
+    val choices: List<Int> = listOf(0, 888, 777, 100, 101, 150, 199, 500, 700, 800)
+
+    fun override(page: Int?): Int? = page?.takeIf { it in 100..899 }
+
+    fun label(page: Int): String = if (page == 0) "Automatisch" else page.toString()
 }
 
 /**

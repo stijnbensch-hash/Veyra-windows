@@ -121,6 +121,19 @@ class MpvController private constructor(
      * `User-Agent` wordt de `user-agent`-eigenschap van mpv. [startSeconds] wordt na het laden met een
      * absolute seek toegepast (hervatten).
      */
+    /**
+     * De teletekstpagina die mpv moet tonen (Apple: `teletextPageOverride`, W1478); `null` laat de
+     * pagina uit de zendertabel staan. Alleen 100–899 telt.
+     */
+    fun setTeletextPage(page: Int?) {
+        val value = page?.takeIf { it in 100..899 }
+        if (value == null) {
+            runCatching { mpv.mpv_set_property_string(handle, "teletext-page", "no") }
+        } else {
+            runCatching { mpv.mpv_set_property_string(handle, "teletext-page", value.toString()) }
+        }
+    }
+
     fun load(url: String, headers: Map<String, String> = emptyMap(), startSeconds: Double = 0.0) {
         pendingStartSeconds = if (startSeconds.isFinite() && startSeconds > 0) startSeconds else 0.0
         lastErrorLog = null
