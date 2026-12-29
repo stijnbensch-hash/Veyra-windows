@@ -292,6 +292,9 @@ fun VeyraRoot(
     val simklController = remember { SimklController(simklStore) }
     val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
     val mdbListController = remember { MdbListController(mdbListStore) }
+    val artworkStore = remember {
+        ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
+    }
     val kronixController = remember {
         KronixController(
             store = KronixStore(dataDir.resolve("kronix.json")),
@@ -300,9 +303,18 @@ fun VeyraRoot(
             favorites = favoritesStore,
             watchlist = watchlistStore,
             ratings = ratingsStore,
+            artwork = artworkStore,
         )
     }
-    DisposableEffect(kronixController) { onDispose { kronixController.close() } }
+    // Een eigen beeldkeuze gaat (met een korte wachttijd) naar Kronix; wat van Kronix binnenkomt
+    // schrijft de store zelf en telt niet als een nieuwe keuze (Apple: `.artworkOverridesChanged`).
+    DisposableEffect(kronixController, artworkStore) {
+        artworkStore.onChanged = { kronixController.onArtworkChanged() }
+        onDispose {
+            artworkStore.onChanged = null
+            kronixController.close()
+        }
+    }
     val podcastStore = remember { PodcastStore() }
     // Philips Hue-verlichting: instellingen en sleutel laden, en de lichtsessie als luisteraar van de speler zetten.
     remember {
@@ -331,9 +343,6 @@ fun VeyraRoot(
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
-    val artworkStore = remember {
-        ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
-    }
     val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
     val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
     val backupManager = remember {

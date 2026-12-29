@@ -53,6 +53,13 @@ class ArtworkOverrideStore(val file: Path) {
     var revision by mutableIntStateOf(0)
         private set
 
+    /**
+     * Wordt na elke wijziging aangeroepen (Apple: de melding `.artworkOverridesChanged`), zodat de
+     * Kronix-synchronisatie een eigen keuze meteen oppakt. `null` in tests en zonder koppeling.
+     */
+    @Volatile
+    var onChanged: (() -> Unit)? = null
+
     @Volatile
     private var cache: Map<String, String>? = null
 
@@ -76,6 +83,7 @@ class ArtworkOverrideStore(val file: Path) {
             Files.writeString(file, json.encodeToString(ArtworkOverridesData(paths)))
         }
         revision++
+        runCatching { onChanged?.invoke() }
     }
 
     private fun storageKey(kind: MediaKind, tmdbId: Int, type: ArtworkType): String =
@@ -87,6 +95,10 @@ class ArtworkOverrideStore(val file: Path) {
         if (tmdbId <= 0) return null
         return read()[storageKey(kind, tmdbId, type)]?.takeIf { it.isNotBlank() }
     }
+
+    /** De keuze op een canonieke sleutel ("movie:603") en soort (Apple: `override(canonicalKey:type:)`). */
+    fun override(canonicalKey: String, type: ArtworkType): String? =
+        read()[storageKey(canonicalKey, type)]?.takeIf { it.isNotBlank() }
 
     fun set(kind: MediaKind, tmdbId: Int, type: ArtworkType, path: String?) {
         if (tmdbId <= 0) return

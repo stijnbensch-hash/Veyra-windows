@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.artwork.ArtworkOverrideStore
 import com.veyra.windows.data.personal.SavedTitle
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleKey
@@ -137,10 +138,33 @@ class KronixController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val api: KronixApi = KronixClient(store.tokenStorage, device),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** Eigen artwork per titel ("Ander beeld"); `null` in tests zonder artwork-store. */
+    private val artwork: ArtworkOverrideStore? = null,
 ) {
     val configured: Boolean get() = api.isConfigured
     var linked by mutableStateOf(store.isLinked)
         private set
+
+    /**
+     * De eigen beeldkeuzes (poster, achtergrond, kaart, clearlogo) in twee richtingen met Kronix
+     * (Apple: `KronixArtworkSync`). De wachtrij van [outbox] bewaart wat dit toestel koos; een ronde
+     * leest de `artwork`-rijen van Kronix en stuurt wat hier nog niet bekend is.
+     */
+    private val artworkSync: KronixArtworkSync? = artwork?.let { overrides ->
+        KronixArtworkSync(
+            api = api,
+            artwork = overrides,
+            outbox = outbox,
+            statePath = store.path.resolveSibling("kronix-artwork.json"),
+            clock = clock,
+            scope = scope,
+            active = { linked },
+            onQueued = {
+                pendingOutbox = outbox.pendingCount()
+                scheduleFlush(1_200L)
+            },
+        )
+    }
 
     /**
      * Delen met Kronix (Apple: `KronixSocialStore`) op dezelfde client en kluis. `null` alleen in
@@ -308,13 +332,14 @@ class KronixController(
         homeRails = KronixHomeRails()
         calendar = emptyList()
         clearLists()
+        runCatching { artworkSync?.reset() }
         refreshLinkState()
         social?.reset()
         message = "Kronix is ontkoppeld."
     }
 
     /** Kronix weigert het token (ingetrokken of verlopen): de koppeling is voorbij en moet opnieuw. */
-    private fun handleDenied() {
+    private suspend fun handleDenied() {
         runCatching { api.signOut() }
         store.clearTokens()
         store.saveCursor(null)
@@ -324,6 +349,7 @@ class KronixController(
         homeRails = KronixHomeRails()
         calendar = emptyList()
         clearLists()
+        runCatching { artworkSync?.reset() }
         refreshLinkState()
         lastSync = null
         social?.reset()
@@ -388,6 +414,9 @@ class KronixController(
         runCatching { pullCalendar() }
         pullProgress()
         pullLibrary()
+        // Eigen artwork per titel: lezen en wat alleen hier staat versturen (Apple: `KronixArtworkSync.cycle`).
+        // Faalt dit (bijvoorbeeld een afgekeurde rij), dan loopt de rest van de ronde gewoon door.
+        runCatching { artworkSync?.cycle() }
         queueLocalHistory()
         flushEvents()
         flushRemovals()
@@ -500,13 +529,14 @@ class KronixController(
     }
 
     /** Alleen de lijsten opnieuw lezen (na een wijziging in de live feed), zonder de geschiedenis. */
-    private suspend fun refreshLibraryOnly() {
+    private suspend fun refreshLibraryOnly(kinds: Set<String>) {
         seedLibraryOnce()
         val pending = outbox.pendingLibrary()
         applyFavorites(api.libraryRows("favorite"), pending)
         applyWatchlist(api.libraryRows("watchlist"), pending)
         applyRatings(api.libraryRows("rating"), pending)
         applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
+        if ("artwork" in kinds) runCatching { artworkSync?.refresh() }
         flushLibrary()
         pendingOutbox = outbox.pendingCount()
     }
@@ -848,6 +878,15 @@ class KronixController(
         return KronixRef(item.id.toLong(), item.kind == MediaKind.Movie)
     }
 
+    /**
+     * Een eigen beeldkeuze op dit toestel ("Ander beeld" of "Gebruik automatisch", Apple:
+     * `.artworkOverridesChanged` → `KronixArtworkSync.localChanged`). De laatste keuze per titel
+     * gaat in de wachtrij; de ronde verstuurt hem en een nieuwe keuze van Kronix wint vanzelf.
+     */
+    fun onArtworkChanged() {
+        artworkSync?.onLocalChanged()
+    }
+
     // MARK: - Eigen lijsten (Apple: `VeyraKronixLists`)
 
     /** De lijsten voor films en series (zonder muziekvideolijsten), in hun eigen volgorde. */
@@ -1122,7 +1161,7 @@ class KronixController(
         if (watchChanged) runCatching { pullWatchedKeys() }
         for (row in progressChanges) applyProgressChange(row)
         if (libraryKinds.isNotEmpty()) {
-            runCatching { withContext(Dispatchers.IO) { refreshLibraryOnly() } }
+            runCatching { withContext(Dispatchers.IO) { refreshLibraryOnly(libraryKinds) } }
         }
         // Een kijkbeurt of voortgangswijziging op een ander toestel verandert ook de rails en de
         // agenda van Home; haal ze meteen opnieuw, niet pas bij de volgende ronde van vijf minuten.
@@ -1155,6 +1194,6 @@ class KronixController(
     companion object {
         // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
         private const val MAX_HISTORY_PAGES = 250
-        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry")
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork")
     }
 }
