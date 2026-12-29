@@ -163,7 +163,8 @@ fun JournalScreen(
     onBack: () -> Unit,
 ) {
     var version by remember { mutableIntStateOf(0) }
-    val notes = remember(version, journal) { journal?.notes().orEmpty() }
+    val revision = journal?.revision ?: 0
+    val notes = remember(version, revision, journal) { journal?.notes().orEmpty() }
     val entries = remember(events, notes) { JournalLogic.entries(events, notes) }
     var editing by remember { mutableStateOf<JournalEntry?>(null) }
     val target = editing

@@ -1,5 +1,8 @@
 package com.veyra.windows.data.personal
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -42,6 +45,13 @@ class JournalStore(
     /** Wordt na een bewaarde of gewiste notitie aangeroepen (voor de Kronix-wachtrij). */
     @Volatile
     var onChanged: ((key: String, title: String, note: JournalNote?) -> Unit)? = null
+
+    /**
+     * Telt elke wijziging van de notities, ook die van buiten het bewerkingsscherm (bijvoorbeeld
+     * een Kronix-ronde terwijl het dagboek openstaat). Compose-schermen lezen dit om te verversen.
+     */
+    var revision by mutableIntStateOf(0)
+        private set
 
     private fun load(): MutableMap<String, JournalNote> = runCatching {
         if (!Files.exists(file)) return@runCatching LinkedHashMap()
@@ -87,6 +97,7 @@ class JournalStore(
         }
         return if (save(updated)) {
             notes = updated
+            revision++
             onChanged?.invoke(key, updated[key]?.title ?: title.orEmpty(), updated[key])
             true
         } else {
@@ -104,6 +115,7 @@ class JournalStore(
         }
         return if (save(clean)) {
             notes = clean
+            revision++
             true
         } else {
             false
