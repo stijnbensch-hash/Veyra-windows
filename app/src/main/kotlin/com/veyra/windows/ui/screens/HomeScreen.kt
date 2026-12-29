@@ -88,9 +88,11 @@ import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.TmdbImages
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ClearLogoStore
+import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -436,14 +438,18 @@ fun HomeScreen(
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
     // Het clearlogo en de achtergrond voor "Verder kijken"-kaarten die er nog geen beeld bij hebben:
-    // van Kronix (als de rails ze gaven) of anders van TMDB (Apple: `enrichArtwork`).
+    // van Kronix (als de rails ze gaven) of anders van TMDB (Apple: `enrichArtwork`). Een TMDB-beeld
+    // dat de app eerder bewaarde kan de titel erop hebben zitten; dat mag alleen wijken voor een
+    // tekstloos beeld van TMDB (Apple: `VeyraTMDBArtwork.bestTextlessBackdrop`).
     var continueArt by remember(client) { mutableStateOf<Map<String, ContinueArt>>(emptyMap()) }
     LaunchedEffect(client, mergedContinue, privacyLocked, privacyState) {
         val visible = PrivacyFilter.visibleProgress(mergedContinue, privacy)
+        fun nonTmdbBackdrop(url: String?): String? =
+            url?.trim()?.takeIf { it.isNotEmpty() && !TmdbImages.isTmdbUrl(it) }
         val missing = visible.filter { entry ->
             val tmdb = entry.tmdbId ?: 0L
             tmdb > 0 && (
-                entry.backdropUrl == null ||
+                nonTmdbBackdrop(entry.backdropUrl) == null ||
                     entry.logoUrl == null ||
                     continueDisplayTitle(entry).isEmpty()
                 )
@@ -457,14 +463,17 @@ fun HomeScreen(
             val kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie
             val id = entry.tmdbId!!.toInt()
             val knownTitle = continueDisplayTitle(entry)
-            // Eén TMDB-vraag voedt zowel de titel (als Kronix die niet gaf) als de achtergrond.
-            val detail = if (knownTitle.isEmpty() || entry.backdropUrl == null) {
+            // Alleen de titel uit TMDB als Kronix en de geschiedenis die niet gaven.
+            val detail = if (knownTitle.isEmpty()) {
                 runCatching { client.details(kind, id) }.getOrNull()
             } else {
                 null
             }
             val title = knownTitle.ifEmpty { detail?.title.orEmpty().trim() }
-            val backdrop = entry.backdropUrl ?: detail?.backdropUrl(780)
+            // Kronix' eigen beeld eerst; anders de tekstloze achtergrond van TMDB.
+            val kronixBackdrop = nonTmdbBackdrop(entry.backdropUrl)
+            val backdrop = kronixBackdrop ?: client.textlessBackdropPath(kind, id)
+                ?.let { TmdbImages.url(it, 780) }
             val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, title) }.getOrNull()
             resolved[entry.contentId] = ContinueArt(
                 title = title.takeIf { it.isNotEmpty() },
@@ -637,14 +646,30 @@ fun HomeScreen(
                         val reminder = entry.reminder
                         val kind = if (reminder.isMovie) MediaKind.Movie else MediaKind.Series
                         val tmdbId = reminder.tmdbId?.toInt()?.takeIf { it > 0 }
-                        val backdrop = tmdbId?.let { id ->
-                            runCatching { client.details(kind, id) }.getOrNull()?.backdropUrl(780)
+                        // Kronix' eigen agenda-beeld eerst; anders TMDB's tekstloze achtergrond.
+                        // Een TMDB-achtergrond via `details` kan de titel erop hebben (Apple: `bestTextlessBackdrop`).
+                        val kronixArt = reminder.posterUrl
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() && !TmdbImages.isTmdbUrl(it) }
+                        val textless = if (kronixArt == null) {
+                            tmdbId?.let { id ->
+                                client.textlessBackdropPath(kind, id)?.let { TmdbImages.url(it, 780) }
+                            }
+                        } else {
+                            null
                         }
-                        val art = backdrop ?: reminder.posterUrl
+                        val art = kronixArt ?: textless
                         HomeUpcomingCard(
                             entry = entry,
                             artUrl = art,
-                            logoUrl = if (art == null) calendarLogos[reminder.titleKey] else null,
+                            logoUrl = if (art == null) {
+                                calendarLogos[reminder.titleKey]
+                                    ?: tmdbId?.let { id ->
+                                        runCatching { client.logoUrl(kind, id, reminder.title) }.getOrNull()
+                                    }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }.awaitAll()
@@ -658,9 +683,8 @@ fun HomeScreen(
                         val first = collection.orderedItems.firstOrNull { (it.tmdbId ?: 0) > 0 }
                         val baseKind = first?.let { item -> if (item.kind == MediaKind.Movie) MediaKind.Movie else MediaKind.Series }
                         val derivedArt = if (first != null && baseKind != null) {
-                            runCatching { client.details(baseKind, first.tmdbId!!.toInt()) }
-                                .getOrNull()
-                                ?.backdropUrl(780)
+                            client.textlessBackdropPath(baseKind, first.tmdbId!!.toInt())
+                                ?.let { TmdbImages.url(it, 780) }
                         } else {
                             null
                         }
@@ -966,7 +990,8 @@ fun HomeScreen(
                         entry.copy(
                             title = title,
                             seriesTitle = if (entry.isEpisode) title else entry.seriesTitle,
-                            backdropUrl = entry.backdropUrl ?: art.backdrop,
+                            backdropUrl = art.backdrop
+                                ?: entry.backdropUrl?.takeIf { !TmdbImages.isTmdbUrl(it) },
                             logoUrl = entry.logoUrl ?: art.logo,
                         )
                     }
@@ -1113,6 +1138,23 @@ private fun HomeContent(
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
+    // Tekstloze achtergronden voor de brede kaarten en de hero (Apple: `VeyraTMDBArtwork`); zodra
+    // ze binnen zijn, tekenen die kaarten meteen het beeld zonder titel erop. Kronix-beeld en een
+    // eigen keuze blijven staan (zie `CatalogItem.backdropUrl`).
+    LaunchedEffect(state.recommended, state.moreLike, state.spotlight) {
+        coroutineScope {
+            state.recommended.forEach { item ->
+                launch { TextlessArtworkStore.loadBackdrop(item.kind, item.id) }
+            }
+            state.moreLike.forEach { item ->
+                launch { TextlessArtworkStore.loadBackdrop(item.kind, item.id) }
+            }
+            state.spotlight.forEach { spot ->
+                launch { TextlessArtworkStore.loadBackdrop(spot.item.kind, spot.item.id) }
+                launch { TextlessArtworkStore.loadPoster(spot.item.kind, spot.item.id) }
+            }
+        }
+    }
     // "Alles" bij Verder kijken: Apple's volledige raster (`VeyraContinueWatchingGridView`).
     var showAllContinue by remember { mutableStateOf(false) }
     // Het aantal openstaande afleveringen van een serie in Verder kijken: van Kronix' rail zelf,
@@ -2593,18 +2635,13 @@ private fun WideCard(
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
-        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() || SeasonMark.title(seasonMark) != null ||
+        if (!captionTag.isNullOrBlank() || !captionTrailing.isNullOrBlank() ||
             queueNumber != null || onRemove != null
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Seizoenspremière of finale vooraan in de bijschriftrij (Apple: `cardCaption`).
-                if (SeasonMark.title(seasonMark) != null) {
-                    SeasonMarkBadge(mark = seasonMark, compact = true)
-                    Spacer(Modifier.width(8.dp))
-                }
                 if (!captionTag.isNullOrBlank()) {
                     Text(
                         text = captionTag.uppercase(),
@@ -2715,6 +2752,14 @@ private fun WideCard(
                 PosterWatchedMark(
                     state = watched,
                     modifier = Modifier.align(Alignment.TopEnd).padding(7.dp),
+                )
+            }
+            // Seizoenspremière of finale staat op de kaart zelf, linksboven op het beeld
+            // (Apple: `VeyraSeasonMarkBadge` in de overlay van `cardArt`, niet in een strook erboven).
+            if (SeasonMark.title(seasonMark) != null) {
+                SeasonMarkBadge(
+                    mark = seasonMark,
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 )
             }
             // "Mijn rij": volgnummer linksboven en weghalen rechtsboven op het beeld
@@ -2901,6 +2946,10 @@ private fun SocialPosterCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = VeyraPosterShape
+    // Tekstloze poster als TMDB die heeft (Apple: `VeyraTextlessPoster`).
+    LaunchedEffect(item.kind, item.id) {
+        if (item.id > 0) TextlessArtworkStore.loadPoster(item.kind, item.id)
+    }
     Column(
         modifier = modifier
             .hoverable(interaction)

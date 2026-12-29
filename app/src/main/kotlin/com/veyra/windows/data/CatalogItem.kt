@@ -2,6 +2,7 @@ package com.veyra.windows.data
 
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ArtworkType
+import com.veyra.windows.data.artwork.TextlessArtworkStore
 
 enum class MediaKind { Movie, Series }
 
@@ -34,13 +35,24 @@ data class CatalogItem(
 ) {
     val key: String get() = "${kind.name}-$id"
 
-    fun posterUrl(width: Int = 500): String? = posterUrlOverride
-        ?: ArtworkOverrides.path(kind, id, ArtworkType.Poster)?.let { TmdbImages.url(it, width) }
-        ?: TmdbImages.url(posterPath, width)
+    fun posterUrl(width: Int = 500): String? {
+        // Beeld van Kronix of een eigen server (`/art/...`) is daar al gekozen en blijft staan.
+        val override = posterUrlOverride
+        if (override != null && !TmdbImages.isTmdbUrl(override)) return override
+        // Een eigen keuze ("Artwork aanpassen") gaat vóór de tekstloze poster, zoals op Apple.
+        ArtworkOverrides.path(kind, id, ArtworkType.Poster)?.let { return TmdbImages.url(it, width) }
+        // Zonder titel erop, als TMDB die heeft (Apple: `VeyraTextlessPoster`).
+        TextlessArtworkStore.cachedPosterPath(kind, id)?.let { return TmdbImages.url(it, width) }
+        return override ?: TmdbImages.url(posterPath, width)
+    }
 
-    fun backdropUrl(width: Int = 1280): String? = backdropUrlOverride
-        ?: ArtworkOverrides.path(kind, id, ArtworkType.Backdrop)?.let { TmdbImages.url(it, width) }
-        ?: TmdbImages.url(backdropPath, width)
+    fun backdropUrl(width: Int = 1280): String? {
+        val override = backdropUrlOverride
+        if (override != null && !TmdbImages.isTmdbUrl(override)) return override
+        ArtworkOverrides.path(kind, id, ArtworkType.Backdrop)?.let { return TmdbImages.url(it, width) }
+        TextlessArtworkStore.cachedBackdropPath(kind, id)?.let { return TmdbImages.url(it, width) }
+        return override ?: TmdbImages.url(backdropPath, width)
+    }
 }
 
 object TmdbImages {
@@ -48,6 +60,10 @@ object TmdbImages {
         val clean = path?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return "https://image.tmdb.org/t/p/w$width$clean"
     }
+
+    /** Of dit een beeld van TMDB is (dat de tekstloze keuze nog mag vervangen); Kronix-beeld niet. */
+    fun isTmdbUrl(url: String?): Boolean =
+        url?.trim()?.startsWith("https://image.tmdb.org/") == true
 }
 
 class CatalogFailure(message: String) : Exception(message)

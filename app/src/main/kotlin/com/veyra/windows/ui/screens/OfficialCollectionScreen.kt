@@ -68,6 +68,8 @@ import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
+import com.veyra.windows.ui.rememberBackdropUrl
+import com.veyra.windows.ui.rememberPosterUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -217,7 +219,7 @@ private fun OfficialCollectionContent(
         }
         Spacer(Modifier.height(8.dp))
         FadedBackdrop(
-            url = collection.backdropUrl ?: visible.firstOrNull()?.backdropUrl(1280),
+            url = collection.backdropUrl ?: visible.firstOrNull()?.let { rememberBackdropUrl(it) },
             contentDescription = title,
         )
 
@@ -434,7 +436,7 @@ internal fun JourneyCard(
                 .background(placeholder),
         ) {
             RemoteImage(
-                url = film.posterUrl(),
+                url = rememberPosterUrl(film),
                 contentDescription = film.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

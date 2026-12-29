@@ -48,6 +48,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ClearLogoStore
+import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.poster.PosterRibbonKind
@@ -124,6 +125,10 @@ fun PosterCard(
     val logoUrl = if (!showsLogo || item.id <= 0) null else ClearLogoStore.cached(item.kind, item.id)
     LaunchedEffect(item.kind, item.id, showsLogo, ArtworkOverrides.logoLanguage, ArtworkOverrides.logoFallbackLanguage) {
         if (showsLogo && item.id > 0) ClearLogoStore.load(item.kind, item.id, item.title)
+    }
+    // De poster zonder titel erop (Apple: `VeyraTextlessPoster`), één keer per titel.
+    LaunchedEffect(item.kind, item.id) {
+        if (item.id > 0) TextlessArtworkStore.loadPoster(item.kind, item.id)
     }
     val logoBitmap = rememberRemoteBitmap(logoUrl)
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,

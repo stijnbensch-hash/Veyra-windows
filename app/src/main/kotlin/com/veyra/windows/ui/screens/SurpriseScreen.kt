@@ -71,6 +71,7 @@ import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraSectionTitle
+import com.veyra.windows.ui.rememberPosterUrl
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -349,7 +350,7 @@ private fun SurpriseListRow(suggestion: SurpriseSuggestion, onClick: () -> Unit)
                 .background(VeyraColors.surface),
         ) {
             RemoteImage(
-                url = item.posterUrl(),
+                url = rememberPosterUrl(item),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

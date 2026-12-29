@@ -110,6 +110,8 @@ import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.PulseBadge
+import com.veyra.windows.ui.rememberBackdropUrl
+import com.veyra.windows.ui.rememberPosterUrl
 import com.veyra.windows.ui.PulseKind
 import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
@@ -420,7 +422,7 @@ fun DetailScreen(
                 .height(380.dp),
         ) {
             RemoteImage(
-                url = item.backdropUrl(),
+                url = rememberBackdropUrl(item),
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -922,7 +924,7 @@ private fun SeriesDetailPage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (wide) {
-            SeriesWideBackdrop(url = item.backdropUrl(), width = maxWidth * 0.68f)
+            SeriesWideBackdrop(url = rememberBackdropUrl(item), width = maxWidth * 0.68f)
         }
         Column(
             modifier = Modifier
@@ -1145,7 +1147,7 @@ private fun SeriesTopBackdrop(item: CatalogItem) {
             .height(340.dp),
     ) {
         RemoteImage(
-            url = item.backdropUrl(),
+            url = rememberBackdropUrl(item),
             contentDescription = item.title,
             modifier = Modifier.fillMaxWidth().height(460.dp).align(Alignment.Center),
             contentScale = ContentScale.Crop,
@@ -1218,7 +1220,7 @@ private fun SeriesHeader(
                 .background(Color.White.copy(alpha = 0.08f)),
         ) {
             RemoteImage(
-                url = item.posterUrl(),
+                url = rememberPosterUrl(item),
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,

@@ -99,6 +99,7 @@ import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
+import com.veyra.windows.ui.rememberBackdropUrl
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraDestination
 import kotlinx.coroutines.CancellationException
@@ -691,7 +692,7 @@ private fun HeroBackdrop(
 ) {
     Box(Modifier.fillMaxSize()) {
         RemoteImage(
-            url = item.backdropUrl(),
+            url = rememberBackdropUrl(item),
             contentDescription = item.title,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,

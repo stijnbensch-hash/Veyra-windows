@@ -75,6 +75,7 @@ import com.veyra.windows.ui.VeyraPill
 import com.veyra.windows.ui.VeyraRailHeader
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.VeyraTextField
+import com.veyra.windows.ui.rememberPosterUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -937,7 +938,7 @@ fun CollectionDetailScreen(
                                 .clickable { onOpenItem(item) },
                         ) {
                             RemoteImage(
-                                url = item.posterUrl(),
+                                url = rememberPosterUrl(item),
                                 contentDescription = item.title,
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop,

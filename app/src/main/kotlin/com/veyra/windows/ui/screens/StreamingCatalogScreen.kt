@@ -62,6 +62,7 @@ import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
+import com.veyra.windows.ui.rememberBackdropUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -150,7 +151,7 @@ fun StreamingCatalogScreen(
                 val spot = heroPool[shown.coerceIn(0, heroPool.lastIndex)]
                 Box(Modifier.fillMaxSize()) {
                     RemoteImage(
-                        url = spot.backdropUrl(1280),
+                        url = rememberBackdropUrl(spot, 1280),
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,

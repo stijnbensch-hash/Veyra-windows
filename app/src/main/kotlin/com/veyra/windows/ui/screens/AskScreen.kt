@@ -75,6 +75,7 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberPosterUrl
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.formatRating
 import kotlinx.coroutines.launch
@@ -430,7 +431,7 @@ private fun AskTitleRow(item: CatalogItem, reason: String, onOpenItem: (CatalogI
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RemoteImage(
-            url = item.posterUrl(200),
+            url = rememberPosterUrl(item, 200),
             contentDescription = item.title,
             modifier = Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(10.dp)),
             contentScale = ContentScale.Crop,

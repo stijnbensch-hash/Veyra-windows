@@ -70,6 +70,7 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.artwork.ArtworkOverrideStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ClearLogoStore
+import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
@@ -468,6 +469,14 @@ fun VeyraRoot(
     // TMDB-client, één adres per titel voor de hele sessie.
     LaunchedEffect(client) {
         ClearLogoStore.configure { kind, id, title -> client.logoUrl(kind, id, title) }
+    }
+    // Tekstloze posters en achtergronden (Apple: `VeyraTextlessPoster` + `bestTextlessBackdrop`):
+    // dezelfde TMDB-vragen, zodat een poster of kaart de titel niet twee keer toont.
+    LaunchedEffect(client) {
+        TextlessArtworkStore.configure(
+            poster = { kind, id -> client.textlessPosterPath(kind, id) },
+            backdrop = { kind, id -> client.textlessBackdropPath(kind, id) },
+        )
     }
     // Instellingen > Algemeen > Weergave: releasejaar, titels onder posters en resterende
     // afleveringen (Apple: `GeneralSettingsDefaults`).

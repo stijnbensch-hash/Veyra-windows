@@ -1,6 +1,8 @@
 package com.veyra.windows.data
 
 import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.TextlessArtworkRules
+import com.veyra.windows.data.artwork.TextlessImage
 import com.veyra.windows.data.catalog.CatalogFeed
 import com.veyra.windows.data.catalog.CatalogFilter
 import com.veyra.windows.data.catalog.CatalogSort
@@ -307,8 +309,21 @@ private data class TmdbImagesDto(
 @Serializable
 private data class TmdbArtworkDto(
     val file_path: String = "",
+    val iso_639_1: String? = null,
     val vote_average: Double = 0.0,
-)
+    val vote_count: Int? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+) {
+    fun toTextless(): TextlessImage = TextlessImage(
+        path = file_path,
+        language = iso_639_1?.trim()?.takeIf { it.isNotEmpty() },
+        voteAverage = vote_average,
+        voteCount = vote_count ?: 0,
+        width = width ?: 0,
+        height = height ?: 0,
+    )
+}
 
 @Serializable
 private data class TmdbLogoDto(
@@ -557,6 +572,9 @@ class TmdbClient(
     /** Clearlogo's per titel; een lege tekenreeks betekent "geen logo" en voorkomt een tweede vraag. */
     private val logoCache = HashMap<String, String>()
 
+    /** De taal-loze beelden (`/images?include_image_language=null`) per titel, voor tekstloze posters en achtergronden. */
+    private val textlessImagesCache = HashMap<String, TmdbImagesDto?>()
+
     /** De taalfilter op cataloguslijsten (Apple: `TMDBCatalogLanguageFilter.allows`). */
     private fun List<CatalogItem>.languageFiltered(): List<CatalogItem> =
         filter { CatalogLanguageRule.allows(it.originalLanguage, catalogLanguages) }
@@ -715,6 +733,43 @@ class TmdbClient(
                     .sortedByDescending { p -> dto.posters.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
             )
         }.getOrNull()
+    }
+
+    /**
+     * De tekstloze poster van een titel (Apple: `VeyraTextlessPoster`): TMDB's taal-loze posters
+     * (`include_image_language=null`), gekozen met dezelfde vorm- en stemregels als Kronix.
+     * `null` als TMDB er geen heeft; dan blijft de gewone poster staan.
+     */
+    suspend fun textlessPosterPath(kind: MediaKind, id: Int): String? {
+        val dto = textlessImages(kind, id) ?: return null
+        return TextlessArtworkRules.bestPosterPath(dto.posters.map { it.toTextless() })
+    }
+
+    /**
+     * De tekstloze achtergrond van een titel (Apple: `VeyraTMDBArtwork.bestTextlessBackdrop`):
+     * alleen een brede, beeldloze plaat zonder titel erop. `null` als TMDB er geen heeft; liever
+     * geen beeld dan de titel twee keer (het clearlogo of de titel staat al onder de kaart).
+     */
+    suspend fun textlessBackdropPath(kind: MediaKind, id: Int): String? {
+        val dto = textlessImages(kind, id) ?: return null
+        return TextlessArtworkRules.bestBackdropPath(dto.backdrops.map { it.toTextless() })
+    }
+
+    /** Eén `/images`-vraag per titel voor beide soorten; een hapering wordt niet onthouden. */
+    private suspend fun textlessImages(kind: MediaKind, id: Int): TmdbImagesDto? {
+        if (id <= 0 || token.isBlank()) return null
+        val key = "${kind.name}-$id"
+        synchronized(textlessImagesCache) { textlessImagesCache[key] }?.let { return it }
+        val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
+        val dto = try {
+            json.decodeFromString<TmdbImagesDto>(get(path, mapOf("include_image_language" to "null")))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        synchronized(textlessImagesCache) { textlessImagesCache[key] = dto }
+        return dto
     }
 
     suspend fun details(kind: MediaKind, id: Int): CatalogItem? {
