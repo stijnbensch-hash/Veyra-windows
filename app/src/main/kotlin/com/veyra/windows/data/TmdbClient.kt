@@ -8,6 +8,7 @@ import com.veyra.windows.data.catalog.CatalogFilter
 import com.veyra.windows.data.catalog.CatalogSort
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
+import com.veyra.windows.data.home.RegionalPremieres
 import com.veyra.windows.data.personal.NowRegionalRule
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.search.SearchPeople
@@ -71,6 +72,9 @@ private data class TmdbCollectionSearchDto(val results: List<TmdbCollectionSumma
 
 @Serializable
 private data class TmdbExternalIdsDto(val imdb_id: String? = null)
+
+@Serializable
+private data class TmdbFindDto(val tv_results: List<TmdbItemDto> = emptyList())
 
 @Serializable
 private data class TmdbEpisodeAirDto(
@@ -733,9 +737,11 @@ class TmdbClient(
         if (code.length != 2) return emptyList()
         val from = today.minusDays(NowRegionalRule.NEW_SERIES_DAYS).toString()
         val until = today.plusDays(30).toString()
+        // Regionale titels gaan niet door de taalfilter van de catalogus: anders valt juist de
+        // Zweedse of Japanse titel weg waarvoor de kijker "Meer uit mijn regio" aanzette.
         val series = runCatching {
-            discover(
-                MediaKind.Series,
+            requestPage(
+                "discover/tv",
                 mapOf(
                     "with_origin_country" to code,
                     "first_air_date.gte" to from,
@@ -743,11 +749,11 @@ class TmdbClient(
                     "sort_by" to "popularity.desc",
                     "include_adult" to "false",
                 ),
-            )
+            ).mapNotNull { it.toItem(MediaKind.Series) }
         }.getOrDefault(emptyList())
         val films = runCatching {
-            discover(
-                MediaKind.Movie,
+            requestPage(
+                "discover/movie",
                 mapOf(
                     "with_origin_country" to code,
                     "primary_release_date.gte" to from,
@@ -755,9 +761,45 @@ class TmdbClient(
                     "sort_by" to "popularity.desc",
                     "include_adult" to "false",
                 ),
-            )
+            ).mapNotNull { it.toItem(MediaKind.Movie) }
         }.getOrDefault(emptyList())
         return (series.take(20) + films.take(8)).distinctBy { it.key }
+    }
+
+    /**
+     * De serie van een IMDb-id (Apple: `VeyraRegionalSeries.scheduledPremieres` via TMDB `/find`):
+     * TVmaze geeft alleen het IMDb-id van een seizoenpremière, TMDB zet het om naar een titel.
+     */
+    suspend fun findSeriesByImdb(imdbId: String): CatalogItem? {
+        if (!imdbId.startsWith("tt", ignoreCase = true)) return null
+        return runCatching {
+            val body = get("find/$imdbId", mapOf("external_source" to "imdb_id"))
+            json.decodeFromString<TmdbFindDto>(body).tv_results.firstNotNullOfOrNull { it.toItem(MediaKind.Series) }
+        }.getOrNull()
+    }
+
+    /**
+     * De serie waarvan de (genormaliseerde) titel exact klopt (Apple: `VeyraRegionalSeries.guideCandidates`):
+     * een programmatitel uit de eigen gids is geen gok, alleen een letterlijke match telt.
+     */
+    suspend fun findSeriesByTitle(title: String): CatalogItem? {
+        val text = title.trim()
+        if (text.length < 2) return null
+        val wanted = RegionalPremieres.normalizedTitle(text)
+        if (wanted.isEmpty()) return null
+        return runCatching {
+            val body = get(
+                "search/multi",
+                mapOf("query" to text, "include_adult" to "false", "page" to "1"),
+            )
+            json.decodeFromString<TmdbPage<TmdbItemDto>>(body).results
+                .filter { it.media_type == "tv" }
+                .mapNotNull { it.toItem(MediaKind.Series) }
+                .firstOrNull { series ->
+                    RegionalPremieres.normalizedTitle(series.title) == wanted ||
+                        RegionalPremieres.normalizedTitle(series.originalTitle.orEmpty()) == wanted
+                }
+        }.getOrNull()
     }
 
     /**

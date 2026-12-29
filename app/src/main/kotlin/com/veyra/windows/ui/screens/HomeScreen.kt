@@ -128,6 +128,7 @@ import com.veyra.windows.data.home.TasteRailRule
 import com.veyra.windows.data.home.NowTimedGroup
 import com.veyra.windows.data.home.NowTimedLogic
 import com.veyra.windows.data.home.NewOnChannelsRule
+import com.veyra.windows.data.home.RegionalPremieres
 import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
@@ -561,6 +562,9 @@ fun HomeScreen(
     }
     var attempt by remember(client) { mutableIntStateOf(0) }
     var state by remember(client) { mutableStateOf<HomeLoad>(HomeLoad.Loading) }
+    // Nieuwe series in de eigen gids (de komende 36 uur): bron voor "Meer uit mijn regio", gevuld
+    // zodra de programmagids geladen is; een wijziging laat de Home-ronde opnieuw kijken.
+    var guidePremieres by remember { mutableStateOf<List<String>>(emptyList()) }
     // Gekozen MDBList-lijsten als planken (Apple: `MDBListShelfSection`). Alleen met een sleutel;
     // de titels krijgen poster en omschrijving uit TMDB, want MDBList levert zelf geen posters.
     val mdbReady = mdbList?.takeIf { it.hasKey }
@@ -655,7 +659,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, traktRatings, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, traktRatings, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger, guidePremieres) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -741,12 +745,17 @@ fun HomeScreen(
                 val providersTask = async {
                     runCatching { customStreaming ?: client.streamingProviders() }.getOrDefault(emptyList())
                 }
-                // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries.catalogueTitles`): alleen als de
-                // schakelaar aan staat en er een bruikbaar land is.
+                // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries`): eigen gids en TVmaze-schema
+                // eerst, daarna de TMDB-catalogus van je land; alleen als de schakelaar aan staat.
                 val regionalCountry = if (regional) NowRegion.country(regionCountry) else null
+                val regionalGuide = guidePremieres
                 val regionalTask = regionalCountry?.let { code ->
                     async {
-                        runCatching { client.regionalTitles(code) }.getOrDefault(emptyList())
+                        val catalogue = runCatching { client.regionalTitles(code) }.getOrDefault(emptyList())
+                        val premieres = runCatching {
+                            RegionalPremieres.collect(client, code, regionalGuide)
+                        }.getOrDefault(emptyList())
+                        (premieres + catalogue).distinctBy { it.key }.filter { it.posterPath != null }
                     }
                 }
                 suspend fun recommendationsOf(seed: com.veyra.windows.data.personal.NowSeed): List<CatalogItem> {
@@ -1128,28 +1137,33 @@ fun HomeScreen(
         .filter { it.enabled }
         .joinToString("|") { "${it.id}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.guideUrl}:${it.backupPlaylistUrl}" }
     var newOnChannels by remember { mutableStateOf<List<HomeNewOnChannelsCard>>(emptyList()) }
-    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, hiddenChannelIds, channelNamesOverride, channelLogosOverride, iptvProvidersKey, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, hiddenChannelIds, channelNamesOverride, channelLogosOverride, iptvProvidersKey, privacyLocked, privacyState, regional) {
         val store = iptvStore
         val repository = iptvRepository
         val favorites = favoriteChannels.toSet()
-        if (store == null || repository == null || favorites.isEmpty()) {
+        if (store == null || repository == null || (favorites.isEmpty() && !regional)) {
             newOnChannels = emptyList()
+            guidePremieres = emptyList()
             return@LaunchedEffect
         }
         while (true) {
             val providers = PrivacyFilter.visibleProviders(store.state.providers.filter { it.enabled }, privacy)
             if (providers.isEmpty()) {
                 newOnChannels = emptyList()
+                guidePremieres = emptyList()
             } else {
                 try {
                     val at = System.currentTimeMillis()
+                    // Voor "Meer uit mijn regio" tellen alle zichtbare zenders; anders alleen de
+                    // favorieten die de rijen "Nieuw op je zenders" nodig hebben.
                     val loadedChannels = withContext(Dispatchers.IO) {
                         val load = repository.allChannels(providers, now = at)
                         PrivacyFilter.visibleChannels(load.channels, privacy)
-                            .filter { it.id in favorites && it.id !in hiddenChannelIds }
+                            .filter { it.id !in hiddenChannelIds && (it.id in favorites || regional) }
                     }
                     if (loadedChannels.isEmpty()) {
                         newOnChannels = emptyList()
+                        guidePremieres = emptyList()
                     } else {
                         val channels = loadedChannels.map { IptvChannelOverrides.apply(it, store.state) }
                         val priority = loadedChannels.flatMapTo(LinkedHashSet()) { channel ->
@@ -1162,7 +1176,13 @@ fun HomeScreen(
                             repository.guide(providers, loadedChannels, now = at, priority = priority)
                         }.programmes
                         val lineup = channels.map { channel -> channel to guide[channel.id].orEmpty() }
-                        val found = NewOnChannelsRule.items(lineup, System.currentTimeMillis())
+                        guidePremieres = if (regional) {
+                            RegionalPremieres.guideTitles(lineup, at)
+                        } else {
+                            emptyList()
+                        }
+                        val favoriteLineup = lineup.filter { (channel, _) -> channel.id in favorites }
+                        val found = NewOnChannelsRule.items(favoriteLineup, at)
                         // Op id opzoeken in plaats van voor elke vondst de hele zenderlijst aflopen
                         // (Apple's `VeyraEPGStore.visibleChannel(id:)`, 27 december 2026).
                         val channelIndex = IptvChannelIndex(channels)
