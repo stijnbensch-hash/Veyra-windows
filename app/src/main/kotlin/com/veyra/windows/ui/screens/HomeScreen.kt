@@ -281,6 +281,8 @@ private sealed interface HomeLoad {
         val taste: List<CatalogItem> = emptyList(),
         val tasteTitle: String = "",
         val tasteSubtitle: String = "",
+        /** Het zaadje van de smaakrij; "Alles bekijken" opent daarvan de vergelijkbaar-pagina. */
+        val tasteSeed: CatalogItem? = null,
     ) : HomeLoad
     data class Failed(val message: String) : HomeLoad
 }
@@ -660,6 +662,20 @@ fun HomeScreen(
                     emptyList()
                 }
                 val tasteTitle = tasteSeed?.title?.takeIf { it.isNotBlank() }?.let { "Omdat je $it keek" }.orEmpty()
+                // Apple's `VeyraHomeTasteRailSection`: "Alles bekijken" opent de vergelijkbaar-pagina van
+                // precies het zaadje (de titel die je het meest en recentst keek).
+                val tasteSeedItem = tasteSeed?.let { seed ->
+                    CatalogItem(
+                        id = seed.tmdbId.toInt(),
+                        kind = if (seed.isMovie) MediaKind.Movie else MediaKind.Series,
+                        title = seed.title,
+                        overview = "",
+                        posterPath = null,
+                        backdropPath = null,
+                        year = null,
+                        rating = null,
+                    )
+                }
                 val tasteTopGenre = taste.flatMap { it.genreIds }.groupingBy { it }.eachCount()
                     .maxByOrNull { it.value }?.key
                 val tasteSubtitle = tasteSeed?.let { seed ->
@@ -807,6 +823,7 @@ fun HomeScreen(
                     taste = taste,
                     tasteTitle = tasteTitle,
                     tasteSubtitle = tasteSubtitle,
+                    tasteSeed = tasteSeedItem,
                 )
             }
         } catch (cancelled: CancellationException) {
@@ -1952,6 +1969,9 @@ private fun HomeContent(
                 HomeSection(
                     title = state.tasteTitle,
                     subtitle = state.tasteSubtitle.takeIf { it.isNotBlank() },
+                    // Apple's `VeyraTasteRailRow(homeHeader: true, onOpenAll:)`: "Alles bekijken" rechts naast de kop.
+                    actionLabel = "Alles bekijken",
+                    onAction = state.tasteSeed?.let { seed -> onOpenSimilar?.let { cb -> { cb(seed) } } },
                 ) {
                     HomeRail {
                         itemsIndexed(items = visibleTaste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
