@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.ProviderCountry
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
@@ -221,95 +223,104 @@ fun StreamingSettingsSection(
         }
 
         if (editing != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.04f))
-                    .border(1.dp, VeyraColors.cyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // De editor opent als venster boven de lijst. Eerder stond hij onder de hele
+            // dienstenlijst in de instellingenpagina, waardoor "Aanpassen" bij een lange lijst
+            // buiten beeld opende en de knop niet leek te werken.
+            Dialog(
+                onDismissRequest = {
+                    editingId = null
+                    editMessage = null
+                },
             ) {
-                Text(
-                    text = "Streamingdienst · ${editing.name}",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text("Naam", color = VeyraColors.secondary, fontSize = 12.sp)
-                VeyraTextField(
-                    value = editName,
-                    onValueChange = { editName = it.take(80); editMessage = null },
-                    placeholder = "Naam",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Logo", color = VeyraColors.secondary, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier
+                        .width(560.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(VeyraColors.surface)
+                        .border(1.dp, VeyraColors.cyan.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Streamingdienst · ${editing.name}",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("Naam", color = VeyraColors.secondary, fontSize = 12.sp)
                     VeyraTextField(
-                        value = editLogoUrl,
-                        onValueChange = { editLogoUrl = it.trim().take(500); editMessage = null },
-                        placeholder = "Eigen logo (https-adres)",
-                        modifier = Modifier.weight(1f),
+                        value = editName,
+                        onValueChange = { editName = it.take(80); editMessage = null },
+                        placeholder = "Naam",
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    VeyraButton(
-                        text = "Dit adres gebruiken",
-                        enabled = editLogoUrl.trim().startsWith("http", ignoreCase = true),
-                        onClick = {
-                            val url = editLogoUrl.trim()
-                            if (!url.startsWith("http", ignoreCase = true)) return@VeyraButton
-                            persist(entries.map { if (it.id == editing.id) it.copy(customLogo = url) else it })
-                            editLogoUrl = ""
-                            editMessage = "Eigen logo ingesteld."
-                        },
+                    Text("Logo", color = VeyraColors.secondary, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VeyraTextField(
+                            value = editLogoUrl,
+                            onValueChange = { editLogoUrl = it.trim().take(500); editMessage = null },
+                            placeholder = "Eigen logo (https-adres)",
+                            modifier = Modifier.weight(1f),
+                        )
+                        VeyraButton(
+                            text = "Dit adres gebruiken",
+                            enabled = editLogoUrl.trim().startsWith("http", ignoreCase = true),
+                            onClick = {
+                                val url = editLogoUrl.trim()
+                                if (!url.startsWith("http", ignoreCase = true)) return@VeyraButton
+                                persist(entries.map { if (it.id == editing.id) it.copy(customLogo = url) else it })
+                                editMessage = "Eigen logo ingesteld."
+                            },
+                        )
+                    }
+                    Text(
+                        text = "Een https-adres wordt ook op je andere apparaten gebruikt. Zonder eigen logo toont de dienst het standaardlogo van TMDB.",
+                        color = VeyraColors.faint,
+                        fontSize = 11.sp,
                     )
-                }
-                Text(
-                    text = "Een https-adres wordt ook op je andere apparaten gebruikt. Zonder eigen logo toont de dienst het standaardlogo van TMDB.",
-                    color = VeyraColors.faint,
-                    fontSize = 11.sp,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    VeyraButton(
-                        text = "Naam bewaren",
-                        enabled = editName.trim().isNotEmpty(),
-                        onClick = {
-                            val clean = editName.trim().take(80)
-                            if (clean.isEmpty()) return@VeyraButton
-                            persist(entries.map { if (it.id == editing.id) it.copy(name = clean) else it })
-                            editMessage = "Naam bewaard."
-                        },
-                    )
-                    VeyraButton(
-                        text = "Standaardlogo herstellen",
-                        enabled = editing.customLogo != null,
-                        prominent = false,
-                        onClick = {
-                            persist(entries.map { if (it.id == editing.id) it.copy(customLogo = null) else it })
-                            editLogoUrl = ""
-                            editMessage = "Standaardlogo hersteld."
-                        },
-                    )
-                    VeyraButton(
-                        text = "Verwijderen",
-                        prominent = false,
-                        destructive = true,
-                        onClick = {
-                            persist(entries.filterNot { it.id == editing.id })
-                            editingId = null
-                            editMessage = null
-                        },
-                    )
-                    VeyraButton(
-                        text = "Sluiten",
-                        prominent = false,
-                        onClick = {
-                            editingId = null
-                            editMessage = null
-                        },
-                    )
-                }
-                if (editMessage != null) {
-                    Text(editMessage.orEmpty(), color = VeyraColors.ice, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VeyraButton(
+                            text = "Naam bewaren",
+                            enabled = editName.trim().isNotEmpty(),
+                            onClick = {
+                                val clean = editName.trim().take(80)
+                                if (clean.isEmpty()) return@VeyraButton
+                                persist(entries.map { if (it.id == editing.id) it.copy(name = clean) else it })
+                                editMessage = "Naam bewaard."
+                            },
+                        )
+                        VeyraButton(
+                            text = "Standaardlogo herstellen",
+                            enabled = editing.customLogo != null,
+                            prominent = false,
+                            onClick = {
+                                persist(entries.map { if (it.id == editing.id) it.copy(customLogo = null) else it })
+                                editLogoUrl = ""
+                                editMessage = "Standaardlogo hersteld."
+                            },
+                        )
+                        VeyraButton(
+                            text = "Verwijderen",
+                            prominent = false,
+                            destructive = true,
+                            onClick = {
+                                persist(entries.filterNot { it.id == editing.id })
+                                editingId = null
+                                editMessage = null
+                            },
+                        )
+                        VeyraButton(
+                            text = "Sluiten",
+                            prominent = false,
+                            onClick = {
+                                editingId = null
+                                editMessage = null
+                            },
+                        )
+                    }
+                    if (editMessage != null) {
+                        Text(editMessage.orEmpty(), color = VeyraColors.ice, fontSize = 12.sp)
+                    }
                 }
             }
         }
