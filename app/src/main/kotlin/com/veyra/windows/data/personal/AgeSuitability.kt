@@ -28,6 +28,16 @@ data class AgeSuitability(val limit: Int) {
         return age <= limit
     }
 
+    /**
+     * Of de speler deze titel mag starten. De genres mogen geen zwaar genre zijn en een bekende
+     * kijkwijzer moet binnen de grens passen; een ontbrekende kijkwijzer houdt niets tegen
+     * (Apple: `VeyraWatchProfiles.allows` in `VeyraPlaybackModel`).
+     */
+    fun allowsPlayback(genres: Collection<String>, certification: String?): Boolean {
+        if (!allows(genres)) return false
+        return certification.isNullOrBlank() || WatchProfilesStore.allows(certification, limit)
+    }
+
     /** De genreslugs van een catalogustitel, voor de kijkwijzerregels. */
     fun genresOf(item: CatalogItem): List<String> {
         val isMovie = item.kind == MediaKind.Movie

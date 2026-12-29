@@ -48,6 +48,8 @@ import com.veyra.windows.data.TmdbBuildConfig
 import com.veyra.windows.data.TitleArtworkOptions
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
+import com.veyra.windows.data.personal.AgeSuitability
+import com.veyra.windows.ui.screens.KidsProfileBlocked
 import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.settings.MetadataRatingIconCatalog
 import com.veyra.windows.data.settings.RatingVisibility
@@ -895,7 +897,37 @@ fun VeyraRoot(
                 },
         ) {
             val activeRequest = playing
-            if (activeRequest != null) {
+            // Een kinderprofiel speelt geen live tv en geen titel boven de leeftijdsgrens
+            // (Apple: `VeyraPlaybackModel` weigert de beurt met een melding).
+            val kidsBlocked = activeRequest?.let { request ->
+                val suitability = AgeSuitability.current(profilesStore) ?: return@let null
+                when {
+                    request.isLive -> "Live tv en terugkijken zijn niet beschikbaar in een kinderprofiel."
+                    else -> {
+                        val kind = if (request.isEpisode) MediaKind.Series else MediaKind.Movie
+                        val certification = request.tmdbId?.toInt()?.takeIf { it > 0 }
+                            ?.let { PosterEnrichmentStore.certification(kind, it) }
+                        if (!suitability.allowsPlayback(request.genres, certification)) {
+                            "Deze titel past niet bij de leeftijdsgrens van dit kijkprofiel."
+                        } else {
+                            null
+                        }
+                    }
+                }
+            }
+            if (activeRequest != null && kidsBlocked != null) {
+                KidsProfileBlocked(
+                    title = "Niet beschikbaar",
+                    detail = kidsBlocked,
+                    onClose = {
+                        liveOnFinished = null
+                        liveStartedAt = null
+                        playing = null
+                        if (selection != null) selection = null
+                        personalChanged()
+                    },
+                )
+            } else if (activeRequest != null) {
                 val nextEpisode = nextEpisodeAfter(seriesContext, activeRequest)
                 val nextLabel = nextEpisode?.displayTitle
                 PlayerScreen(
@@ -1672,20 +1704,28 @@ fun VeyraRoot(
                                     watchedKeys = watchedStatusKeys,
                                     onOpenPerson = { id, name -> openPerson = id to name },
                                 )
-                                VeyraDestination.Live -> LiveTvScreen(
-                                    store = iptvStore,
-                                    repository = iptvRepository,
-                                    onPlayLive = { request, onFinished ->
-                                        liveOnFinished = onFinished
-                                        liveStartedAt = System.currentTimeMillis()
-                                        playing = request
-                                    },
-                                    onOpenMultiview = { all, chosen ->
-                                        multiview = MultiviewLaunch(all, chosen)
-                                    },
-                                    onOpenSettings = openSettings,
-                                    privacy = privacyGate,
-                                )
+                                VeyraDestination.Live -> if (profilesStore.blocksLiveTv()) {
+                                    KidsProfileBlocked(
+                                        title = "Live tv niet beschikbaar",
+                                        detail = "Een kinderprofiel speelt geen live tv of terugkijken. Kies een ander kijkprofiel of zet het kinderprofiel uit.",
+                                        onClose = { goTo(VeyraDestination.Home) },
+                                    )
+                                } else {
+                                    LiveTvScreen(
+                                        store = iptvStore,
+                                        repository = iptvRepository,
+                                        onPlayLive = { request, onFinished ->
+                                            liveOnFinished = onFinished
+                                            liveStartedAt = System.currentTimeMillis()
+                                            playing = request
+                                        },
+                                        onOpenMultiview = { all, chosen ->
+                                            multiview = MultiviewLaunch(all, chosen)
+                                        },
+                                        onOpenSettings = openSettings,
+                                        privacy = privacyGate,
+                                    )
+                                }
                                 VeyraDestination.Podcasts -> PodcastsScreen(
                                     store = podcastStore,
                                     player = podcastPlayer,

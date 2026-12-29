@@ -44,6 +44,16 @@ class AgeSuitabilityTest {
     }
 
     @Test
+    fun `playback blocks heavy genres and known certifications but allows unknown ones`() {
+        val young = AgeSuitability(12)
+        assertFalse(young.allowsPlayback(listOf("thriller"), null))
+        assertFalse(young.allowsPlayback(listOf("drama"), "16"))
+        assertTrue(young.allowsPlayback(listOf("drama"), "9"))
+        assertTrue(young.allowsPlayback(listOf("drama"), null))
+        assertTrue(AgeSuitability(16).allowsPlayback(listOf("thriller"), "16"))
+    }
+
+    @Test
     fun `without a certification only family genres pass below sixteen`() {
         val young = AgeSuitability(12)
         assertFalse(young.allows(null, listOf("drama")))
