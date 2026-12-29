@@ -53,6 +53,17 @@ enum class SubtitleMode(val label: String) {
     MatchAudio("Automatisch bij vreemde taal"),
 }
 
+/** Apple: `PlaybackMaxBitrateOption` — het bitrateplafond voor Plex- en Jellyfin-bronnen. */
+@Serializable
+enum class MaxBitrateOption(val kbps: Int, val label: String) {
+    Unlimited(0, "Geen grens (direct afspelen)"),
+    Mbps4(4_000, "4 Mbps"),
+    Mbps8(8_000, "8 Mbps"),
+    Mbps12(12_000, "12 Mbps"),
+    Mbps20(20_000, "20 Mbps"),
+    Mbps40(40_000, "40 Mbps"),
+}
+
 /**
  * Weergave van tekstondertitels (Apple: `VeyraSubtitleSize`, `VeyraSubtitlePosition`,
  * `VeyraSubtitleBackground`): grootte, plaatsing en achtergrond van de ondertitel in de speler.
@@ -122,6 +133,8 @@ data class PlaybackSettings(
     val subtitleLanguage: PlaybackLanguage = PlaybackLanguage.Dutch,
     val subtitleFallback: PlaybackLanguage = PlaybackLanguage.English,
     val subtitleMode: SubtitleMode = SubtitleMode.ForcedOnly,
+    /** "Bitrateplafond" (Apple: `playback.maxStreamingBitrate`, standaard uit). */
+    val maxStreamingBitrate: MaxBitrateOption = MaxBitrateOption.Unlimited,
     val subtitleDelaySeconds: Double = 0.0,
     /** Weergave van tekstondertitels (Apple: `SubtitleAppearanceDefaults`): maat, plaatsing, achtergrond en schaduw. */
     val subtitleSize: SubtitleSize = SubtitleSize.Normal,

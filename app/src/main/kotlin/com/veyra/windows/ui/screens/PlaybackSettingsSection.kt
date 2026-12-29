@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.playback.HearingPreference
+import com.veyra.windows.data.playback.MaxBitrateOption
 import com.veyra.windows.data.playback.PlaybackLanguage
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.SkipSegmentType
@@ -219,6 +220,29 @@ fun PlaybackSettingsSection(
                 )
             }
         }
+
+        GroupLabel("Mediaserver")
+        Text(
+            text = "Bitrateplafond",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            MaxBitrateOption.entries.forEach { option ->
+                VeyraChip(
+                    text = option.label,
+                    selected = settings.maxStreamingBitrate == option,
+                    onClick = { onSettingsChange(settings.copy(maxStreamingBitrate = option)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Plex- en Jellyfin-bronnen boven deze grens laat Veyra door de server transcoderen naar een kleinere stroom. Een bron buiten de server blijft direct. Standaard uit.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
 
         GroupLabel("Volume")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

@@ -194,9 +194,29 @@ class PlexClient(
     /** De bronnen van één Plex-item, één per mediabestanden (Apple: `PlexSourceProvider`). */
     fun sources(meta: Metadata, account: MediaServerAccount, label: String? = null): List<PlayableSource> {
         val title = label ?: meta.title ?: account.name
+        val limit = StreamBitrateCap.limitKbps
         return meta.media.mapIndexedNotNull { index, media ->
             val key = media.partKey ?: return@mapIndexedNotNull null
-            val url = streamUrl(key) ?: return@mapIndexedNotNull null
+            val direct = streamUrl(key) ?: return@mapIndexedNotNull null
+            // Boven het bitrateplafond vraagt Veyra de server om een transcodestroom; lukt dat
+            // niet, dan blijft de directe bron staan (een trage start is beter dan geen beeld).
+            var url = direct
+            var transcoded = false
+            val bitrate = media.bitrateKbps
+            val ratingKey = meta.ratingKey
+            if (bitrate != null && StreamBitrateCap.exceeds(bitrate, limit) && ratingKey != null) {
+                StreamBitrateCap.plexUrl(
+                    serverUrl = serverUrl,
+                    token = token,
+                    ratingKey = ratingKey,
+                    mediaIndex = index,
+                    maxVideoBitrateKbps = limit,
+                    clientIdentifier = deviceId,
+                )?.let { capped ->
+                    url = capped
+                    transcoded = true
+                }
+            }
             val parsed = url.toHttpUrlOrNull() ?: return@mapIndexedNotNull null
             if (!isAllowedSourceUrl(parsed)) return@mapIndexedNotNull null
             val resolution = media.resolution?.let { raw ->
@@ -207,6 +227,7 @@ class PlexClient(
                 media.videoCodec?.uppercase(Locale.ROOT),
                 media.container?.uppercase(Locale.ROOT),
                 formatSizeBytes(media.size),
+                if (transcoded) "server-transcodering tot ${StreamBitrateCap.megabytesLabel(limit)}" else null,
             )
             PlayableSource(
                 id = "plex-${account.id}-${meta.ratingKey}-$index",

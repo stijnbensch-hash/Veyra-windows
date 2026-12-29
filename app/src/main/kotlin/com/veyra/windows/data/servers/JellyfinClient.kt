@@ -309,6 +309,30 @@ class JellyfinClient(
                 continue
             }
 
+            // Boven het bitrateplafond en kan de server transcoderen, dan lezen we de HLS-stroom
+            // met dat plafond. Een bron buiten de server (hub of externe URL) blijft direct.
+            val limit = StreamBitrateCap.limitKbps
+            val bitrate = source.optLong("Bitrate", 0L)
+            val pathIsRemoteUrl = path.trim().lowercase().startsWith("http")
+            val canTranscode = source.optBoolean("SupportsTranscoding", true) &&
+                !source.optBoolean("IsRemote", false) &&
+                !pathIsRemoteUrl &&
+                bitrate > 0L &&
+                StreamBitrateCap.exceedsBps(bitrate, limit)
+            val transcoded = if (canTranscode) {
+                StreamBitrateCap.jellyfinUrl(
+                    base = base,
+                    token = account.secret,
+                    itemId = itemId,
+                    mediaSourceId = sourceId,
+                    maxBitrateKbps = limit,
+                    deviceId = ServerIdentity.deviceId(),
+                )
+            } else {
+                null
+            }
+            val streamUrl = transcoded ?: resolved.toString()
+
             val headers = LinkedHashMap<String, String>()
             source.optJSONObject("RequiredHttpHeaders")?.let { required ->
                 required.keys().forEach { key ->
@@ -340,6 +364,7 @@ class JellyfinClient(
                 range?.uppercase(),
                 container?.let { c -> c.split(',').firstOrNull()?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } },
                 formatSizeBytes(sizeBytes),
+                if (transcoded != null) "server-transcodering tot ${StreamBitrateCap.megabytesLabel(limit)}" else null,
             )
             val groupRaw = source.optString("SourceGroup").trim()
             val categoryRaw = source.optString("SourceCategory").trim().lowercase()
@@ -353,7 +378,7 @@ class JellyfinClient(
                 serverName = account.name,
                 name = source.optString("Name").ifBlank { "Bron" },
                 description = parts.joinToString(" · "),
-                url = resolved.toString(),
+                url = streamUrl,
                 headers = headers,
                 releaseName = releaseName,
                 group = group,

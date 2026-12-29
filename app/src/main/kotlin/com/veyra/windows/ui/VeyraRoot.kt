@@ -102,6 +102,7 @@ import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ShelfSourceIndex
 import com.veyra.windows.data.servers.ServerStore
 import com.veyra.windows.data.servers.SourceOrderStore
+import com.veyra.windows.data.servers.StreamBitrateCap
 import com.veyra.windows.data.servers.SourceResolver
 import com.veyra.windows.data.search.SearchHistoryStore
 import com.veyra.windows.data.sports.EspnSportsClient
@@ -391,6 +392,9 @@ fun VeyraRoot(
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     val rootScope = rememberCoroutineScope()
     var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
+    LaunchedEffect(playbackSettings.maxStreamingBitrate) {
+        StreamBitrateCap.configure(playbackSettings.maxStreamingBitrate.kbps)
+    }
     LaunchedEffect(playbackSettings.volume) {
         podcastPlayer.setVolume(playbackSettings.volume)
     }
