@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -497,60 +498,72 @@ fun DetailScreen(
         // Apple's titelpagina: het achtergrondbeeld staat bovenaan en loopt 120 punten door onder
         // zijn vak, waar het in de pagina vervaagt (Apple: `backdrop` + `veyraHeroBackdropBlend`).
         // Titel, cijfers en tekst staan in een eigen kolom dááronder, op die uitvloeiende staart.
+        // De filmhero is wat ruimer dan de 380 dp van Apple en de clearlogo staat in het beeld
+        // zelf (onderaan links), zodat het artwork het eerste is wat je ziet en de tekst eronder
+        // meteen met de cijfers begint.
+        val heroHeight = 480.dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(380.dp),
+                .height(heroHeight),
         ) {
             RemoteImage(
                 url = rememberBackdropUrl(item),
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(500.dp)
-                    .align(Alignment.Center)
+                    .requiredHeight(heroHeight + 120.dp)
+                    .align(Alignment.TopCenter)
                     .veyraHeroBackdropBlend(),
                 contentScale = ContentScale.Crop,
             )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val logo = if (ArtworkOverrides.showsClearLogo) overrideLogo ?: logoUrl else null
-            if (logo != null) {
-                RemoteImage(
-                    url = logo,
-                    contentDescription = item.title,
-                    modifier = Modifier
-                        .width(if (item.kind == MediaKind.Movie) 320.dp else 360.dp)
-                        .height(80.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                )
-                if (ArtworkOverrides.showsTextUnderLogo) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val logo = if (ArtworkOverrides.showsClearLogo) overrideLogo ?: logoUrl else null
+                if (logo != null) {
+                    RemoteImage(
+                        url = logo,
+                        contentDescription = item.title,
+                        modifier = Modifier
+                            .width(if (item.kind == MediaKind.Movie) 360.dp else 400.dp)
+                            .height(96.dp),
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.BottomStart,
+                    )
+                    if (ArtworkOverrides.showsTextUnderLogo) {
+                        Text(
+                            text = item.title,
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
                     Text(
                         text = item.title,
                         color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            } else {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             // Cijfers van IMDb, TMDB, Tomatometer, Metacritic, Trakt, Popcornmeter, Letterboxd en
             // MAL als icoon+cijfer-rij (Apple: `MetadataRatingsView`), direct onder de clearlogo.
             MetadataRatingsRow(scores = mdbScores, fallbackTmdbRating = item.rating)
@@ -1234,15 +1247,15 @@ private fun SeriesTopBackdrop(item: CatalogItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(340.dp),
+            .height(420.dp),
     ) {
         RemoteImage(
             url = rememberBackdropUrl(item),
             contentDescription = item.title,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(460.dp)
-                .align(Alignment.Center)
+                .requiredHeight(540.dp)
+                .align(Alignment.TopCenter)
                 .veyraHeroBackdropBlend(),
             contentScale = ContentScale.Crop,
         )
