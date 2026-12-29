@@ -2024,7 +2024,7 @@ private fun FranchiseRow(
 
 /** Het venster "Vergelijkbaar met ..." met de soortgelijke titels in een raster. */
 @Composable
-private fun SimilarTitlesDialog(
+fun SimilarTitlesDialog(
     item: CatalogItem,
     similarTitles: List<CatalogItem>,
     watchedKeys: Set<String>,
@@ -2077,7 +2077,7 @@ private fun SimilarTitlesDialog(
 
 /** Het venster "Beeld kiezen" met de TMDB-achtergronden en -posters. */
 @Composable
-private fun ArtworkPickerDialog(
+fun ArtworkPickerDialog(
     item: CatalogItem,
     options: TitleArtworkOptions?,
     artwork: ArtworkOverrideStore?,

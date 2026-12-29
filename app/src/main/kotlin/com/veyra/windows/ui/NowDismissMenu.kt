@@ -35,8 +35,9 @@ fun NowDismissMenu(
  * Rechtsklikmenu op een Home-kaart (Apple: `VeyraHomeGroups.swift` + `VeyraTitleMenuItems`):
  * "Herinner mij · <titel>" op Binnenkort, "Verwijder uit Verder kijken" (verbergt de titel in
  * `VeyraHiddenTitles`), "Interessant" / "Niet interessant" en "Vandaag niet tonen", en de
- * titelacties "Zet in mijn rij" / "Haal uit mijn rij" en "Volg deze film/serie" / "Niet meer
- * volgen". Zonder acties doet het menu niets.
+ * titelacties "Zet in mijn rij" / "Haal uit mijn rij", "Volg deze film/serie" / "Niet meer
+ * volgen", "Vergelijkbaar", "Ander beeld" en "Maak privé" / "Niet meer privé". Zonder acties
+ * doet het menu niets.
  */
 @Composable
 fun HomeCardMenu(
@@ -50,6 +51,13 @@ fun HomeCardMenu(
     queueLabel: String = "Zet in mijn rij",
     onFollow: (() -> Unit)? = null,
     followLabel: String = "Volg deze serie",
+    /** "Vergelijkbaar" (Apple: `VeyraTitleMenuItems`): opent de pagina met soortgelijke titels. */
+    onSimilar: (() -> Unit)? = null,
+    /** "Ander beeld" (Apple: `VeyraTitleMenuItems`): kies een andere achtergrond of poster. */
+    onArtwork: (() -> Unit)? = null,
+    /** "Maak privé" / "Niet meer privé" (Apple: `VeyraTitleMenuItems`, alleen met pincode). */
+    onPrivacy: (() -> Unit)? = null,
+    privacyLabel: String = "Maak privé",
     content: @Composable () -> Unit,
 ) {
     ContextMenuArea(
@@ -62,10 +70,14 @@ fun HomeCardMenu(
                 onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
                 onQueue?.let { add(ContextMenuItem(queueLabel, it)) }
                 onFollow?.let { add(ContextMenuItem(followLabel, it)) }
+                onSimilar?.let { add(ContextMenuItem("Vergelijkbaar", it)) }
+                onArtwork?.let { add(ContextMenuItem("Ander beeld", it)) }
+                onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
             }
         },
         enabled = onRemind != null || onHideContinue != null || onInterested != null ||
-            onDismiss != null || onSnooze != null || onQueue != null || onFollow != null,
+            onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
+            onSimilar != null || onArtwork != null || onPrivacy != null,
     ) {
         content()
     }

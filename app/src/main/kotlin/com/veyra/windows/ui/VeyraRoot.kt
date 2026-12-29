@@ -40,6 +40,7 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SettingsStore
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbBuildConfig
+import com.veyra.windows.data.TitleArtworkOptions
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.settings.GeneralDisplaySettings
@@ -138,6 +139,8 @@ import com.veyra.windows.ui.screens.LibraryScreen
 import com.veyra.windows.ui.screens.LiveTvScreen
 import com.veyra.windows.ui.screens.MultiviewScreen
 import com.veyra.windows.ui.screens.AfterWatchSuggestion
+import com.veyra.windows.ui.screens.ArtworkPickerDialog
+import com.veyra.windows.ui.screens.SimilarTitlesDialog
 import com.veyra.windows.ui.screens.SimilarAfterWatchOverlay
 import com.veyra.windows.ui.screens.MusicVideoPlayerOverlay
 import com.veyra.windows.ui.screens.MusicVideosScreen
@@ -159,7 +162,9 @@ import com.veyra.windows.ui.screens.SurpriseScreen
 import com.veyra.windows.ui.screens.TraktScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
 /** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
@@ -406,6 +411,12 @@ fun VeyraRoot(
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     val rootScope = rememberCoroutineScope()
     var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
+    // "Vergelijkbaar" en "Ander beeld" vanuit het kaartmenu op Home (Apple: `VeyraTitleMenuItems`):
+    // dezelfde vensters als op het detailscherm, nu ook rechtstreeks vanaf een kaart.
+    var cardSimilarLoading by remember { mutableStateOf<CatalogItem?>(null) }
+    var cardSimilar by remember { mutableStateOf<Pair<CatalogItem, List<CatalogItem>>?>(null) }
+    var cardArtwork by remember { mutableStateOf<CatalogItem?>(null) }
+    var cardArtworkOptions by remember { mutableStateOf<TitleArtworkOptions?>(null) }
     // De aftrapmelding van Sport volgt "Melding vóór het begin" en de meldingsschakelaars
     // (Apple: `reminderLead`, `matchStartAlerts`, `matchEndAlerts`, `bannerAlerts`).
     LaunchedEffect(
@@ -471,6 +482,22 @@ fun VeyraRoot(
     // TMDB-client, één adres per titel voor de hele sessie.
     LaunchedEffect(client) {
         ClearLogoStore.configure { kind, id, title -> client.logoUrl(kind, id, title) }
+    }
+    LaunchedEffect(cardSimilarLoading) {
+        val item = cardSimilarLoading ?: return@LaunchedEffect
+        val list = runCatching {
+            withContext(Dispatchers.IO) { client.similar(item.kind, item.id) }
+        }.getOrDefault(emptyList())
+        if (list.isNotEmpty()) cardSimilar = item to list
+        cardSimilarLoading = null
+    }
+    LaunchedEffect(cardArtwork) {
+        val item = cardArtwork ?: return@LaunchedEffect
+        if (cardArtworkOptions == null) {
+            cardArtworkOptions = runCatching {
+                withContext(Dispatchers.IO) { client.titleArtwork(item.kind, item.id) }
+            }.getOrNull()
+        }
     }
     // Tekstloze posters en achtergronden (Apple: `VeyraTextlessPoster` + `bestTextlessBackdrop`):
     // dezelfde TMDB-vragen, zodat een poster of kaart de titel niet twee keer toont.
@@ -1120,6 +1147,8 @@ fun VeyraRoot(
                                         val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
                                         if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
                                     },
+                                    onOpenSimilar = { item -> cardSimilarLoading = item },
+                                    onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                     onPersonalChange = personalChanged,
                                     chosenIptvSeriesCategories = settings.chosenIptvSeriesCategories,
                                     showContinueWatching = settings.showContinueWatching,
@@ -1475,6 +1504,24 @@ fun VeyraRoot(
                         onClose = { afterWatch = null },
                     )
                 }
+            }
+            cardSimilar?.let { (item, list) ->
+                SimilarTitlesDialog(
+                    item = item,
+                    similarTitles = list,
+                    watchedKeys = watchedStatusKeys,
+                    onDismiss = { cardSimilar = null },
+                    onOpenItem = openItem,
+                )
+            }
+            cardArtwork?.let { item ->
+                ArtworkPickerDialog(
+                    item = item,
+                    options = cardArtworkOptions,
+                    artwork = artworkStore,
+                    onPersonalChange = personalChanged,
+                    onDismiss = { cardArtwork = null; cardArtworkOptions = null },
+                )
             }
             if (showUnlock) {
                 PrivacyUnlockDialog(

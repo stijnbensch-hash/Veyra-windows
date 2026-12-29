@@ -379,6 +379,10 @@ fun HomeScreen(
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     /** "Interessant" (Apple: `VeyraTasteProfile.recordInterest(true)`): haalt een titel uit de weggetik-lijst. */
     onRestoreNow: ((id: String) -> Unit)? = null,
+    /** "Vergelijkbaar" in het kaartmenu (Apple: `VeyraTitleMenuItems`): opent het venster met soortgelijke titels. */
+    onOpenSimilar: ((CatalogItem) -> Unit)? = null,
+    /** "Ander beeld" in het kaartmenu (Apple: `VeyraTitleMenuItems`): kies een andere achtergrond of poster. */
+    onOpenArtwork: ((CatalogItem) -> Unit)? = null,
     /** Na een menuactie op een kaart (verbergen, herinnering, volgen): herlaadt de persoonlijke lijsten. */
     onPersonalChange: () -> Unit = {},
     /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
@@ -1097,6 +1101,8 @@ fun HomeScreen(
             nowSnoozedUntil = nowSnoozedUntil,
             onDismissNow = onDismissNow,
             onRestoreNow = onRestoreNow,
+            onOpenSimilar = onOpenSimilar,
+            onOpenArtwork = onOpenArtwork,
             onPersonalChange = onPersonalChange,
             hiddenTitles = hiddenTitles,
             reminders = reminders,
@@ -1198,6 +1204,8 @@ private fun HomeContent(
     nowSnoozedUntil: Map<String, Long> = emptyMap(),
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     onRestoreNow: ((id: String) -> Unit)? = null,
+    onOpenSimilar: ((CatalogItem) -> Unit)? = null,
+    onOpenArtwork: ((CatalogItem) -> Unit)? = null,
     onPersonalChange: () -> Unit = {},
     hiddenTitles: HiddenTitlesStore? = null,
     reminders: NowRemindersStore? = null,
@@ -1500,6 +1508,18 @@ private fun HomeContent(
         }
         return label to { onToggleFollow?.invoke(item) }
     }
+    // Apple's `VeyraTitleMenuItems`: "Maak privé" / "Niet meer privé" (alleen met een ingestelde pincode),
+    // "Vergelijkbaar" en "Ander beeld" op dezelfde kaarten als de oordelen en de rij/volg-acties.
+    fun privacyMenuAction(item: CatalogItem): Pair<String, (() -> Unit)?> {
+        val gate = privacy ?: return "" to null
+        if (!gate.hasPIN || item.title.isBlank()) return "" to null
+        val marked = gate.isTitleMarked(item.title)
+        val label = if (marked) "Niet meer priv\u00E9" else "Maak priv\u00E9"
+        return label to {
+            gate.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+            onPersonalChange()
+        }
+    }
     fun continueMenuCatalog(entry: WatchProgressEntry): CatalogItem = CatalogItem(
         id = entry.tmdbId?.toInt()?.takeIf { it > 0 } ?: 0,
         kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie,
@@ -1616,6 +1636,10 @@ private fun HomeContent(
                                 queueLabel = queueLabel,
                                 onFollow = followAction,
                                 followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onPrivacy = privacyMenuAction(menuItem).second,
+                                privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
                                 WideCard(
                                     artUrl = entry.backdropUrl,
@@ -1735,6 +1759,10 @@ private fun HomeContent(
                                 queueLabel = queueLabel,
                                 onFollow = followAction,
                                 followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(menuItem) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
+                                onPrivacy = privacyMenuAction(menuItem).second,
+                                privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
                                 WideCard(
                                     artUrl = card.artUrl,
@@ -1810,6 +1838,10 @@ private fun HomeContent(
                                 queueLabel = queueLabel,
                                 onFollow = followAction,
                                 followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onPrivacy = privacyMenuAction(item).second,
+                                privacyLabel = privacyMenuAction(item).first,
                             ) {
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
@@ -1840,6 +1872,10 @@ private fun HomeContent(
                                 queueLabel = queueLabel,
                                 onFollow = followAction,
                                 followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onPrivacy = privacyMenuAction(item).second,
+                                privacyLabel = privacyMenuAction(item).first,
                             ) {
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
@@ -1875,6 +1911,10 @@ private fun HomeContent(
                                 queueLabel = queueLabel,
                                 onFollow = followAction,
                                 followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onPrivacy = privacyMenuAction(item).second,
+                                privacyLabel = privacyMenuAction(item).first,
                             ) {
                                 PosterCard(
                                     item = item,
