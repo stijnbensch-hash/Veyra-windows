@@ -176,6 +176,14 @@ class WatchProgressStore(
     @Synchronized
     fun allProfiles(): List<WatchProgressEntry> = entries.toList()
 
+    /** Wist de voortgang van één verwijderd profiel, zodat die niet terugkomt bij een nieuwe naam. */
+    @Synchronized
+    fun removeProfile(name: String) {
+        val target = name.trim()
+        if (target.isEmpty()) return
+        if (entries.removeAll { it.profile == target }) save()
+    }
+
     /** Eén regel op zijn id; de opzoektabel wordt één keer gebouwd tot er iets geschreven wordt (Apple: f01f8d12). */
     @Synchronized
     fun entry(contentId: String): WatchProgressEntry? {

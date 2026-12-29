@@ -89,8 +89,11 @@ class WatchProfilesStore(
         }
     }
 
+    /** Wordt na het verwijderen van een profiel aangeroepen, zodat geschiedenis en voortgang opgeruimd worden. */
+    var onRemoved: ((String) -> Unit)? = null
+
     fun remove(name: String) {
-        synchronized(lock) {
+        val removed = synchronized(lock) {
             val before = loadLocked()
             if (name !in before.names) return
             val next = before.copy(
@@ -100,7 +103,9 @@ class WatchProfilesStore(
                 ageLimits = before.ageLimits - name,
             )
             saveLocked(next)
+            true
         }
+        if (removed) runCatching { onRemoved?.invoke(name) }
     }
 
     fun setKind(kind: ProfileKind, profile: String) {

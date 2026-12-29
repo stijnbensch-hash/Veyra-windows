@@ -156,3 +156,38 @@ class ProfileScopedJournalTest {
         assertTrue(Files.exists(dir.resolve("journal.Kinderen.json")))
     }
 }
+
+class ProfileRemovalTest {
+    @Test
+    fun removing_a_profile_cleans_its_history_and_progress() {
+        val dir = Files.createTempDirectory("profiles-remove")
+        val profiles = WatchProfilesStore(dir.resolve("profiles.json"))
+        assertTrue(profiles.add("Kinderen"))
+        var active = ""
+        val history = WatchHistoryStore(dir.resolve("history.json"), now = { 1_000L }, profile = { active })
+        val progress = WatchProgressStore(dir.resolve("progress.json"), now = { 1_000L }, profile = { active })
+        val request = PlaybackRequest(
+            source = com.veyra.windows.data.servers.PlayableSource(
+                id = "bron-1", serverId = "server-1", serverName = "Eigen server",
+                name = "Up.mkv", description = "", url = "https://example.invalid/stream",
+            ),
+            title = "Up", queryTitle = "Up", tmdbId = 12, contentId = "tmdb:movie:12",
+        )
+        history.begin(request, startedAt = 1_000L)
+        progress.record(request, 30.0, 100.0)
+        active = "Kinderen"
+        history.begin(request, startedAt = 2_000L)
+        progress.record(request, 50.0, 100.0)
+        profiles.onRemoved = { name ->
+            history.removeProfile(name)
+            progress.removeProfile(name)
+        }
+        profiles.remove("Kinderen")
+        assertEquals("", profiles.active)
+        active = ""
+        assertEquals(1, history.allProfiles().size)
+        assertEquals("", history.allProfiles().first().profile.orEmpty())
+        assertEquals(1, progress.allProfiles().size)
+        assertEquals(30.0, progress.allProfiles().first().positionSeconds, 0.0)
+    }
+}

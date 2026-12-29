@@ -125,6 +125,14 @@ class WatchHistoryStore(
     @Synchronized
     fun allProfiles(): List<WatchEvent> = events.toList()
 
+    /** Wist de kijkbeurten van één verwijderd profiel (Apple: `VeyraWatchHistoryEngine.removeEvents(profile:)`). */
+    @Synchronized
+    fun removeProfile(name: String) {
+        val target = name.trim()
+        if (target.isEmpty()) return
+        if (events.removeAll { it.profile == target }) save()
+    }
+
     @Synchronized
     fun count(): Int = all().size
 

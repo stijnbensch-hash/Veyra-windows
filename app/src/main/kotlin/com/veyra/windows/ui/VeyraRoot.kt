@@ -304,6 +304,12 @@ fun VeyraRoot(
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val streamingStore = remember { StreamingStore(dataDir.resolve("streaming.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json"), profile = { profilesStore.active }) }
+    remember(profilesStore, historyStore, progressStore) {
+        profilesStore.onRemoved = { name ->
+            historyStore.removeProfile(name)
+            progressStore.removeProfile(name)
+        }
+    }
     // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
     // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
