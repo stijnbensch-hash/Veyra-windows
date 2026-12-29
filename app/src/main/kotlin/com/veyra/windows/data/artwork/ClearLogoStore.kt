@@ -32,9 +32,14 @@ object ClearLogoStore {
         return "${if (kind == MediaKind.Movie) "movie" else "series"}:$id:$langs"
     }
 
-    /** Het eerder opgezochte adres; `null` als er nog niets bekend is of als de titel er geen heeft. */
+    /**
+     * Het eerder opgezochte adres; `null` als er nog niets bekend is of als de titel er geen heeft.
+     * Een eigen gekozen logo ("Artwork aanpassen") gaat altijd vóór, ook op kaarten en in de hero;
+     * die lezing hangt aan de snapshot-state van de override-store, zodat alles meteen bijtekent.
+     */
     fun cached(kind: MediaKind, id: Int): String? {
         if (id <= 0) return null
+        ArtworkOverrides.clearLogoUrl(kind, id)?.let { return it }
         return logos[key(kind, id)]
     }
 

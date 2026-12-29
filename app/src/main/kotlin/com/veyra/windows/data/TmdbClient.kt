@@ -120,8 +120,9 @@ data class ProviderCountry(
     val name: String,
 )
 
-/** De kiesbare beelden van één titel: achtergronden en posters als TMDB-paden. */
+/** De kiesbare beelden van één titel: clearlogo's, posters en achtergronden als TMDB-paden. */
 data class TitleArtworkOptions(
+    val logos: List<String> = emptyList(),
     val backdrops: List<String> = emptyList(),
     val posters: List<String> = emptyList(),
 )
@@ -711,7 +712,10 @@ class TmdbClient(
      * .chooseLogo`). Het antwoord wordt per titel onthouden, ook als er geen logo is.
      */
     suspend fun logoUrl(kind: MediaKind, id: Int, title: String = ""): String? {
-        if (id <= 0 || token.isBlank()) return null
+        if (id <= 0) return null
+        // Een eigen gekozen logo ("Artwork aanpassen") gaat vóór TMDB en hoeft geen netwerk.
+        ArtworkOverrides.clearLogoUrl(kind, id)?.let { return it }
+        if (token.isBlank()) return null
         // Taalvoorkeur en terugval uit Instellingen > Metadata > Artwork (Apple: `ArtworkSettings`).
         val primary = ArtworkOverrides.logoLanguage.code
         val fallback = ArtworkOverrides.logoFallbackLanguage.code
@@ -758,17 +762,26 @@ class TmdbClient(
      * titels uit een eigen lijst (MDBList-planken op Home) die zelf alleen een TMDB-id en naam
      * meeleveren; `null` als TMDB de titel niet (meer) kent.
      */
-    /** De beschikbare achtergronden en posters van een titel, beste beoordeling eerst (Apple: `VeyraArtworkPickerView`). */
+    /**
+     * De beschikbare clearlogo's, posters en achtergronden van een titel, beste beoordeling eerst
+     * (Apple: `ArtworkCandidateService.candidates` + `VeyraArtworkPickerView`). Hetzelfde beeld dient
+     * voor "Achtergrond" en "Kaart".
+     */
     suspend fun titleArtwork(kind: MediaKind, id: Int): TitleArtworkOptions? {
         if (id <= 0 || token.isBlank()) return null
         val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
         return runCatching {
             val dto = json.decodeFromString<TmdbImagesDto>(get(path, emptyMap()))
+            fun files(images: List<TmdbArtworkDto>): List<String> =
+                images.sortedByDescending { it.vote_average }
+                    .map { it.file_path }
+                    .filter { it.isNotBlank() }
+                    .distinct()
             TitleArtworkOptions(
-                backdrops = dto.backdrops.map { it.file_path }.filter { it.isNotBlank() }
-                    .sortedByDescending { p -> dto.backdrops.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
-                posters = dto.posters.map { it.file_path }.filter { it.isNotBlank() }
-                    .sortedByDescending { p -> dto.posters.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
+                logos = dto.logos.map { it.file_path }.filter { it.isNotBlank() }
+                    .sortedByDescending { p -> dto.logos.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
+                backdrops = files(dto.backdrops),
+                posters = files(dto.posters),
             )
         }.getOrNull()
     }

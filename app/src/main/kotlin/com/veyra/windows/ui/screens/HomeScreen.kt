@@ -95,6 +95,7 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.TmdbImages
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.HomeBackdrop
@@ -581,7 +582,9 @@ fun HomeScreen(
             val kronixBackdrop = nonTmdbBackdrop(entry.backdropUrl)
             val backdrop = kronixBackdrop ?: client.textlessBackdropPath(kind, id)
                 ?.let { TmdbImages.url(it, 780) }
-            val logo = entry.logoUrl ?: runCatching { client.logoUrl(kind, id, title) }.getOrNull()
+            val logo = ClearLogoStore.cached(kind, id)
+                ?: entry.logoUrl
+                ?: runCatching { client.logoUrl(kind, id, title) }.getOrNull()
             resolved[entry.contentId] = ContinueArt(
                 title = title.takeIf { it.isNotEmpty() },
                 backdrop = backdrop,
@@ -771,7 +774,8 @@ fun HomeScreen(
                 }
                 val spotlight = HomeLogic.heroMix(heroPrimary, heroTaste).map { item ->
                     async {
-                        val logo = runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
+                        val logo = ClearLogoStore.cached(item.kind, item.id)
+                            ?: runCatching { client.logoUrl(item.kind, item.id, item.title) }.getOrNull()
                         // Het logo meteen in het geheugen laden, zodat de hero op het eerste beeld al
                         // het clearlogo toont en niet eerst een leeg vak (of de titel als terugval).
                         if (logo != null) runCatching { ImageStore.load(logo) }
@@ -837,12 +841,16 @@ fun HomeScreen(
                         } else {
                             null
                         }
-                        val art = kronixArt ?: textless
+                        val art = tmdbId?.let { id ->
+                            ArtworkOverrides.url(kind, id, ArtworkType.Card, 780)
+                                ?: ArtworkOverrides.url(kind, id, ArtworkType.Backdrop, 780)
+                        } ?: kronixArt ?: textless
                         HomeUpcomingCard(
                             entry = entry,
                             artUrl = art,
                             logoUrl = if (art == null) {
-                                calendarLogos[reminder.titleKey]
+                                tmdbId?.let { id -> ClearLogoStore.cached(kind, id) }
+                                    ?: calendarLogos[reminder.titleKey]
                                     ?: tmdbId?.let { id ->
                                         runCatching { client.logoUrl(kind, id, reminder.title) }.getOrNull()
                                     }
@@ -1164,18 +1172,27 @@ fun HomeScreen(
             continueWatching = PrivacyFilter.visibleProgress(mergedContinue, privacy)
                 .map { entry ->
                     val art = continueArt[entry.contentId]
-                    if (art == null) {
-                        entry
-                    } else {
-                        val title = continueDisplayTitle(entry).ifEmpty { art.title.orEmpty() }
-                        entry.copy(
-                            title = title,
-                            seriesTitle = if (entry.isEpisode) title else entry.seriesTitle,
-                            backdropUrl = art.backdrop
-                                ?: entry.backdropUrl?.takeIf { !TmdbImages.isTmdbUrl(it) },
-                            logoUrl = entry.logoUrl ?: art.logo,
-                        )
+                    val title = continueDisplayTitle(entry).ifEmpty { art?.title.orEmpty() }
+                    // Een eigen keuze ("Artwork aanpassen") voor het kaartbeeld of logo gaat vóór
+                    // wat Kronix of TMDB als beeld meegaven (Apple: `chosenCardURL`).
+                    val kind = if (entry.isEpisode) MediaKind.Series else MediaKind.Movie
+                    val tmdbId = entry.tmdbId?.toInt()?.takeIf { it > 0 }
+                    val chosenBackdrop = tmdbId?.let { id ->
+                        ArtworkOverrides.url(kind, id, ArtworkType.Card, 780)
+                            ?: ArtworkOverrides.url(kind, id, ArtworkType.Backdrop, 780)
                     }
+                    val chosenLogo = tmdbId?.let { id -> ClearLogoStore.cached(kind, id) }
+                    entry.copy(
+                        title = title,
+                        seriesTitle = if (entry.isEpisode) title else entry.seriesTitle,
+                        backdropUrl = chosenBackdrop
+                            ?: if (art == null) {
+                                entry.backdropUrl
+                            } else {
+                                art.backdrop ?: entry.backdropUrl?.takeIf { !TmdbImages.isTmdbUrl(it) }
+                            },
+                        logoUrl = chosenLogo ?: entry.logoUrl ?: art?.logo,
+                    )
                 }
                 .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true },
             onContinueWatching = onContinueWatching,
@@ -1271,8 +1288,8 @@ fun HomeScreen(
                     detail = null,
                     tmdbId = item.id.toLong().takeIf { it > 0 },
                     isMovie = item.kind == MediaKind.Movie,
-                    backdropUrl = item.backdropUrl(),
-                    logoUrl = null,
+                    backdropUrl = item.cardUrl(780),
+                    logoUrl = ClearLogoStore.cached(item.kind, item.id),
                 )
                 queueVersion++
             },
@@ -2195,7 +2212,7 @@ private fun HomeContent(
                                 privacyLabel = privacyMenuAction(item).first,
                             ) {
                                 WideCard(
-                                    artUrl = item.backdropUrl(780),
+                                    artUrl = item.cardUrl(780),
                                     title = item.title,
                                     subtitle = HomeLogic.recommendationDetail(item),
                                     onClick = { onOpenItem(item) },
@@ -2229,7 +2246,7 @@ private fun HomeContent(
                                 privacyLabel = privacyMenuAction(item).first,
                             ) {
                                 WideCard(
-                                    artUrl = item.backdropUrl(780),
+                                    artUrl = item.cardUrl(780),
                                     title = item.title,
                                     // Apple's `home-morelike` (VeyraHomeGroups.swift) toont onder
                                     // "Meer zoals" alleen het jaartal, niet jaar én genre.
@@ -3186,7 +3203,7 @@ private fun HeroSlide(
                     ClearLogoStore.load(item.kind, item.id, item.title)
                 }
             }
-            val logo = if (showsLogo) spot.logoUrl ?: ClearLogoStore.cached(item.kind, item.id) else null
+            val logo = if (showsLogo) ClearLogoStore.cached(item.kind, item.id) ?: spot.logoUrl else null
             val logoBitmap = rememberRemoteBitmap(logo)
             if (logoBitmap != null) {
                 Image(

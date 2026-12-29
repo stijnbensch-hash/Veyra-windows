@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.FilmCollection
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.privacy.PrivacyFilter
@@ -123,6 +124,9 @@ fun OfficialCollectionScreen(
         loading = false
     }
 
+    // Een eigen gekozen logo voor het eerste deel ("Artwork aanpassen") gaat vóór TMDB's logo.
+    val firstWithLogo = collection?.items?.firstOrNull { it.id > 0 }
+    val chosenLogo = firstWithLogo?.let { ArtworkOverrides.clearLogoUrl(MediaKind.Movie, it.id) }
     Box(Modifier.fillMaxSize()) {
         when {
             loading && collection == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -141,7 +145,7 @@ fun OfficialCollectionScreen(
             else -> OfficialCollectionContent(
                 collection = collection!!,
                 name = name,
-                logoUrl = logoUrl,
+                logoUrl = chosenLogo ?: logoUrl,
                 collections = collections,
                 watchedKeys = watchedKeys,
                 version = version,

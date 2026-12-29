@@ -40,7 +40,7 @@ data class CatalogItem(
         val override = posterUrlOverride
         if (override != null && !TmdbImages.isTmdbUrl(override)) return override
         // Een eigen keuze ("Artwork aanpassen") gaat vóór de tekstloze poster, zoals op Apple.
-        ArtworkOverrides.path(kind, id, ArtworkType.Poster)?.let { return TmdbImages.url(it, width) }
+        ArtworkOverrides.url(kind, id, ArtworkType.Poster, width)?.let { return it }
         // Zonder titel erop, als TMDB die heeft (Apple: `VeyraTextlessPoster`).
         TextlessArtworkStore.cachedPosterPath(kind, id)?.let { return TmdbImages.url(it, width) }
         return override ?: TmdbImages.url(posterPath, width)
@@ -49,15 +49,28 @@ data class CatalogItem(
     fun backdropUrl(width: Int = 1280): String? {
         val override = backdropUrlOverride
         if (override != null && !TmdbImages.isTmdbUrl(override)) return override
-        ArtworkOverrides.path(kind, id, ArtworkType.Backdrop)?.let { return TmdbImages.url(it, width) }
+        ArtworkOverrides.url(kind, id, ArtworkType.Backdrop, width)?.let { return it }
         TextlessArtworkStore.cachedBackdropPath(kind, id)?.let { return TmdbImages.url(it, width) }
         return override ?: TmdbImages.url(backdropPath, width)
+    }
+
+    /**
+     * Het liggende kaartbeeld (Apple: `VeyraArtworkOverrideStore.cardURL`): eerst de gekozen kaart,
+     * anders de gekozen achtergrond van de titel, anders wat de aanroeper als terugval meegeeft.
+     */
+    fun cardUrl(width: Int = 780): String? {
+        ArtworkOverrides.url(kind, id, ArtworkType.Card, width)?.let { return it }
+        return backdropUrl(width)
     }
 }
 
 object TmdbImages {
     fun url(path: String?, width: Int): String? {
         val clean = path?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        // Een eigen adres ("Artwork aanpassen" met een webadres) is al volledig; niet herbouwen.
+        if (clean.startsWith("https://", ignoreCase = true) || clean.startsWith("http://", ignoreCase = true)) {
+            return clean
+        }
         return "https://image.tmdb.org/t/p/w$width$clean"
     }
 

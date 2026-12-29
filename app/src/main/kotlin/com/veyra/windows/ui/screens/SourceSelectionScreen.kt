@@ -157,11 +157,14 @@ fun SourceSelectionScreen(
     var iptvSources by remember(target) { mutableStateOf<List<PlayableSource>>(emptyList()) }
     var error by remember(target) { mutableStateOf<String?>(null) }
     var logoUrl by remember(target) { mutableStateOf<String?>(null) }
+    val targetTmdbId = target.query.tmdbId?.toInt()?.takeIf { it > 0 }
+    val targetKind = if (target.query.isEpisode || target.query.isSeries) MediaKind.Series else MediaKind.Movie
+    // Een eigen gekozen logo ("Artwork aanpassen") gaat vóór en tekent bij zodra het wijzigt.
+    val chosenLogo = targetTmdbId?.let { ArtworkOverrides.clearLogoUrl(targetKind, it) }
 
     LaunchedEffect(target) {
-        val tmdb = target.query.tmdbId?.toInt()?.takeIf { it > 0 } ?: return@LaunchedEffect
-        val kind = if (target.query.isEpisode || target.query.isSeries) MediaKind.Series else MediaKind.Movie
-        logoUrl = runCatching { client?.logoUrl(kind, tmdb, target.title) }.getOrNull()
+        val tmdb = targetTmdbId ?: return@LaunchedEffect
+        logoUrl = runCatching { client?.logoUrl(targetKind, tmdb, target.title) }.getOrNull()
     }
 
     LaunchedEffect(target, accountsKey, attempt) {
@@ -300,7 +303,7 @@ fun SourceSelectionScreen(
             SourceHeader(
                 title = target.title,
                 description = target.mediaDescription,
-                logoUrl = logoUrl,
+                logoUrl = chosenLogo ?: logoUrl,
                 wide = wide,
             )
 

@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
@@ -652,7 +653,7 @@ private fun CatalogHero(
             val spot = pool[shown.coerceIn(0, pool.lastIndex)]
             HeroBackdrop(
                 item = spot,
-                logoUrl = logos[spot.key],
+                logoUrl = ArtworkOverrides.clearLogoUrl(spot.kind, spot.id) ?: logos[spot.key],
                 kind = kind,
                 scores = scoresByKey[spot.key],
                 onOpen = { onOpenItem(spot) },

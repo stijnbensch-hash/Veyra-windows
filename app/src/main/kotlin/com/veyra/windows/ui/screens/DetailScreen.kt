@@ -212,6 +212,9 @@ fun DetailScreen(
     val watched = watchedState == WatchedState.Watched
     val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
+    // Eigen gekozen logo ("Artwork aanpassen") gaat vóór het TMDB-logo en hoeft geen netwerk; de
+    // lezing hangt aan de snapshot-state van de override-store zodat de kop meteen bijtekent.
+    val overrideLogo = if (item.id > 0) ArtworkOverrides.clearLogoUrl(item.kind, item.id) else null
 
     // Clearlogo boven de titel, zoals Apple's titelpagina (`VeyraTitleLogo`); valt terug op tekst.
     LaunchedEffect(item.key, client) {
@@ -384,7 +387,7 @@ fun DetailScreen(
             watchedStatusKeys = watchedStatusKeys,
             onOpenPerson = onOpenPerson,
             randomEpisode = { seasons -> pickRandomEpisode(client, item.id, seasons) },
-            logoUrl = logoUrl,
+            logoUrl = overrideLogo ?: logoUrl,
             mdbScores = mdbScores,
             cast = cast,
             reviews = reviews,
@@ -458,7 +461,7 @@ fun DetailScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val logo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
+            val logo = if (ArtworkOverrides.showsClearLogo) overrideLogo ?: logoUrl else null
             if (logo != null) {
                 RemoteImage(
                     url = logo,
@@ -2069,116 +2072,6 @@ fun SimilarTitlesDialog(
                         watched = similar.watchedState(watchedKeys),
                         streamAvailable = ShelfSourceIndex.hasSource(similar),
                     )
-                }
-            }
-        }
-    }
-}
-
-/** Het venster "Beeld kiezen" met de TMDB-achtergronden en -posters. */
-@Composable
-fun ArtworkPickerDialog(
-    item: CatalogItem,
-    options: TitleArtworkOptions?,
-    artwork: ArtworkOverrideStore?,
-    onPersonalChange: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        val dialogShape = RoundedCornerShape(24.dp)
-        Column(
-            modifier = Modifier
-                .width(820.dp)
-                .height(600.dp)
-                .clip(dialogShape)
-                .background(VeyraColors.surface)
-                .border(1.dp, VeyraFrame.resting, dialogShape)
-                .padding(20.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "Beeld kiezen · ${item.title}",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                VeyraButton(
-                    text = "Gebruik automatisch",
-                    onClick = {
-                        artwork?.clear(item.kind, item.id)
-                        onPersonalChange()
-                        onDismiss()
-                    },
-                    prominent = false,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            if (options == null) {
-                Text(
-                    text = "Beelden laden…",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 15.sp,
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 180.dp),
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    item(key = "backdrop-title", span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Achtergrond", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    items(options.backdrops, key = { "b:$it" }) { path ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    artwork?.set(item.kind, item.id, ArtworkType.Backdrop, path)
-                                    onPersonalChange()
-                                    onDismiss()
-                                },
-                        ) {
-                            RemoteImage(
-                                url = TmdbImages.url(path, 780),
-                                contentDescription = "Achtergrond",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                    }
-                    item(key = "poster-title", span = { GridItemSpan(maxLineSpan) }) {
-                        Text("Poster", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    items(options.posters, key = { "p:$it" }) { path ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    artwork?.set(item.kind, item.id, ArtworkType.Poster, path)
-                                    onPersonalChange()
-                                    onDismiss()
-                                },
-                        ) {
-                            RemoteImage(
-                                url = TmdbImages.url(path, 342),
-                                contentDescription = "Poster",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                    }
                 }
             }
         }
