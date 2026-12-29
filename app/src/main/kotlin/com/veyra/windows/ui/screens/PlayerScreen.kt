@@ -79,8 +79,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -123,10 +125,12 @@ import com.veyra.windows.data.simkl.SimklRef
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.trakt.TraktPlaybackScrobbler
 import com.veyra.windows.data.trakt.TraktRef
+import com.veyra.windows.playback.mpv.KeepAwake
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvState
 import com.veyra.windows.playback.mpv.MpvTrack
 import com.veyra.windows.playback.mpv.MpvController
+import com.veyra.windows.playback.mpv.PlaybackVolume
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
@@ -164,6 +168,8 @@ fun PlayerScreen(
     introDb: IntroDbClient,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
+    /** Staat het venster systeem-volledig scherm (op de monitor of tv waar het venster staat)? */
+    isFullscreen: Boolean = false,
     onToggleFullscreen: (() -> Unit)? = null,
     trakt: TraktController? = null,
     simkl: SimklController? = null,
@@ -212,6 +218,9 @@ fun PlayerScreen(
     val muted = remember { mutableStateOf(false) }
     // Snelheid en slaaptimer zoals Apple's spelerbalk (`VeyraVideoSleepTimer`, `VeyraNumberText`).
     var playbackRate by remember { mutableStateOf(1f) }
+    // De volumestand van deze kijkbeurt (mpv krijgt hem meteen; Instellingen onthoudt hem). Lokaal
+    // gehouden zodat snel achter elkaar indrukken (toetsherhaling of tikken op −/+) blijft optellen.
+    var volume by remember { mutableIntStateOf(settings.volume) }
     var sleepChoice by remember { mutableStateOf(SleepChoice.Off) }
     var sleepExpired by remember { mutableStateOf(false) }
     var rateMenuOpen by remember { mutableStateOf(false) }
@@ -219,7 +228,6 @@ fun PlayerScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     var chaptersMenuOpen by remember { mutableStateOf(false) }
     var lightsMenuOpen by remember { mutableStateOf(false) }
-    var fullscreenToggle by remember { mutableStateOf(false) }
     // "Terug naar ...": waar de kijker vandaan kwam bij een sprong van een minuut of meer (Apple: `noteJump`).
     var undoSeekPosition by remember { mutableStateOf<Double?>(null) }
     var undoSeekAt by remember { mutableStateOf(0L) }
@@ -250,6 +258,16 @@ fun PlayerScreen(
     }
     val seekTo: (Double) -> Unit = { lightSource.pictureDidJump(); noteJump(it); controller?.seekAbsolute(it) }
     val seekBy: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekRelative(it) }
+    // Eén volumestap voor de balk, de pijltjestoetsen en de onthouden stand: de getoonde waarde
+    // (`volume`) en mpv lopen zo nooit uiteen, en de grens is 130% (`PlaybackVolume.MAX`), wat mpv
+    // zelf ook als maximum aanhoudt.
+    val adjustVolume: (Int) -> Unit = { delta ->
+        val next = PlaybackVolume.step(volume, delta)
+        volume = next
+        controller?.setVolume(next)
+        if (next != settings.volume) onSettingsChange(settings.copy(volume = next))
+        lastInteraction += 1
+    }
 
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
 
@@ -571,6 +589,14 @@ fun PlayerScreen(
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
+    // Scherm en pc wakker houden zolang er beeld speelt: op een tv via HDMI mag het beeld na de
+    // Windows-wachttijd niet in sluimerstand vallen. Bij pauzeren of sluiten gaat de vlag terug.
+    val keepScreenAwake = state.loaded && !state.paused && !ended
+    LaunchedEffect(keepScreenAwake) {
+        if (keepScreenAwake) KeepAwake.hold() else KeepAwake.release()
+    }
+    DisposableEffect(Unit) { onDispose { KeepAwake.release() } }
+
     // Aftelklok voor de volgende aflevering.
     LaunchedEffect(countdown, ended, nextEpisodeLabel) {
         val current = countdown ?: return@LaunchedEffect
@@ -679,9 +705,15 @@ fun PlayerScreen(
         }
     }
 
-    // Toetsenbord: spatie pauzeert, pijlen spoelen en verstellen het geluid, Escape sluit.
+    // Toetsenbord: spatie pauzeert, pijlen spoelen en verstellen het geluid, Escape sluit, en in
+    // volledig scherm (op de tv) gaat Escape eerst terug naar het venster zoals Apple's speler en
+    // Windows' eigen apps doen. Vooraf (`onPreviewKeyEvent`) zodat de toetsen ook werken als een
+    // knop in de balk focus heeft; tijdens het online ondertitelvenster blijven de letters en
+    // pijlen van het tekstveld werken.
     val onKey: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { event ->
         if (event.type != KeyEventType.KeyDown) {
+            false
+        } else if (showSubtitleSearch && event.key != Key.Escape) {
             false
         } else {
             when (event.key) {
@@ -700,11 +732,11 @@ fun PlayerScreen(
                     true
                 }
                 Key.DirectionUp -> {
-                    controller?.setVolume(settings.volume + 5)
+                    adjustVolume(5)
                     true
                 }
                 Key.DirectionDown -> {
-                    controller?.setVolume(settings.volume - 5)
+                    adjustVolume(-5)
                     true
                 }
                 Key.Escape -> {
@@ -715,6 +747,7 @@ fun PlayerScreen(
                         chaptersMenuOpen -> chaptersMenuOpen = false
                         lightsMenuOpen -> lightsMenuOpen = false
                         showAttribution -> showAttribution = false
+                        isFullscreen && onToggleFullscreen != null -> onToggleFullscreen()
                         else -> closePlayer()
                     }
                     true
@@ -724,13 +757,25 @@ fun PlayerScreen(
         }
     }
 
+    // Op de tv verdwijnt de cursor samen met de bedieningsbalk en blijft hij weg zolang er beeld
+    // speelt; een beweging van de muis brengt hem en de balk meteen terug.
+    val hiddenPointerIcon = remember {
+        runCatching {
+            val blank = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            PointerIcon(java.awt.Toolkit.getDefaultToolkit().createCustomCursor(blank, java.awt.Point(0, 0), "veyra-hidden"))
+        }.getOrDefault(PointerIcon.Default)
+    }
+    val hideCursor = !controlsVisible && state.loaded && !state.paused && !ended && !menuOpen &&
+        !showSubtitleSearch && !showAttribution && countdown == null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(focusRequester)
             .focusable()
-            .onKeyEvent(onKey)
+            .onPreviewKeyEvent(onKey)
+            .pointerHoverIcon(if (hideCursor) hiddenPointerIcon else PointerIcon.Default)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -1025,10 +1070,9 @@ fun PlayerScreen(
                     }
                     if (onToggleFullscreen != null) {
                         PlayerIconButton(
-                            description = if (fullscreenToggle) "Volledig scherm sluiten" else "Volledig scherm",
-                            icon = if (fullscreenToggle) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            description = if (isFullscreen) "Volledig scherm sluiten" else "Volledig scherm",
+                            icon = if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                         ) {
-                            fullscreenToggle = !fullscreenToggle
                             onToggleFullscreen()
                         }
                     }
@@ -1042,12 +1086,11 @@ fun PlayerScreen(
                         color = Color.White,
                         fontSize = 18.sp,
                         modifier = Modifier.clickable {
-                            controller?.setVolume((settings.volume - 5).coerceIn(0, 150))
-                            lastInteraction += 1
+                            adjustVolume(-5)
                         }.padding(horizontal = 4.dp),
                     )
                     Text(
-                        text = "${settings.volume}%",
+                        text = "${volume}%",
                         color = Color.White.copy(alpha = 0.86f),
                         fontSize = 12.sp,
                         modifier = Modifier.width(40.dp),
@@ -1057,8 +1100,7 @@ fun PlayerScreen(
                         color = Color.White,
                         fontSize = 18.sp,
                         modifier = Modifier.clickable {
-                            controller?.setVolume((settings.volume + 5).coerceIn(0, 150))
-                            lastInteraction += 1
+                            adjustVolume(5)
                         }.padding(horizontal = 4.dp),
                     )
                     PlayerIconButton(

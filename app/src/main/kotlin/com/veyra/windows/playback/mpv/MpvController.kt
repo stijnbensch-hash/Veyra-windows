@@ -161,7 +161,7 @@ class MpvController private constructor(
     }
 
     fun setVolume(percent: Int) {
-        val value = percent.coerceIn(0, 130)
+        val value = percent.coerceIn(0, PlaybackVolume.MAX)
         setProperty("volume", value.toString())
         _state.update { it.copy(volume = value) }
     }

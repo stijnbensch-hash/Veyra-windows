@@ -37,6 +37,13 @@ fun main(args: Array<String>) {
         // toont de app meteen Home en bouwt ze geen verborgen animatielaag op.
         val showsStartupAnimation = remember { runCatching { SettingsStore().load().startupAnimation }.getOrDefault(true) }
         var splashDone by remember { mutableStateOf(!showsStartupAnimation) }
+        // De speler moet weten of het venster écht systeem-volledig scherm staat (op de tv of monitor
+        // waar het venster staat), niet alleen of de knop is ingedrukt; zo kan één toets F11/Esc het
+        // volledige scherm weer verlaten in plaats van de film te sluiten.
+        var isFullscreen by remember { mutableStateOf(false) }
+        LaunchedEffect(windowState.placement) {
+            isFullscreen = windowState.placement == WindowPlacement.Fullscreen
+        }
         // Philips Hue: bij sluiten de lampen van de gekozen ruimte uit zetten als de gebruiker "Lampen aan bij openen,
         // uit bij sluiten" aanzette. Kort begrensd: het venster mag niet lang blijven hangen op een trage bridge.
         val quit: () -> Unit = {
@@ -68,6 +75,7 @@ fun main(args: Array<String>) {
                         window.toFront()
                         window.requestFocus()
                     },
+                    isFullscreen = isFullscreen,
                     onToggleFullscreen = {
                         windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
                             WindowPlacement.Floating

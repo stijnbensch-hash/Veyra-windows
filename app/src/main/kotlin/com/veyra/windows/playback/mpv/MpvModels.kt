@@ -52,6 +52,18 @@ enum class MpvEndReason {
     }
 }
 
+/**
+ * Het volume van de speler (mpv: `volume`, standaard begrensd op 130%). De kijker verstelt het in de
+ * spelerbalk en met de pijltjestoetsen (de Windows-uitzondering naast de volumeknoppen van de pc).
+ * Eén plek voor de grens, zodat de balk, de toetsen en mpv hetzelfde maximum aanhouden.
+ */
+object PlaybackVolume {
+    const val MAX = 130
+
+    /** Volgende stand na [delta] (bijvoorbeeld +5 of −5), binnen 0..[MAX]. */
+    fun step(current: Int, delta: Int): Int = (current + delta).coerceIn(0, MAX)
+}
+
 /** De momentopname van de speler die het scherm toont. */
 data class MpvState(
     val loaded: Boolean = false,

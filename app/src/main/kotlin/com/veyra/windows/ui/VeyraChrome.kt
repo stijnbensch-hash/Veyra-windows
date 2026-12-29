@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -78,6 +79,10 @@ fun VeyraChromeBar(
     isMaximized: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    // Compose geeft sleepbewegingen in fysieke beeldpunten; AWT (`window.setLocation`) rekent in
+    // schermeenheden die met de systeemschaal zijn vermenigvuldigd. Delen door de dichtheid houdt
+    // het venster onder de cursor op een HiDPI-scherm (125/150/200%), ook als het naar de tv gaat.
+    val density = LocalDensity.current.density
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -104,10 +109,10 @@ fun VeyraChromeBar(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .pointerInput(onMoveWindow) {
+                .pointerInput(onMoveWindow, density) {
                     detectDragGestures { change, drag ->
                         change.consume()
-                        onMoveWindow(drag.x, drag.y)
+                        onMoveWindow(drag.x / density, drag.y / density)
                     }
                 }
                 .pointerInput(onToggleMaximize) {

@@ -20,5 +20,5 @@ enum class VeyraShortcut(val keys: String, val label: String) {
     Settings("Ctrl+,", "Instellingen"),
     Lock("Ctrl+Shift+L", "Nu vergrendelen"),
     Back("Alt+Links of Esc", "Terug"),
-    Fullscreen("F11", "Volledig scherm"),
+    Fullscreen("F11 of Alt+Enter", "Volledig scherm"),
 }

@@ -234,6 +234,7 @@ private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest):
 @Composable
 fun VeyraRoot(
     onActivateWindow: () -> Unit = {},
+    isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
     onMoveWindow: (Float, Float) -> Unit = { _, _ -> },
     onMinimizeWindow: () -> Unit = {},
@@ -720,7 +721,7 @@ fun VeyraRoot(
                     } else if (showUnlock && event.key == Key.Escape) {
                         showUnlock = false
                         true
-                    } else if (event.key == Key.F11) {
+                    } else if (event.key == Key.F11 || (event.isAltPressed && event.key == Key.Enter)) {
                         onToggleFullscreen()
                         true
                     } else if (event.isAltPressed && event.key == Key.DirectionLeft) {
@@ -766,6 +767,7 @@ fun VeyraRoot(
                     subtitleService = subtitleService,
                     introDb = introDb,
                     nextEpisodeLabel = nextLabel,
+                    isFullscreen = isFullscreen,
                     onToggleFullscreen = onToggleFullscreen,
                     trakt = traktController,
                     simkl = simklController,
