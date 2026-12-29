@@ -103,6 +103,9 @@ class SportChannelMatcherTest {
         assertTrue(result.isEmpty)
         assertTrue("women" in SportChannelMatcher.qualifiers("Ajax Vrouwen"))
         assertTrue("youth" in SportChannelMatcher.qualifiers("Nederland U19"))
+        assertTrue("youth" in SportChannelMatcher.qualifiers("Nederland O19"))
+        assertTrue("youth" in SportChannelMatcher.qualifiers("Nederland O21"))
+        assertTrue("youth" in SportChannelMatcher.qualifiers("Onder 19"))
         assertTrue(!SportChannelMatcher.qualifierConflicts("Ajax Vrouwen PSV Vrouwen", "Ajax Vrouwen - PSV Vrouwen"))
     }
 

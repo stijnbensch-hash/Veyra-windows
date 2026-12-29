@@ -138,7 +138,11 @@ object SportChannelMatcher {
         val words = normalize(text).split(' ').filter { it.isNotEmpty() }
         for ((index, word) in words.withIndex()) {
             QUALIFIER_GROUPS[word]?.let { found += it }
-            if (word.length == 3 && word.startsWith("u") && word.substring(1).toIntOrNull()?.let { it <= 23 } == true) {
+            // Engelse jeugdelftallen (U21, U19, U17) en de Nederlandse korte notatie (O19, O21):
+            // "Nederland O19" is het jeugdelftal, niet het eerste elftal.
+            if (word.length == 3 && (word.startsWith("u") || word.startsWith("o")) &&
+                word.substring(1).toIntOrNull()?.let { it <= 23 } == true
+            ) {
                 found += "youth"
             }
             if (word == "onder" && index + 1 < words.size && words[index + 1].toIntOrNull()?.let { it <= 23 } == true) {
