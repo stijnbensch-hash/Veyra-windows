@@ -136,3 +136,23 @@ class ProfileScopedStoresTest {
         assertEquals(listOf("tmdb:movie:1"), taste.load().liked)
     }
 }
+
+class ProfileScopedJournalTest {
+    @Test
+    fun journal_notes_follow_the_active_profile() {
+        val dir = Files.createTempDirectory("profiles-journal")
+        var active = ""
+        var clock = 1_000L
+        val store = JournalStore(dir.resolve("journal.json"), profile = { active }, now = { clock })
+        assertTrue(store.set("tmdb:movie:1", "Mooie film"))
+        active = "Kinderen"
+        assertTrue(store.notes().isEmpty())
+        clock = 2_000L
+        assertTrue(store.set("tmdb:movie:2", "Leuk voor kids"))
+        assertEquals("Leuk voor kids", store.note("tmdb:movie:2")?.text)
+        active = ""
+        assertEquals("Mooie film", store.note("tmdb:movie:1")?.text)
+        assertEquals(setOf("tmdb:movie:1"), store.notes().keys)
+        assertTrue(Files.exists(dir.resolve("journal.Kinderen.json")))
+    }
+}

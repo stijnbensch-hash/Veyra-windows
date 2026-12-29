@@ -307,7 +307,9 @@ fun VeyraRoot(
     // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
     // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
-    val journalStore = remember { JournalStore(dataDir.resolve("journal.json")) }
+    val journalStore = remember {
+        JournalStore(dataDir.resolve("journal.json"), profile = { profilesStore.active })
+    }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
     val searchHistoryStore = remember {
         SearchHistoryStore(dataDir.resolve("search-history.json"), profile = { profilesStore.active })

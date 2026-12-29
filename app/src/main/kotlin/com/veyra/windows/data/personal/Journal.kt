@@ -28,11 +28,13 @@ data class JournalNote(
  * bij een film of serie, in `journal.json` naast `history.json`. Nooit meer dan [MAX_LENGTH]
  * tekens per notitie en [MAX_NOTES] notities; de oudste notities vallen er dan af.
  *
- * Met Kronix gaan de notities mee naar je andere apparaten (Apple: `KronixJournalSync`). Een
- * kijkprofiel zoals Apple's `VeyraWatchProfiles` kent de Windows-app nog niet.
+ * Met Kronix gaan de notities mee naar je andere apparaten (Apple: `KronixJournalSync`). Elk
+ * kijkprofiel heeft zijn eigen bestand (Apple: `VeyraJournal.url` per `VeyraWatchProfiles.active`).
  */
 class JournalStore(
     val file: Path,
+    /** Het actieve kijkprofiel; leeg of null blijft `journal.json`. */
+    private val profile: () -> String? = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json {
@@ -40,7 +42,20 @@ class JournalStore(
         prettyPrint = true
         encodeDefaults = true
     }
-    private var notes: MutableMap<String, JournalNote> = load()
+    private var loadedFile: Path = activeFile()
+    private var notes: MutableMap<String, JournalNote> = load(loadedFile)
+
+    private fun activeFile(): Path = WatchProfilesStore.scopedFile(file, profile())
+
+    /** Wisselt van kijkprofiel: het dagboek van dat profiel wordt geladen. */
+    private fun ensureProfile() {
+        val target = activeFile()
+        if (target != loadedFile) {
+            loadedFile = target
+            notes = load(target)
+            revision++
+        }
+    }
 
     /** Wordt na een bewaarde of gewiste notitie aangeroepen (voor de Kronix-wachtrij). */
     @Volatile
@@ -53,22 +68,28 @@ class JournalStore(
     var revision by mutableIntStateOf(0)
         private set
 
-    private fun load(): MutableMap<String, JournalNote> = runCatching {
-        if (!Files.exists(file)) return@runCatching LinkedHashMap()
-        val text = Files.readString(file)
+    private fun load(target: Path): MutableMap<String, JournalNote> = runCatching {
+        if (!Files.exists(target)) return@runCatching LinkedHashMap()
+        val text = Files.readString(target)
         val stored = runCatching { json.decodeFromString<Map<String, JournalNote>>(text) }
             .getOrElse {
-                runCatching { Files.writeString(file.resolveSibling("${file.fileName}.unreadable"), text) }
+                runCatching { Files.writeString(target.resolveSibling("${target.fileName}.unreadable"), text) }
                 emptyMap()
             }
         LinkedHashMap(stored.filterKeys { it.isNotBlank() })
     }.getOrDefault(LinkedHashMap())
 
     @Synchronized
-    fun notes(): Map<String, JournalNote> = notes.toMap()
+    fun notes(): Map<String, JournalNote> {
+        ensureProfile()
+        return notes.toMap()
+    }
 
     @Synchronized
-    fun note(key: String): JournalNote? = notes[key]
+    fun note(key: String): JournalNote? {
+        ensureProfile()
+        return notes[key]
+    }
 
     /**
      * Bewaart of wist (leeg) de notitie en geeft terug of ze op schijf staat. `false` als schrijven
@@ -76,6 +97,7 @@ class JournalStore(
      */
     @Synchronized
     fun set(key: String, text: String, title: String? = null): Boolean {
+        ensureProfile()
         if (key.isBlank()) return false
         val trimmed = text.trim().take(MAX_LENGTH)
         val updated = LinkedHashMap(notes)
@@ -108,6 +130,7 @@ class JournalStore(
     /** Vervangt alle notities in een keer, bijvoorbeeld bij het herstellen van een back-up. */
     @Synchronized
     fun replaceAll(stored: Map<String, JournalNote>): Boolean {
+        ensureProfile()
         val clean = LinkedHashMap<String, JournalNote>()
         stored.filterKeys { it.isNotBlank() }.forEach { (key, note) ->
             val text = note.text.trim().take(MAX_LENGTH)
@@ -123,8 +146,8 @@ class JournalStore(
     }
 
     private fun save(stored: Map<String, JournalNote>): Boolean = runCatching {
-        Files.createDirectories(file.parent)
-        Files.writeString(file, json.encodeToString(stored))
+        Files.createDirectories(loadedFile.parent)
+        Files.writeString(loadedFile, json.encodeToString(stored))
         true
     }.getOrDefault(false)
 
