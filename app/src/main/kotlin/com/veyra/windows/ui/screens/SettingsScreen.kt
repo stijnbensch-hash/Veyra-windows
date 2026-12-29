@@ -177,6 +177,8 @@ fun SettingsScreen(
     watchlistStore: com.veyra.windows.data.personal.SavedTitlesStore? = null,
     ratingsStore: com.veyra.windows.data.personal.TitleRatingsStore? = null,
     remindersStore: com.veyra.windows.data.personal.NowRemindersStore? = null,
+    /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
+    pairwiseStore: com.veyra.windows.data.personal.PairwiseTasteStore? = null,
     /** Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`). */
     measurementStore: com.veyra.windows.data.diagnostics.TechnicalMeasurementStore? = null,
     /** "Mijn rij", voor het aantal titels en "Rij leegmaken" (Apple: `VeyraNowSettingsView` > Mijn rij). */
@@ -1040,11 +1042,52 @@ fun SettingsScreen(
                         // het smaakprofiel van Veyra Now op gang; later telt hij licht mee.
                         Card("Leer Veyra kennen") {
                             var tasteLimit by remember { mutableStateOf(false) }
+                            var showPairwise by remember { mutableStateOf(false) }
+                            var pairwiseRevision by remember { mutableIntStateOf(0) }
+                            val pairwiseGenres = remember(pairwiseRevision, personalVersion, pairwiseStore) {
+                                pairwiseStore?.preferredGenres().orEmpty()
+                            }
+                            val pairwiseCount = remember(pairwiseRevision, personalVersion, pairwiseStore) {
+                                pairwiseStore?.count() ?: 0
+                            }
                             Text(
-                                text = "Kies maximaal ${TasteChoices.maxChoices} genres die je graag kijkt. Veyra Now gebruikt ze in je smaakprofiel, ook voordat je iets hebt bekeken.",
+                                text = "Kies maximaal ${TasteChoices.maxChoices} genres die je graag kijkt, of leer Veyra kennen met zes keuzes. Veyra Now gebruikt ze in je smaakprofiel, ook voordat je iets hebt bekeken.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
+                            if (pairwiseStore != null) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    VeyraButton(
+                                        text = "Leer Veyra kennen met zes keuzes",
+                                        prominent = false,
+                                        onClick = { showPairwise = true },
+                                    )
+                                    if (pairwiseCount > 0 || pairwiseGenres.isNotEmpty()) {
+                                        VeyraButton(
+                                            text = "Keuzes wissen",
+                                            prominent = false,
+                                            onClick = {
+                                                pairwiseStore.reset()
+                                                pairwiseRevision += 1
+                                                onPersonalChange()
+                                            },
+                                        )
+                                    }
+                                }
+                                if (pairwiseGenres.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Uit je keuzes: " + pairwiseGenres.joinToString(", ") { TasteChoices.label(it) },
+                                        style = MaterialTheme.typography.body2,
+                                        color = VeyraColors.secondary,
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(8.dp))
                             TasteChoices.available.chunked(4).forEachIndexed { rowIndex, row ->
                                 if (rowIndex > 0) Spacer(Modifier.height(6.dp))
@@ -1098,6 +1141,17 @@ fun SettingsScreen(
                                         },
                                     )
                                 }
+                            }
+                            if (showPairwise && pairwiseStore != null) {
+                                PairwisePanel(
+                                    client = client,
+                                    store = pairwiseStore,
+                                    onRecorded = {
+                                        pairwiseRevision += 1
+                                        onPersonalChange()
+                                    },
+                                    onClose = { showPairwise = false },
+                                )
                             }
                         }
                         Spacer(Modifier.height(14.dp))
@@ -1810,6 +1864,7 @@ fun SettingsScreen(
                             reminders = remindersStore,
                             watchMemory = watchMemory,
                             nowQueue = nowQueue,
+                            pairwise = pairwiseStore,
                             chosenGenres = settings.tasteGenres,
                             onChosenGenresChange = { onSave(settings.copy(tasteGenres = it)) },
                             personalVersion = personalVersion,

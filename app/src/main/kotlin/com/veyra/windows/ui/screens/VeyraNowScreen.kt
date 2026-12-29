@@ -39,6 +39,7 @@ import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.NowTaste
+import com.veyra.windows.data.personal.PairwiseTasteStore
 import com.veyra.windows.data.personal.NowTimelineDay
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -96,6 +97,8 @@ fun VeyraNowScreen(
     privacy: PrivacyGate? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); null valt terug op de geschiedenis. */
     watchedStatusKeys: Set<String>? = null,
+    /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
+    pairwiseStore: PairwiseTasteStore? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -159,7 +162,13 @@ fun VeyraNowScreen(
             NowLoad.Ready(
                 rails = rails,
                 days = days,
-                taste = NowLogic.taste(favoriteList, watchList.size, ratingMap.values, events),
+                taste = NowLogic.taste(
+                    favoriteList,
+                    watchList.size,
+                    ratingMap.values,
+                    events,
+                    pairwiseWeights = pairwiseStore?.weights().orEmpty(),
+                ),
                 rememberedKeys = storedKeys,
             )
         } catch (cancelled: CancellationException) {
@@ -287,6 +296,13 @@ private fun TasteCard(taste: NowTaste) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 taste.chosenGenres.forEach { slug ->
                     VeyraChip(text = com.veyra.windows.data.personal.TasteChoices.label(slug), onClick = {})
+                }
+                // Uit "welke van deze twee?" (Apple: `VeyraPairwiseTasteStore.preferredGenres`), zolang je
+                // geen eigen genres koos; de gekozen en de geleerde genres staan anders dubbel.
+                if (taste.chosenGenres.isEmpty()) {
+                    taste.pairwiseGenres.forEach { slug ->
+                        VeyraChip(text = com.veyra.windows.data.personal.TasteChoices.label(slug), onClick = {})
+                    }
                 }
                 if (taste.favoriteCount > 0) {
                     VeyraChip(text = if (taste.favoriteCount == 1) "1 favoriet" else "${taste.favoriteCount} favorieten", onClick = {})

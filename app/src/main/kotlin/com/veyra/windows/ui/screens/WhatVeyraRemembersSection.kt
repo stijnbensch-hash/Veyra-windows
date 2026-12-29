@@ -27,6 +27,7 @@ import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
+import com.veyra.windows.data.personal.PairwiseTasteStore
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.personal.TitleRatingsStore
@@ -52,6 +53,8 @@ fun WhatVeyraRemembersSection(
     reminders: NowRemindersStore?,
     watchMemory: WatchMemoryStore?,
     nowQueue: NowQueueStore?,
+    /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
+    pairwise: PairwiseTasteStore? = null,
     chosenGenres: List<String>,
     onChosenGenresChange: (List<String>) -> Unit,
     personalVersion: Int,
@@ -65,8 +68,11 @@ fun WhatVeyraRemembersSection(
     val favoriteCount = favoriteTitles.size
     val watchlistCount = watchlistTitles.size
     val ratingCount = ratingsMap.size
-    val weights = remember(personalVersion, chosenGenres, favoriteTitles, watchlistTitles, ratingsMap) {
-        NowLogic.genreWeights(favoriteTitles, watchlistTitles, ratingsMap, chosenGenres)
+    val pairwiseWeights = remember(personalVersion, pairwise) { pairwise?.weights().orEmpty() }
+    val pairwiseGenres = remember(personalVersion, pairwiseWeights) { pairwise?.preferredGenres().orEmpty() }
+    val pairwiseCount = remember(personalVersion, pairwise) { pairwise?.count() ?: 0 }
+    val weights = remember(personalVersion, chosenGenres, favoriteTitles, watchlistTitles, ratingsMap, pairwiseWeights) {
+        NowLogic.genreWeights(favoriteTitles, watchlistTitles, ratingsMap, chosenGenres, pairwiseWeights)
     }
     val collectionCount = remember(personalVersion) { collections?.all()?.size ?: 0 }
     val historyCount = remember(personalVersion) { history.count() }
@@ -120,6 +126,15 @@ fun WhatVeyraRemembersSection(
             Modifier.fillMaxWidth(),
             detail = chosenGenres.joinToString(", ") { TasteChoices.label(it) }.takeIf { it.isNotBlank() },
         )
+        if (pairwiseCount > 0 || pairwiseGenres.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            CountRow(
+                "Uit je keuzes",
+                pairwiseCount,
+                Modifier.fillMaxWidth(),
+                detail = pairwiseGenres.joinToString(", ") { TasteChoices.label(it) }.takeIf { it.isNotBlank() },
+            )
+        }
 
         Spacer(Modifier.height(14.dp))
         Text(
@@ -177,6 +192,7 @@ fun WhatVeyraRemembersSection(
         ) {
             ForgetChip("Vergeet kijkgeheugen", enabled = memoryCount > 0, confirm == "memory") { confirm = "memory" }
             ForgetChip("Maak mijn rij leeg", enabled = queueCount > 0, confirm == "queue") { confirm = "queue" }
+            ForgetChip("Vergeet mijn keuzes", enabled = pairwiseCount > 0, confirm == "pairwise") { confirm = "pairwise" }
         }
 
         when (confirm) {
@@ -225,6 +241,16 @@ fun WhatVeyraRemembersSection(
                     nowQueue?.clear()
                     confirm = null
                     message = "Mijn rij is leeggemaakt."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "pairwise" -> Confirm(
+                text = "Je keuzes uit \"Leer Veyra kennen\" wissen? De beginstand van je smaakprofiel verdwijnt; wat je kijkt en bewaart blijft staan.",
+                onYes = {
+                    pairwise?.reset()
+                    confirm = null
+                    message = "Je keuzes zijn vergeten."
                     onPersonalChange()
                 },
                 onNo = { confirm = null },

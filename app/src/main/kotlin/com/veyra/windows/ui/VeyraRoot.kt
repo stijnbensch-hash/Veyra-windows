@@ -309,6 +309,10 @@ fun VeyraRoot(
         )
     }
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
+    // "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`): de keuzes en het model.
+    val pairwiseTasteStore = remember {
+        com.veyra.windows.data.personal.PairwiseTasteStore(dataDir.resolve("pairwise-taste.json"))
+    }
     // "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde.
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
     val homeLayoutStore = remember { HomeLayoutStore(dataDir.resolve("home-layout.json")) }
@@ -1111,6 +1115,7 @@ fun VeyraRoot(
                                     ratings = ratingsStore,
                                     history = historyStore,
                                     reminders = remindersStore,
+                                    pairwiseStore = pairwiseTasteStore,
                                     version = personalVersion,
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,
@@ -1316,6 +1321,7 @@ fun VeyraRoot(
                                     watchlistStore = watchlistStore,
                                     ratingsStore = ratingsStore,
                                     remindersStore = remindersStore,
+                                    pairwiseStore = pairwiseTasteStore,
                                     measurementStore = technicalMeasurementStore,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),

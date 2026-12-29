@@ -187,6 +187,8 @@ data class NowTaste(
     val isEmpty: Boolean,
     /** Zelf gekozen genres uit "Leer Veyra kennen" (Apple: `VeyraTasteChoices`), als TMDB-slugs. */
     val chosenGenres: List<String> = emptyList(),
+    /** Genres die je het vaakst koos in de koude start ("welke van deze twee?"), sterkste eerst. */
+    val pairwiseGenres: List<String> = emptyList(),
     /** Genres die je het vaakst kiest met hun aandeel (0..1), hoogste eerst (Apple: "Je smaak"). */
     val genreWeights: List<Pair<String, Double>> = emptyList(),
 )
@@ -292,8 +294,10 @@ object NowLogic {
         ratings: Collection<TitleRating>,
         events: List<WatchEvent>,
         chosenGenres: List<String> = TasteChoices.genres,
+        pairwiseWeights: Map<String, Double> = emptyMap(),
     ): NowTaste {
         val chosen = TasteChoices.normalize(chosenGenres)
+        val pairwiseGenres = PairwiseTaste.preferredGenres(pairwiseWeights)
         val values = ratings.map { it.value }
         val average = values.takeIf { it.isNotEmpty() }?.average()?.let { kotlin.math.round(it * 10) / 10.0 }
         val movies = events.filter { it.kind == "movie" }.map { it.contentId }.distinct().size
@@ -313,7 +317,8 @@ object NowLogic {
             .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenByDescending { it.key })
             ?.key
         val loved = values.count { it >= 8 }
-        val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty() && chosen.isEmpty()
+        val isEmpty = favorites.isEmpty() && watchlistCount == 0 && values.isEmpty() && events.isEmpty() &&
+            chosen.isEmpty() && pairwiseGenres.isEmpty()
         val parts = ArrayList<String>()
         if (series > 0 || movies > 0) {
             parts.add(if (series > movies) "Je kijkt vooral series" else if (movies > series) "Je kijkt vooral films" else "Je kijkt films en series")
@@ -324,6 +329,9 @@ object NowLogic {
         if (average != null) parts.add("gemiddeld cijfer ${formatOneDecimal(average)}")
         if (decade != null) parts.add("vaak uit de jaren ${decade % 100}")
         if (chosen.isNotEmpty()) parts.add("gekozen genres: " + chosen.joinToString(", ") { TasteChoices.label(it).lowercase(Locale.ROOT) })
+        if (chosen.isEmpty() && pairwiseGenres.isNotEmpty()) {
+            parts.add("beginstand uit je keuzes: " + pairwiseGenres.joinToString(", ") { TasteChoices.label(it).lowercase(Locale.ROOT) })
+        }
         if (parts.isEmpty() && !isEmpty) parts.add("Veyra Now leert van je lijst en je cijfers")
         val summary = if (isEmpty) "Veyra Now leert van wat je kijkt." else parts.joinToString(" · ") + "."
         return NowTaste(
@@ -340,20 +348,24 @@ object NowLogic {
             summary = summary,
             isEmpty = isEmpty,
             chosenGenres = chosen,
-            genreWeights = genreWeights(favorites, emptyList(), emptyMap(), chosen),
+            pairwiseGenres = pairwiseGenres,
+            genreWeights = genreWeights(favorites, emptyList(), emptyMap(), chosen, pairwiseWeights),
         )
     }
 
     /**
      * Je genres en hun aandeel (Apple: "Je smaak" in `VeyraWhatVeyraRemembersView`): favorieten
-     * wegen zwaarder dan de kijklijst en je eigen keuze telt licht mee. Titels zonder genre-nummers
-     * tellen niet. De aandelen zijn het gewicht gedeeld door het totaal en tellen op tot 1.
+     * wegen zwaarder dan de kijklijst en je eigen keuze telt licht mee. De koude start ("welke van
+     * deze twee?") telt lichter dan je eigen keuze (0,25 tegen 0,5): het is een beginstand uit zes
+     * keuzes, geen bewuste lijst. Titels zonder genre-nummers tellen niet. De aandelen zijn het
+     * gewicht gedeeld door het totaal en tellen op tot 1.
      */
     fun genreWeights(
         favorites: List<SavedTitle>,
         watchlist: List<SavedTitle>,
         ratings: Map<String, TitleRating> = emptyMap(),
         chosen: List<String> = emptyList(),
+        pairwiseWeights: Map<String, Double> = emptyMap(),
     ): List<Pair<String, Double>> {
         val weights = LinkedHashMap<String, Double>()
         fun add(title: SavedTitle, weight: Double) {
@@ -376,6 +388,9 @@ object NowLogic {
         }
         for (slug in TasteChoices.normalize(chosen)) {
             weights[slug] = (weights[slug] ?: 0.0) + 0.5
+        }
+        for ((slug, bonus) in PairwiseTaste.genreBonus(pairwiseWeights, 0.25)) {
+            if (slug in TasteChoices.availableSlugs) weights[slug] = (weights[slug] ?: 0.0) + bonus
         }
         val total = weights.values.sum()
         if (total <= 0.0) return emptyList()
