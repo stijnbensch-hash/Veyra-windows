@@ -56,6 +56,7 @@ import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.LiveChannelFallback
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixHomeRails
@@ -897,6 +898,19 @@ fun VeyraRoot(
                     kronix = kronixController,
                     onMeasurement = { measurement ->
                         if (settings.technicalMeasurements) technicalMeasurementStore.record(measurement)
+                    },
+                    findLiveFallback = { failed, tried ->
+                        val providers = PrivacyFilter.visibleProviders(
+                            iptvStore.state.providers.filter { it.enabled },
+                            privacyGate,
+                        )
+                        LiveChannelFallback.resolve(
+                            failed = failed,
+                            triedUrls = tried,
+                            providers = providers,
+                            cachedChannels = { providerId -> iptvRepository.cachedChannels(providerId) },
+                            privacy = privacyGate,
+                        )?.also { next -> playing = next }
                     },
                     onFinishedWatching = { completed ->
                         // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een

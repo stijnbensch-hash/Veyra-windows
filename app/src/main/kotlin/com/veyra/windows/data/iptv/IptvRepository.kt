@@ -62,6 +62,9 @@ class IptvRepository(
         return loaded
     }
 
+    /** De bewaarde zenderlijst van één provider in het geheugen, of null als die er nog niet is. */
+    fun cachedChannels(providerId: String): List<IptvChannel>? = channelCache[providerId]?.channels
+
     /** Alle zenders van alle ingeschakelde providers; één kapotte provider houdt de rest niet tegen. */
     suspend fun allChannels(providers: List<IptvProvider>, force: Boolean = false, now: Long = System.currentTimeMillis()): ChannelsLoad {
         val enabled = providers.filter { it.enabled }

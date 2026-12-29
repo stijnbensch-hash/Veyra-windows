@@ -186,6 +186,11 @@ fun PlayerScreen(
     simkl: SimklController? = null,
     kronix: KronixController? = null,
     onClose: () -> Unit,
+    /**
+     * Zoekt bij een mislukte live-zender dezelfde zender bij een andere aanbieder of op het
+     * reserveadres (Apple: `LiveChannelFallbackResolver`). Nul als er geen andere weg is.
+     */
+    findLiveFallback: (suspend (PlaybackRequest, Set<String>) -> PlaybackRequest?)? = null,
     /** Meldt of de kijkbeurt uitgekeken is (>= 90% of het einde van het bestand), vóór `onClose`. */
     onFinishedWatching: (completed: Boolean) -> Unit = {},
     /** Eén technische afspeelmeting bij het sluiten van deze kijkbeurt (Apple: `VeyraTechnicalEvents`). */
@@ -228,6 +233,36 @@ fun PlayerScreen(
     var ended by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var showAttribution by remember { mutableStateOf(false) }
+    // Bij een mislukte live-zender zoeken we eenmalig een andere weg naar dezelfde zender. De
+    // geprobeerde adressen blijven in deze speler staan, zodat twee kapotte aanbieders niet
+    // eindeloos heen en weer springen (Apple's `VeyraLiveFallbackTrail`).
+    var fallbackInProgress by remember { mutableStateOf(false) }
+    val triedLiveUrls = remember { HashSet<String>() }
+    val attemptLiveFallback: (String) -> Unit = { message ->
+        val resolver = findLiveFallback
+        if (fallbackInProgress) {
+            // Al bezig; een tweede foutmelding voor dezelfde stroom hoeft niets te doen.
+        } else if (!request.isLive || resolver == null || request.source.url in triedLiveUrls) {
+            errorText = message
+        } else {
+            triedLiveUrls += request.source.url
+            fallbackInProgress = true
+            scope.launch(Dispatchers.Main) {
+                val tried = triedLiveUrls.toSet()
+                val next = withContext(Dispatchers.IO) {
+                    runCatching { resolver(request, tried) }.getOrNull()
+                }
+                fallbackInProgress = false
+                if (next == null) {
+                    errorText = message
+                } else {
+                    // De aanroeper zet de nieuwe bron; de laad-lus hieronder begint dan opnieuw.
+                    errorText = null
+                    prepared = false
+                }
+            }
+        }
+    }
     var lastSavedAt by remember { mutableStateOf(0L) }
     var measurementRecorder by remember {
         mutableStateOf<com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder?>(null)
@@ -641,7 +676,7 @@ fun PlayerScreen(
                         val snapshot = active.state.value
                         scrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
                         simklScrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
-                        errorText = error?.message ?: "De speler gaf een fout."
+                        attemptLiveFallback(error?.message ?: "De speler gaf een fout.")
                         ended = true
                     }
                     else -> Unit
@@ -652,7 +687,7 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
                     measurementRecorder?.noteEnd("error")
-                    errorText = mpvError.message
+                    attemptLiveFallback(mpvError.message)
                     if (!request.isLive && !outcomeRecorded) {
                         outcomeRecorded = true
                         SourceReliability.record(request.source.originLabel, ok = false)
