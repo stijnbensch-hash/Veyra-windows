@@ -148,9 +148,12 @@ class TrackMemoryStore(
         }
     }
 
-    /** "Vergeet audiokeuzes" wist de onthouden audiotaal per titel (Apple: `VeyraWatchHistory.audio.reset`). */
+    /**
+     * "Vergeet audiokeuzes" wist de onthouden audiotaal én ondertitel per titel, zoals Apple's
+     * `VeyraWatchHistory.audio.reset()` + `subtitles.reset()`; de aangeleerde gewoonte blijft.
+     */
     fun forgetAudio() {
-        update { it.copy(audio = emptyMap()) }
+        update { it.copy(audio = emptyMap(), subtitles = emptyMap()) }
     }
 
     /** "Vergeet ondertitelkeuzes" wist de onthouden ondertitel per titel en de aangeleerde gewoonte. */

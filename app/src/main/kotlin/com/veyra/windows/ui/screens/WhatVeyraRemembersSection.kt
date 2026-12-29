@@ -230,7 +230,11 @@ fun WhatVeyraRemembersSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ForgetChip("Vergeet audiokeuzes", enabled = audioCount > 0, confirm == "audio") { confirm = "audio" }
+                ForgetChip(
+                    "Vergeet audiokeuzes",
+                    enabled = audioCount > 0 || subtitleCount > 0,
+                    active = confirm == "audio",
+                ) { confirm = "audio" }
                 ForgetChip(
                     "Vergeet ondertitelkeuzes",
                     enabled = subtitleCount > 0 || habitLines.isNotEmpty(),
@@ -241,7 +245,7 @@ fun WhatVeyraRemembersSection(
 
         when (confirm) {
             "audio" -> Confirm(
-                text = "Alle onthouden audiotalen wissen? De speler kiest daarna weer volgens je instellingen.",
+                text = "Alle onthouden audiotalen en ondertitelkeuzes wissen? De speler kiest daarna weer volgens je instellingen.",
                 onYes = {
                     trackMemory?.forgetAudio()
                     trackRevision += 1
