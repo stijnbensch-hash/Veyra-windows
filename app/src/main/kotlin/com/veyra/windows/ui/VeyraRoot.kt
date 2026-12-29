@@ -1237,6 +1237,11 @@ fun VeyraRoot(
                                     nowSnoozedUntil = settings.nowSnoozedUntil,
                                     onDismissNow = dismissNowSetting,
                                     onRestoreNow = restoreNowSetting,
+                                    // Dezelfde kaartmenu-acties als op Home (Apple: `VeyraTitleMenuItems`):
+                                    // volgen (als de instelling aan staat), "Vergelijkbaar" en "Ander beeld".
+                                    watchMemory = if (settings.useWatchMemory) watchMemoryStore else null,
+                                    onOpenSimilar = { item -> cardSimilarLoading = item },
+                                    onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                     version = personalVersion,
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,

@@ -52,15 +52,18 @@ import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowLogic
+import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.NowTaste
 import com.veyra.windows.data.personal.PairwiseTasteStore
 import com.veyra.windows.data.personal.NowTimelineDay
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchedStatusKeys
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
@@ -136,6 +139,12 @@ fun VeyraNowScreen(
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     /** "Interessant": haalt een titel weer uit de weggetik-lijst. */
     onRestoreNow: ((id: String) -> Unit)? = null,
+    /** "Volg deze film/serie" (Apple: `VeyraWatchMemory`); null als volgen uit staat. */
+    watchMemory: WatchMemoryStore? = null,
+    /** "Vergelijkbaar" in het kaartmenu (Apple: `VeyraTitleMenuItems`). */
+    onOpenSimilar: ((CatalogItem) -> Unit)? = null,
+    /** "Ander beeld" in het kaartmenu (Apple: `VeyraTitleMenuItems`). */
+    onOpenArtwork: ((CatalogItem) -> Unit)? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -263,6 +272,8 @@ fun VeyraNowScreen(
     val queueEntries = remember(queue, version, privacyLocked) {
         queue?.all().orEmpty().filter { !it.privateEntry || privacyLocked != true }
     }
+    // Welke titels al in "Mijn rij" staan, voor het kaartmenu "Zet in mijn rij" / "Haal uit mijn rij".
+    val queueIds = remember(queueEntries) { queueEntries.map { it.id }.toSet() }
     // "Verder kijken" op de Now-pagina (Apple's `home-continue`: `hidingHiddenTitles` en
     // `hidingPrivateListTitles`): verborgen titels en privétitels blijven weg; een ruwe
     // TMDB-sleutel zonder echte titel levert geen kaart op.
@@ -328,6 +339,45 @@ fun VeyraNowScreen(
                 nowSnoozedUntil = nowSnoozedUntil,
                 onDismissNow = onDismissNow,
                 onRestoreNow = onRestoreNow,
+                queueIds = queueIds,
+                watchMemory = watchMemory,
+                privacy = privacy,
+                onToggleQueue = { item ->
+                    queue?.toggle(
+                        title = item.title,
+                        detail = null,
+                        tmdbId = item.id.toLong().takeIf { it > 0 },
+                        isMovie = item.kind == com.veyra.windows.data.MediaKind.Movie,
+                        backdropUrl = item.backdropUrl(),
+                        logoUrl = null,
+                    )
+                    onPersonalChange()
+                },
+                onToggleFollow = { item ->
+                    val store = watchMemory
+                    if (store != null) {
+                        if (store.isFollowing(item.title)) {
+                            store.unfollow(item.title)
+                        } else {
+                            store.follow(
+                                item.title,
+                                if (item.kind == com.veyra.windows.data.MediaKind.Movie) "movie" else "series",
+                                item.id.toLong().takeIf { it > 0 },
+                            )
+                        }
+                        onPersonalChange()
+                    }
+                },
+                onPrivacyToggle = { item ->
+                    val gate = privacy
+                    if (gate != null && gate.hasPIN && item.title.isNotBlank()) {
+                        val marked = gate.isTitleMarked(item.title)
+                        gate.setTitle(item.title, !marked, TitleKey.contentId(TitleKey.of(item)))
+                        onPersonalChange()
+                    }
+                },
+                onOpenSimilar = onOpenSimilar,
+                onOpenArtwork = onOpenArtwork,
                 onHideContinue = { entry ->
                     val key = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
                     if (key != null) {
@@ -390,6 +440,14 @@ private fun NowContent(
     nowSnoozedUntil: Map<String, Long>,
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)?,
     onRestoreNow: ((id: String) -> Unit)?,
+    queueIds: Set<String>,
+    watchMemory: WatchMemoryStore?,
+    privacy: PrivacyGate?,
+    onToggleQueue: (CatalogItem) -> Unit,
+    onToggleFollow: (CatalogItem) -> Unit,
+    onPrivacyToggle: (CatalogItem) -> Unit,
+    onOpenSimilar: ((CatalogItem) -> Unit)?,
+    onOpenArtwork: ((CatalogItem) -> Unit)?,
     onHideContinue: (WatchProgressEntry) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
@@ -517,10 +575,42 @@ private fun NowContent(
                             key = { (item, reason) -> "now:${item.key}:${item.title}:$reason" },
                         ) { (item, reason) ->
                             val id = NowDismissals.id(item)
+                            // Apple's `VeyraTitleMenuItems`: Interessant, Niet interessant, Vergelijkbaar,
+                            // Ander beeld, Zet/Haal uit mijn rij, Volg/Niet meer volgen en Maak privé.
+                            val queueId = NowQueueStore.key(
+                                item.id.toLong().takeIf { it > 0 },
+                                item.kind == com.veyra.windows.data.MediaKind.Movie,
+                                item.title,
+                            )
+                            val queued = queueId in queueIds
+                            val followLabel = when {
+                                watchMemory?.isFollowing(item.title) == true -> "Niet meer volgen"
+                                item.kind == com.veyra.windows.data.MediaKind.Movie -> "Volg deze film"
+                                else -> "Volg deze serie"
+                            }
+                            val gate = privacy
+                            val canPrivacy = gate != null && gate.hasPIN && item.title.isNotBlank()
+                            val privacyLabel = if (gate != null && canPrivacy && gate.isTitleMarked(item.title)) {
+                                "Niet meer priv\u00E9"
+                            } else {
+                                "Maak priv\u00E9"
+                            }
                             HomeCardMenu(
                                 onInterested = onRestoreNow?.let { cb -> { cb(id) } },
                                 onDismiss = onDismissNow?.let { cb -> { cb(id, false) } },
                                 onSnooze = onDismissNow?.let { cb -> { cb(id, true) } },
+                                onQueue = { onToggleQueue(item) },
+                                queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",
+                                onFollow = watchMemory?.let { { onToggleFollow(item) } },
+                                followLabel = followLabel,
+                                onSimilar = onOpenSimilar?.let { cb -> { cb(item) } },
+                                onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
+                                onPrivacy = if (canPrivacy) {
+                                    { onPrivacyToggle(item) }
+                                } else {
+                                    null
+                                },
+                                privacyLabel = privacyLabel,
                             ) {
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
