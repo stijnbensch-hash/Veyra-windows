@@ -172,3 +172,42 @@ internal fun PodcastHomeCard(
         )
     }
 }
+
+/**
+ * Het kaartmenu van Apple's `VeyraPodcastsHomeRow.card` (`VeyraPodcastsHomeRow.swift`):
+ * "Markeer als beluisterd" (altijd) en "Voortgang wissen" (alleen als je begonnen bent).
+ */
+@Composable
+internal fun PodcastCardMenu(
+    podcasts: com.veyra.windows.data.podcast.PodcastStore?,
+    podcast: com.veyra.windows.data.podcast.Podcast,
+    progress: com.veyra.windows.data.podcast.PodcastProgress,
+    content: @Composable () -> Unit,
+) {
+    val store = podcasts
+    if (store == null) {
+        content()
+        return
+    }
+    androidx.compose.foundation.ContextMenuArea(
+        items = {
+            buildList {
+                add(
+                    androidx.compose.foundation.ContextMenuItem("Markeer als beluisterd") {
+                        store.setCompleted(true, progress.episode, progress.feedId)
+                    },
+                )
+                if (progress.position > 0) {
+                    add(
+                        androidx.compose.foundation.ContextMenuItem("Voortgang wissen") {
+                            store.resetProgress(progress.episode, progress.feedId)
+                        },
+                    )
+                }
+            }
+        },
+        enabled = true,
+    ) {
+        content()
+    }
+}

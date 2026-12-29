@@ -1229,6 +1229,7 @@ fun HomeScreen(
             version = version,
             podcastContinue = podcastContinue,
             podcastNew = podcastNew,
+            podcasts = podcasts,
             onPlayPodcast = onPlayPodcast,
             iptvFilms = iptvRecentFilms,
             iptvSeries = iptvRecentSeries,
@@ -1350,6 +1351,8 @@ private fun HomeContent(
     onOpenSports: () -> Unit = {},
     podcastContinue: List<Pair<Podcast, PodcastProgress>> = emptyList(),
     podcastNew: List<Pair<Podcast, PodcastProgress>> = emptyList(),
+    /** Apple's `VeyraPodcastsHomeRow`-kaartmenu: "Markeer als beluisterd" en "Voortgang wissen". */
+    podcasts: PodcastStore? = null,
     onPlayPodcast: (Podcast, PodcastProgress) -> Unit = { _, _ -> },
     iptvFilms: List<IptvFilm> = emptyList(),
     iptvSeries: List<IptvSeries> = emptyList(),
@@ -1840,14 +1843,16 @@ private fun HomeContent(
                             // Apple's `VeyraPodcastsHomeRow.card`: vierkant artwork (150), cyaan
                             // voortgangsbalk, afleveringstitel (14 semibold) en podcastnaam (12,
                             // secundair) -- geen glazen tekstbalk en geen "nog X min" in de ondertitel.
-                            PodcastHomeCard(
-                                episodeTitle = progress.episode.title,
-                                podcastTitle = podcast.title,
-                                artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                progress = progress.fraction,
-                                isVideo = progress.episode.isVideo,
-                                onClick = { onPlayPodcast(podcast, progress) },
-                            )
+                            PodcastCardMenu(podcasts, podcast, progress) {
+                                PodcastHomeCard(
+                                    episodeTitle = progress.episode.title,
+                                    podcastTitle = podcast.title,
+                                    artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
+                                    progress = progress.fraction,
+                                    isVideo = progress.episode.isVideo,
+                                    onClick = { onPlayPodcast(podcast, progress) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1867,14 +1872,16 @@ private fun HomeContent(
                             items = podcastNew,
                             key = { index, (podcast, progress) -> "podcast-new:${podcast.id}:${progress.episode.id}:$index" },
                         ) { _, (podcast, progress) ->
-                            PodcastHomeCard(
-                                episodeTitle = progress.episode.title,
-                                podcastTitle = podcast.title,
-                                artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                progress = progress.fraction,
-                                isVideo = progress.episode.isVideo,
-                                onClick = { onPlayPodcast(podcast, progress) },
-                            )
+                            PodcastCardMenu(podcasts, podcast, progress) {
+                                PodcastHomeCard(
+                                    episodeTitle = progress.episode.title,
+                                    podcastTitle = podcast.title,
+                                    artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
+                                    progress = progress.fraction,
+                                    isVideo = progress.episode.isVideo,
+                                    onClick = { onPlayPodcast(podcast, progress) },
+                                )
+                            }
                         }
                     }
                 }
