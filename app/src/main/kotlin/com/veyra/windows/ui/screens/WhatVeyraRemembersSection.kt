@@ -236,8 +236,8 @@ fun WhatVeyraRemembersSection(
                     active = confirm == "audio",
                 ) { confirm = "audio" }
                 ForgetChip(
-                    "Vergeet ondertitelkeuzes",
-                    enabled = subtitleCount > 0 || habitLines.isNotEmpty(),
+                    "Vergeet ondertitelgewoonte",
+                    enabled = habitLines.isNotEmpty(),
                     active = confirm == "subtitles",
                 ) { confirm = "subtitles" }
             }
@@ -256,12 +256,12 @@ fun WhatVeyraRemembersSection(
                 onNo = { confirm = null },
             )
             "subtitles" -> Confirm(
-                text = "Alle onthouden ondertitelkeuzes en de aangeleerde ondertitelgewoonte wissen? De speler kiest daarna weer volgens je instellingen.",
+                text = "De aangeleerde ondertitelgewoonte wissen? De speler kiest daarna weer volgens je instellingen; je keuzes per titel blijven staan.",
                 onYes = {
-                    trackMemory?.forgetSubtitles()
+                    trackMemory?.forgetSubtitleHabit()
                     trackRevision += 1
                     confirm = null
-                    message = "Je ondertitelkeuzes zijn vergeten."
+                    message = "Je ondertitelgewoonte is vergeten."
                     onPersonalChange()
                 },
                 onNo = { confirm = null },

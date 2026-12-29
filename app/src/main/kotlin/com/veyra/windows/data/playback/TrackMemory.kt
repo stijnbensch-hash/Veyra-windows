@@ -156,9 +156,12 @@ class TrackMemoryStore(
         update { it.copy(audio = emptyMap(), subtitles = emptyMap()) }
     }
 
-    /** "Vergeet ondertitelkeuzes" wist de onthouden ondertitel per titel en de aangeleerde gewoonte. */
-    fun forgetSubtitles() {
-        update { it.copy(subtitles = emptyMap(), habit = SubtitleHabit()) }
+    /**
+     * "Vergeet ondertitelgewoonte" wist alleen de aangeleerde gewoonte per audiotaal; de keuze per
+     * titel hoort bij "Vergeet audiokeuzes" (Apple's `VeyraWatchHistory.subtitles.reset()`).
+     */
+    fun forgetSubtitleHabit() {
+        update { it.copy(habit = SubtitleHabit()) }
     }
 
     /** Onthoudt één keuze, ook onder de serie van een aflevering. */

@@ -200,12 +200,12 @@ class TrackMemoryTest {
         assertNull(store.subtitleChoice("tmdb:movie:1"))
         assertEquals(listOf("Engels audio: Nederlands ondertitels"), store.habitLines())
 
-        // "Vergeet ondertitelkeuzes" wist ook de aangeleerde gewoonte.
+        // "Vergeet ondertitelgewoonte" wist alleen de aangeleerde gewoonte; de keuze per titel blijft.
         store.rememberSubtitle("tmdb:movie:1", "dut")
-        store.forgetSubtitles()
-        assertEquals(0, store.subtitleCount())
+        store.forgetSubtitleHabit()
+        assertEquals(1, store.subtitleCount())
         assertTrue(store.habitLines().isEmpty())
-        assertNull(store.subtitleChoice("tmdb:movie:1"))
+        assertEquals("nl", store.subtitleChoice("tmdb:movie:1"))
     }
 
     @Test
