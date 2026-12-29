@@ -107,6 +107,8 @@ fun VeyraNowScreen(
     watchedStatusKeys: Set<String>? = null,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwiseStore: PairwiseTasteStore? = null,
+    /** "Mijn rij" (Apple: `VeyraNowQueue`): de bewaarplaats van je rij, voor het blok "MIJN RIJ". */
+    queue: com.veyra.windows.data.personal.NowQueueStore? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -229,6 +231,11 @@ fun VeyraNowScreen(
 
     // De klok van de Now-kop (Apple: `VeyraNowScreen.dateLine`): rechtsboven in dezelfde vorm als op Home,
     // met 56 punten rechts vrij. De titel "Veyra Now" en de ondertitel staan niet in Apple's kop.
+    // "Mijn rij": de bewaarplaats is niet vanzelf waarneembaar, dus de compositie leest hem bij
+    // elke persoonlijke wijziging (`version`) opnieuw; een privétitel blijft weg zolang de kluis dicht is.
+    val queueEntries = remember(queue, version, privacyLocked) {
+        queue?.all().orEmpty().filter { !it.privateEntry || privacyLocked != true }
+    }
     var clockNow by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -263,7 +270,34 @@ fun VeyraNowScreen(
             is NowLoad.Ready -> NowContent(
                 state = current,
                 watchedKeys = watchedKeys,
+                queue = queueEntries,
                 onOpenItem = onOpenItem,
+                onQueueOpen = { entry ->
+                    val tmdbId = entry.tmdbId
+                    if (tmdbId != null && tmdbId > 0) {
+                        onOpenItem(
+                            CatalogItem(
+                                id = tmdbId.toInt(),
+                                kind = if (entry.isMovie) com.veyra.windows.data.MediaKind.Movie else com.veyra.windows.data.MediaKind.Series,
+                                title = entry.title,
+                                overview = "",
+                                posterPath = null,
+                                backdropPath = null,
+                                year = null,
+                                rating = null,
+                                backdropUrlOverride = entry.backdropUrl,
+                            ),
+                        )
+                    }
+                },
+                onQueueRemove = { id ->
+                    queue?.remove(id)
+                    onPersonalChange()
+                },
+                onQueueMove = { id, offset ->
+                    queue?.move(id, offset)
+                    onPersonalChange()
+                },
                 onToggleReminder = { entry ->
                     val key = entry.titleKey
                     if (reminders.find(key) != null) {
@@ -282,7 +316,11 @@ fun VeyraNowScreen(
 private fun NowContent(
     state: NowLoad.Ready,
     watchedKeys: Set<String>,
+    queue: List<com.veyra.windows.data.personal.NowQueueEntry>,
     onOpenItem: (CatalogItem) -> Unit,
+    onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
+    onQueueRemove: (String) -> Unit,
+    onQueueMove: (String, Int) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
 ) {
     // Volgorde van Apple's Now-pagina (`VeyraNowGroup.allCases`): aanbevelingen ("VOOR JOU") staan
@@ -300,6 +338,38 @@ private fun NowContent(
                     message = "Veyra Now leert van wat je kijkt. Kijk een paar afleveringen of programma's, bewaar een titel of geef een cijfer en dit vult zich.",
                     modifier = Modifier.widthIn(max = 640.dp),
                 )
+            }
+        }
+        // "Mijn rij" (Apple's Now-pagina: `queueSection` / `queueContent` met de kop "MIJN RIJ"): de
+        // kaarten van 230 breed met het volgnummer op het beeld, de knoppen omhoog/omlaag in de
+        // labelregel en het kruisje rechtsboven; een tik opent de titel. Staat vóór "VOOR JOU".
+        if (queue.isNotEmpty()) {
+            item(key = "queue") {
+                Column {
+                    NowGroupHeader(title = "MIJN RIJ", count = queue.size)
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        items(
+                            items = queue,
+                            key = { entry -> "queue:${entry.id}" },
+                        ) { entry ->
+                            val index = queue.indexOf(entry)
+                            WideCard(
+                                artUrl = entry.backdropUrl,
+                                logoUrl = entry.logoUrl,
+                                title = entry.title,
+                                subtitle = entry.detail,
+                                queueNumber = index + 1,
+                                canMoveUp = index > 0,
+                                canMoveDown = index < queue.lastIndex,
+                                onMoveUp = { onQueueMove(entry.id, -1) },
+                                onMoveDown = { onQueueMove(entry.id, 1) },
+                                onRemove = { onQueueRemove(entry.id) },
+                                onClick = { onQueueOpen(entry) },
+                            )
+                        }
+                    }
+                }
             }
         }
         // Apple's Now-pagina toont de aanbevelingen als één groep "VOOR JOU" met kaarten van 230 breed:

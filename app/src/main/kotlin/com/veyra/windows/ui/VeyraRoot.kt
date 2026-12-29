@@ -1207,6 +1207,7 @@ fun VeyraRoot(
                                     history = historyStore,
                                     reminders = remindersStore,
                                     pairwiseStore = pairwiseTasteStore,
+                                    queue = nowQueueStore,
                                     version = personalVersion,
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,
