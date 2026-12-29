@@ -19,6 +19,8 @@ import com.veyra.windows.data.trakt.WatchedShowDetails
 class WatchedStatusKeys(
     private val watched: Set<String>,
     private val partial: Map<String, Int?>,
+    /** Per serie (TMDB-id) gezien tegenover uitgezonden (Apple: `watchedEpisodes` / `airedEpisodes`). */
+    private val episodes: Map<Long, Pair<Int, Int>> = emptyMap(),
 ) : Set<String> by watched {
     fun isWatchedKey(contentId: String): Boolean = contentId in watched
 
@@ -26,15 +28,29 @@ class WatchedStatusKeys(
 
     fun partialRemaining(contentId: String): Int? = partial[contentId]
 
+    /**
+     * De voortgangsbalk van een serie (Apple's `VeyraHomeGroups.continueProgress`): gezien plus het
+     * stuk van de lopende aflevering, gedeeld door het aantal uitgezonden afleveringen. Zonder
+     * bekende aantallen of bij een film blijft het de voortgang in de lopende aflevering zelf.
+     */
+    fun continueProgress(tmdbId: Long?, fraction: Float): Float {
+        val base = fraction.coerceIn(0f, 1f)
+        val id = tmdbId?.takeIf { it > 0 } ?: return base
+        val (seen, aired) = episodes[id] ?: return base
+        if (aired <= 0) return base
+        return ((seen + base) / aired).coerceIn(0f, 1f)
+    }
+
     override fun equals(other: Any?): Boolean = when (other) {
-        is WatchedStatusKeys -> watched == other.watched && partial == other.partial
+        is WatchedStatusKeys -> watched == other.watched && partial == other.partial && episodes == other.episodes
         is Set<*> -> watched == other
         else -> false
     }
 
     override fun hashCode(): Int = watched.hashCode()
 
-    override fun toString(): String = "WatchedStatusKeys(watched=${watched.size}, partial=${partial.size})"
+    override fun toString(): String =
+        "WatchedStatusKeys(watched=${watched.size}, partial=${partial.size}, episodes=${episodes.size})"
 }
 
 private val MOVIE_ID = Regex("^tmdb:movie:(\\d+)$")
@@ -54,6 +70,7 @@ fun buildWatchedStatus(
 ): WatchedStatusKeys {
     val watched = HashSet<String>()
     val partial = HashMap<String, Int?>()
+    val episodeCounts = HashMap<Long, Pair<Int, Int>>()
 
     fun markWatched(key: String) {
         watched += key
@@ -104,6 +121,7 @@ fun buildWatchedStatus(
         val key = "tmdb:tv:$id"
         val count = traktShows.counts[id] ?: 0
         val total = traktShows.totals[id]
+        if (total != null && total > 0) episodeCounts[id] = count.coerceAtLeast(0) to total
         when {
             count > 0 && total != null && total > 0 && count >= total -> markWatched(key)
             total != null && total > count && count > 0 -> markPartial(key, total - count)
@@ -133,8 +151,13 @@ fun buildWatchedStatus(
     // (of "N te gaan" als Trakt het totaal kent). Specials tellen niet mee.
     for ((id, episodes) in watchedEpisodes) {
         val key = "tmdb:tv:$id"
-        if (key in watched) continue
         val total = traktShows.totals[id]
+        // Eigen gezien afleveringen vullen de telling aan als ze meer weten dan wat Trakt meldde.
+        if (total != null && total > 0) {
+            val seen = maxOf(episodes.size, episodeCounts[id]?.first ?: 0)
+            episodeCounts[id] = seen to total
+        }
+        if (key in watched) continue
         when {
             total != null && total > 0 && episodes.size >= total -> markWatched(key)
             total != null && total > episodes.size -> markPartial(key, total - episodes.size)
@@ -142,5 +165,5 @@ fun buildWatchedStatus(
         }
     }
 
-    return WatchedStatusKeys(watched, partial)
+    return WatchedStatusKeys(watched, partial, episodeCounts)
 }

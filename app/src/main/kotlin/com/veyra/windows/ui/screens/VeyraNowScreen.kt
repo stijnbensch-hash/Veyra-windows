@@ -513,7 +513,15 @@ private fun NowContent(
                                 explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
                                 episodeCode = entry.episodeCode,
                             )
-                            val fraction = entry.fraction.takeIf { it > 0f }
+                            // De ijsblauwe kijkbalk op het beeld is de positie in de lopende aflevering;
+                            // de rode balk onder de tekstbalk is Apple's `continueProgress`: bij een serie
+                            // met bekende aantallen gezien plus het lopende stuk, gedeeld door uitgezonden.
+                            val playFraction = entry.fraction.takeIf { it > 0f }
+                            val fraction = (if (entry.isEpisode) {
+                                watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
+                            } else {
+                                entry.fraction
+                            }).takeIf { it > 0f }
                             // Apple's `VeyraHomeGroups` continue-kaart: "Verwijder uit Verder kijken" gevolgd
                             // door de volledige titelacties (`VeyraTitleMenuItems`).
                             val menuItem = continueMenuCatalog(entry)
@@ -557,7 +565,7 @@ private fun NowContent(
                                     subtitle = HomeLogic.continueSubtitle(entry),
                                     seasonMark = mark,
                                     progress = fraction,
-                                    watchProgress = fraction,
+                                    watchProgress = playFraction,
                                     // Apple's `cardBar`: `showsLeft = (episodesLeft ?? 0) > 0 && !hideEpisodesRemaining`.
                                     episodesLeft = continueEpisodesLeft(entry, watchedStatus)
                                         ?.takeIf { !GeneralDisplaySettings.hideEpisodesRemaining },
