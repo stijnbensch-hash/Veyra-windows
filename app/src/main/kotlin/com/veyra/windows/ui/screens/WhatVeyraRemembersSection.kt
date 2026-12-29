@@ -23,7 +23,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.home.CoWatchMatrix
+import com.veyra.windows.data.home.CoWatchStore
+import com.veyra.windows.data.home.RailLedger
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.ExposureStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
@@ -57,6 +61,12 @@ fun WhatVeyraRemembersSection(
     nowQueue: NowQueueStore?,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwise: PairwiseTasteStore? = null,
+    /** Hoe vaak een titel voorbij kwam zonder opening (Apple: `VeyraExposureStore`). */
+    exposure: ExposureStore? = null,
+    /** Welke manier van zaadjes kiezen werkt (Apple: `VeyraRailLedger`). */
+    railLedger: RailLedger? = null,
+    /** Bewaarde kijkpatronen (Apple: `VeyraCoWatchStore`). */
+    coWatch: CoWatchStore? = null,
     /** Onthouden audiotaal, ondertitel en ondertitelgewoonte (Apple: `VeyraWatchHistory.audio`/`subtitles` + `VeyraSubtitleMind`). */
     trackMemory: TrackMemoryStore? = null,
     chosenGenres: List<String>,
@@ -87,10 +97,20 @@ fun WhatVeyraRemembersSection(
     // deze teller de stand opnieuw.
     var trackRevision by remember { mutableStateOf(0) }
     var sourceRevision by remember { mutableStateOf(0) }
+    var orderingRevision by remember { mutableStateOf(0) }
     val audioCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.audioCount() ?: 0 }
     val subtitleCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.subtitleCount() ?: 0 }
     val habitLines = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.habitLines().orEmpty() }
     val sourceCount = remember(personalVersion, sourceRevision) { SourceReliability.learnedCount() }
+    // Kijkpatronen en volgorderegels (Apple: `VeyraCoWatchStore`, `VeyraRailLedger`,
+    // `VeyraExposureStore`). Ze horen bij elkaar: "Vergeet de volgorderegels" wist ze samen.
+    val coWatchMatrix = remember(personalVersion, orderingRevision, coWatch) { coWatch?.matrix() ?: CoWatchMatrix() }
+    val coWatchSessions = coWatchMatrix.sessions
+    val coWatchLinks = coWatchMatrix.edges.values.sumOf { it.size }
+    val railCounts = remember(personalVersion, orderingRevision, railLedger) { railLedger?.countsSnapshot().orEmpty() }
+    val railShown = railCounts.values.sumOf { it.shown }
+    val exposureCount = remember(personalVersion, orderingRevision, exposure) { exposure?.current?.entries?.size ?: 0 }
+    val hasOrdering = coWatchSessions > 0 || railShown > 0 || exposureCount > 0
 
     Column(
         modifier = Modifier
@@ -205,6 +225,32 @@ fun WhatVeyraRemembersSection(
             }
         }
 
+        if (hasOrdering) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Hoe de volgorde tot stand komt",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(4.dp))
+            CountRow("Kijkpatronen", coWatchSessions, Modifier.fillMaxWidth())
+            if (coWatchLinks > 0) {
+                Text(
+                    text = "$coWatchLinks verbanden tussen titels die je achter elkaar keek",
+                    color = VeyraColors.faint,
+                    fontSize = 11.sp,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+            if (railShown > 0) {
+                CountRow("Gemeten railrondes", railShown, Modifier.fillMaxWidth())
+            }
+            if (exposureCount > 0) {
+                CountRow("Voorbijkomen zonder opening", exposureCount, Modifier.fillMaxWidth())
+            }
+        }
+
         Spacer(Modifier.height(14.dp))
         Text(
             text = "Vergeten",
@@ -231,6 +277,9 @@ fun WhatVeyraRemembersSection(
             ForgetChip("Vergeet kijkgeheugen", enabled = memoryCount > 0, confirm == "memory") { confirm = "memory" }
             ForgetChip("Maak mijn rij leeg", enabled = queueCount > 0, confirm == "queue") { confirm = "queue" }
             ForgetChip("Vergeet mijn keuzes", enabled = pairwiseCount > 0, confirm == "pairwise") { confirm = "pairwise" }
+            if (hasOrdering) {
+                ForgetChip("Vergeet de volgorderegels", enabled = true, confirm == "ordering") { confirm = "ordering" }
+            }
         }
         if (audioCount > 0 || subtitleCount > 0 || habitLines.isNotEmpty() || pairwiseCount > 0 || sourceCount > 0) {
             Spacer(Modifier.height(8.dp))
@@ -349,6 +398,19 @@ fun WhatVeyraRemembersSection(
                     pairwise?.reset()
                     confirm = null
                     message = "Je keuzes zijn vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "ordering" -> Confirm(
+                text = "De volgorderegels wissen: de geleerde kijkpatronen, de meting welke manier van kiezen werkt en welke titels je vaak voorbij liet gaan. Je smaak zelf, favorieten en kijkgeschiedenis blijven staan.",
+                onYes = {
+                    coWatch?.reset()
+                    railLedger?.reset()
+                    exposure?.reset()
+                    orderingRevision += 1
+                    confirm = null
+                    message = "De volgorderegels zijn vergeten."
                     onPersonalChange()
                 },
                 onNo = { confirm = null },

@@ -376,6 +376,9 @@ fun VeyraRoot(
     val exposureStore = remember { com.veyra.windows.data.personal.ExposureStore(dataDir.resolve("exposure.json")) }
     // Welke manier van zaadjes kiezen werkt (Apple: `VeyraRailLedger`, W1528).
     val railLedger = remember { com.veyra.windows.data.home.RailLedger(dataDir.resolve("rail-bandit.json")) }
+    // Kijkpatronen (Apple: `VeyraCoWatchStore`), bewaard in `veyra-cowatch.json` en gedeeld met
+    // "Wat Veyra onthoudt" zodat de teller en de wis-knop dezelfde stand zien (W1540).
+    val coWatchStore = remember { com.veyra.windows.data.home.CoWatchStore() }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
     // Appgezondheid (Apple: `VeyraAppHealthWatcher`, F23-T07): per minuut starttijd, hangs, frames,
@@ -1473,6 +1476,7 @@ fun VeyraRoot(
                                     watchedKeys = watchedStatusKeys,
                                     exposure = exposureStore,
                                     railLedger = railLedger,
+                                    coWatch = coWatchStore,
                                     watchedStatus = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
@@ -1817,6 +1821,9 @@ fun VeyraRoot(
                                     ratingsStore = ratingsStore,
                                     remindersStore = remindersStore,
                                     pairwiseStore = pairwiseTasteStore,
+                                    exposureStore = exposureStore,
+                                    railLedger = railLedger,
+                                    coWatchStore = coWatchStore,
                                     measurementStore = technicalMeasurementStore,
                                     trackMemory = trackMemoryStore,
                                     settingsPath = settingsStore.path.toString(),

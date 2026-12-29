@@ -188,6 +188,10 @@ fun SettingsScreen(
     remindersStore: com.veyra.windows.data.personal.NowRemindersStore? = null,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwiseStore: com.veyra.windows.data.personal.PairwiseTasteStore? = null,
+    /** Blootstelling, railmeting en kijkpatronen, voor "Wat Veyra onthoudt" (W1540). */
+    exposureStore: com.veyra.windows.data.personal.ExposureStore? = null,
+    railLedger: com.veyra.windows.data.home.RailLedger? = null,
+    coWatchStore: com.veyra.windows.data.home.CoWatchStore? = null,
     /** Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`). */
     measurementStore: com.veyra.windows.data.diagnostics.TechnicalMeasurementStore? = null,
     /** Onthouden audiotaal, ondertitel en gewoonte, voor "Wat Veyra onthoudt". */
@@ -2145,6 +2149,9 @@ fun SettingsScreen(
                             watchMemory = watchMemory,
                             nowQueue = nowQueue,
                             pairwise = pairwiseStore,
+                            exposure = exposureStore,
+                            railLedger = railLedger,
+                            coWatch = coWatchStore,
                             trackMemory = trackMemory,
                             chosenGenres = settings.tasteGenres,
                             onChosenGenresChange = { onSave(settings.copy(tasteGenres = it)) },

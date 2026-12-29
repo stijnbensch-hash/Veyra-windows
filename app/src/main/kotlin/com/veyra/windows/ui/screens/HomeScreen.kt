@@ -528,6 +528,8 @@ fun HomeScreen(
     exposure: ExposureStore? = null,
     /** Welke manier van zaadjes kiezen werkt (Apple: `VeyraRailLedger`). */
     railLedger: RailLedger? = null,
+    /** Bewaarde kijkpatronen (Apple: `VeyraCoWatchStore`), gedeeld met "Wat Veyra onthoudt". */
+    coWatch: CoWatchStore? = null,
     /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
     watchedStatus: WatchedStatusKeys? = null,
 ) {
@@ -567,8 +569,9 @@ fun HomeScreen(
     // zodra de programmagids geladen is; een wijziging laat de Home-ronde opnieuw kijken.
     var guidePremieres by remember { mutableStateOf<List<String>>(emptyList()) }
     // Het kijkpatroon (Apple's `VeyraCoWatchStore`): bewaard in `veyra-cowatch.json`, alleen
-    // opnieuw opgebouwd als de geschiedenis veranderde.
-    val coWatchStore = remember { CoWatchStore() }
+    // opnieuw opgebouwd als de geschiedenis veranderde. De winkel komt uit de root zodat
+    // "Wat Veyra onthoudt" dezelfde stand ziet en hem kan wissen.
+    val coWatchStore = coWatch ?: remember { CoWatchStore() }
     // Gekozen MDBList-lijsten als planken (Apple: `MDBListShelfSection`). Alleen met een sleutel;
     // de titels krijgen poster en omschrijving uit TMDB, want MDBList levert zelf geen posters.
     val mdbReady = mdbList?.takeIf { it.hasKey }
