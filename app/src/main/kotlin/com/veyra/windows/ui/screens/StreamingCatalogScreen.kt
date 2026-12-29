@@ -55,6 +55,8 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.CardTitleMenu
+import com.veyra.windows.ui.CardTitleMenuHost
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
@@ -87,6 +89,8 @@ fun StreamingCatalogScreen(
     watchedKeys: Set<String> = emptySet(),
     /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`). */
     logosWhite: Boolean = false,
+    /** Apple's `VeyraPosterCard` op de dienstpagina: het titelmenu plus bekeken/voortgang op elke kaart. */
+    cardMenu: CardTitleMenu? = null,
 ) {
     val key = "${provider.id}|${provider.watchRegion.orEmpty()}"
     var movies by remember(key, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
@@ -255,16 +259,18 @@ fun StreamingCatalogScreen(
                     }
                 }
                 else -> items(items = selected, key = { it.key }) { item ->
-                    PosterCard(
-                        item = item,
-                        onClick = { onOpenItem(item) },
-                        streamAvailable = ShelfSourceIndex.hasSource(item),
-                        genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                        watched = item.watchedState(watchedKeys),
-                        // Apple's rasterrijafstand is 28 (`gridRowSpacing`); het raster zelf zet
-                        // geen tussenruimte, zodat de kop en de tabbladen er 12 boven staan.
-                        modifier = Modifier.padding(bottom = 28.dp),
-                    )
+                    CardTitleMenuHost(menu = cardMenu, item = item) {
+                        PosterCard(
+                            item = item,
+                            onClick = { onOpenItem(item) },
+                            streamAvailable = ShelfSourceIndex.hasSource(item),
+                            genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                            watched = item.watchedState(watchedKeys),
+                            // Apple's rasterrijafstand is 28 (`gridRowSpacing`); het raster zelf zet
+                            // geen tussenruimte, zodat de kop en de tabbladen er 12 boven staan.
+                            modifier = Modifier.padding(bottom = 28.dp),
+                        )
+                    }
                 }
             }
         }

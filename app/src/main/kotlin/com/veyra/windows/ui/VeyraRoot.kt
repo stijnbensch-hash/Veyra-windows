@@ -1190,6 +1190,8 @@ fun VeyraRoot(
                                 privacy = privacyGate,
                                 watchedKeys = watchedStatusKeys,
                                 logosWhite = settings.streamingLogosWhite,
+                                // Apple's `VeyraBentoCatalog`: dezelfde `VeyraPosterCard` met titelmenu.
+                                cardMenu = cardMenuForLists,
                             )
                             openOfficialCollection != null -> OfficialCollectionScreen(
                                 collectionId = openOfficialCollection!!.first,
