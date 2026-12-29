@@ -1709,12 +1709,6 @@ private fun HomeContent(
     val visibleRecommended = NowDismissals.visible(
         state.recommended, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
     )
-    // Apple's openingsblok op Home (`VeyraHomeGroups.openingItems`): de eerste drie titels van
-    // Trending, of anders Voor jou. Voor jou telt hier alleen wat niet is weggetikt of uitgesteld.
-    val editorialLead = remember(state.trending, visibleRecommended) {
-        val trending = state.trending.take(3)
-        if (trending.isNotEmpty()) trending else visibleRecommended.take(3)
-    }
     val visibleMoreLike = NowDismissals.visible(
         state.moreLike, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
     )
@@ -1902,19 +1896,6 @@ private fun HomeContent(
                         )
                     }
                 }
-            }
-        }
-        // Apple's openingsblok op de Home-feed (`VeyraHomeGroups.feed`: `VeyraEditorialLead`): de
-        // eerste drie titels van Trending, of anders Voor jou, als één grote 16:9-tegel links en
-        // twee kleine 16:9-tegels rechts. De rijen eronder (Trending, Aanbevolen voor jou) blijven
-        // volledig staan, net als bij Apple.
-        if (editorialLead.isNotEmpty()) {
-            block("editorialLead") {
-                HomeEditorialLead(
-                    items = editorialLead,
-                    onOpenItem = onOpenItem,
-                    modifier = Modifier.padding(horizontal = HomePagePadding),
-                )
             }
         }
         // Apple's Now-pagina (`VeyraNowScreen.content`): een nieuwe gebruiker heeft nog niets
