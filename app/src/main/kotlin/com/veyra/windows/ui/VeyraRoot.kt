@@ -314,6 +314,8 @@ fun VeyraRoot(
     val homeLayoutStore = remember { HomeLayoutStore(dataDir.resolve("home-layout.json")) }
     val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
+    // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
+    val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
     val artworkStore = remember {
         ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
     }
@@ -754,6 +756,9 @@ fun VeyraRoot(
                     trakt = traktController,
                     simkl = simklController,
                     kronix = kronixController,
+                    onMeasurement = { measurement ->
+                        if (settings.technicalMeasurements) technicalMeasurementStore.record(measurement)
+                    },
                     onFinishedWatching = { completed ->
                         // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een
                         // uitgekeken film of laatste aflevering, nooit als er nog een volgende is.
@@ -1311,6 +1316,7 @@ fun VeyraRoot(
                                     watchlistStore = watchlistStore,
                                     ratingsStore = ratingsStore,
                                     remindersStore = remindersStore,
+                                    measurementStore = technicalMeasurementStore,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),
                                     accounts = accounts,

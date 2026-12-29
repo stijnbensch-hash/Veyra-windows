@@ -171,6 +171,8 @@ fun PlayerScreen(
     onClose: () -> Unit,
     /** Meldt of de kijkbeurt uitgekeken is (>= 90% of het einde van het bestand), vóór `onClose`. */
     onFinishedWatching: (completed: Boolean) -> Unit = {},
+    /** Eén technische afspeelmeting bij het sluiten van deze kijkbeurt (Apple: `VeyraTechnicalEvents`). */
+    onMeasurement: ((com.veyra.windows.data.diagnostics.PlaybackMeasurement) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var reachedEof by remember { mutableStateOf(false) }
@@ -203,6 +205,9 @@ fun PlayerScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var showAttribution by remember { mutableStateOf(false) }
     var lastSavedAt by remember { mutableStateOf(0L) }
+    var measurementRecorder by remember {
+        mutableStateOf<com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder?>(null)
+    }
     var historyEventId by remember(request.contentId) { mutableStateOf<String?>(null) }
     val muted = remember { mutableStateOf(false) }
     // Snelheid en slaaptimer zoals Apple's spelerbalk (`VeyraVideoSleepTimer`, `VeyraNumberText`).
@@ -351,6 +356,15 @@ fun PlayerScreen(
             lightSource.onFrame(bytes, width, height, stride, contentIdState.value)
         }
         onDispose {
+            measurementRecorder?.let { recorder ->
+                val before = created?.state?.value
+                if (before != null) {
+                    recorder.onSnapshot(before.loaded, before.buffering, before.positionSeconds, before.durationSeconds)
+                }
+                if (recorder.endReasonWasUnknown()) recorder.noteEnd("stopped")
+                onMeasurement?.invoke(recorder.finish())
+                measurementRecorder = null
+            }
             VeyraLights.endPlayback()
             lightSource.detach()
             // Ook als de speler niet via de sluitknop weggaat (volgende aflevering), telt het
@@ -383,6 +397,7 @@ fun PlayerScreen(
         val active = controller ?: return@LaunchedEffect
         active.state.collect { snapshot ->
             state = snapshot
+            measurementRecorder?.onSnapshot(snapshot.loaded, snapshot.buffering, snapshot.positionSeconds, snapshot.durationSeconds)
             if (!request.isLive && !outcomeRecorded && snapshot.loaded) {
                 outcomeRecorded = true
                 val elapsed = ((System.currentTimeMillis() - loadStartedAt) / 1000.0).coerceAtLeast(0.0)
@@ -413,7 +428,25 @@ fun PlayerScreen(
     LaunchedEffect(controller, request.contentId, request.source.url) {
         val active = controller ?: return@LaunchedEffect
         outcomeRecorded = false
+        // Een vorige afspeelbeurt (volgende aflevering) sluit eerst zijn eigen meting af.
+        measurementRecorder?.let { previous ->
+            val before = active.state.value
+            previous.onSnapshot(before.loaded, before.buffering, before.positionSeconds, before.durationSeconds)
+            if (previous.endReasonWasUnknown()) previous.noteEnd("stopped")
+            onMeasurement?.invoke(previous.finish())
+        }
         loadStartedAt = System.currentTimeMillis()
+        measurementRecorder = com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder(
+            kind = when {
+                request.isLive -> "live"
+                request.isEpisode -> "serie"
+                else -> "film"
+            },
+            startedAt = loadStartedAt,
+        ).also { recorder ->
+            val current = active.state.value
+            recorder.onSnapshot(current.loaded, current.buffering, current.positionSeconds, current.durationSeconds)
+        }
         // Een nieuwe titel of zender: de lampen houden hun laatste kleur tot er nieuw beeld is (overdracht), daarna
         // wordt de sessie op het nieuwe beeld gezet. De eerste keer is de overdracht een lege no-op.
         VeyraLights.beginChannelHandoff()
@@ -481,6 +514,7 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 when (reason) {
                     MpvEndReason.Eof -> {
+                        measurementRecorder?.noteEnd("eof")
                         reachedEof = true
                         if (!request.isLive) {
                             val snapshot = active.state.value
@@ -504,6 +538,7 @@ fun PlayerScreen(
                         }
                     }
                     MpvEndReason.Error -> {
+                        measurementRecorder?.noteEnd("error")
                         val snapshot = active.state.value
                         scrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
                         simklScrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
@@ -517,6 +552,7 @@ fun PlayerScreen(
         active.errorListener = { mpvError ->
             scope.launch(Dispatchers.Main) {
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
+                    measurementRecorder?.noteEnd("error")
                     errorText = mpvError.message
                     if (!request.isLive && !outcomeRecorded) {
                         outcomeRecorded = true

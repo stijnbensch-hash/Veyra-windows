@@ -159,6 +159,8 @@ data class AppSettings(
     val showNowQueue: Boolean = true,
     /** "Kijkgeheugen gebruiken" (Apple: `VeyraNowSettings.memoryOn`, standaard aan): uit laat Home het kijkgeheugen negeren; de bewaarde titels blijven staan. */
     val useWatchMemory: Boolean = true,
+    /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */
+    val technicalMeasurements: Boolean = false,
     /**
      * "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): de IPTV-seriecategorieën
      * waarvan je nieuwe toegevoegde series op Home wilt zien, als `providerId:categoryId`.

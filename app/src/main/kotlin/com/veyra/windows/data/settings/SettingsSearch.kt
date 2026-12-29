@@ -182,7 +182,7 @@ object SettingsSearch {
             SettingsPage.Data,
             listOf(
                 "Cache", "Kijkgeschiedenis", "Synchroniseer via iCloud",
-                "Deel kijkvoortgang via je mediaserver", "Technische afspeelmetingen bijhouden",
+                "Deel kijkvoortgang via je mediaserver", "Technische afspeelmetingen bijhouden", "Technische metingen", "Metingen bekijken", "Wis bewaarde metingen", "Metingen verbergen",
                 "Afbeeldingscache", "Afbeeldingscache wissen", "Wis kijkgeschiedenis op dit apparaat", "Persoonlijk",
                 "Exporteer kijkgeschiedenis", "Importeer kijkgeschiedenis", "Wis geïmporteerde Trakt-gegevens",
                 "Wat Veyra onthoudt", "Vergeet mijn cijfers", "Vergeet mijn genres", "Vergeet herinneringen",

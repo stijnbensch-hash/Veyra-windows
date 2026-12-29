@@ -177,6 +177,8 @@ fun SettingsScreen(
     watchlistStore: com.veyra.windows.data.personal.SavedTitlesStore? = null,
     ratingsStore: com.veyra.windows.data.personal.TitleRatingsStore? = null,
     remindersStore: com.veyra.windows.data.personal.NowRemindersStore? = null,
+    /** Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`). */
+    measurementStore: com.veyra.windows.data.diagnostics.TechnicalMeasurementStore? = null,
     /** "Mijn rij", voor het aantal titels en "Rij leegmaken" (Apple: `VeyraNowSettingsView` > Mijn rij). */
     nowQueue: com.veyra.windows.data.personal.NowQueueStore? = null,
     updater: UpdateController,
@@ -233,6 +235,9 @@ fun SettingsScreen(
     var confirmClearHistory by remember { mutableStateOf(false) }
     var historyMessage by remember { mutableStateOf<String?>(null) }
     var historyRevision by remember { mutableStateOf(0) }
+    var showMeasurements by remember { mutableStateOf(false) }
+    var measurementRevision by remember { mutableIntStateOf(0) }
+    val measurements = remember(measurementRevision, measurementStore) { measurementStore?.all().orEmpty() }
     var confirmClearTrakt by remember { mutableStateOf(false) }
     var backupTick by remember { mutableIntStateOf(0) }
     var cacheMessage by remember { mutableStateOf<String?>(null) }
@@ -1724,6 +1729,74 @@ fun SettingsScreen(
                                         prominent = false,
                                         onClick = { confirmClearTrakt = false },
                                     )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        // Apple's `DataSettingsView` > "Technische metingen": een opt-in die per
+                        // afspeelbeurt alleen getallen vastlegt, en een venster "Metingen bekijken".
+                        Card("Technische metingen") {
+                            Text(
+                                text = "Legt per afspeelbeurt getallen vast: tijd tot het eerste beeld, hoeveel seconden je keek, hoe vaak er gebufferd werd en hoe de beurt eindigde. Alleen getallen en vaste woorden, nooit een titel of bronnaam; alles blijft op deze pc en wordt niet verstuurd.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                VeyraChip(
+                                    text = "Technische afspeelmetingen bijhouden",
+                                    selected = settings.technicalMeasurements,
+                                    onClick = {
+                                        val next = !settings.technicalMeasurements
+                                        onSave(settings.copy(technicalMeasurements = next))
+                                        if (!next) {
+                                            measurementStore?.clear()
+                                            measurementRevision += 1
+                                        }
+                                    },
+                                )
+                                VeyraButton(
+                                    text = if (showMeasurements) "Metingen verbergen" else "Metingen bekijken",
+                                    prominent = false,
+                                    onClick = { showMeasurements = !showMeasurements; measurementRevision += 1 },
+                                )
+                                VeyraButton(
+                                    text = "Wis bewaarde metingen",
+                                    prominent = false,
+                                    enabled = measurements.isNotEmpty(),
+                                    onClick = {
+                                        measurementStore?.clear()
+                                        measurementRevision += 1
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = measurementStore?.summary(measurements) ?: "Nog geen metingen.",
+                                color = VeyraColors.faint,
+                                fontSize = 12.sp,
+                            )
+                            if (showMeasurements) {
+                                Spacer(Modifier.height(8.dp))
+                                if (measurements.isEmpty()) {
+                                    Text(
+                                        text = "Nog geen bewaarde metingen. Zet de schakelaar aan en kijk iets; na het sluiten van de speler verschijnt hier één regel.",
+                                        style = MaterialTheme.typography.body2,
+                                        color = VeyraColors.secondary,
+                                    )
+                                } else {
+                                    measurements.sortedByDescending { it.startedAt }.forEach { entry ->
+                                        val time = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.forLanguageTag("nl-NL"))
+                                            .format(java.time.Instant.ofEpochMilli(entry.startedAt).atZone(java.time.ZoneId.systemDefault()))
+                                        val frame = entry.firstFrameMs?.let { String.format(java.util.Locale.forLanguageTag("nl-NL"), "%.1f s tot beeld", it / 1000.0) } ?: "geen beeld"
+                                        val buffer = if (entry.rebufferCount > 0) " · ${entry.rebufferCount}x bufferen (${entry.rebufferMs / 1000.0} s)" else ""
+                                        Text(
+                                            text = "$time · ${entry.kindLabel} · $frame · ${String.format(java.util.Locale.forLanguageTag("nl-NL"), "%.0f s gekeken", entry.watchedSeconds)}$buffer · ${entry.endLabel}",
+                                            style = MaterialTheme.typography.body2,
+                                            color = VeyraColors.secondary,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                    }
                                 }
                             }
                         }
