@@ -171,6 +171,53 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun playbackLanguagesChooseTheTitleOriginalLanguage() {
+        val settings = PlaybackSettings()
+        val tracks = listOf(
+            TrackDescriptor("eng", isDefault = true),
+            TrackDescriptor("swe", channels = 6),
+            TrackDescriptor("eng", title = "Director Commentary", isDefault = true),
+        )
+        // "Oorspronkelijke taal" is de taal van de titel (TMDB), niet het standaardspoor van het bestand.
+        assertEquals(1, PlaybackLanguages.audioTrackIndex(tracks, settings, originalLanguage = "sv"))
+        // Onbekend of niet in het bestand: de bron bepaalt het zelf.
+        assertNull(PlaybackLanguages.audioTrackIndex(tracks, settings, originalLanguage = null))
+        assertNull(PlaybackLanguages.audioTrackIndex(tracks, settings, originalLanguage = "ja"))
+        // Commentaar gaat niet voor, en zonder meerkanaalsvoorkeur wint stereo.
+        val english = listOf(
+            TrackDescriptor("eng", title = "Audio Description"),
+            TrackDescriptor("eng", channels = 6),
+            TrackDescriptor("eng", channels = 2, isDefault = true),
+        )
+        assertEquals(
+            1,
+            PlaybackLanguages.audioTrackIndex(
+                english,
+                settings.copy(audioLanguage = PlaybackLanguage.English),
+            ),
+        )
+        assertEquals(
+            2,
+            PlaybackLanguages.audioTrackIndex(
+                english,
+                settings.copy(audioLanguage = PlaybackLanguage.English, downmixStereo = true),
+            ),
+        )
+    }
+
+    @Test
+    fun forcedSubtitlesDoNotBlockAFullSubtitle() {
+        val tracks = listOf(
+            TrackDescriptor("dut", forced = true),
+            TrackDescriptor("eng", forced = false),
+        )
+        val full = PlaybackSettings().copy(subtitleMode = SubtitleMode.Full)
+        assertEquals(1, PlaybackLanguages.subtitleChoice(tracks, TrackDescriptor("eng"), full).trackIndex)
+        val forcedOnly = full.copy(subtitleMode = SubtitleMode.ForcedOnly)
+        assertEquals(0, PlaybackLanguages.subtitleChoice(tracks, TrackDescriptor("eng"), forcedOnly).trackIndex)
+    }
+
+    @Test
     fun skipSegmentsPickActiveAndMarkers() {
         val segments = listOf(
             SkipSegment(SkipSegmentType.Intro, 5.0, 70.0),

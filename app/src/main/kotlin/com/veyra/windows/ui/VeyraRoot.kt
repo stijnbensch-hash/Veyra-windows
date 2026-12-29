@@ -202,6 +202,7 @@ private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource)
         episode = if (isEpisode) query.episode else null,
         tmdbId = query.tmdbId,
         imdbId = query.imdbId,
+        originalLanguage = target.originalLanguage,
         posterUrl = target.posterUrl,
         backdropUrl = target.backdropUrl,
         imageHeaders = target.imageHeaders,

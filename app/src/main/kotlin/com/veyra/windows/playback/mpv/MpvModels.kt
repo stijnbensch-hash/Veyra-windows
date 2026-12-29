@@ -12,6 +12,10 @@ data class MpvTrack(
     val forced: Boolean = false,
     val selected: Boolean = false,
     val external: Boolean = false,
+    /** Aantal kanalen van een audiotrack (`demux-channel-count`); `null` als mpv het niet zegt. */
+    val channels: Int? = null,
+    /** Of mpv dit spoor als standaardspoor markeert (`default`). */
+    val isDefault: Boolean = false,
 ) {
     val displayName: String
         get() {
@@ -28,7 +32,13 @@ data class MpvTrack(
             return parts.joinToString(" · ")
         }
 
-    fun toDescriptor(): TrackDescriptor = TrackDescriptor(language = language, title = title, forced = forced)
+    fun toDescriptor(): TrackDescriptor = TrackDescriptor(
+        language = language,
+        title = title,
+        forced = forced,
+        channels = channels,
+        isDefault = isDefault,
+    )
 }
 
 /** Eén hoofdstuk uit mpv's `chapter-list` (Apple: `VeyraChapter`). */

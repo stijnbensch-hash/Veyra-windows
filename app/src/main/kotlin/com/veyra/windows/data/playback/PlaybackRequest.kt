@@ -21,6 +21,8 @@ data class PlaybackRequest(
     val episode: Int? = null,
     val tmdbId: Long? = null,
     val imdbId: String? = null,
+    /** TMDB's `original_language`, voor de instelling "Oorspronkelijke taal" (Apple: `VeyraOriginalLanguage`). */
+    val originalLanguage: String? = null,
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
     val imageHeaders: Map<String, String> = emptyMap(),

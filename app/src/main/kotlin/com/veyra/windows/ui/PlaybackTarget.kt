@@ -20,6 +20,8 @@ data class PlaybackTarget(
     val imageHeaders: Map<String, String> = emptyMap(),
     val query: TitleQuery,
     val libraryItem: LibraryItem? = null,
+    /** TMDB's `original_language` van de catalogustitel, als die bekend is. */
+    val originalLanguage: String? = null,
 ) {
     /**
      * De regel onder "Selecteer bron" (Apple: `SourceSelectionView.mediaDescription`): het soort bron
@@ -43,6 +45,7 @@ data class PlaybackTarget(
             posterUrl = item.posterUrl(),
             backdropUrl = item.backdropUrl(),
             query = item.toTitleQuery(),
+            originalLanguage = item.originalLanguage,
         )
 
         /** Een kaart uit "Verder kijken": opnieuw de bronzoeker in voor dezelfde film of aflevering. */
@@ -138,6 +141,7 @@ data class PlaybackTarget(
                     imdbId = episode.imdbId,
                 ),
                 libraryItem = episode,
+                originalLanguage = catalog.originalLanguage,
             )
         }
     }

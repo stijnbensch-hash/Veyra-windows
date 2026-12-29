@@ -1381,7 +1381,11 @@ private suspend fun applyInitialTracks(
     val snapshot = controller.state.value
     val audio = snapshot.audioTracks
     if (audio.isNotEmpty()) {
-        val index = PlaybackLanguages.audioTrackIndex(audio.map { it.toDescriptor() }, settings)
+        val index = PlaybackLanguages.audioTrackIndex(
+            audio.map { it.toDescriptor() },
+            settings,
+            originalLanguage = request.originalLanguage,
+        )
         if (index != null && index in audio.indices) {
             controller.selectAudio(audio[index].id)
         }

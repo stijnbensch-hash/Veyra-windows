@@ -309,6 +309,8 @@ class MpvController private constructor(
             val selected = getFlag("track-list/$index/selected") ?: false
             val external = getFlag("track-list/$index/external") ?: false
             val albumArt = getFlag("track-list/$index/albumart") ?: false
+            val channels = getInt64("track-list/$index/demux-channel-count")?.toInt()?.takeIf { it > 0 }
+            val isDefault = getFlag("track-list/$index/default") ?: false
             if (id > 0 && !albumArt) {
                 val track = MpvTrack(
                     id = id,
@@ -318,6 +320,8 @@ class MpvController private constructor(
                     forced = forced,
                     selected = selected,
                     external = external,
+                    channels = channels,
+                    isDefault = isDefault,
                 )
                 when (type) {
                     "audio" -> audio += track

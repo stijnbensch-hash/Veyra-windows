@@ -15,7 +15,8 @@ import java.util.Locale
 
 /**
  * De talen die de speler kent (Apple: `PlaybackLanguageOption`, Google TV: `PlaybackLanguage`).
- * De oorspronkelijke taal betekent: laat de bron bepalen welke audiotrack als eerste speelt.
+ * De oorspronkelijke taal betekent: de taal waarin de titel gemaakt is (TMDB's `original_language`),
+ * niet het spoor dat het bestand vooraan zet (Apple's `VeyraOriginalLanguage`, 27 december 2026).
  */
 enum class PlaybackLanguage(val label: String, val codes: Set<String>, private val names: List<String>) {
     Original("Oorspronkelijke taal", emptySet(), emptyList()),
@@ -251,45 +252,151 @@ data class TrackDescriptor(
     val language: String?,
     val title: String? = null,
     val forced: Boolean = false,
+    /** Aantal kanalen van een audiotrack; `null` als de speler het niet weet. */
+    val channels: Int? = null,
+    /** Of de muxer dit spoor als standaardspoor markeert. */
+    val isDefault: Boolean = false,
 )
 
 /**
- * De volgorde waarin de speler een audiotrack en een ondertitel kiest (Apple: `PlaybackAudioLanguages` /
- * Google TV: `PlaybackLanguages`). Alleen kiezen; het aanroepen van de speler gebeurt in het speler-scherm.
+ * De volgorde waarin de speler een audiotrack en een ondertitel kiest (Apple: `PlaybackAudioLanguages`,
+ * `VeyraNativeTrackChoice` / Google TV: `PlaybackLanguages`). Alleen kiezen; het aanroepen van de
+ * speler gebeurt in het speler-scherm.
  */
 object PlaybackLanguages {
     data class SubtitleChoice(val trackIndex: Int?, val disabled: Boolean)
 
-    /** De index van de gekozen audiotrack, of null als de bron zelf mag bepalen. */
+    /**
+     * De index van de gekozen audiotrack, of null als de bron zelf mag bepalen.
+     * [originalLanguage] is TMDB's `original_language`: bij "Oorspronkelijke taal" wint het spoor in
+     * die taal; is de taal onbekend of ligt ze niet in het bestand, dan blijft het standaardspoor van
+     * de bron staan (Apple's `VeyraNativeTrackChoice.bestAudio`).
+     */
     fun audioTrackIndex(
         tracks: List<TrackDescriptor>,
         settings: PlaybackSettings,
         rememberedLanguage: String? = null,
+        originalLanguage: String? = null,
     ): Int? {
-        val remembered = normalizeCode(rememberedLanguage)
-        if (!remembered.isNullOrEmpty()) {
-            val index = tracks.indexOfFirst { track -> sameLanguage(track.language, remembered) }
-            if (index >= 0) return index
+        if (tracks.isEmpty()) return null
+        val surroundCapable = !settings.downmixStereo
+        val remembered = canonicalCode(rememberedLanguage)
+        if (remembered != null) {
+            pick(tracks.withIndex().filter { sameLanguage(it.value.language, remembered) }, surroundCapable)
+                ?.let { return it.index }
         }
-        if (settings.audioLanguage == PlaybackLanguage.Original) return null
-        tracks.indexOfFirst { settings.audioLanguage.matches(it.language, it.title) }
-            .takeIf { it >= 0 }
-            ?.let { return it }
-        return tracks.indexOfFirst { settings.audioFallback.matches(it.language, it.title) }.takeIf { it >= 0 }
+        if (settings.audioLanguage == PlaybackLanguage.Original) {
+            val original = canonicalCode(originalLanguage) ?: return null
+            return pick(
+                tracks.withIndex().filter { sameLanguage(it.value.language, original) },
+                surroundCapable,
+            )?.index
+        }
+        pick(
+            tracks.withIndex().filter { settings.audioLanguage.matches(it.value.language, it.value.title) },
+            surroundCapable,
+        )?.index?.let { return it }
+        return pick(
+            tracks.withIndex().filter { settings.audioFallback.matches(it.value.language, it.value.title) },
+            surroundCapable,
+        )?.index
     }
+
+    /**
+     * Het beste spoor binnen één taal: geen commentaar of audiobeschrijving, kanaalaantal passend bij
+     * de uitvoer, en bij een gelijkspel het standaardspoor en anders het eerste spoor van het bestand.
+     */
+    private fun pick(
+        candidates: List<IndexedValue<TrackDescriptor>>,
+        surroundCapable: Boolean,
+    ): IndexedValue<TrackDescriptor>? {
+        if (candidates.isEmpty()) return null
+        val plain = candidates.filterNot { isCommentary(it.value) }
+        val pool = if (plain.isEmpty()) candidates else plain
+        fun score(track: TrackDescriptor): Pair<Int, Int> {
+            val channels = track.channels ?: 2
+            val suitability = if (surroundCapable) minOf(channels, 8) else if (channels <= 2) 8 else maxOf(0, 8 - channels)
+            return suitability to if (track.isDefault) 1 else 0
+        }
+        var best = pool.first()
+        for (candidate in pool.drop(1)) {
+            val a = score(candidate.value)
+            val b = score(best.value)
+            if (a.first > b.first || (a.first == b.first && a.second > b.second)) best = candidate
+        }
+        return best
+    }
+
+    private fun isCommentary(track: TrackDescriptor): Boolean {
+        val name = track.title?.lowercase(Locale.ROOT).orEmpty()
+        return COMMENTARY_WORDS.any { it in name }
+    }
+
+    private val COMMENTARY_WORDS = listOf(
+        "commentary", "commentaar", "audio description", "audiodescriptie", "descriptive",
+    )
 
     private fun normalizeCode(raw: String?): String? =
         raw?.trim()?.lowercase(Locale.ROOT)?.replace('_', '-')?.substringBefore('-')?.takeIf { it.isNotEmpty() }
 
-    /** "en" en "eng" zijn dezelfde taal; een onbekende code matcht alleen exact. */
-    private fun sameLanguage(trackLanguage: String?, remembered: String): Boolean {
-        val code = normalizeCode(trackLanguage) ?: return false
-        if (code == remembered) return true
-        val languages = PlaybackLanguage.entries.filter { it != PlaybackLanguage.Original && it.matches(remembered, null) }
-        return languages.isNotEmpty() && languages.any { it.matches(code, null) }
+    /** Brengt ISO 639-1 en 639-2/B (en veelvoorkomende talen) naar één code. */
+    private fun canonicalCode(raw: String?): String? {
+        val code = normalizeCode(raw) ?: return null
+        return LANGUAGE_CODES[code] ?: code
     }
 
-    /** Welke ingebakken ondertitel automatisch aan moet, of "geen". */
+    /** "en" en "eng" zijn dezelfde taal; een onbekende code matcht alleen exact. */
+    private fun sameLanguage(trackLanguage: String?, remembered: String): Boolean {
+        val code = canonicalCode(trackLanguage) ?: return false
+        val wanted = canonicalCode(remembered) ?: return false
+        return code == wanted
+    }
+
+    private val LANGUAGE_CODES: Map<String, String> = buildMap {
+        fun add(canonical: String, vararg codes: String) {
+            for (code in codes) put(code, canonical)
+        }
+        add("nl", "dut", "nld")
+        add("en", "eng")
+        add("fr", "fre", "fra")
+        add("de", "ger", "deu")
+        add("es", "spa")
+        add("it", "ita")
+        add("pt", "por")
+        add("sv", "swe")
+        add("no", "nor", "nb", "nob")
+        add("da", "dan")
+        add("fi", "fin")
+        add("is", "ice", "isl")
+        add("pl", "pol")
+        add("cs", "cze", "ces")
+        add("sk", "slo", "slk")
+        add("hu", "hun")
+        add("ro", "rum", "ron")
+        add("ru", "rus")
+        add("uk", "ukr")
+        add("bg", "bul")
+        add("el", "gre", "ell")
+        add("tr", "tur")
+        add("ar", "ara")
+        add("he", "heb", "iw")
+        add("fa", "per", "fas")
+        add("hi", "hin")
+        add("ja", "jpn")
+        add("ko", "kor")
+        add("zh", "chi", "zho", "cmn")
+        add("th", "tha")
+        add("vi", "vie")
+        add("id", "ind")
+        add("ms", "may", "msa")
+    }
+
+    /**
+     * Welke ingebakken ondertitel automatisch aan moet, of "geen". Een spoor met alleen verplichte
+     * regels telt in de modus "Volledige ondertitels" of "Automatisch bij vreemde taal" niet als
+     * ondertitel: het laat het beeld vrijwel leeg en mag een volledig spoor niet tegenhouden (Apple,
+     * 27 december 2026).
+     */
     fun subtitleChoice(
         tracks: List<TrackDescriptor>,
         audio: TrackDescriptor?,
@@ -302,8 +409,9 @@ object PlaybackLanguages {
         ) {
             return SubtitleChoice(null, disabled = true)
         }
-        val candidates = tracks.indices.filter {
-            settings.subtitleMode != SubtitleMode.ForcedOnly || tracks[it].forced
+        val forcedOnly = settings.subtitleMode == SubtitleMode.ForcedOnly
+        val candidates = tracks.indices.filter { index ->
+            if (forcedOnly) tracks[index].forced else !tracks[index].forced && !isCommentary(tracks[index])
         }
         val chosen = candidates.firstOrNull { settings.subtitleLanguage.matches(tracks[it].language, tracks[it].title) }
             ?: candidates.firstOrNull { settings.subtitleFallback.matches(tracks[it].language, tracks[it].title) }
