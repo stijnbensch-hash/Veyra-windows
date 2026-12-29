@@ -397,17 +397,19 @@ fun VeyraRoot(
     var settingsAboutRequest by remember { mutableIntStateOf(0) }
     var personalVersion by remember { mutableIntStateOf(0) }
     val personalChanged: () -> Unit = { personalVersion++ }
+    var settings by remember { mutableStateOf(settingsStore.load()) }
     // De Trakt-kalender voor "Binnenkort" (Apple: `TraktHome.upcoming`): komende afleveringen met
     // exacte uitzendtijd en filmreleases van wat je volgt. Wordt geladen zodra Trakt gekoppeld is
-    // en daarna elke dertig minuten opnieuw; zonder koppeling blijft hij leeg.
+    // en daarna elke dertig minuten opnieuw; zonder koppeling blijft hij leeg. "Exacte
+    // uitzendtijden via TVmaze" is een sleutel, zodat de kalender direct opnieuw ophaalt.
     var traktCalendar by remember { mutableStateOf<List<TraktCalendarEntry>>(emptyList()) }
-    LaunchedEffect(traktController.linked) {
+    LaunchedEffect(traktController.linked, settings.exactAirTimes) {
         if (!traktController.linked) {
             traktCalendar = emptyList()
             return@LaunchedEffect
         }
         while (true) {
-            traktCalendar = traktController.calendarUpcoming(14)
+            traktCalendar = traktController.calendarUpcoming(14, exactTimes = settings.exactAirTimes)
             delay(30 * 60_000L)
         }
     }
@@ -436,7 +438,6 @@ fun VeyraRoot(
     // De pagina van een streamingdienst (vanaf de dienstenrij op Home). Blijft open onder een
     // titelpagina, zodat Terug vanaf die titel terugkeert naar de dienst, zoals Apple's stapel.
     var openStreamingProvider by remember { mutableStateOf<StreamingProvider?>(null) }
-    var settings by remember { mutableStateOf(settingsStore.load()) }
     var accounts by remember { mutableStateOf(serverStore.load()) }
     // Bronindex (Apple: `VeyraShelfSourceIndex`): welke titels op een gekoppelde mediaserver staan,
     // zodat posters en kaarten het streamsymbool tonen. Eén ronde per paar uur, op de achtergrond.

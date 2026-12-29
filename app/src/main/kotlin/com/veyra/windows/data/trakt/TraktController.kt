@@ -66,6 +66,7 @@ class TraktController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val clientFactory: (TraktCredentials) -> TraktClient = { TraktClient(it) },
     val outbox: TraktOutbox = TraktOutbox(store.path.resolveSibling("trakt-outbox.json")),
+    private val airTimes: TVmazeAirTimes = TVmazeAirTimes.shared,
 ) {
     var linked by mutableStateOf(store.isLinked)
         private set
@@ -311,16 +312,24 @@ class TraktController(
 
     /**
      * De kalender van Trakt voor "Binnenkort" (Apple: `TraktHome.upcoming`): komende afleveringen
-     * van wat je volgt en filmreleases, met de exacte uitzendtijd. Leeg als Trakt niet gekoppeld is
-     * of niet antwoordt; het netwerk of een tijdelijke fout mag "Binnenkort" nooit blokkeren.
+     * van wat je volgt en filmreleases, met de exacte uitzendtijd. Waar Trakt alleen middernacht
+     * UTC als plaatsvervanger geeft, haalt [TVmazeAirTimes] het echte uur op zolang [exactTimes]
+     * aan staat (Apple: `VeyraNowSettings.exactAirTimesOn`). Leeg als Trakt niet gekoppeld is of
+     * niet antwoordt; het netwerk of een tijdelijke fout mag "Binnenkort" nooit blokkeren.
      */
-    suspend fun calendarUpcoming(days: Int = 14): List<TraktCalendarEntry> {
+    suspend fun calendarUpcoming(days: Int = 14, exactTimes: Boolean = true): List<TraktCalendarEntry> {
         if (!linked) return emptyList()
         return try {
-            withContext(Dispatchers.IO) {
+            val entries = withContext(Dispatchers.IO) {
                 val access = access() ?: return@withContext emptyList()
                 TraktLibrary(client()).calendarUpcoming(access, days)
             }
+            val corrected = if (exactTimes) {
+                withContext(Dispatchers.IO) { airTimes.applyToCalendar(entries) }
+            } else {
+                entries
+            }
+            corrected.sortedBy { it.airAt }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

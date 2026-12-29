@@ -111,6 +111,8 @@ data class TraktCalendarEntry(
     val episodeTitle: String? = null,
     val airAt: Long,
     val isDateOnly: Boolean = false,
+    /** IMDb-id van de serie (Apple: `entry.show.ids.imdb`), waarmee TVmaze het echte uur opzoekt. */
+    val imdbId: String? = null,
 ) {
     val code: String? get() = if (season != null && number != null) "S%02dE%02d".format(season, number) else null
 }
@@ -398,6 +400,7 @@ object TraktParse {
             episodeTitle = episode.optString("title").ifEmpty { null },
             airAt = airAt,
             isDateOnly = placeholder,
+            imdbId = show.optJSONObject("ids")?.optString("imdb")?.takeIf { it.isNotEmpty() },
         )
     }
 

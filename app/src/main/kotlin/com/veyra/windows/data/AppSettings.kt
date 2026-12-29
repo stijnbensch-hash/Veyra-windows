@@ -178,6 +178,11 @@ data class AppSettings(
     val nowSnoozedUntil: Map<String, Long> = emptyMap(),
     /** "Kijkgeheugen gebruiken" (Apple: `VeyraNowSettings.memoryOn`, standaard aan): uit laat Home het kijkgeheugen negeren; de bewaarde titels blijven staan. */
     val useWatchMemory: Boolean = true,
+    /**
+     * "Exacte uitzendtijden via TVmaze" (Apple: `VeyraNowSettings.exactAirTimes`, standaard aan):
+     * waar Trakt alleen middernacht UTC als plaatsvervanger geeft, haalt Windows het echte uur bij TVmaze.
+     */
+    val exactAirTimes: Boolean = true,
     /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */
     val technicalMeasurements: Boolean = false,
     /**

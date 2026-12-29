@@ -1147,6 +1147,24 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
+                            Spacer(Modifier.height(10.dp))
+                            // Apple's `VeyraNowSettingsView.behaviourSections`: "Exacte uitzendtijden via TVmaze".
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Exacte uitzendtijden via TVmaze",
+                                    selected = settings.exactAirTimes,
+                                    onClick = { onSave(settings.copy(exactAirTimes = !settings.exactAirTimes)) },
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Waar Trakt voor een aflevering alleen een dag geeft (middernacht UTC), vraagt Veyra het echte uur aan TVmaze. Alleen een IMDb-id en seizoen/aflevering gaan mee.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
                             Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

@@ -138,7 +138,7 @@ class TraktParseTest {
         val shows = TraktParse.calendarShows(
             """[
               {"first_aired":"2026-12-30T20:00:00.000Z","episode":{"season":2,"number":3,"title":"De aflevering"},"show":{"title":"Serie","ids":{"tmdb":5,"trakt":99}}},
-              {"first_aired":"2026-12-31T00:00:00.000Z","episode":{"season":1,"number":1,"title":"Pilot"},"show":{"title":"Middernacht","ids":{"tmdb":6}}},
+              {"first_aired":"2026-12-31T00:00:00.000Z","episode":{"season":1,"number":1,"title":"Pilot"},"show":{"title":"Middernacht","ids":{"tmdb":6,"imdb":"tt0068646"}}},
               {"first_aired":"2026-12-31T20:00:00.000Z","episode":{"season":0,"number":1,"title":"Specials"},"show":{"title":"Specials","ids":{"tmdb":7}}}
             ]""",
             zone,
@@ -155,6 +155,7 @@ class TraktParseTest {
         // Middernacht UTC is een plaatsvervanger: alleen de dag, op middernacht in de eigen tijdzone.
         val placeholder = shows[1]
         assertTrue(placeholder.isDateOnly)
+        assertEquals("tt0068646", placeholder.imdbId)
         assertEquals(LocalDate.of(2026, 12, 31).atStartOfDay(zone).toInstant().toEpochMilli(), placeholder.airAt)
     }
 
