@@ -2,7 +2,6 @@ package com.veyra.windows.data.home
 
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvChannel
-import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.sports.SportsMatch
@@ -302,7 +301,7 @@ object NowTimedLogic {
         }
         val todayNotice = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         for ((row, programme) in upcomingBest.values.sortedBy { it.second.start }.take(TONIGHT_LIMIT)) {
-            val channelName = IptvPlayback.channelName(row.channel.name)
+            val channelName = row.channel.name
             val start = Instant.ofEpochMilli(programme.start).atZone(zone)
             val live = programme.isOnAir(now)
             val startsInMinutes = (programme.start - now) / 60_000L
@@ -356,7 +355,7 @@ object NowTimedLogic {
             }
         }
         for ((row, programme) in missedBest.values.sortedByDescending { it.second.start }.take(TONIGHT_LIMIT)) {
-            val channelName = IptvPlayback.channelName(row.channel.name)
+            val channelName = row.channel.name
             val start = Instant.ofEpochMilli(programme.start).atZone(zone)
             val dayText = if (start.toLocalDate() == todayNotice) "Vandaag" else "Gisteren"
             val detail = listOfNotNull(

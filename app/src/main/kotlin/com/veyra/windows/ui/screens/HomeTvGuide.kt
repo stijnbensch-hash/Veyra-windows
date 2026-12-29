@@ -214,7 +214,7 @@ private fun GuideChannelRow(
         HomeGuideLogic.placement(channel, row.programmes, nowMillis)
     }
     val shown = placement.shown
-    val name = IptvPlayback.channelName(channel.name)
+    val name = channel.name
     val tint = rememberPosterTint(channel.logoUrl)
     val listState = rememberLazyListState()
     // De rij begint bij wat nu bezig is; alles afgelopen, dan de laatste kaart (Apple's `anchorID`).

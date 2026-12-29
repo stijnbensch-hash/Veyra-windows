@@ -17,4 +17,28 @@ object IptvChannelOverrides {
         hiddenCategoryKeys: Collection<String> = emptyList(),
     ): Boolean = channelId !in hiddenChannelIds &&
         (categoryKey == null || categoryKey !in hiddenCategoryKeys)
+
+    /**
+     * De naam die de kijker ziet: de eigen naam ongewijzigd (Apple laat een eigen naam niet door de
+     * landcodestreep van `ChannelNameOverrideStore` halen), anders de standaardnaam van [IptvPlayback].
+     */
+    fun effectiveName(channel: IptvChannel, overrides: Map<String, String>): String {
+        val own = overrides[channel.id]?.trim()
+        return if (!own.isNullOrEmpty()) own else IptvPlayback.channelName(channel.name)
+    }
+
+    /** Het eigen logo als dat is ingesteld, anders het logo uit de zenderlijst. */
+    fun effectiveLogoUrl(channel: IptvChannel, overrides: Map<String, String>): String? {
+        val own = overrides[channel.id]?.trim()
+        return if (!own.isNullOrEmpty()) own else channel.logoUrl?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * De zender met eigen naam en logo toegepast. Een kopie, zodat de ruwe lijst (voor gids en
+     * prioriteit) en zoeken op de standaardnaam blijven werken naast wat de kijker ziet.
+     */
+    fun apply(channel: IptvChannel, state: IptvPersistedState): IptvChannel = channel.copy(
+        name = effectiveName(channel, state.channelNames),
+        logoUrl = effectiveLogoUrl(channel, state.channelLogos),
+    )
 }

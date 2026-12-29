@@ -1,6 +1,7 @@
 package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.iptv.IptvGuideTheme
+import com.veyra.windows.data.iptv.IptvChannelOverrides
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.ContextMenuArea
@@ -123,8 +124,7 @@ private fun dayText(ms: Long): String =
 private fun dayStartMs(now: Long): Long =
     LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-private fun channelTitle(channel: IptvChannel): String =
-    IptvPlayback.channelName(channel.name)
+private fun channelTitle(channel: IptvChannel): String = channel.name
 
 /** De verbergsleutel van een categorie: de Xtream-category-id of anders de groepnaam van de playlists. */
 private fun categoryKey(channel: IptvChannel): String? =
@@ -154,7 +154,10 @@ fun LiveTvScreen(
         "${it.id}:${it.kind}:${it.enabled}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.backupServerUrl}"
     }
 
-    var channels by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    var rawChannels by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
+    val channels = remember(rawChannels, persisted.channelNames, persisted.channelLogos) {
+        rawChannels.map { IptvChannelOverrides.apply(it, persisted) }
+    }
     var guide by remember { mutableStateOf<Map<String, List<IptvProgramme>>>(emptyMap()) }
     var loadingChannels by remember { mutableStateOf(false) }
     var loadingGuide by remember { mutableStateOf(false) }
@@ -174,7 +177,7 @@ fun LiveTvScreen(
 
     LaunchedEffect(providersKey, refreshTick, privacyLocked, privacyState) {
         if (providers.isEmpty()) {
-            channels = emptyList()
+            rawChannels = emptyList()
             guide = emptyMap()
             channelMessages = emptyList()
             guideMessages = emptyList()
@@ -191,23 +194,23 @@ fun LiveTvScreen(
         guideMessages = emptyList()
         try {
             val load = withContext(Dispatchers.IO) { repository.allChannels(providers, force = force, now = System.currentTimeMillis()) }
-            channels = PrivacyFilter.visibleChannels(load.channels, privacy)
+            rawChannels = PrivacyFilter.visibleChannels(load.channels, privacy)
             channelMessages = load.messages
         } catch (failure: Exception) {
-            channels = emptyList()
+            rawChannels = emptyList()
             channelMessages = listOf(failure.message ?: "De zenderlijst kon niet worden opgehaald.")
         } finally {
             loadingChannels = false
             loadedOnce = true
         }
-        if (channels.isNotEmpty()) {
+        if (rawChannels.isNotEmpty()) {
             loadingGuide = true
             try {
                 val at = System.currentTimeMillis()
                 val favoriteIds = store.state.favoriteChannelIds
                 val recentIds = store.state.recentChannelIds
-                val priority = channelPriorityKeys(channels, favoriteIds, recentIds)
-                val load = withContext(Dispatchers.IO) { repository.guide(providers, channels, force = force, now = at, priority = priority) }
+                val priority = channelPriorityKeys(rawChannels, favoriteIds, recentIds)
+                val load = withContext(Dispatchers.IO) { repository.guide(providers, rawChannels, force = force, now = at, priority = priority) }
                 guide = load.programmes
                 guideMessages = load.messages
             } catch (failure: Exception) {

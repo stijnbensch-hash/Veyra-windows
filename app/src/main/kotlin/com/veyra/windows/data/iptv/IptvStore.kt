@@ -29,6 +29,10 @@ data class IptvPersistedState(
     val hiddenCategories: List<String> = emptyList(),
     /** Losse zenders die de kijker heeft verborgen (Apple: `IPTVProviderPreferences.hiddenLiveChannelIDs`). */
     val hiddenChannelIds: List<String> = emptyList(),
+    /** Eigen zendernamen per kanaal-ID (Apple: `ChannelNameOverrideStore`). */
+    val channelNames: Map<String, String> = emptyMap(),
+    /** Eigen logo's per kanaal-ID (Apple: `ChannelLogoOverrideStore`). */
+    val channelLogos: Map<String, String> = emptyMap(),
     val lastChannelId: String? = null,
     val multiviewChannelIds: List<String> = emptyList(),
 )
@@ -70,6 +74,10 @@ object IptvProviderCopy {
             else -> null
         }
         fun mapped(list: List<String>): List<String> = list + list.mapNotNull { mapId(it) }
+        fun mappedMap(source: Map<String, String>): Map<String, String> {
+            val copied = source.mapNotNull { (key, value) -> mapId(key)?.let { it to value } }.toMap()
+            return source + copied
+        }
         val copiedFolders = current.folders.mapNotNull { folder ->
             val ids = folder.channelIds.mapNotNull { mapId(it) }
             if (ids.isEmpty()) null else folder.copy(id = UUID.randomUUID().toString(), channelIds = ids)
@@ -84,6 +92,8 @@ object IptvProviderCopy {
                 current.hiddenCategories.filter { it.startsWith("$sourceId:") }
                     .map { "$newId:${it.removePrefix("$sourceId:")}" },
             hiddenChannelIds = mapped(current.hiddenChannelIds),
+            channelNames = mappedMap(current.channelNames),
+            channelLogos = mappedMap(current.channelLogos),
         )
     }
 }
@@ -133,6 +143,8 @@ class IptvStore(
                     multiviewChannelIds = parsed.multiviewChannelIds.distinct().take(MAX_MULTIVIEW),
                     hiddenCategories = parsed.hiddenCategories.distinct(),
                     hiddenChannelIds = parsed.hiddenChannelIds.distinct(),
+                    channelNames = parsed.channelNames.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() },
+                    channelLogos = parsed.channelLogos.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() },
                     followedTitles = parsed.followedTitles.distinct(),
                 )
             }
@@ -220,6 +232,8 @@ class IptvStore(
             },
             hiddenCategories = current.hiddenCategories.filterNot { it.startsWith("$id:") },
             hiddenChannelIds = current.hiddenChannelIds.filterNot { it.isChannelOf(id) },
+            channelNames = current.channelNames.filterKeys { !it.isChannelOf(id) },
+            channelLogos = current.channelLogos.filterKeys { !it.isChannelOf(id) },
             lastChannelId = current.lastChannelId?.takeUnless { it.isChannelOf(id) },
         )
     }
@@ -390,6 +404,32 @@ class IptvStore(
     }
 
     fun isChannelHidden(channelId: String): Boolean = channelId in state.hiddenChannelIds
+
+    // Eigen zendernamen en logo's (Apple: `ChannelNameOverrideStore`, `ChannelLogoOverrideStore`)
+
+    fun setChannelName(channelId: String, name: String) = update { current ->
+        val cleaned = name.trim()
+        if (cleaned.isEmpty()) current.copy(channelNames = current.channelNames - channelId)
+        else current.copy(channelNames = current.channelNames + (channelId to cleaned))
+    }
+
+    fun clearChannelName(channelId: String) = update { current ->
+        current.copy(channelNames = current.channelNames - channelId)
+    }
+
+    fun channelNameOverride(channelId: String): String? = state.channelNames[channelId]
+
+    fun setChannelLogo(channelId: String, url: String) = update { current ->
+        val cleaned = url.trim()
+        if (cleaned.isEmpty()) current.copy(channelLogos = current.channelLogos - channelId)
+        else current.copy(channelLogos = current.channelLogos + (channelId to cleaned))
+    }
+
+    fun clearChannelLogo(channelId: String) = update { current ->
+        current.copy(channelLogos = current.channelLogos - channelId)
+    }
+
+    fun channelLogoOverride(channelId: String): String? = state.channelLogos[channelId]
 
     // Multiview
 

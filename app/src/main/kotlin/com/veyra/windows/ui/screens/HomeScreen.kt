@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.IptvChannelOverrides
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import androidx.compose.animation.Crossfade
@@ -975,11 +976,13 @@ fun HomeScreen(
     // programmagids. Alleen met IPTV-favorieten; zonder favorieten of providers blijven de rijen weg.
     val favoriteChannels = iptvStore?.state?.favoriteChannelIds.orEmpty()
     val hiddenChannelIds = iptvStore?.state?.hiddenChannelIds.orEmpty().toSet()
+    val channelNamesOverride = iptvStore?.state?.channelNames.orEmpty()
+    val channelLogosOverride = iptvStore?.state?.channelLogos.orEmpty()
     val iptvProvidersKey = iptvStore?.state?.providers.orEmpty()
         .filter { it.enabled }
         .joinToString("|") { "${it.id}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.guideUrl}:${it.backupPlaylistUrl}" }
     var newOnChannels by remember { mutableStateOf<List<HomeNewOnChannelsCard>>(emptyList()) }
-    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, hiddenChannelIds, iptvProvidersKey, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, hiddenChannelIds, channelNamesOverride, channelLogosOverride, iptvProvidersKey, privacyLocked, privacyState) {
         val store = iptvStore
         val repository = iptvRepository
         val favorites = favoriteChannels.toSet()
@@ -994,22 +997,23 @@ fun HomeScreen(
             } else {
                 try {
                     val at = System.currentTimeMillis()
-                    val channels = withContext(Dispatchers.IO) {
+                    val loadedChannels = withContext(Dispatchers.IO) {
                         val load = repository.allChannels(providers, now = at)
                         PrivacyFilter.visibleChannels(load.channels, privacy)
                             .filter { it.id in favorites && it.id !in hiddenChannelIds }
                     }
-                    if (channels.isEmpty()) {
+                    if (loadedChannels.isEmpty()) {
                         newOnChannels = emptyList()
                     } else {
-                        val priority = channels.flatMapTo(LinkedHashSet()) { channel ->
+                        val channels = loadedChannels.map { IptvChannelOverrides.apply(it, store.state) }
+                        val priority = loadedChannels.flatMapTo(LinkedHashSet()) { channel ->
                             buildSet {
                                 channel.tvgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { add(it) }
                                 addAll(IptvRepository.channelGuideKeys(channel))
                             }
                         }
                         val guide = withContext(Dispatchers.IO) {
-                            repository.guide(providers, channels, now = at, priority = priority)
+                            repository.guide(providers, loadedChannels, now = at, priority = priority)
                         }.programmes
                         val lineup = channels.map { channel -> channel to guide[channel.id].orEmpty() }
                         val found = NewOnChannelsRule.items(lineup, System.currentTimeMillis())
@@ -1044,7 +1048,7 @@ fun HomeScreen(
             .take(HomeGuideLogic.CHANNEL_LIMIT)
     }
     var guideRows by remember { mutableStateOf<List<HomeGuideRow>>(emptyList()) }
-    LaunchedEffect(iptvStore, iptvRepository, recentChannels, hiddenChannelIds, iptvProvidersKey, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, iptvRepository, recentChannels, hiddenChannelIds, channelNamesOverride, channelLogosOverride, iptvProvidersKey, privacyLocked, privacyState) {
         val store = iptvStore
         val repository = iptvRepository
         if (store == null || repository == null || recentChannels.isEmpty()) {
@@ -1076,7 +1080,9 @@ fun HomeScreen(
                         val guide = withContext(Dispatchers.IO) {
                             repository.guide(providers, wanted, now = at, priority = priority)
                         }.programmes
-                        guideRows = wanted.map { channel -> HomeGuideRow(channel, guide[channel.id].orEmpty()) }
+                        guideRows = wanted.map { channel ->
+                            HomeGuideRow(IptvChannelOverrides.apply(channel, store.state), guide[channel.id].orEmpty())
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -1553,7 +1559,7 @@ private fun HomeContent(
         val store = iptvStore ?: return
         val play = onPlayLive ?: return
         val at = System.currentTimeMillis()
-        val name = IptvPlayback.channelName(channel.name)
+        val name = channel.name
         val ended = programme != null && programme.end <= at
         // "Kijk van begin" op een lopende uitzending loopt via dezelfde terugkijkroute als een
         // afgelopen uitzending (Apple: `watchFromStart`), en bestaat alleen als het archief het kan.
@@ -2556,7 +2562,7 @@ private fun HomeContent(
                                     WideCard(
                                         artUrl = null,
                                         title = title,
-                                        subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                        subtitle = "${card.channel.name} · ${card.programme.label}",
                                         // Apple kleurt het label van een lopende uitzending rood en laat
                                         // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
                                         // `trailing: item.isLive ? nil : timeText(...)`).
@@ -2628,7 +2634,7 @@ private fun HomeContent(
                                 WideCard(
                                     artUrl = null,
                                     title = title,
-                                    subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                    subtitle = "${card.channel.name} · ${card.programme.label}",
                                     captionTag = "Nieuw afgelopen 2 weken",
                                     captionTrailing = HomeLogic.airingTime(card.programme.start, now),
                                     backdropIcon = Icons.Filled.SmartDisplay,

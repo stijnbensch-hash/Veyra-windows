@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.veyra.windows.data.iptv.IptvChannel
-import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -57,6 +56,10 @@ fun LiveChannelManagerDialog(
 ) {
     var query by remember { mutableStateOf("") }
     var onlyHidden by remember { mutableStateOf(false) }
+    var editingNameId by remember { mutableStateOf<String?>(null) }
+    var editingLogoId by remember { mutableStateOf<String?>(null) }
+    var nameDraft by remember { mutableStateOf("") }
+    var logoDraft by remember { mutableStateOf("") }
     val hiddenIds = store.state.hiddenChannelIds.toSet()
     val hiddenCategories = store.state.hiddenCategories.toSet()
     val available = remember(channels, hiddenCategories) {
@@ -87,10 +90,10 @@ fun LiveChannelManagerDialog(
                 .veyraCard(radius = 20.dp)
                 .padding(22.dp),
         ) {
-            Text("Zenders verbergen", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Zenders beheren", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Een verborgen zender verdwijnt uit de gids, de kanalenlijst en de tv-gids op Home. Je kunt hem hier altijd weer tonen.",
+                text = "Verberg een zender uit de gids, de kanalenlijst en de tv-gids op Home, of geef hem een eigen naam of logo. Alles is hier terug te zetten.",
                 style = MaterialTheme.typography.body2,
                 color = VeyraColors.secondary,
             )
@@ -114,6 +117,44 @@ fun LiveChannelManagerDialog(
                 placeholder = "Zoek een zender of groep",
                 modifier = Modifier.fillMaxWidth(),
             )
+            editingNameId?.let { id -> channels.firstOrNull { it.id == id } }?.let { channel ->
+                Spacer(Modifier.height(10.dp))
+                OverrideEditor(
+                    title = "Eigen naam voor ${channel.name}",
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    placeholder = "Naam, bijvoorbeeld NPO 1",
+                    onSave = {
+                        store.setChannelName(channel.id, nameDraft)
+                        editingNameId = null
+                    },
+                    canReset = store.state.channelNames.containsKey(channel.id),
+                    onReset = {
+                        store.clearChannelName(channel.id)
+                        editingNameId = null
+                    },
+                    onCancel = { editingNameId = null },
+                )
+            }
+            editingLogoId?.let { id -> channels.firstOrNull { it.id == id } }?.let { channel ->
+                Spacer(Modifier.height(10.dp))
+                OverrideEditor(
+                    title = "Eigen logo voor ${channel.name}",
+                    value = logoDraft,
+                    onValueChange = { logoDraft = it },
+                    placeholder = "Adres van een logo (https://…)",
+                    onSave = {
+                        store.setChannelLogo(channel.id, logoDraft)
+                        editingLogoId = null
+                    },
+                    canReset = store.state.channelLogos.containsKey(channel.id),
+                    onReset = {
+                        store.clearChannelLogo(channel.id)
+                        editingLogoId = null
+                    },
+                    onCancel = { editingLogoId = null },
+                )
+            }
             Spacer(Modifier.height(10.dp))
             if (shown.isEmpty()) {
                 Text(
@@ -131,6 +172,18 @@ fun LiveChannelManagerDialog(
                         ChannelManagerRow(
                             channel = channel,
                             hidden = hidden,
+                            editingName = editingNameId == channel.id,
+                            editingLogo = editingLogoId == channel.id,
+                            onEditName = {
+                                editingLogoId = null
+                                editingNameId = if (editingNameId == channel.id) null else channel.id
+                                nameDraft = store.state.channelNames[channel.id] ?: channel.name
+                            },
+                            onEditLogo = {
+                                editingNameId = null
+                                editingLogoId = if (editingLogoId == channel.id) null else channel.id
+                                logoDraft = store.state.channelLogos[channel.id].orEmpty()
+                            },
                             onToggle = { store.setChannelHidden(channel.id, !hidden) },
                         )
                     }
@@ -153,9 +206,49 @@ fun LiveChannelManagerDialog(
 }
 
 @Composable
+private fun OverrideEditor(
+    title: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    onSave: () -> Unit,
+    canReset: Boolean,
+    onReset: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        VeyraTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraButton(text = "Bewaren", onClick = onSave)
+            if (canReset) {
+                VeyraButton(text = "Standaard", prominent = false, onClick = onReset)
+            }
+            VeyraButton(text = "Annuleren", prominent = false, onClick = onCancel)
+        }
+    }
+}
+
+@Composable
 private fun ChannelManagerRow(
     channel: IptvChannel,
     hidden: Boolean,
+    editingName: Boolean,
+    editingLogo: Boolean,
+    onEditName: () -> Unit,
+    onEditLogo: () -> Unit,
     onToggle: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -172,7 +265,7 @@ private fun ChannelManagerRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = IptvPlayback.channelName(channel.name),
+                text = channel.name,
                 color = if (hidden) VeyraColors.faint else Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -191,11 +284,15 @@ private fun ChannelManagerRow(
                 )
             }
         }
-        VeyraChip(
-            text = if (hidden) "Tonen" else "Verbergen",
-            selected = hidden,
-            onClick = onToggle,
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            VeyraChip(text = "Naam", selected = editingName, onClick = onEditName)
+            VeyraChip(text = "Logo", selected = editingLogo, onClick = onEditLogo)
+            VeyraChip(
+                text = if (hidden) "Tonen" else "Verbergen",
+                selected = hidden,
+                onClick = onToggle,
+            )
+        }
     }
 }
 
