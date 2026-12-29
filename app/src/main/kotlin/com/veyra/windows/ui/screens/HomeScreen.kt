@@ -1938,22 +1938,21 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.Streaming -> if (providers.isNotEmpty()) {
+        // Streamingdiensten (Apple: `VeyraHomeStreamingRibbon`, als accessory van de Veyra Now-rail):
+        // links de knoppen van Veyra (Podcasts, Veyra Now, Verras me, Vraag Veyra), daarna de logotegels
+        // (140×56) gecentreerd zolang ze passen. Geen kop erboven, zoals bij Apple; ook zonder
+        // streamingdiensten blijven de knoppen van Veyra staan.
+        HomeRow.Streaming -> {
             block("streaming") {
-                HomeSection(title = "Streamingdiensten", count = providers.size) {
-                    HomeRail {
-                        itemsIndexed(items = providers, key = { index, provider -> "stream:${provider.id}:$index" }) { _, provider ->
-                            WideCard(
-                                artUrl = provider.artUrl,
-                                title = provider.name,
-                                subtitle = null,
-                                onClick = { onOpenStreaming(provider) },
-                                logoFit = true,
-                                logoWhite = streamingLogosWhite,
-                            )
-                        }
-                    }
-                }
+                HomeStreamingRibbon(
+                    providers = providers,
+                    streamingLogosWhite = streamingLogosWhite,
+                    onOpenNow = { onNavigate(VeyraDestination.Now) },
+                    onOpenPodcasts = { onNavigate(VeyraDestination.Podcasts) },
+                    onOpenSurprise = { onNavigate(VeyraDestination.Surprise) },
+                    onOpenAsk = { onNavigate(VeyraDestination.Ask) },
+                    onOpenStreaming = onOpenStreaming,
+                )
             }
         }
         HomeRow.NewOnChannels -> if (showNowNewOnChannels && (newOnChannelsUpcoming.isNotEmpty() || iptvChosenSeries.isNotEmpty())) {
