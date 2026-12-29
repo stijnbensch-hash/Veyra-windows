@@ -26,6 +26,7 @@ object LiveChannelFallback {
         persisted: IptvPersistedState = IptvPersistedState(),
         trail: LiveFallbackTrail = LiveFallbackTrail.shared,
         circuit: IptvHostCircuit = IptvHostCircuit.shared,
+        hostGone: Boolean = false,
     ): PlaybackRequest? {
         if (!failed.isLive) return null
         val source = failed.source
@@ -65,9 +66,9 @@ object LiveChannelFallback {
         val backupUrl = backup?.let { LiveChannelMatch.swappingHost(source.url, it) }
         if (backupUrl != null && backupUrl !in triedUrls && backupUrl !in recentFailures) {
             val candidate = failedIdentity.copy(host = ServerAddress.hostOf(backupUrl).orEmpty())
-            // Windows kan niet zien of alleen de host weigerde; een reserveadres met een andere host
-            // krijgt daarom bij elke laadfout één kans (Apple vraagt dat alleen na `serverGone`).
-            val verdict = LiveFallbackRule.assess(failedIdentity, candidate, LiveFallbackKind.BackupHost, hostGone = true)
+            // Een reserveadres is er voor als de host van de aanbieder zelf niet antwoordt; antwoordt
+            // die host wel, dan is de zender stuk en helpt hetzelfde adres op een andere host meestal niet.
+            val verdict = LiveFallbackRule.assess(failedIdentity, candidate, LiveFallbackKind.BackupHost, hostGone = hostGone)
             if (verdict.isRecovery) {
                 return failed.copy(source = source.copy(url = backupUrl))
             }
@@ -142,10 +143,12 @@ object LiveChannelFallback {
         persisted: IptvPersistedState = IptvPersistedState(),
         trail: LiveFallbackTrail = LiveFallbackTrail.shared,
         circuit: IptvHostCircuit = IptvHostCircuit.shared,
+        hostAnswers: suspend (String) -> Boolean = { HostReach.answers(it, SERVER_GONE_TIMEOUT_MS) },
     ): PlaybackRequest? {
+        val hostGone = failed.isLive && !hostAnswers(failed.source.url)
         resolve(
             failed, triedUrls, providers, cachedChannels,
-            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit,
+            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit, hostGone = hostGone,
         )?.let { return it }
         if (!failed.isLive) return null
         val failedProviderId = failed.source.serverId.takeIf { it.startsWith("iptv-") }?.removePrefix("iptv-")
@@ -166,12 +169,15 @@ object LiveChannelFallback {
         return resolve(
             failed, triedUrls, providers,
             cachedChannels = { providerId -> cachedChannels(providerId) ?: loaded[providerId] },
-            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit,
+            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit, hostGone = hostGone,
         )
     }
 
     /** Hoe lang het ophalen van ontbrekende zenderlijsten bij een laadfout hoogstens mag duren. */
     const val LOAD_TIMEOUT_MS: Long = 8_000L
+
+    /** Hoe lang de korte vraag mag duren of de host van de mislukte zender nog verbinding aanneemt. */
+    const val SERVER_GONE_TIMEOUT_MS: Long = 1_500L
 
     /** 0 = antwoordde deze sessie al, 1 = nog onbekend, 2 = zweeg onlangs (Apple: `IPTVHostCircuit.Standing`). */
     private fun providerStanding(provider: IptvProvider, circuit: IptvHostCircuit): Int {

@@ -104,10 +104,37 @@ class LiveFallbackTest {
             triedUrls = setOf("http://primary.example.com:8080/live/user/pass/1.ts"),
             providers = listOf(provider, other),
             cachedChannels = { cached[it] },
+            hostGone = true,
         )
         assertNotNull(next)
         assertEquals("https://backup.example.com:8443/live/user/pass/1.ts", next.source.url)
         assertEquals("live:c1", next.contentId)
+    }
+
+    @Test
+    fun backupHostIsNotRecoveryWhileTheHostStillAnswers() {
+        val provider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+            backupServerUrl = "https://backup.example.com:8443",
+        )
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", "http://primary.example.com:8080/live/user/pass/1.ts", provider)),
+        )
+        val failed = liveRequest()
+        assertNull(
+            LiveChannelFallback.resolve(
+                failed = failed,
+                triedUrls = setOf(failed.source.url),
+                providers = listOf(provider),
+                cachedChannels = { cached[it] },
+                hostGone = false,
+            ),
+        )
     }
 
     @Test
@@ -252,6 +279,7 @@ class LiveFallbackTest {
             providers = listOf(provider, other),
             cachedChannels = { cached[it] },
             trail = trail,
+            hostGone = true,
         )
         assertNotNull(next)
         assertEquals(backupUrl, next.source.url)
@@ -367,6 +395,7 @@ class LiveFallbackTest {
             providers = listOf(provider, other),
             cachedChannels = { cached[it] },
             loadChannels = { asked += it.id; listOf(channel("c2", "NPO 1 HD", "http://b.example/live/2.ts", it)) },
+            hostAnswers = { false },
         )
         assertNotNull(next)
         assertEquals(listOf("p2"), asked)
@@ -381,6 +410,7 @@ class LiveFallbackTest {
                 providers = listOf(provider, other),
                 cachedChannels = { cached[it] },
                 loadChannels = { null },
+                hostAnswers = { false },
             ),
         )
     }
