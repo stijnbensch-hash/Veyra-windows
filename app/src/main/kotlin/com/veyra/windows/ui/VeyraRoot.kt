@@ -1833,6 +1833,7 @@ fun VeyraRoot(
                                     onOpenLive = { destination = VeyraDestination.Live },
                                     onOpenSettings = openSettings,
                                     privacy = privacyGate,
+                                    profiles = profilesStore,
                                 )
                                 VeyraDestination.Surprise -> SurpriseScreen(
                                     client = client,
@@ -1847,6 +1848,7 @@ fun VeyraRoot(
                                     onClose = { goBack() },
                                     privacy = privacyGate,
                                     explorationLevel = settings.exploration,
+                                    profiles = profilesStore,
                                 )
                                 VeyraDestination.Settings -> SettingsScreen(
                                     settings = settings,

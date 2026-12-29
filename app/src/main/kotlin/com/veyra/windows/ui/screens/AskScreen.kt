@@ -61,6 +61,8 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.ask.AskCatalog
 import com.veyra.windows.data.ask.AskEngine
+import com.veyra.windows.data.personal.AgeSuitability
+import com.veyra.windows.data.personal.WatchProfilesStore
 import com.veyra.windows.data.ask.AskFilter
 import com.veyra.windows.data.ask.AskLiveRow
 import com.veyra.windows.data.ask.AskMemory
@@ -138,6 +140,8 @@ fun AskScreen(
     onOpenLive: () -> Unit,
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
+    /** Een kinderprofiel houdt te oude titels en live tv uit de antwoorden (W1545). */
+    profiles: WatchProfilesStore? = null,
 ) {
     val catalog: AskCatalog? = remember(client) { if (client.hasToken) TmdbAskCatalog(client) else null }
     val privacyLocked = privacy?.isLocked
@@ -158,9 +162,9 @@ fun AskScreen(
     var liveRows by remember { mutableStateOf<List<AskLiveRow>>(emptyList()) }
 
     // Wat er nu op tv is, uit je eigen zenders en gids; zonder IPTV blijft het stil.
-    LaunchedEffect(iptvStore, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, privacyLocked, privacyState, profiles) {
         val providers = PrivacyFilter.visibleProviders(iptvStore.state.providers, privacy).filter { it.enabled }
-        if (providers.isEmpty()) {
+        if (providers.isEmpty() || profiles?.isKidsProfile == true) {
             liveRows = emptyList()
             return@LaunchedEffect
         }
@@ -186,16 +190,26 @@ fun AskScreen(
             val wl = PrivacyFilter.visibleSaved(watchlist.all(), privacy)
             val ev = PrivacyFilter.visibleEvents(history.all(), privacy)
             val seen = NowLogic.seenIds(fav, wl, ev)
+            val suitability = profiles?.let { AgeSuitability.current(it) }
             val answer = AskEngine.answer(
                 text = trimmed,
-                live = liveRows,
+                live = if (profiles?.isKidsProfile == true) emptyList() else liveRows,
                 memory = memory,
                 catalog = catalog,
                 isWatched = { item -> NowLogic.isSeen(item, seen) },
             )
-            result = answer
+            val filtered = if (suitability == null) {
+                answer
+            } else {
+                val kept = suitability.fitting(answer.titles.map { it.item }, client).map { it.key }.toSet()
+                answer.copy(
+                    titles = answer.titles.filter { it.item.key in kept },
+                    live = if (profiles.isKidsProfile) emptyList() else answer.live,
+                )
+            }
+            result = filtered
             // Het gesprek loopt door: de vraag en de getoonde titels worden onthouden voor een vervolgvraag.
-            memory = AskMemory(answer.intent, memory.shown + answer.titles.map { it.item.id })
+            memory = AskMemory(filtered.intent, memory.shown + filtered.titles.map { it.item.id })
             asking = false
         }
     }

@@ -60,6 +60,8 @@ import com.veyra.windows.data.ask.SurpriseRecommendation
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseSuggestion
 import com.veyra.windows.data.ask.SurpriseTasteStore
+import com.veyra.windows.data.personal.AgeSuitability
+import com.veyra.windows.data.personal.WatchProfilesStore
 import com.veyra.windows.data.personal.NowExploration
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.SavedTitlesStore
@@ -109,6 +111,8 @@ fun SurpriseScreen(
     privacy: PrivacyGate? = null,
     /** "Verkennen" onder Home > Veyra Now (Apple: `VeyraNowSettings.explorationSharpness`). */
     explorationLevel: Int = NowExploration.BALANCED,
+    /** Een kinderprofiel houdt te oude titels uit de suggesties (W1545). */
+    profiles: WatchProfilesStore? = null,
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -148,7 +152,7 @@ fun SurpriseScreen(
             explorationLevel = explorationLevel,
         )
 
-    LaunchedEffect(client, reloadToken, version, privacyLocked, privacyState) {
+    LaunchedEffect(client, reloadToken, version, privacyLocked, privacyState, profiles) {
         loading = true
         error = null
         try {
@@ -157,6 +161,9 @@ fun SurpriseScreen(
             val ev = PrivacyFilter.visibleEvents(history.all(), privacy)
             val seeds = NowLogic.seeds(fav, wl, ev, limit = 6)
             val seen = NowLogic.seenIds(fav, wl, ev)
+            val suitability = profiles?.let { AgeSuitability.current(it) }
+            suspend fun ageFilter(items: List<CatalogItem>): List<CatalogItem> =
+                if (suitability == null) items else suitability.fitting(items, client)
 
             val recommendations = coroutineScope {
                 seeds.map { seed ->
@@ -164,7 +171,7 @@ fun SurpriseScreen(
                         val items = runCatching {
                             client.recommendations(seed.kind, seed.tmdbId.toInt())
                         }.getOrDefault(emptyList())
-                        PrivacyFilter.visibleCatalog(items, privacy).map { item ->
+                        ageFilter(PrivacyFilter.visibleCatalog(items, privacy)).map { item ->
                             SurpriseRecommendation(
                                 item = item,
                                 genreSlug = Surprise.genreSlugs(item).firstOrNull().orEmpty(),
@@ -181,14 +188,18 @@ fun SurpriseScreen(
                     val trending = async { runCatching { client.trending() }.getOrDefault(emptyList()) }
                     val movies = async { runCatching { client.popularMovies() }.getOrDefault(emptyList()) }
                     val series = async { runCatching { client.popularSeries() }.getOrDefault(emptyList()) }
-                    PrivacyFilter.visibleCatalog(
-                        (trending.await() + movies.await() + series.await()).distinctBy { it.key },
-                        privacy,
+                    ageFilter(
+                        PrivacyFilter.visibleCatalog(
+                            (trending.await() + movies.await() + series.await()).distinctBy { it.key },
+                            privacy,
+                        ),
                     )
                 }
             } else emptyList()
 
-            val shelfItems = (fav + wl).filter { (it.tmdbId ?: 0) > 0 }.map { it.toCatalogItem() }
+            val shelfItems = ageFilter(
+                (fav + wl).filter { (it.tmdbId ?: 0) > 0 }.map { it.toCatalogItem() },
+            )
             val weights = Surprise.genreWeights(shelfItems)
             val loaded = SurpriseBase(recommendations, shelfItems, fallbacks, weights, seen)
             base = loaded
