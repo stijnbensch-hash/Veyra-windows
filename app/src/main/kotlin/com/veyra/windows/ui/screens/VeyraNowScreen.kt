@@ -1041,11 +1041,9 @@ private fun TimelineDay(
                 }
                 HomeCardMenu(
                     onRemind = { onToggleReminder(reminder) },
-                    remindLabel = if (remembered) {
-                        "Vergeet herinnering · ${reminder.title}"
-                    } else {
-                        "Herinner mij · ${reminder.title}"
-                    },
+                    // Apple's `home-upcoming`-menu (`VeyraHomeGroups.swift`) houdt de tekst altijd
+                    // "Herinner mij · <titel>"; de bel op de kaart laat zien dat hij aanstaat.
+                    remindLabel = "Herinner mij · ${reminder.title}",
                     // Apple's `home-upcoming`-menu: na "Herinner mij" de verbergknop (`hideUpcoming`).
                     onHideContinue = { onHideUpcoming(reminder) },
                     onQueue = { onToggleQueue(menuItem) },
