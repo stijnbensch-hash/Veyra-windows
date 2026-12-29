@@ -36,6 +36,17 @@ object NowDismissals {
         (if (id in dismissedIds) dismissedIds else dismissedIds + id) to (snoozedUntil - id)
 
     /**
+     * "Interessant" (Apple: `VeyraHeroSpotlightController.restore` / `VeyraTasteProfile.recordInterest(true)`):
+     * haalt de titel uit de weggetik-lijst en uit een lopend uitstel, zodat hij weer voorgesteld mag worden.
+     */
+    fun restore(
+        dismissedIds: List<String>,
+        snoozedUntil: Map<String, Long>,
+        id: String,
+    ): Pair<List<String>, Map<String, Long>> =
+        dismissedIds.filterNot { it == id } to (snoozedUntil - id)
+
+    /**
      * "Vandaag niet": komt morgenochtend vroeg terug. Telt één kalenderdag in [zone] (Apple:
      * `snoozeForToday`, DST-safe) in plaats van een vaste 24 uur.
      */

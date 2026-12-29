@@ -992,6 +992,24 @@ fun VeyraRoot(
                                 journal = journalStore,
                                 queue = nowQueueStore,
                                 taste = surpriseTasteStore,
+                                // Apple: `VeyraTasteProfile.recordInterest` voedt dezelfde weggetik-lijst die
+                                // Home gebruikt (`VeyraNowSettings.dismissedIDs`), dus "Niet interessant" in
+                                // het titelmenu haalt de titel ook van Home en "Interessant" zet hem terug.
+                                onTasteJudgement = { item, interested ->
+                                    val id = NowDismissals.id(item)
+                                    val updated = if (interested) {
+                                        val (dismissed, snoozed) = NowDismissals.restore(
+                                            settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                                        )
+                                        settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                                    } else {
+                                        val (dismissed, snoozed) = NowDismissals.dismiss(
+                                            settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                                        )
+                                        settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                                    }
+                                    if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
+                                },
                                 hiddenTitles = hiddenTitlesStore,
                                 watchMemory = watchMemoryStore,
                                 artwork = artworkStore,

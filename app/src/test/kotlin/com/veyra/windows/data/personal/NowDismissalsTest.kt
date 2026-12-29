@@ -55,6 +55,22 @@ class NowDismissalsTest {
     }
 
     @Test
+    fun restoreBringsTheTitleBackFromDismissedAndSnoozed() {
+        val (dismissed, snoozed) = NowDismissals.restore(
+            listOf("tmdb:movie:603", "tmdb:tv:1399"),
+            mapOf("tmdb:movie:603" to 9_000L, "tmdb:tv:1399" to 9_000L),
+            "tmdb:movie:603",
+        )
+        assertEquals(listOf("tmdb:tv:1399"), dismissed)
+        assertEquals(mapOf("tmdb:tv:1399" to 9_000L), snoozed)
+        assertFalse(NowDismissals.isHidden(dismissed, snoozed, "tmdb:movie:603", now = 500L))
+        // Een titel die niet weg was, blijft ongewijzigd.
+        val same = NowDismissals.restore(dismissed, snoozed, "tmdb:movie:1")
+        assertEquals(dismissed, same.first)
+        assertEquals(snoozed, same.second)
+    }
+
+    @Test
     fun snoozeCountsOneCalendarDayAcrossTheDstShift() {
         val zone = ZoneId.of("Europe/Amsterdam")
         val beforeShift = ZonedDateTime.of(2026, 3, 28, 23, 30, 0, 0, zone)

@@ -140,6 +140,12 @@ internal fun DetailActionRow(
     queue: NowQueueStore? = null,
     /** Smaak ("Interessant" / "Niet interessant") uit het titelmenu (Apple: `VeyraTasteProfile.recordInterest`). */
     taste: SurpriseTasteStore? = null,
+    /**
+     * Hetzelfde oordeel in de Home-aanbevelingen (Apple: `VeyraNowSettings.dismissedIDs`, gevuld door
+     * `VeyraTasteProfile.recordInterest`): "Niet interessant" haalt de titel van Home, "Interessant" zet
+     * hem terug. `true` is interessant, `false` is niet interessant.
+     */
+    onTasteJudgement: ((CatalogItem, Boolean) -> Unit)? = null,
     /** Verborgen titels ("Verberg uit Verder kijken" / "Weer tonen", Apple: `VeyraHiddenTitles`). */
     hiddenTitles: HiddenTitlesStore? = null,
     /** Kijkgeheugen ("Volg deze film"/"Volg deze serie", Apple: `VeyraWatchMemory`). */
@@ -224,6 +230,7 @@ internal fun DetailActionRow(
                     active = liked,
                 ) {
                     taste.record(key, true)
+                    onTasteJudgement?.invoke(item, true)
                     tasteVersion++
                 },
             )
@@ -234,6 +241,7 @@ internal fun DetailActionRow(
                     active = disliked,
                 ) {
                     taste.record(key, false)
+                    onTasteJudgement?.invoke(item, false)
                     tasteVersion++
                 },
             )

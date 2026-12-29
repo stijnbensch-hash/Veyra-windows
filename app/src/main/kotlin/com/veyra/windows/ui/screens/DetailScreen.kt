@@ -168,6 +168,8 @@ fun DetailScreen(
     queue: NowQueueStore? = null,
     /** Smaak ("Interessant" / "Niet interessant") voor het titelmenu. */
     taste: SurpriseTasteStore? = null,
+    /** Hetzelfde oordeel in de Home-aanbevelingen: `false` = "Niet interessant", `true` = "Interessant". */
+    onTasteJudgement: ((CatalogItem, Boolean) -> Unit)? = null,
     /** Verborgen titels ("Verberg uit Verder kijken" / "Weer tonen"). */
     hiddenTitles: HiddenTitlesStore? = null,
     /** Kijkgeheugen ("Volg deze film"/"Volg deze serie"). */
@@ -374,6 +376,7 @@ fun DetailScreen(
             journal = journal,
             queue = queue,
             taste = taste,
+            onTasteJudgement = onTasteJudgement,
             hiddenTitles = hiddenTitles,
             watchMemory = watchMemory,
             artwork = artwork,
@@ -579,6 +582,7 @@ fun DetailScreen(
                 journal = journal,
                 queue = queue,
                 taste = taste,
+                onTasteJudgement = onTasteJudgement,
                 hiddenTitles = hiddenTitles,
                 watchMemory = watchMemory,
                 onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
@@ -882,6 +886,7 @@ private fun SeriesDetailPage(
     journal: JournalStore?,
     queue: NowQueueStore?,
     taste: SurpriseTasteStore?,
+    onTasteJudgement: ((CatalogItem, Boolean) -> Unit)?,
     hiddenTitles: HiddenTitlesStore?,
     watchMemory: WatchMemoryStore?,
     artwork: ArtworkOverrideStore?,
@@ -983,6 +988,7 @@ private fun SeriesDetailPage(
                             journal = journal,
                             queue = queue,
                             taste = taste,
+                            onTasteJudgement = onTasteJudgement,
                             hiddenTitles = hiddenTitles,
                             watchMemory = watchMemory,
                             onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
