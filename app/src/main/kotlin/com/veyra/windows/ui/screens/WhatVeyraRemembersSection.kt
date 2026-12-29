@@ -34,6 +34,7 @@ import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.playback.TrackMemoryStore
+import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import kotlin.math.roundToInt
@@ -85,9 +86,11 @@ fun WhatVeyraRemembersSection(
     // De onthouden track-keuzes zijn geen aparte winkel met een versieteller: na vergeten telt
     // deze teller de stand opnieuw.
     var trackRevision by remember { mutableStateOf(0) }
+    var sourceRevision by remember { mutableStateOf(0) }
     val audioCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.audioCount() ?: 0 }
     val subtitleCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.subtitleCount() ?: 0 }
     val habitLines = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.habitLines().orEmpty() }
+    val sourceCount = remember(personalVersion, sourceRevision) { SourceReliability.learnedCount() }
 
     Column(
         modifier = Modifier
@@ -134,6 +137,12 @@ fun WhatVeyraRemembersSection(
             Spacer(Modifier.width(16.dp))
             CountRow("Ondertitelkeuzes", subtitleCount, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(6.dp))
+        CountRow(
+            "Bronvoorkeuren",
+            sourceCount,
+            Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(6.dp))
         CountRow(
             "Gekozen genres",
@@ -223,7 +232,7 @@ fun WhatVeyraRemembersSection(
             ForgetChip("Maak mijn rij leeg", enabled = queueCount > 0, confirm == "queue") { confirm = "queue" }
             ForgetChip("Vergeet mijn keuzes", enabled = pairwiseCount > 0, confirm == "pairwise") { confirm = "pairwise" }
         }
-        if (audioCount > 0 || subtitleCount > 0 || habitLines.isNotEmpty()) {
+        if (audioCount > 0 || subtitleCount > 0 || habitLines.isNotEmpty() || pairwiseCount > 0 || sourceCount > 0) {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,6 +249,11 @@ fun WhatVeyraRemembersSection(
                     enabled = habitLines.isNotEmpty(),
                     active = confirm == "subtitles",
                 ) { confirm = "subtitles" }
+                ForgetChip(
+                    "Vergeet wat Veyra heeft geleerd",
+                    enabled = pairwiseCount > 0 || habitLines.isNotEmpty() || sourceCount > 0,
+                    active = confirm == "mind",
+                ) { confirm = "mind" }
             }
         }
 
@@ -262,6 +276,20 @@ fun WhatVeyraRemembersSection(
                     trackRevision += 1
                     confirm = null
                     message = "Je ondertitelgewoonte is vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "mind" -> Confirm(
+                text = "Vergeet wat Veyra heeft geleerd: je beginstand uit \"Leer Veyra kennen\", de onthouden ondertitelgewoonte en je bronvoorkeuren. Je favorieten, cijfers en kijkgeschiedenis blijven staan.",
+                onYes = {
+                    pairwise?.reset()
+                    trackMemory?.forgetSubtitleHabit()
+                    SourceReliability.reset()
+                    trackRevision += 1
+                    sourceRevision += 1
+                    confirm = null
+                    message = "Wat Veyra heeft geleerd is vergeten."
                     onPersonalChange()
                 },
                 onNo = { confirm = null },

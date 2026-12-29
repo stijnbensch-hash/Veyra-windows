@@ -198,6 +198,10 @@ class SourceReliabilityStore(
         return SourceBadges.assess(all[key(origin)].orEmpty(), totalPlays, nowSeconds).kind
     }
 
+    /** Hoeveel bronuitkomsten er onthouden zijn, voor "Wat Veyra onthoudt". */
+    @Synchronized
+    fun outcomeCount(): Int = load().values.sumOf { it.size }
+
     @Synchronized
     fun reset() {
         runCatching { if (Files.exists(file)) Files.writeString(file, "{}") }
@@ -229,6 +233,8 @@ object SourceReliability {
     fun badge(origin: String): SourceBadges.Kind? = runCatching { store.badge(origin) }.getOrNull()
 
     fun reset() = runCatching { store.reset() }
+
+    fun learnedCount(): Int = runCatching { store.outcomeCount() }.getOrDefault(0)
 }
 
 /**

@@ -196,6 +196,7 @@ object SettingsSearch {
                 "Afbeeldingscache", "Afbeeldingscache wissen", "Wis kijkgeschiedenis op dit apparaat", "Persoonlijk",
                 "Exporteer kijkgeschiedenis", "Importeer kijkgeschiedenis", "Wis geïmporteerde Trakt-gegevens",
                 "Wat Veyra onthoudt", "Vergeet mijn cijfers", "Vergeet mijn genres", "Vergeet herinneringen",
+                "Vergeet wat Veyra heeft geleerd", "Bronvoorkeuren", "Vergeet ondertitelgewoonte", "Vergeet audiokeuzes",
                 "Vergeet kijkgeheugen", "Maak mijn rij leeg", "Leer Veyra kennen", "Je smaak",
                 "genreverdeling", "Genres", "zes keuzes", "Welke spreekt je meer aan",
                 "Uit je keuzes", "Vergeet mijn keuzes", "koude start",

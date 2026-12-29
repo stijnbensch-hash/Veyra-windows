@@ -83,6 +83,9 @@ class SourceReliabilityTest {
             repeat(4) { store.record("Usenet", ok = true, startSeconds = 3.0, playedSeconds = 600.0) }
             assertEquals(SourceBadges.Kind.OftenUsed, store.badge("usenet"))
             assertEquals(4, store.outcomes("Usenet").size)
+            assertEquals(4, store.outcomeCount())
+            store.reset()
+            assertEquals(0, store.outcomeCount())
         } finally {
             Files.deleteIfExists(file)
             Files.deleteIfExists(dir)
