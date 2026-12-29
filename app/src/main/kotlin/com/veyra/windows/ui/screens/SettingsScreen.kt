@@ -135,6 +135,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraRadius
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.theme.veyraGlass
+import com.veyra.windows.ui.FileDialogs
 import com.veyra.windows.ui.UpdaterSection
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -1941,7 +1942,12 @@ fun SettingsScreen(
                                     text = "Exporteer kijkgeschiedenis",
                                     prominent = false,
                                     onClick = {
-                                        val file = AppPaths.dataDir().resolve("Veyra-kijkgeschiedenis.jsonl")
+                                        val file = FileDialogs.chooseSaveFile(
+                                            title = "Exporteer kijkgeschiedenis",
+                                            defaultName = "Veyra-kijkgeschiedenis.jsonl",
+                                            extension = "jsonl",
+                                            startDir = AppPaths.dataDir(),
+                                        ) ?: return@VeyraButton
                                         runCatching {
                                             file.parent?.let { java.nio.file.Files.createDirectories(it) }
                                             java.nio.file.Files.writeString(file, historyStore.exportJsonLines())
@@ -1955,16 +1961,12 @@ fun SettingsScreen(
                                     text = "Importeer kijkgeschiedenis…",
                                     prominent = false,
                                     onClick = {
-                                        val chosen = runCatching {
-                                            val chooser = javax.swing.JFileChooser()
-                                            chooser.dialogTitle = "Kies een kijkgeschiedenisbestand (.jsonl)"
-                                            if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                                                chooser.selectedFile
-                                            } else {
-                                                null
-                                            }
-                                        }.getOrNull() ?: return@VeyraButton
-                                        val text = runCatching { chosen.readText() }.getOrNull()
+                                        val chosen = FileDialogs.chooseOpenFile(
+                                            title = "Kies een kijkgeschiedenisbestand (.jsonl)",
+                                            extension = "jsonl",
+                                            startDir = AppPaths.dataDir(),
+                                        ) ?: return@VeyraButton
+                                        val text = runCatching { java.nio.file.Files.readString(chosen) }.getOrNull()
                                         if (text.isNullOrEmpty()) {
                                             historyMessage = "Dit bestand kon niet worden gelezen."
                                         } else {
@@ -2206,16 +2208,35 @@ fun SettingsScreen(
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
-                            VeyraTextField(
-                                value = restorePath,
-                                onValueChange = {
-                                    restorePath = it
-                                    confirmRestore = false
-                                    backupMessage = null
-                                },
-                                placeholder = "Of vul het pad naar een back-upbestand (.json) in",
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            // Kiezen in het venster van Windows (Apple: `fileImporter`), geen padveld.
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraButton(
+                                    text = "Kies een back-up…",
+                                    prominent = false,
+                                    onClick = {
+                                        val chosen = FileDialogs.chooseOpenFile(
+                                            title = "Kies een back-upbestand (.json)",
+                                            extension = "json",
+                                            startDir = backupManager.backupDir,
+                                        )
+                                        if (chosen != null) {
+                                            restorePath = chosen.toString()
+                                            confirmRestore = false
+                                            backupMessage = null
+                                        }
+                                    },
+                                )
+                                if (restorePath.isNotBlank()) {
+                                    Text(
+                                        text = "Gekozen: " + Path.of(restorePath).fileName,
+                                        color = VeyraColors.secondary,
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
                             Spacer(Modifier.height(10.dp))
                             if (!confirmRestore) {
                                 VeyraButton(
