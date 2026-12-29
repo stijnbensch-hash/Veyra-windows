@@ -44,6 +44,7 @@ import com.veyra.windows.data.TitleArtworkOptions
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.settings.GeneralDisplaySettings
+import com.veyra.windows.data.settings.MetadataRatingIconCatalog
 import com.veyra.windows.data.settings.RatingVisibility
 import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.home.StreamingStore
@@ -550,6 +551,11 @@ fun VeyraRoot(
     }
     LaunchedEffect(settings.shownRatings) {
         RatingVisibility.configure(settings.shownRatings)
+    }
+    // Instellingen > Metadata > Ratings: eigen ratingsymbolen uit een JSON-lijst of https-link.
+    LaunchedEffect(settings.ratingIconsSource) {
+        if (settings.ratingIconsSource.trim().startsWith("http", ignoreCase = true)) delay(450)
+        MetadataRatingIconCatalog.reload(settings.ratingIconsSource)
     }
     // Instellingen > Home > Veyra Now > "Leer Veyra kennen" (Apple: `VeyraTasteChoices`).
     LaunchedEffect(settings.tasteGenres) {

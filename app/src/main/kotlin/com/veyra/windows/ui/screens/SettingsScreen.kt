@@ -119,6 +119,7 @@ import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.SourceOrderStore
 import com.veyra.windows.data.settings.SettingsPage
+import com.veyra.windows.data.settings.MetadataRatingIconCatalog
 import com.veyra.windows.data.settings.RatingSource
 import com.veyra.windows.data.settings.SettingsSearch
 import com.veyra.windows.data.settings.SettingsSearchEntry
@@ -826,6 +827,71 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             MdbListSettingsSection(controller = mdbList)
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "Ratingsymbolen",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = MetadataRatingIconCatalog.explanation,
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            var ratingIconsSource by remember(settings.ratingIconsSource) {
+                                mutableStateOf(settings.ratingIconsSource)
+                            }
+                            VeyraTextField(
+                                value = ratingIconsSource,
+                                onValueChange = { ratingIconsSource = it },
+                                placeholder = "JSON-lijst of https-link",
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = false,
+                                minLines = 2,
+                                onSubmit = {
+                                    onSave(settings.copy(ratingIconsSource = ratingIconsSource.trim()))
+                                },
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraButton(
+                                    text = "Toepassen",
+                                    prominent = false,
+                                    onClick = {
+                                        onSave(settings.copy(ratingIconsSource = ratingIconsSource.trim()))
+                                    },
+                                )
+                                VeyraButton(
+                                    text = "Wissen",
+                                    enabled = ratingIconsSource.isNotEmpty(),
+                                    prominent = false,
+                                    onClick = {
+                                        ratingIconsSource = ""
+                                        onSave(settings.copy(ratingIconsSource = ""))
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Namen: IMDb, TMDB, Rotten Tomatoes, Metacritic, Trakt, Popcornmeter, Letterboxd, MyAnimeList.",
+                                color = VeyraColors.faint,
+                                fontSize = 11.sp,
+                            )
+                            val iconStatus = MetadataRatingIconCatalog.status
+                            if (iconStatus != null) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = iconStatus,
+                                    color = if (MetadataRatingIconCatalog.urls.isNotEmpty()) VeyraColors.ice else VeyraColors.secondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
                         }
                     }
 

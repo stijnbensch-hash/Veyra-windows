@@ -248,6 +248,8 @@ data class AppSettings(
     val timeFormat: TimeFormatStyle = TimeFormatStyle.System,
     /** Zichtbare beoordelingsbronnen (Apple: Instellingen > Metadata > Ratings). */
     val shownRatings: Set<String> = RatingSource.allKeys,
+    /** Eigen ratingsymbolen: JSON-lijst of https-link (Apple: `MetadataRatingIconCatalog.storageKey`). */
+    val ratingIconsSource: String = "",
 )
 
 /**
