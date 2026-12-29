@@ -102,6 +102,7 @@ fun PrivacyUnlockDialog(gate: PrivacyGate, onClose: () -> Unit, onOpenSettings: 
                 placeholder = "Pincode",
                 modifier = Modifier.fillMaxWidth(),
                 isSecret = true,
+                revealable = false,
             )
             message?.let {
                 Spacer(Modifier.height(8.dp))

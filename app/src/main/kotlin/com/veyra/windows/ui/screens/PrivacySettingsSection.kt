@@ -108,6 +108,7 @@ fun PrivacySettingsSection(
                     placeholder = "Nieuwe pincode (4 tot 8 cijfers)",
                     modifier = Modifier.fillMaxWidth(),
                     isSecret = true,
+                    revealable = false,
                 )
                 Spacer(Modifier.height(8.dp))
                 VeyraTextField(
@@ -116,6 +117,7 @@ fun PrivacySettingsSection(
                     placeholder = "Herhaal pincode",
                     modifier = Modifier.fillMaxWidth(),
                     isSecret = true,
+                    revealable = false,
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,6 +169,7 @@ fun PrivacySettingsSection(
                     placeholder = "Pincode",
                     modifier = Modifier.fillMaxWidth(),
                     isSecret = true,
+                    revealable = false,
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

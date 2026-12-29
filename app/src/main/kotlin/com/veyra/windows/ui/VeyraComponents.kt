@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.settings.SecretRevealRule
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
@@ -294,6 +295,8 @@ fun VeyraTextField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isSecret: Boolean = false,
+    /** Een pincode (ontgrendelen / instellen) krijgt geen oog, zoals Apple's `VeyraSecretField`. */
+    revealable: Boolean = true,
     /** Op één regel (zoals de Mac-zoekvelden); `false` voor een meerregelig veld zoals een notitie. */
     singleLine: Boolean = true,
     /** Aantal zichtbare regels als `singleLine` uit staat. */
@@ -301,19 +304,26 @@ fun VeyraTextField(
     /** Enter in het veld (bijv. een vraag versturen); zonder opgave doet Enter niets bijzonders. */
     onSubmit: (() -> Unit)? = null,
 ) {
-    // "Een oogje om je wachtwoord of sleutel te zien terwijl je hem invult" (Apple): een
-    // geheime waarde blijft standaard als bolletjes staan; het oog toont hem zolang je kijkt.
+    // "Een oogje om je wachtwoord of sleutel te zien terwijl je hem invult" (Apple's
+    // `VeyraSecretField`, 28 december 2026): een bewaard geheim blijft verborgen tot het veld
+    // leeg is gemaakt of opnieuw ingevuld; een pincode krijgt geen oog.
+    val saved = remember(isSecret) { value }
     var revealed by remember(isSecret) { mutableStateOf(false) }
+    var typedAnew by remember(isSecret) { mutableStateOf(false) }
+    val canReveal = revealable && SecretRevealRule.canReveal(saved, typedAnew)
     BasicTextField(
         value = value,
-        onValueChange = onValueChange,
+        onValueChange = { next ->
+            if (isSecret) typedAnew = SecretRevealRule.afterChange(value, next, typedAnew)
+            onValueChange(next)
+        },
         enabled = enabled,
         singleLine = singleLine,
         minLines = if (singleLine) 1 else minLines,
         maxLines = if (singleLine) 1 else Int.MAX_VALUE,
         keyboardOptions = KeyboardOptions(imeAction = if (onSubmit != null) ImeAction.Search else ImeAction.Default),
         keyboardActions = KeyboardActions(onSearch = { onSubmit?.invoke() }),
-        visualTransformation = if (isSecret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (isSecret && !(revealed && canReveal)) PasswordVisualTransformation() else VisualTransformation.None,
         textStyle = TextStyle(
             color = Color.White,
             fontSize = 15.sp,
@@ -342,7 +352,7 @@ fun VeyraTextField(
                     }
                     innerTextField()
                 }
-                if (isSecret) {
+                if (isSecret && canReveal) {
                     Box(
                         modifier = Modifier
                             .padding(start = 8.dp)
