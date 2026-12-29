@@ -298,6 +298,9 @@ fun WatchlistScreen(
         cardMenu = cardMenu,
         onCardRemove = onRemoveWatchlist,
         cardRemoveLabel = "Verwijderen van kijklijst",
+        // Apple's `WatchlistView` zet `traktMarkWatchedMenu(item) { Verwijderen van kijklijst }`:
+        // de verwijderknop staat vóór de titelacties, anders dan op Favorieten.
+        cardRemoveFirst = true,
     )
 }
 
@@ -485,6 +488,8 @@ private fun SavedTitlesContent(
     /** Rechtsklikmenu-actie op een kaart in het raster (bijv. "Verwijder uit favorieten"). */
     onCardRemove: ((CatalogItem) -> Unit)? = null,
     cardRemoveLabel: String = "",
+    /** Zet [onCardRemove] vóór de titelacties, zoals Apple's kijklijstmenu; anders erachter. */
+    cardRemoveFirst: Boolean = false,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(24.dp))
@@ -529,10 +534,11 @@ private fun SavedTitlesContent(
                     CardTitleMenuHost(
                         menu = cardMenu,
                         item = item,
-                        // Achteraan, zoals Apple's "Verwijder uit favorieten" na `VeyraTitleMenuItems` staat;
-                        // `onDelete` staat in `HomeCardMenu` achter de titelacties.
+                        // Op Favorieten achteraan, zoals Apple's "Verwijder uit favorieten" na
+                        // `VeyraTitleMenuItems` staat; op de Kijklijst vooraan (Apple's `traktMarkWatchedMenu`).
                         onDelete = onCardRemove?.let { remove -> { remove(item) } },
                         deleteLabel = cardRemoveLabel,
+                        deleteFirst = cardRemoveFirst,
                     ) {
                         PosterCard(
                             item = item,

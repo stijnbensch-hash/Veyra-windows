@@ -36,13 +36,18 @@ data class CardTitleMenu(
     val canResetProgress: (CatalogItem) -> Boolean = { false },
 )
 
-/** Zet [CardTitleMenu] om in het rechtsklikmenu van één kaart, met eventueel een verwijderknop achteraan. */
+/**
+ * Zet [CardTitleMenu] om in het rechtsklikmenu van één kaart, met eventueel een verwijderknop.
+ * [deleteFirst] zet die knop vooraan, zoals Apple's kijklijstmenu; anders staat hij na de
+ * titelacties, zoals "Verwijder uit favorieten" op Apple's favorietenraster.
+ */
 @Composable
 fun CardTitleMenuHost(
     menu: CardTitleMenu?,
     item: CatalogItem,
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "",
+    deleteFirst: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val resetProgress: (() -> Unit)? = menu?.onResetProgress
@@ -68,6 +73,7 @@ fun CardTitleMenuHost(
         privacyLabel = menu?.privacyLabel?.invoke(item) ?: "Maak privé",
         onDelete = onDelete?.let { callback -> { callback() } },
         deleteLabel = deleteLabel,
+        deleteFirst = deleteFirst,
         onResetProgress = resetProgress,
         onWatched = toggleWatched,
         watchedLabel = menu?.watchedLabel?.invoke(item) ?: "Markeer als bekeken",

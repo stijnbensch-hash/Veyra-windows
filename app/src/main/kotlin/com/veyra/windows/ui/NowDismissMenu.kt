@@ -35,9 +35,12 @@ fun NowDismissMenu(
  * Rechtsklikmenu op een Home-kaart (Apple: `VeyraHomeGroups.swift` + `VeyraTitleMenuItems`):
  * "Herinner mij · <titel>" op Binnenkort, "Verwijder uit Verder kijken" (verbergt de titel in
  * `VeyraHiddenTitles`), "Interessant" / "Niet interessant" en "Vandaag niet tonen", en de
- * titelacties "Zet in mijn rij" / "Haal uit mijn rij", "Volg deze film/serie" / "Niet meer
- * volgen", "Vergelijkbaar", "Ander beeld", "Weer tonen in Verder kijken" (alleen voor een
- * verborgen titel) en "Maak privé" / "Niet meer privé". Zonder acties doet het menu niets.
+ * titelacties in de volgorde van Apple's `VeyraTitleMenuItems` ("Vergelijkbaar", "Ander beeld",
+ * "Zet in mijn rij" / "Haal uit mijn rij", "Volg deze film/serie" / "Niet meer volgen", "Weer
+ * tonen in Verder kijken" (alleen voor een verborgen titel) en "Maak privé" / "Niet meer privé").
+ * Met [deleteFirst] staat de verwijderknop vóór de titelacties, zoals Apple's kijklijstmenu
+ * (`traktMarkWatchedMenu(item) { Verwijderen van kijklijst }`); anders staat hij erachter, zoals
+ * "Verwijder uit favorieten" na `VeyraTitleMenuItems`. Zonder acties doet het menu niets.
  */
 @Composable
 fun HomeCardMenu(
@@ -66,6 +69,8 @@ fun HomeCardMenu(
     /** "Verwijder" (Apple: de verwijderknop in het menu van een gedeelde titel). */
     onDelete: (() -> Unit)? = null,
     deleteLabel: String = "Verwijder",
+    /** Zet [onDelete] vóór de titelacties (Apple's kijklijstmenu) in plaats van erachter. */
+    deleteFirst: Boolean = false,
     /** "Voortgang resetten" (Apple: `traktMarkWatchedMenu` in `VeyraWatchedBadge.swift`). */
     onResetProgress: (() -> Unit)? = null,
     /** "Markeer als bekeken" / "Markeer als niet bekeken" (Apple: `traktMarkWatchedMenu`). */
@@ -94,17 +99,22 @@ fun HomeCardMenu(
                 onRemove?.let { add(ContextMenuItem(removeLabel, it)) }
                 onRemind?.let { add(ContextMenuItem(remindLabel, it)) }
                 onHideContinue?.let { add(ContextMenuItem("Verwijder uit Verder kijken", it)) }
+                if (deleteFirst) onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
+                // Apple's `VeyraTitleMenuItems`: eerst de oordelen, dan Vergelijkbaar en Ander beeld,
+                // daarna de rij- en volgacties, "Weer tonen" en pas dan de privékiezer.
                 onInterested?.let { add(ContextMenuItem("Interessant", it)) }
                 onDismiss?.let { add(ContextMenuItem("Niet interessant", it)) }
                 onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
-                onQueue?.let { add(ContextMenuItem(queueLabel, it)) }
-                onFollow?.let { add(ContextMenuItem(followLabel, it)) }
                 onSimilar?.let { add(ContextMenuItem("Vergelijkbaar", it)) }
                 onArtwork?.let { add(ContextMenuItem("Ander beeld", it)) }
+                onQueue?.let { add(ContextMenuItem(queueLabel, it)) }
+                onFollow?.let { add(ContextMenuItem(followLabel, it)) }
                 onUnhide?.let { add(ContextMenuItem("Weer tonen in Verder kijken", it)) }
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
                 onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
-                onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
+                if (!deleteFirst) onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
+                // Apple's `traktMarkWatchedMenu`: na de titelacties en de verwijderknop volgen
+                // "Voortgang resetten" en het bekeken-vinkje.
                 onResetProgress?.let { add(ContextMenuItem("Voortgang resetten", it)) }
                 onWatched?.let { add(ContextMenuItem(watchedLabel, it)) }
                 onShowAll?.let { add(ContextMenuItem(showAllLabel, it)) }
