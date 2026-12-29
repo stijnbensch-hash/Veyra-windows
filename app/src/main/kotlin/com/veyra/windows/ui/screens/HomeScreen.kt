@@ -2044,7 +2044,9 @@ private fun HomeContent(
                                 WideCard(
                                     artUrl = item.backdropUrl(780),
                                     title = item.title,
-                                    subtitle = HomeLogic.recommendationDetail(item),
+                                    // Apple's `home-morelike` (VeyraHomeGroups.swift) toont onder
+                                    // "Meer zoals" alleen het jaartal, niet jaar én genre.
+                                    subtitle = item.year.orEmpty(),
                                     onClick = { onOpenItem(item) },
                                     watched = item.watchedState(watchedKeys),
                                 )
