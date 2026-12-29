@@ -102,6 +102,7 @@ import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.CoWatchMatrix
+import com.veyra.windows.data.home.CoWatchStore
 import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.DaypartTaste
 import com.veyra.windows.data.home.GenreAversion
@@ -565,6 +566,9 @@ fun HomeScreen(
     // Nieuwe series in de eigen gids (de komende 36 uur): bron voor "Meer uit mijn regio", gevuld
     // zodra de programmagids geladen is; een wijziging laat de Home-ronde opnieuw kijken.
     var guidePremieres by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Het kijkpatroon (Apple's `VeyraCoWatchStore`): bewaard in `veyra-cowatch.json`, alleen
+    // opnieuw opgebouwd als de geschiedenis veranderde.
+    val coWatchStore = remember { CoWatchStore() }
     // Gekozen MDBList-lijsten als planken (Apple: `MDBListShelfSection`). Alleen met een sleutel;
     // de titels krijgen poster en omschrijving uit TMDB, want MDBList levert zelf geen posters.
     val mdbReady = mdbList?.takeIf { it.hasKey }
@@ -686,7 +690,7 @@ fun HomeScreen(
 
             // De nabijheid in je eigen kijkpatroon (Apple's `VeyraCoWatch` en `VeyraTasteGraph`): vanuit
             // de zaadjes door de sessies van je kijkgeschiedenis lopen.
-            val coWatch = CoWatchMatrix.build(events)
+            val coWatch = coWatchStore.matrix(CoWatchStore.fingerprint(events)) { CoWatchMatrix.build(events) }
             // Eerst de vorige rij afronden: heb je daar iets van aangezet? Dat antwoord bepaalt welke
             // manier van zaadjes kiezen nu aan de beurt is (Apple's `VeyraRailLedger` + `VeyraRailBandit`).
             railLedger?.settle(

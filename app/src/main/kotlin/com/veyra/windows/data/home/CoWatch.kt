@@ -1,6 +1,7 @@
 package com.veyra.windows.data.home
 
 import com.veyra.windows.data.personal.WatchEvent
+import kotlinx.serialization.Serializable
 import kotlin.math.max
 import kotlin.math.min
 
@@ -14,12 +15,14 @@ import kotlin.math.min
  * terugkerend patroon) en onthoudt de sterkste randen tussen titels, zodat
  * [TasteGraph] vanuit je zaadjes door je eigen kijkpatroon kan lopen.
  */
+@Serializable
 data class CoWatchEntry(
     val sessions: Int = 0,
     val partners: Int = 0,
     val links: Int = 0,
 )
 
+@Serializable
 data class CoWatchMatrix(
     /** Sleutel is `movie:<id>` of `tv:<id>`: precies de sleutel die een aanbeveling ook heeft. */
     val entries: Map<String, CoWatchEntry> = emptyMap(),
