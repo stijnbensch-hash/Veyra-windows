@@ -1,0 +1,254 @@
+package com.veyra.windows.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.NowQueueStore
+import com.veyra.windows.data.personal.NowRemindersStore
+import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TasteChoices
+import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.personal.WatchMemoryStore
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.VeyraButton
+
+/**
+ * Instellingen > Data > "Wat Veyra onthoudt" (Apple: `VeyraWhatVeyraRemembersView`): één plek waar
+ * je ziet wat Veyra op dit apparaat over je bewaart en wat je kunt vergeten. Alles blijft lokaal;
+ * Trakt en Kronix raken de knoppen hier niet.
+ */
+@Composable
+fun WhatVeyraRemembersSection(
+    favorites: SavedTitlesStore?,
+    watchlist: SavedTitlesStore?,
+    ratings: TitleRatingsStore?,
+    collections: CollectionsStore?,
+    history: WatchHistoryStore,
+    reminders: NowRemindersStore?,
+    watchMemory: WatchMemoryStore?,
+    nowQueue: NowQueueStore?,
+    chosenGenres: List<String>,
+    onChosenGenresChange: (List<String>) -> Unit,
+    personalVersion: Int,
+    onPersonalChange: () -> Unit,
+) {
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val favoriteCount = remember(personalVersion) { favorites?.all()?.size ?: 0 }
+    val watchlistCount = remember(personalVersion) { watchlist?.all()?.size ?: 0 }
+    val ratingCount = remember(personalVersion) { ratings?.all()?.size ?: 0 }
+    val collectionCount = remember(personalVersion) { collections?.all()?.size ?: 0 }
+    val historyCount = remember(personalVersion) { history.count() }
+    val reminderCount = remember(personalVersion) { reminders?.count() ?: 0 }
+    val queueCount = remember(personalVersion) { nowQueue?.all()?.size ?: 0 }
+    val memoryCount = remember(personalVersion) { watchMemory?.all()?.size ?: 0 }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .veyraCard(radius = 18.dp)
+            .padding(20.dp),
+    ) {
+        Text("Wat Veyra onthoudt", style = MaterialTheme.typography.h4, color = Color.White)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Veyra bewaart je favorieten, kijklijst, cijfers, collecties, kijkgeschiedenis, herinneringen, mijn rij en kijkgeheugen alleen op deze pc. Hier zie je hoeveel het er zijn en kun je per onderdeel vergeten.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CountRow("Favorieten", favoriteCount, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            CountRow("Kijklijst", watchlistCount, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CountRow("Cijfers", ratingCount, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            CountRow("Collecties", collectionCount, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CountRow("Kijkbeurten", historyCount, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            CountRow("Herinneringen", reminderCount, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CountRow("Mijn rij", queueCount, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            CountRow("Kijkgeheugen", memoryCount, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        CountRow(
+            "Gekozen genres",
+            chosenGenres.size,
+            Modifier.fillMaxWidth(),
+            detail = chosenGenres.joinToString(", ") { TasteChoices.label(it) }.takeIf { it.isNotBlank() },
+        )
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Vergeten",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ForgetChip("Vergeet mijn cijfers", enabled = ratingCount > 0, confirm == "ratings") { confirm = "ratings" }
+            ForgetChip("Vergeet mijn genres", enabled = chosenGenres.isNotEmpty(), confirm == "genres") { confirm = "genres" }
+            ForgetChip("Vergeet herinneringen", enabled = reminderCount > 0, confirm == "reminders") { confirm = "reminders" }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ForgetChip("Vergeet kijkgeheugen", enabled = memoryCount > 0, confirm == "memory") { confirm = "memory" }
+            ForgetChip("Maak mijn rij leeg", enabled = queueCount > 0, confirm == "queue") { confirm = "queue" }
+        }
+
+        when (confirm) {
+            "ratings" -> Confirm(
+                text = "Alle cijfers op dit apparaat wissen? Dit kan niet ongedaan worden gemaakt.",
+                onYes = {
+                    ratings?.clear()
+                    confirm = null
+                    message = "Je cijfers zijn vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "genres" -> Confirm(
+                text = "Je gekozen genres wissen? Veyra Now leert daarna alleen nog van je kijklijst en kijkgedrag.",
+                onYes = {
+                    onChosenGenresChange(emptyList())
+                    confirm = null
+                    message = "Je genres zijn vergeten."
+                },
+                onNo = { confirm = null },
+            )
+            "reminders" -> Confirm(
+                text = "Alle herinneringen uit Veyra Now wissen? Dit kan niet ongedaan worden gemaakt.",
+                onYes = {
+                    reminders?.clear()
+                    confirm = null
+                    message = "Je herinneringen zijn vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "memory" -> Confirm(
+                text = "Het kijkgeheugen wissen? Veyra Now moet dan vanaf het begin weer leren wat je volgt en leuk vindt.",
+                onYes = {
+                    watchMemory?.clear()
+                    confirm = null
+                    message = "Het kijkgeheugen is gewist."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "queue" -> Confirm(
+                text = "Mijn rij leegmaken? Dit kan niet ongedaan worden gemaakt.",
+                onYes = {
+                    nowQueue?.clear()
+                    confirm = null
+                    message = "Mijn rij is leeggemaakt."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+        }
+        message?.let { text ->
+            Spacer(Modifier.height(8.dp))
+            Text(text, color = VeyraColors.green, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "De knoppen hier wissen alleen de lokale kopie; wat al naar Trakt of Kronix ging blijft daar staan.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun CountRow(
+    label: String,
+    count: Int,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(label, color = VeyraColors.secondary, fontSize = 13.sp)
+            Text(
+                text = count.toString(),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (detail != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(detail, color = VeyraColors.faint, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun ForgetChip(text: String, enabled: Boolean, active: Boolean, onClick: () -> Unit) {
+    VeyraButton(
+        text = text,
+        enabled = enabled,
+        prominent = active,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun Confirm(text: String, onYes: () -> Unit, onNo: () -> Unit) {
+    Spacer(Modifier.height(10.dp))
+    Text(text, color = VeyraColors.secondary, fontSize = 12.sp)
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VeyraButton(text = "Ja, vergeten", onClick = onYes)
+        VeyraButton(text = "Annuleren", prominent = false, onClick = onNo)
+    }
+}

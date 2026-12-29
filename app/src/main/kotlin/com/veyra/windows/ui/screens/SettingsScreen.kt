@@ -172,6 +172,11 @@ fun SettingsScreen(
     openAboutRequest: Int = 0,
     /** Kijkgeheugen, voor "Kijkgeheugen wissen" onder Home > Veyra Now (Apple: `VeyraNowSettingsView` > Kijkgeheugen). */
     watchMemory: com.veyra.windows.data.personal.WatchMemoryStore? = null,
+    /** Winkels voor "Wat Veyra onthoudt" onder Data (Apple: `VeyraWhatVeyraRemembersView`). */
+    favoritesStore: com.veyra.windows.data.personal.SavedTitlesStore? = null,
+    watchlistStore: com.veyra.windows.data.personal.SavedTitlesStore? = null,
+    ratingsStore: com.veyra.windows.data.personal.TitleRatingsStore? = null,
+    remindersStore: com.veyra.windows.data.personal.NowRemindersStore? = null,
     /** "Mijn rij", voor het aantal titels en "Rij leegmaken" (Apple: `VeyraNowSettingsView` > Mijn rij). */
     nowQueue: com.veyra.windows.data.personal.NowQueueStore? = null,
     updater: UpdateController,
@@ -1716,6 +1721,21 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        WhatVeyraRemembersSection(
+                            favorites = favoritesStore,
+                            watchlist = watchlistStore,
+                            ratings = ratingsStore,
+                            collections = collectionsStore,
+                            history = historyStore,
+                            reminders = remindersStore,
+                            watchMemory = watchMemory,
+                            nowQueue = nowQueue,
+                            chosenGenres = settings.tasteGenres,
+                            onChosenGenresChange = { onSave(settings.copy(tasteGenres = it)) },
+                            personalVersion = personalVersion,
+                            onPersonalChange = onPersonalChange,
+                        )
                         Spacer(Modifier.height(14.dp))
                         Card("Persoonlijk") {
                             Text(
