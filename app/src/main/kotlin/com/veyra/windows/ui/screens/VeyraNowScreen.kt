@@ -532,19 +532,29 @@ private fun NowContent(
                             key = { entry -> "queue:${entry.id}" },
                         ) { entry ->
                             val index = queue.indexOf(entry)
-                            WideCard(
-                                artUrl = entry.backdropUrl,
-                                logoUrl = entry.logoUrl,
-                                title = entry.title,
-                                subtitle = entry.detail,
-                                queueNumber = index + 1,
-                                canMoveUp = index > 0,
-                                canMoveDown = index < queue.lastIndex,
+                            // Apple's `contextMenu` bij een kaart in "Mijn rij": Omhoog, Omlaag (uitgegrijsd
+                            // aan de uiteinden) en Haal uit mijn rij.
+                            HomeCardMenu(
                                 onMoveUp = { onQueueMove(entry.id, -1) },
+                                canMoveUp = index > 0,
                                 onMoveDown = { onQueueMove(entry.id, 1) },
+                                canMoveDown = index < queue.lastIndex,
                                 onRemove = { onQueueRemove(entry.id) },
-                                onClick = { onQueueOpen(entry) },
-                            )
+                            ) {
+                                WideCard(
+                                    artUrl = entry.backdropUrl,
+                                    logoUrl = entry.logoUrl,
+                                    title = entry.title,
+                                    subtitle = entry.detail,
+                                    queueNumber = index + 1,
+                                    canMoveUp = index > 0,
+                                    canMoveDown = index < queue.lastIndex,
+                                    onMoveUp = { onQueueMove(entry.id, -1) },
+                                    onMoveDown = { onQueueMove(entry.id, 1) },
+                                    onRemove = { onQueueRemove(entry.id) },
+                                    onClick = { onQueueOpen(entry) },
+                                )
+                            }
                         }
                     }
                 }

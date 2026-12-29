@@ -58,11 +58,22 @@ fun HomeCardMenu(
     /** "Maak privé" / "Niet meer privé" (Apple: `VeyraTitleMenuItems`, alleen met pincode). */
     onPrivacy: (() -> Unit)? = null,
     privacyLabel: String = "Maak privé",
+    /** "Mijn rij"-kaarten (Apple: het `contextMenu` van `queueContent`): Omhoog, Omlaag, Haal uit mijn rij. */
+    onMoveUp: (() -> Unit)? = null,
+    canMoveUp: Boolean = true,
+    onMoveDown: (() -> Unit)? = null,
+    canMoveDown: Boolean = true,
+    onRemove: (() -> Unit)? = null,
+    removeLabel: String = "Haal uit mijn rij",
     content: @Composable () -> Unit,
 ) {
     ContextMenuArea(
         items = {
             buildList {
+                // Compose' ContextMenuItem kent geen uitgegrijsde stand; aan de uiteinden valt de knop weg.
+                onMoveUp?.takeIf { canMoveUp }?.let { add(ContextMenuItem("Omhoog", it)) }
+                onMoveDown?.takeIf { canMoveDown }?.let { add(ContextMenuItem("Omlaag", it)) }
+                onRemove?.let { add(ContextMenuItem(removeLabel, it)) }
                 onRemind?.let { add(ContextMenuItem(remindLabel, it)) }
                 onHideContinue?.let { add(ContextMenuItem("Verwijder uit Verder kijken", it)) }
                 onInterested?.let { add(ContextMenuItem("Interessant", it)) }
@@ -75,7 +86,8 @@ fun HomeCardMenu(
                 onPrivacy?.let { add(ContextMenuItem(privacyLabel, it)) }
             }
         },
-        enabled = onRemind != null || onHideContinue != null || onInterested != null ||
+        enabled = onMoveUp != null || onMoveDown != null || onRemove != null ||
+            onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
             onSimilar != null || onArtwork != null || onPrivacy != null,
     ) {
