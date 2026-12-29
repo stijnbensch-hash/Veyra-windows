@@ -3629,23 +3629,24 @@ internal fun WideCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 )
             }
-            // "Mijn rij": volgnummer linksboven en weghalen rechtsboven op het beeld
-            // (Apple: `cardArt(number: index + 1)` met het kruisje eroverheen).
+            // "Mijn rij": volgnummer linksonder op het beeld en weghalen rechtsboven
+            // (Apple: `cardArt(number: index + 1)` zet het nummer in de `bottomLeading`-HStack,
+            // zwarte cirkel 60%, 26 punten, cyaan 14 heavy; het kruisje van `queueCard` staat rechtsboven).
             if (queueNumber != null) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.BottomStart)
                         .padding(8.dp)
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
+                        .background(Color.Black.copy(alpha = 0.60f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "$queueNumber",
                         color = VeyraColors.cyan,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
                     )
                 }
             }
