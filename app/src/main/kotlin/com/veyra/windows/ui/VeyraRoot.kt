@@ -215,6 +215,7 @@ private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource)
         backdropUrl = target.backdropUrl,
         imageHeaders = target.imageHeaders,
         contentId = contentId,
+        genres = target.genres,
     )
 }
 

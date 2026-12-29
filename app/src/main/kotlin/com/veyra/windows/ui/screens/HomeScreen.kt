@@ -102,6 +102,7 @@ import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.ForYouRule
+import com.veyra.windows.data.home.DaypartTaste
 import com.veyra.windows.data.home.HeroCurtain
 import com.veyra.windows.data.home.HeroCurtainStage
 import com.veyra.windows.data.home.shadeOpacity
@@ -790,13 +791,22 @@ fun HomeScreen(
                     favoriteList, watchList, ratingMap, TasteChoices.genres,
                 )
                 val tasteProfileGenres = tasteWeightedGenres.map { it.first }.take(2)
+                // Wat je op dit moment van de week kijkt (Apple's `VeyraDaypartTaste`): een
+                // dagdeel past de genres die je daar vaker of juist nooit kiest tot ±15% aan.
+                val daypartTasteWeights = DaypartTaste.adjusted(
+                    tasteWeightedGenres.toMap(),
+                    DaypartTaste.multipliers(
+                        DaypartTaste.examples(events),
+                        DaypartTaste.bucket(stamp),
+                    ),
+                )
                 val tasteRegion = tasteProfileGenres.firstOrNull()
                     ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
                     .orEmpty()
                 val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
-                        weights = tasteWeightedGenres.toMap(),
+                        weights = daypartTasteWeights,
                         region = tasteRegion,
                         seedCounts = tasteSeedCounts,
                         exposurePenalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },

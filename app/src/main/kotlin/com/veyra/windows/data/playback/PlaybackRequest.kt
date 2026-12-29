@@ -47,6 +47,8 @@ data class PlaybackRequest(
     val startAt: Double? = null,
     /** De bronnen uit de laatste bronkeuze, om na herhaald haperen een lichtere te kunnen kiezen. */
     val alternatives: List<PlayableSource> = emptyList(),
+    /** De genreslugs van de titel, voor het dagdeel-profiel in de kijkgeschiedenis. */
+    val genres: List<String> = emptyList(),
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 

@@ -2,6 +2,7 @@ package com.veyra.windows.ui
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.home.TasteRailRule
 import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.servers.LibraryItem
 import com.veyra.windows.data.servers.TitleQuery
@@ -22,6 +23,8 @@ data class PlaybackTarget(
     val libraryItem: LibraryItem? = null,
     /** TMDB's `original_language` van de catalogustitel, als die bekend is. */
     val originalLanguage: String? = null,
+    /** De genreslugs van de titel, voor het dagdeel-profiel in de kijkgeschiedenis. */
+    val genres: List<String> = emptyList(),
 ) {
     /**
      * De regel onder "Selecteer bron" (Apple: `SourceSelectionView.mediaDescription`): het soort bron
@@ -46,6 +49,7 @@ data class PlaybackTarget(
             backdropUrl = item.backdropUrl(),
             query = item.toTitleQuery(),
             originalLanguage = item.originalLanguage,
+            genres = TasteRailRule.genreSlugs(item).distinct(),
         )
 
         /** Een kaart uit "Verder kijken": opnieuw de bronzoeker in voor dezelfde film of aflevering. */
@@ -65,6 +69,7 @@ data class PlaybackTarget(
                 tmdbId = entry.tmdbId,
                 imdbId = entry.imdbId,
             ),
+            genres = entry.genres,
         )
 
         fun libraryMovie(item: LibraryItem): PlaybackTarget = PlaybackTarget(
@@ -142,6 +147,7 @@ data class PlaybackTarget(
                 ),
                 libraryItem = episode,
                 originalLanguage = catalog.originalLanguage,
+                genres = TasteRailRule.genreSlugs(catalog).distinct(),
             )
         }
     }

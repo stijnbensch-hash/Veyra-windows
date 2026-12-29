@@ -42,6 +42,8 @@ data class WatchEvent(
     val syncedToTrakt: Boolean = false,
     /** Of deze kijkbeurt al naar Kronix ging (of daar niet thuishoort); een kijkbeurt uit Kronix draagt "kronix". */
     val syncedToKronix: Boolean = false,
+    /** De genreslugs van de titel, voor het dagdeel-profiel (Apple's `VeyraTasteExample.genres`). */
+    val genres: List<String> = emptyList(),
 ) {
     companion object {
         const val SOURCE_LOCAL = "local"
@@ -114,6 +116,7 @@ class WatchHistoryStore(
                 season = request.season,
                 episode = request.episode,
                 startedAt = startedAt,
+                genres = request.genres,
             ),
         )
         while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)
