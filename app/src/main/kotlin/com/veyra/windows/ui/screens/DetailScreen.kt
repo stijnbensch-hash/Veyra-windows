@@ -116,6 +116,7 @@ import com.veyra.windows.ui.PulseKind
 import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.veyraHeroBackdropBlend
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -433,26 +434,9 @@ fun DetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(500.dp)
-                    .align(Alignment.Center),
-                contentScale = ContentScale.Crop,
-            )
-            // Het beeld dooft onderaan uit in de paginagloed (Apple's 5-stop masker).
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(500.dp)
                     .align(Alignment.Center)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Transparent,
-                                Color.Transparent,
-                                VeyraColors.background.copy(alpha = 0.15f),
-                                VeyraColors.background.copy(alpha = 0.70f),
-                                VeyraColors.background,
-                            ),
-                        ),
-                    ),
+                    .veyraHeroBackdropBlend(),
+                contentScale = ContentScale.Crop,
             )
         }
         Column(
@@ -1158,25 +1142,12 @@ private fun SeriesTopBackdrop(item: CatalogItem) {
         RemoteImage(
             url = rememberBackdropUrl(item),
             contentDescription = item.title,
-            modifier = Modifier.fillMaxWidth().height(460.dp).align(Alignment.Center),
-            contentScale = ContentScale.Crop,
-        )
-        Box(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(460.dp)
                 .align(Alignment.Center)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Transparent,
-                            VeyraColors.background.copy(alpha = 0.15f),
-                            VeyraColors.background.copy(alpha = 0.70f),
-                            VeyraColors.background,
-                        ),
-                    ),
-                ),
+                .veyraHeroBackdropBlend(),
+            contentScale = ContentScale.Crop,
         )
     }
 }

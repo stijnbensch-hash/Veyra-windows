@@ -176,7 +176,9 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.VeyraHomeHeroBackdrop
 import com.veyra.windows.ui.rememberRemoteBitmap
+import com.veyra.windows.ui.veyraHeroBackdropBlend
 import com.veyra.windows.ui.SeasonMarkBadge
 import com.veyra.windows.ui.rememberPosterTint
 import com.veyra.windows.ui.VeyraBackButton
@@ -3050,6 +3052,7 @@ private fun HomeHero(
                     onOpen = { onOpenItem(spot.item) },
                     mdbList = mdbList,
                     heroHeight = height,
+                    fadesIntoPage = !style.isCard,
                 )
             }
             if (items.size > 1 && style.rotates) {
@@ -3118,6 +3121,8 @@ private fun HeroSlide(
     onOpen: () -> Unit,
     mdbList: MdbListController? = null,
     heroHeight: Dp = 600.dp,
+    /** Now-pagina op Mac/Windows: het beeld loopt onder de hero door en vloeit daar weg (Apple: `fadesIntoPage`). */
+    fadesIntoPage: Boolean = true,
 ) {
     val item = spot.item
     // Apple's `heroRatings(for:)`: de scores uit MDBList waar een sleutel is, anders de TMDB-score;
@@ -3136,36 +3141,47 @@ private fun HeroSlide(
                 onClick = onOpen,
             ),
     ) {
-        RemoteImage(
-            url = item.backdropUrl(),
-            contentDescription = item.title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-        // Zachte scrim vanaf links, zodat het logo en de tekst op elk beeld leesbaar blijven.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = 0.38f),
-                        Color.Black.copy(alpha = 0.12f),
-                        Color.Transparent,
+        if (fadesIntoPage) {
+            // Apple's `plainTextOnImageSlide`: het beeld steekt onder de hero uit en dooft daar weg
+            // in de pagina (heroOverflowMask + sideMask + heroTextScrim), zodat de rijen eronder op
+            // het artwork staan in plaats van op een lege plaat.
+            VeyraHomeHeroBackdrop(
+                url = item.backdropUrl(),
+                contentDescription = item.title,
+                heroHeight = heroHeight,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            // Kaartvorm: het beeld blijft binnen de kaart en dooft daarin weg.
+            RemoteImage(
+                url = item.backdropUrl(),
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize().veyraHeroBackdropBlend(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.38f),
+                            Color.Black.copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
-            ),
-        )
-        // Het beeld dooft onderaan weg in de pagina, met een lichte verdonkering onder de tekst.
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(heroHeight * 0.42f)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f), VeyraColors.background),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(heroHeight * 0.42f)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f), VeyraColors.background),
+                        ),
                     ),
-                ),
-        )
+            )
+        }
         // Apple's `cinematicContent` (27 december 2026): geen losse "Bekijken"-link op de Mac (de hele hero
         // is aan te klikken) maar de gegevensregel met leeftijdsgrens, daaronder de cijferrij, drie regels
         // omschrijving op vaste hoogte en het clearlogo onderin. De kolom is 66% van de breedte (320–760).
