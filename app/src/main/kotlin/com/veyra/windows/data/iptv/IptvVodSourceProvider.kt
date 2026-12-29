@@ -9,7 +9,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Wanneer een bewaarde film- of seriecatalogus opnieuw van de aanbieder gevraagd mag worden als
@@ -33,15 +35,46 @@ internal object IptvVodCatalogLookAgain {
  * een mediaserver. Een fout bij één portal laat de andere portals en servers ongemoeid.
  */
 object IptvVodSourceProvider {
-    private const val CATALOG_TTL_MS = 30 * 60_000L
+    /**
+     * Hoe lang een film- of seriecatalogus in het geheugen blijft (Apple: `IPTVVODCatalogCache.lifetime`,
+     * drie minuten). Daarna leest een volgende zoekactie hem van schijf; de schijfkopie blijft zes uur.
+     */
+    internal const val MEMORY_LIFETIME_MS = 3 * 60_000L
+    internal const val MAX_MEMORY_ENTRIES = 2
     private const val MAX_MATCHES = 3
     private const val MAX_SERIES_EPISODES = 80
 
-    private data class Cached<T>(val at: Long, val value: T)
+    private val filmCache = IptvVodMemoryCache<List<IptvFilm>>()
+    private val seriesCache = IptvVodMemoryCache<List<IptvSeries>>()
+    private val episodeCache = IptvVodMemoryCache<List<IptvEpisode>>()
 
-    private val filmCache = ConcurrentHashMap<String, Cached<List<IptvFilm>>>()
-    private val seriesCache = ConcurrentHashMap<String, Cached<List<IptvSeries>>>()
-    private val episodeCache = ConcurrentHashMap<String, Cached<List<IptvEpisode>>>()
+    private val releaseExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "veyra-iptv-vod-cache").apply { isDaemon = true }
+    }
+    private val releaseLock = Any()
+    private var releaseFuture: ScheduledFuture<*>? = null
+
+    private fun scheduleMemoryRelease() {
+        synchronized(releaseLock) {
+            releaseFuture?.cancel(false)
+            releaseFuture = releaseExecutor.schedule(
+                { dropExpiredMemory() },
+                MEMORY_LIFETIME_MS + 1_000L,
+                TimeUnit.MILLISECONDS,
+            )
+        }
+    }
+
+    /** Verlopen betekent echt weg, ook als er daarna niets meer gevraagd wordt (Apple: `IPTVVODCatalogCache.dropExpired`). */
+    internal fun dropExpiredMemory(now: Long = System.currentTimeMillis()) {
+        val films = filmCache.dropExpired(now)
+        val series = seriesCache.dropExpired(now)
+        val episodes = episodeCache.dropExpired(now)
+        if (films || series || episodes) scheduleMemoryRelease()
+    }
+
+    private fun filmDiskKey(providerId: String): String = "vod-films-$providerId"
+    private fun seriesDiskKey(providerId: String): String = "vod-series-$providerId"
 
     suspend fun lookup(
         providers: List<IptvProvider>,
@@ -119,13 +152,15 @@ object IptvVodSourceProvider {
         force: Boolean,
         now: Long,
     ): List<IptvFilm> {
-        val cached = filmCache[provider.id]
-        if (!force && cached != null && IptvVodCatalogLookAgain.fromCache(cached.at, now)) {
-            val matches = cached.value.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
-            if (matches.isNotEmpty()) return matches
-            if (!IptvVodCatalogLookAgain.mayLookAgain(cached.at, now)) return emptyList()
+        if (!force) {
+            val cached = filmCatalog(provider, now)
+            if (IptvVodCatalogLookAgain.fromCache(cached.first, now)) {
+                val matches = cached.second.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+                if (matches.isNotEmpty()) return matches
+                if (!IptvVodCatalogLookAgain.mayLookAgain(cached.first, now)) return emptyList()
+            }
         }
-        return filmsList(provider, force = true, now = now)
+        return fetchFilms(provider, now)
             .filter { titleMatches(it.title, it.year, titleKey, query.year) }
             .take(MAX_MATCHES)
     }
@@ -138,13 +173,15 @@ object IptvVodSourceProvider {
         force: Boolean,
         now: Long,
     ): List<IptvSeries> {
-        val cached = seriesCache[provider.id]
-        if (!force && cached != null && IptvVodCatalogLookAgain.fromCache(cached.at, now)) {
-            val matches = cached.value.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
-            if (matches.isNotEmpty()) return matches
-            if (!IptvVodCatalogLookAgain.mayLookAgain(cached.at, now)) return emptyList()
+        if (!force) {
+            val cached = seriesCatalog(provider, now)
+            if (IptvVodCatalogLookAgain.fromCache(cached.first, now)) {
+                val matches = cached.second.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+                if (matches.isNotEmpty()) return matches
+                if (!IptvVodCatalogLookAgain.mayLookAgain(cached.first, now)) return emptyList()
+            }
         }
-        return seriesList(provider, force = true, now = now)
+        return fetchSeries(provider, now)
             .filter { titleMatches(it.title, it.year, titleKey, query.year) }
             .take(MAX_MATCHES)
     }
@@ -297,9 +334,11 @@ object IptvVodSourceProvider {
     const val NEW_SERIES_LOOKBACK_MS = 14L * 24 * 60 * 60 * 1000
 
     fun invalidate(providerId: String) {
-        filmCache.keys.removeIf { it.startsWith("$providerId|") }
-        seriesCache.keys.removeIf { it.startsWith("$providerId|") }
-        episodeCache.keys.removeIf { it.startsWith("$providerId|") }
+        filmCache.removePrefix(providerId)
+        seriesCache.removePrefix(providerId)
+        episodeCache.removePrefix(providerId)
+        IptvVodDiskCache.delete(filmDiskKey(providerId))
+        IptvVodDiskCache.delete(seriesDiskKey(providerId))
     }
 
     fun clear() {
@@ -308,28 +347,60 @@ object IptvVodSourceProvider {
         episodeCache.clear()
     }
 
-    private suspend fun filmsList(provider: IptvProvider, force: Boolean, now: Long): List<IptvFilm> {
-        val cached = filmCache[provider.id]
-        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+    /** De bewaarde tijd en inhoud van de filmcatalogus: eerst geheugen (drie minuten), dan schijf (zes uur). */
+    private suspend fun filmCatalog(provider: IptvProvider, now: Long): Pair<Long, List<IptvFilm>> {
+        filmCache.get(provider.id, now)?.let { return it.at to it.value }
+        val disk = IptvVodDiskCache.read<IptvFilm>(filmDiskKey(provider.id))
+        if (disk != null && now - disk.savedAt < IptvVodCatalogLookAgain.CACHE_LIFETIME_MS && disk.value.isNotEmpty()) {
+            filmCache.put(provider.id, disk.savedAt, disk.value)
+            scheduleMemoryRelease()
+            return disk.savedAt to disk.value
+        }
+        val value = fetchFilms(provider, now)
+        return now to value
+    }
+
+    private suspend fun fetchFilms(provider: IptvProvider, now: Long): List<IptvFilm> {
         val value = XtreamClient.vodFilms(provider)
-        filmCache[provider.id] = Cached(now, value)
+        if (value.isNotEmpty()) IptvVodDiskCache.write(filmDiskKey(provider.id), value, now)
+        filmCache.put(provider.id, now, value)
+        scheduleMemoryRelease()
         return value
     }
 
-    private suspend fun seriesList(provider: IptvProvider, force: Boolean, now: Long): List<IptvSeries> {
-        val cached = seriesCache[provider.id]
-        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+    private suspend fun filmsList(provider: IptvProvider, force: Boolean, now: Long): List<IptvFilm> =
+        if (force) fetchFilms(provider, now) else filmCatalog(provider, now).second
+
+    private suspend fun seriesCatalog(provider: IptvProvider, now: Long): Pair<Long, List<IptvSeries>> {
+        seriesCache.get(provider.id, now)?.let { return it.at to it.value }
+        val disk = IptvVodDiskCache.read<IptvSeries>(seriesDiskKey(provider.id))
+        if (disk != null && now - disk.savedAt < IptvVodCatalogLookAgain.CACHE_LIFETIME_MS && disk.value.isNotEmpty()) {
+            seriesCache.put(provider.id, disk.savedAt, disk.value)
+            scheduleMemoryRelease()
+            return disk.savedAt to disk.value
+        }
+        val value = fetchSeries(provider, now)
+        return now to value
+    }
+
+    private suspend fun fetchSeries(provider: IptvProvider, now: Long): List<IptvSeries> {
         val value = XtreamClient.seriesList(provider)
-        seriesCache[provider.id] = Cached(now, value)
+        if (value.isNotEmpty()) IptvVodDiskCache.write(seriesDiskKey(provider.id), value, now)
+        seriesCache.put(provider.id, now, value)
+        scheduleMemoryRelease()
         return value
     }
+
+    private suspend fun seriesList(provider: IptvProvider, force: Boolean, now: Long): List<IptvSeries> =
+        if (force) fetchSeries(provider, now) else seriesCatalog(provider, now).second
 
     private suspend fun episodes(provider: IptvProvider, seriesId: String, force: Boolean, now: Long): List<IptvEpisode> {
         val key = "${provider.id}|$seriesId"
-        val cached = episodeCache[key]
-        if (!force && cached != null && now - cached.at < CATALOG_TTL_MS) return cached.value
+        val cached = episodeCache.get(key, now)
+        if (!force && cached != null) return cached.value
         val value = XtreamClient.seriesEpisodes(provider, seriesId)
-        episodeCache[key] = Cached(now, value)
+        episodeCache.put(key, now, value)
+        scheduleMemoryRelease()
         return value
     }
 

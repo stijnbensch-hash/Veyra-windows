@@ -1,5 +1,7 @@
 package com.veyra.windows.data.iptv
 
+import kotlinx.serialization.Serializable
+
 import com.veyra.windows.data.servers.ServerHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,6 +14,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** Een film uit de eigen videotheek van een Xtream-provider (Apple: `IPTVHomeFilm`). */
+@Serializable
 data class IptvFilm(
     val id: String,
     val providerId: String,
@@ -27,6 +30,7 @@ data class IptvFilm(
 )
 
 /** Een serie uit de eigen seriebibliotheek van een Xtream-provider. */
+@Serializable
 data class IptvSeries(
     val id: String,
     val providerId: String,
@@ -41,6 +45,7 @@ data class IptvSeries(
     val categoryId: String? = null,
 )
 
+@Serializable
 data class IptvEpisode(
     val id: String,
     val season: Int,
