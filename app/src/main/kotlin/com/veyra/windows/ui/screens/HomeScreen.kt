@@ -634,8 +634,14 @@ fun HomeScreen(
             val events = PrivacyFilter.visibleEvents(history?.all().orEmpty(), privacy)
             val ratingMap = ratings?.all().orEmpty()
             // "Voor jou" gebruikt acht zaadjes, verdeeld over films en series (Apple: `VeyraForYou.balanced`).
+            // Een verborgen of privé gemarkeerde titel is geen zaadje en dus ook geen reden
+            // ("Omdat je ... keek"; Apple: `VeyraForYou.seedTitle`).
             val seeds = ForYouRule.balanced(
-                NowLogic.seeds(favoriteList, watchList, events, limit = ForYouRule.SEED_POOL),
+                NowLogic.seeds(favoriteList, watchList, events, limit = ForYouRule.SEED_POOL)
+                    .filterNot { seed ->
+                        hiddenTitles?.isHidden(seed.tmdbId, seed.isMovie) == true ||
+                            privacy?.isTitleMarked(seed.title) == true
+                    },
                 limit = HomeLogic.RECOMMENDED_SEEDS,
             )
             val seen = NowLogic.seenIds(favoriteList, watchList, events)
