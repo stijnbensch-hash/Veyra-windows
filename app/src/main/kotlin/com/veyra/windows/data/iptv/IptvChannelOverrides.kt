@@ -18,6 +18,19 @@ object IptvChannelOverrides {
     ): Boolean = channelId !in hiddenChannelIds &&
         (categoryKey == null || categoryKey !in hiddenCategoryKeys)
 
+    /** De verbergsleutel van een categorie: de Xtream-category-id of anders de groepnaam van de playlist. */
+    fun categoryKey(channel: IptvChannel): String? =
+        channel.categoryId?.let { "${channel.providerId}:$it" }
+            ?: channel.group?.let { "${channel.providerId}:$it" }
+
+    /** Of deze zender zichtbaar is voor de kijker volgens de bewaarde voorkeuren (Apple: `IPTVProviderPreferences`). */
+    fun isVisible(channel: IptvChannel, state: IptvPersistedState): Boolean = isVisible(
+        channelId = channel.id,
+        hiddenChannelIds = state.hiddenChannelIds,
+        categoryKey = categoryKey(channel),
+        hiddenCategoryKeys = state.hiddenCategories,
+    )
+
     /**
      * De naam die de kijker ziet: de eigen naam ongewijzigd (Apple laat een eigen naam niet door de
      * landcodestreep van `ChannelNameOverrideStore` halen), anders de standaardnaam van [IptvPlayback].

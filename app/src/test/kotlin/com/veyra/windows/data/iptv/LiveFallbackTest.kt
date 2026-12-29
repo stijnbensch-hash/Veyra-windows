@@ -142,6 +142,75 @@ class LiveFallbackTest {
     }
 
     @Test
+    fun verborgenZenderOfCategorieDoetNietMeeEnEigenNaamEnLogoGaanVoor() {
+        val provider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+        )
+        val other = IptvProvider(id = "p2", kind = IptvSourceType.M3u, name = "Aanbieder B", playlistUrl = "http://b.example/playlist.m3u")
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", "http://primary.example.com:8080/live/user/pass/1.ts", provider)),
+            "p2" to listOf(
+                channel("c2", "NPO 1 HD", "http://b.example/live/verborgen-categorie.ts", other).copy(categoryId = "nieuws"),
+                channel("c3", "NPO 1 HD", "http://b.example/live/verborgen-zender.ts", other).copy(group = "Sport"),
+                channel("c4", "NPO 1 HD", "http://b.example/live/2.ts", other).copy(
+                    categoryId = "algemeen",
+                    logoUrl = "https://b.example/logo.png",
+                ),
+            ),
+        )
+        val persisted = IptvPersistedState(
+            hiddenCategories = listOf("p2:nieuws"),
+            hiddenChannelIds = listOf("c3"),
+            channelNames = mapOf("c4" to "Mijn NPO 1"),
+            channelLogos = mapOf("c4" to "https://eigen.example/logo.png"),
+        )
+        val failed = liveRequest()
+        val next = LiveChannelFallback.resolve(
+            failed = failed,
+            triedUrls = setOf(failed.source.url),
+            providers = listOf(provider, other),
+            cachedChannels = { cached[it] },
+            persisted = persisted,
+        )
+        assertNotNull(next)
+        assertEquals("http://b.example/live/2.ts", next.source.url)
+        assertEquals("Mijn NPO 1", next.source.name)
+        assertEquals("Mijn NPO 1", next.source.releaseName)
+        assertEquals("https://eigen.example/logo.png", next.posterUrl)
+    }
+
+    @Test
+    fun alleenEenVerborgenZenderOverBetekentGeenFallback() {
+        val provider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+        )
+        val other = IptvProvider(id = "p2", kind = IptvSourceType.M3u, name = "Aanbieder B", playlistUrl = "http://b.example/playlist.m3u")
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", "http://primary.example.com:8080/live/user/pass/1.ts", provider)),
+            "p2" to listOf(channel("c2", "NPO 1 HD", "http://b.example/live/2.ts", other)),
+        )
+        val failed = liveRequest()
+        val next = LiveChannelFallback.resolve(
+            failed = failed,
+            triedUrls = setOf(failed.source.url),
+            providers = listOf(provider, other),
+            cachedChannels = { cached[it] },
+            persisted = IptvPersistedState(hiddenChannelIds = listOf("c2")),
+        )
+        assertNull(next)
+    }
+
+    @Test
     fun zenderDieBijTweeAanbiedersStukIsSpringtNietHeenEnWeer() {
         val start = 1_000L
         var now = start

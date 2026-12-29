@@ -928,6 +928,7 @@ fun VeyraRoot(
                             providers = providers,
                             cachedChannels = { providerId -> iptvRepository.cachedChannels(providerId) },
                             privacy = privacyGate,
+                            persisted = iptvStore.state,
                         )?.also { next -> playing = next }
                     },
                     onFinishedWatching = { completed ->

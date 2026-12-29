@@ -127,9 +127,7 @@ private fun dayStartMs(now: Long): Long =
 private fun channelTitle(channel: IptvChannel): String = channel.name
 
 /** De verbergsleutel van een categorie: de Xtream-category-id of anders de groepnaam van de playlists. */
-private fun categoryKey(channel: IptvChannel): String? =
-    channel.categoryId?.let { "${channel.providerId}:$it" }
-        ?: channel.group?.let { "${channel.providerId}:$it" }
+private fun categoryKey(channel: IptvChannel): String? = IptvChannelOverrides.categoryKey(channel)
 
 /**
  * Live tv: zenders en tv-gids van eigen M3U- en Xtream-providers (Apple: `VeyraEPGStore` +

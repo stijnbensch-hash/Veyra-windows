@@ -19,6 +19,7 @@ object LiveChannelFallback {
         providers: List<IptvProvider>,
         cachedChannels: (String) -> List<IptvChannel>?,
         privacy: PrivacyGate? = null,
+        persisted: IptvPersistedState = IptvPersistedState(),
         trail: LiveFallbackTrail = LiveFallbackTrail.shared,
     ): PlaybackRequest? {
         if (!failed.isLive) return null
@@ -30,8 +31,14 @@ object LiveChannelFallback {
         // laatste twee minuten faalde wordt overgeslagen (Apple: `VeyraLiveFallbackTrail`, 27 december 2026).
         val recentFailures = trail.note(source.url)
         val currentChannelId = source.id.removePrefix("live-").takeIf { source.id.startsWith("live-") }
+        // Verborgen zenders en zenders uit een verborgen categorie doen niet mee, net als op Apple
+        // (`IPTVProviderPreferences.isLiveChannelVisible` / `isLiveCategoryVisible`). De naam van de
+        // oorspronkelijke zender blijft voor de herkenning, maar de kijker ziet zijn eigen naam en logo.
         val cached = providers.mapNotNull { provider ->
-            cachedChannels(provider.id)?.let { provider to PrivacyFilter.visibleChannels(it, privacy) }
+            cachedChannels(provider.id)?.let { channels ->
+                provider to PrivacyFilter.visibleChannels(channels, privacy)
+                    .filter { IptvChannelOverrides.isVisible(it, persisted) }
+            }
         }
         val current = currentChannelId?.let { id ->
             cached.asSequence().flatMap { it.second.asSequence() }.firstOrNull { it.id == id }
@@ -88,20 +95,22 @@ object LiveChannelFallback {
         }
         val (channel, provider) = best ?: return null
         val providerName = channel.providerName.ifBlank { provider.displayName }
+        val displayName = IptvChannelOverrides.effectiveName(channel, persisted.channelNames)
         val candidateSource = source.copy(
             id = "live-${channel.id}",
             serverId = "iptv-${channel.providerId}",
             serverName = providerName,
-            name = IptvPlayback.channelName(channel.name),
+            name = displayName,
             url = channel.streamUrl,
-            releaseName = source.releaseName ?: IptvPlayback.channelName(channel.name),
+            releaseName = source.releaseName ?: displayName,
             group = "IPTV",
         )
         return failed.copy(
             source = candidateSource,
             subtitle = failed.subtitle?.let { it.replace(channelName, candidateSource.name) },
             contentId = "live:${channel.id}",
-            posterUrl = failed.posterUrl ?: channel.logoUrl,
+            posterUrl = failed.posterUrl
+                ?: IptvChannelOverrides.effectiveLogoUrl(channel, persisted.channelLogos),
         )
     }
 }
