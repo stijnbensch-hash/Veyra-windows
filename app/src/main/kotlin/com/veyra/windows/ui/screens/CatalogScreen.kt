@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -98,6 +99,7 @@ import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.veyraHeroBackdropBlend
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
@@ -674,6 +676,9 @@ private fun CatalogHero(
 /** Apple's `VeyraCatalogHeroLayout.height` (340) plus de 44 punten `contentDrop`. */
 private val CATALOG_HERO_HEIGHT = 384.dp
 
+/** Hoe ver het hero-beeld onder zijn vak doorloopt en in de pagina vervaagt. */
+private val CATALOG_HERO_BLEED = 120.dp
+
 private fun safeIndexOf(index: Int, size: Int): Int =
     if (size <= 0) 0 else ((index % size) + size) % size
 
@@ -701,36 +706,34 @@ private fun HeroBackdrop(
     onOpen: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        RemoteImage(
-            url = rememberBackdropUrl(item),
-            contentDescription = item.title,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
-        // Apple's `veyraHeroBackdropBlend`: het beeld dooft onderaan weg in de pagina; een zachte
-        // scrim vanaf links houdt de tekst erop leesbaar.
+        // Apple's `VeyraHeroArtworkBackground` + `veyraHeroBackdropBlend`: het artwork loopt onder
+        // de hero door en dooft daar weg in de pagina. De scrim vanaf links ligt in hetzelfde vak,
+        // zodat de blend ook de scrim meeneemt en er onderaan geen harde rand achterblijft.
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Black.copy(alpha = 0.45f),
-                        Color.Black.copy(alpha = 0.18f),
-                        Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .requiredHeight(CATALOG_HERO_HEIGHT + CATALOG_HERO_BLEED)
+                .align(Alignment.TopCenter)
+                .veyraHeroBackdropBlend(),
+        ) {
+            RemoteImage(
+                url = rememberBackdropUrl(item),
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.45f),
+                            Color.Black.copy(alpha = 0.18f),
+                            Color.Transparent,
+                        ),
                     ),
                 ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.0f to Color.Transparent,
-                    0.35f to Color.Transparent,
-                    0.65f to Color.Black.copy(alpha = 0.35f),
-                    0.86f to VeyraColors.background.copy(alpha = 0.6f),
-                    1.0f to VeyraColors.background,
-                ),
-            ),
-        )
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
