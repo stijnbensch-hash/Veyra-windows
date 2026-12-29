@@ -1064,7 +1064,7 @@ fun VeyraRoot(
                                     collections = collectionsStore,
                                     queue = nowQueueStore,
                                     hiddenTitles = hiddenTitlesStore,
-                                    watchMemory = watchMemoryStore,
+                                    watchMemory = if (settings.useWatchMemory) watchMemoryStore else null,
                                     version = personalVersion,
                                     privacy = privacyGate,
                                     streamingStore = streamingStore,

@@ -157,6 +157,8 @@ data class AppSettings(
     val showNowNewOnChannels: Boolean = true,
     /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
     val showNowQueue: Boolean = true,
+    /** "Kijkgeheugen gebruiken" (Apple: `VeyraNowSettings.memoryOn`, standaard aan): uit laat Home het kijkgeheugen negeren; de bewaarde titels blijven staan. */
+    val useWatchMemory: Boolean = true,
     /**
      * "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): de IPTV-seriecategorieën
      * waarvan je nieuwe toegevoegde series op Home wilt zien, als `providerId:categoryId`.

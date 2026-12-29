@@ -990,6 +990,12 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Spacer(Modifier.height(6.dp))
+                            VeyraChip(
+                                text = "Kijkgeheugen gebruiken",
+                                selected = settings.useWatchMemory,
+                                onClick = { onSave(settings.copy(useWatchMemory = !settings.useWatchMemory)) },
+                            )
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = if (memoryEntries.isEmpty()) {
                                     "Nog niets onthouden."
