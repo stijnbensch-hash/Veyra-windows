@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,8 +65,20 @@ fun HomeDiscoveryFlow(
     if (items.isEmpty()) return
     var selectedKey by remember(items) { mutableStateOf<String?>(null) }
     val bigKey = selectedKey?.takeIf { key -> items.any { it.key == key } } ?: items.first().key
+    val listState = rememberLazyListState()
+    // Apple: bij een nieuwe grote kaart schuift de rij hem naar de linkerkant (0,35 s ease-out),
+    // zodat de gekozen kaart altijd vanaf zijn begin te zien is. De eerste kaart hoeft niet te schuiven.
+    var previousBigKey by remember(items) { mutableStateOf(bigKey) }
+    LaunchedEffect(bigKey) {
+        if (bigKey != previousBigKey) {
+            val index = items.indexOfFirst { it.key == bigKey }
+            if (index > 0) listState.animateScrollToItem(index)
+            previousBigKey = bigKey
+        }
+    }
     LazyRow(
         modifier = modifier,
+        state = listState,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
