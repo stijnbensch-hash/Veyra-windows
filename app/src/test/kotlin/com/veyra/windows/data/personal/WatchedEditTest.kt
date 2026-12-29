@@ -4,6 +4,8 @@ import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesSeason
 import com.veyra.windows.data.playback.WatchProgressStore
+import com.veyra.windows.data.trakt.WatchedEpisode
+import com.veyra.windows.data.trakt.WatchedShowDetails
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.test.Test
@@ -107,6 +109,30 @@ class WatchedEditTest {
         val restRemoved = history.removeContentAndEpisodes("tmdb:tv:1399")
         assertEquals(listOf("tmdb:tv:1399:2:1"), restRemoved)
         assertTrue(history.all().none { it.contentId.startsWith("tmdb:tv:1399") })
+    }
+
+    @Test
+    fun traktOnlyEpisodesGiveKronixRemovalsForSeasonAndSeries() {
+        val details = WatchedShowDetails(
+            counts = mapOf(1399L to 4),
+            episodes = setOf(
+                WatchedEpisode(1399L, 0, 1),
+                WatchedEpisode(1399L, 1, 1),
+                WatchedEpisode(1399L, 1, 2),
+                WatchedEpisode(1399L, 2, 1),
+                WatchedEpisode(50L, 1, 1),
+            ),
+            totals = mapOf(1399L to 10),
+        )
+        assertEquals(
+            setOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2", "tmdb:tv:1399:2:1"),
+            WatchedEdit.traktWatchedEpisodeIds(1399L, null, details).toSet(),
+        )
+        assertEquals(
+            setOf("tmdb:tv:1399:1:1", "tmdb:tv:1399:1:2"),
+            WatchedEdit.traktWatchedEpisodeIds(1399L, 1, details).toSet(),
+        )
+        assertTrue(WatchedEdit.traktWatchedEpisodeIds(1399L, null, null).isEmpty())
     }
 
     @Test

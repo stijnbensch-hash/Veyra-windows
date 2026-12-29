@@ -8,6 +8,7 @@ import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.trakt.TraktTitle
+import com.veyra.windows.data.trakt.WatchedShowDetails
 
 /**
  * "Markeer als bekeken" / "Markeer als niet bekeken" en "Voortgang resetten" buiten de titelpagina
@@ -18,6 +19,20 @@ import com.veyra.windows.data.trakt.TraktTitle
  */
 object WatchedEdit {
     fun contentId(item: CatalogItem): String? = TitleKey.contentId(TitleKey.of(item))
+
+    /**
+     * Afleveringen die Trakt als bekeken kent voor deze serie (en optioneel dit seizoen), als
+     * content-id's. Apple's `KronixWatchWriter` haalt ze uit `TraktStore.watchedPositions`, zodat
+     * "niet bekeken" ook op Kronix een wissing krijgt voor afleveringen die alleen daar bekend zijn.
+     * Specials (seizoen 0) tellen niet mee, net als bij "bekeken" markeren.
+     */
+    fun traktWatchedEpisodeIds(seriesId: Long, season: Int?, details: WatchedShowDetails?): List<String> {
+        if (seriesId <= 0 || details == null) return emptyList()
+        return details.episodes
+            .filter { it.show == seriesId && it.season > 0 && (season == null || it.season == season) }
+            .map { "tmdb:tv:$seriesId:${it.season}:${it.number}" }
+            .distinct()
+    }
 
     /** Dezelfde stand als `WatchedToggleButton` op de titelpagina: geschiedenis of eigen voortgang. */
     fun isWatched(item: CatalogItem, history: WatchHistoryStore, progressStore: WatchProgressStore?): Boolean {
@@ -165,11 +180,12 @@ object WatchedEdit {
                     // Eerst ophalen wat als bekeken bekend stond: daarna is het uit voortgang en
                     // geschiedenis weg, maar Kronix moet de wissingen nog krijgen.
                     val known = progressStore?.finishedEpisodeIds(seriesId).orEmpty()
+                    val traktKnown = traktWatchedEpisodeIds(seriesId, null, trakt?.library?.watchedDetails)
                     progressStore?.forgetSeriesEpisodes(seriesId)
                     val removed = seriesContentId?.let { history.removeContentAndEpisodes(it) }.orEmpty()
                     val prefix = "tmdb:tv:$seriesId:"
                     if (kronix?.linked == true) {
-                        kronix.onUnwatched((removed + known).filter { it.startsWith(prefix) }.distinct())
+                        kronix.onUnwatched((removed + known + traktKnown).filter { it.startsWith(prefix) }.distinct())
                     }
                 }
             }
@@ -251,11 +267,12 @@ object WatchedEdit {
             if (kronix?.linked == true) kronix.onWatchStopped()
         } else {
             val known = progressStore?.finishedEpisodeIds(seriesId, season).orEmpty()
+            val traktKnown = traktWatchedEpisodeIds(seriesId, season, trakt?.library?.watchedDetails)
             progressStore?.forgetSeasonEpisodes(seriesId, season)
             val removed = history.removeSeasonEpisodes(seriesContentId, season)
             val prefix = "$seriesContentId:$season:"
             if (kronix?.linked == true) {
-                kronix.onUnwatched((removed + known).filter { it.startsWith(prefix) }.distinct())
+                kronix.onUnwatched((removed + known + traktKnown).filter { it.startsWith(prefix) }.distinct())
             }
         }
         if (trakt?.linked == true && trakt.configured) {
