@@ -3580,7 +3580,7 @@ private fun SocialPosterCard(
 
 /** Het volledige raster achter de "Alles"-knop van Verder kijken (Apple: `VeyraContinueWatchingGridView`). */
 @Composable
-private fun ContinueWatchingGridPage(
+internal fun ContinueWatchingGridPage(
     items: List<WatchProgressEntry>,
     kronixSeasonMarks: Map<String, String> = emptyMap(),
     onPlay: (WatchProgressEntry) -> Unit,

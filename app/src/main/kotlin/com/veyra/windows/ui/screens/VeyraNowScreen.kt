@@ -1,6 +1,8 @@
 package com.veyra.windows.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -265,6 +269,19 @@ fun VeyraNowScreen(
             delay(30_000)
         }
     }
+    // "Alles" naast de kop van "Verder kijken" (Apple: `onAll: { showAllContinue = true }`): het
+    // volledige raster (`VeyraContinueWatchingGridView`) vervangt de Now-pagina tot Terug.
+    var showAllContinue by remember { mutableStateOf(false) }
+    LaunchedEffect(continueRow.isEmpty()) { if (continueRow.isEmpty()) showAllContinue = false }
+    if (showAllContinue) {
+        ContinueWatchingGridPage(
+            items = continueRow,
+            kronixSeasonMarks = kronixSeasonMarks,
+            onPlay = onContinueWatching,
+            onBack = { showAllContinue = false },
+        )
+        return
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(12.dp))
         Row(
@@ -297,6 +314,7 @@ fun VeyraNowScreen(
                 watchedStatus = if (privacyLocked == true) null else watchedStatusKeys,
                 kronixSeasonMarks = kronixSeasonMarks,
                 onContinueWatching = onContinueWatching,
+                onOpenAllContinue = { showAllContinue = true },
                 onHideContinue = { entry ->
                     val key = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
                     if (key != null) {
@@ -354,6 +372,7 @@ private fun NowContent(
     watchedStatus: WatchedStatusKeys?,
     kronixSeasonMarks: Map<String, String>,
     onContinueWatching: (WatchProgressEntry) -> Unit,
+    onOpenAllContinue: () -> Unit,
     onHideContinue: (WatchProgressEntry) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
@@ -386,7 +405,13 @@ private fun NowContent(
         if (continueRow.isNotEmpty()) {
             item(key = "continue") {
                 Column {
-                    NowGroupHeader(title = "VERDER KIJKEN", count = continueRow.size)
+                    // Apple's `header(... all:)`: de ronde "Alles"-knop opent het raster.
+                    NowGroupHeader(
+                        title = "VERDER KIJKEN",
+                        count = continueRow.size,
+                        actionLabel = "Alles",
+                        onAction = onOpenAllContinue,
+                    )
                     Spacer(Modifier.height(12.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                         itemsIndexed(
@@ -497,7 +522,12 @@ private fun NowContent(
  * (12 punts vet, cyaan 16% ondergrond) en daarna een dunne lijn (`VeyraFrame.resting`).
  */
 @Composable
-private fun NowGroupHeader(title: String, count: Int) {
+private fun NowGroupHeader(
+    title: String,
+    count: Int,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -522,6 +552,34 @@ private fun NowGroupHeader(title: String, count: Int) {
                 .background(VeyraColors.cyan.copy(alpha = 0.16f))
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )
+        // Apple's `headerButton` (`HeaderCapsule`): "Alles" met het rasterpictogram in een cyaan
+        // capsule (16% ondergrond, 1 punt rand in cyaan 50%), 15 punts semivetzwart.
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(VeyraColors.cyan.copy(alpha = 0.16f))
+                    .border(1.dp, VeyraColors.cyan.copy(alpha = 0.5f), CircleShape)
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.GridView,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = actionLabel,
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .weight(1f)
