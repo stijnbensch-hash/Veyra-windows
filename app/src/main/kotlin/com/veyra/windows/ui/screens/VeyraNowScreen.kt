@@ -718,8 +718,9 @@ private fun NowContent(
             }
         }
         // Apple's Now-pagina toont de aanbevelingen als één groep "VOOR JOU" met kaarten van 230 breed:
-        // boven het beeld het label "OP JE SMAAK", onder het beeld de tekstbalk met titel, soort
-        // (Film/Serie) en in cyaan de redenregel "Omdat je X keek" (Apple: `cardCaption` + `cardBar`).
+        // boven het beeld geen label (Apple's `hidesTag` voor `home-foryou-`), onder het beeld de
+        // tekstbalk met titel, soort (Film/Serie) en in cyaan de redenregel "Omdat je X keek"
+        // (Apple: `cardBar`).
         // "Niet interessant" en "Vandaag niet" houden een weggetikte titel uit de groep
         // (Apple: `VeyraNowSettings.dismissedIDs` / `snoozedUntil`), net als op Home.
         val picks = NowDismissals.visible(
@@ -783,7 +784,8 @@ private fun NowContent(
                                     artUrl = item.backdropUrl(780),
                                     title = item.title,
                                     subtitle = if (item.kind == com.veyra.windows.data.MediaKind.Movie) "Film" else "Serie",
-                                    captionTag = "OP JE SMAAK",
+                                    // Apple verbergt de kaarttag voor `home-foryou-`
+                                    // (`hidesTag`): geen "OP JE SMAAK" boven de kaart.
                                     reason = reason,
                                     watched = item.watchedState(watchedKeys),
                                     onClick = { onOpenItem(item) },
