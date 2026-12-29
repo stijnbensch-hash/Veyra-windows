@@ -300,6 +300,8 @@ fun VeyraRoot(
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val streamingStore = remember { StreamingStore(dataDir.resolve("streaming.json")) }
     val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
+    // Kijkprofielen (Apple: `VeyraWatchProfiles`), lokaal in `profiles.json`.
+    val profilesStore = remember { com.veyra.windows.data.personal.WatchProfilesStore(dataDir.resolve("profiles.json")) }
     // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
     // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
@@ -1824,6 +1826,7 @@ fun VeyraRoot(
                                     exposureStore = exposureStore,
                                     railLedger = railLedger,
                                     coWatchStore = coWatchStore,
+                                    profilesStore = profilesStore,
                                     measurementStore = technicalMeasurementStore,
                                     trackMemory = trackMemoryStore,
                                     settingsPath = settingsStore.path.toString(),

@@ -192,6 +192,8 @@ fun SettingsScreen(
     exposureStore: com.veyra.windows.data.personal.ExposureStore? = null,
     railLedger: com.veyra.windows.data.home.RailLedger? = null,
     coWatchStore: com.veyra.windows.data.home.CoWatchStore? = null,
+    /** Kijkprofielen (Apple: `VeyraWatchProfiles`), W1542. */
+    profilesStore: com.veyra.windows.data.personal.WatchProfilesStore? = null,
     /** Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`). */
     measurementStore: com.veyra.windows.data.diagnostics.TechnicalMeasurementStore? = null,
     /** Onthouden audiotaal, ondertitel en gewoonte, voor "Wat Veyra onthoudt". */
@@ -2152,6 +2154,7 @@ fun SettingsScreen(
                             exposure = exposureStore,
                             railLedger = railLedger,
                             coWatch = coWatchStore,
+                            profiles = profilesStore,
                             trackMemory = trackMemory,
                             chosenGenres = settings.tasteGenres,
                             onChosenGenresChange = { onSave(settings.copy(tasteGenres = it)) },

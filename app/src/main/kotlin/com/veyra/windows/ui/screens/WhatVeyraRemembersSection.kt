@@ -28,6 +28,9 @@ import com.veyra.windows.data.home.CoWatchStore
 import com.veyra.windows.data.home.RailLedger
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.ExposureStore
+import com.veyra.windows.data.personal.ProfileKind
+import com.veyra.windows.data.personal.WatchProfilesState
+import com.veyra.windows.data.personal.WatchProfilesStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
@@ -43,6 +46,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import kotlin.math.roundToInt
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraTextField
 
 /**
  * Instellingen > Data > "Wat Veyra onthoudt" (Apple: `VeyraWhatVeyraRemembersView`): één plek waar
@@ -67,6 +71,8 @@ fun WhatVeyraRemembersSection(
     railLedger: RailLedger? = null,
     /** Bewaarde kijkpatronen (Apple: `VeyraCoWatchStore`). */
     coWatch: CoWatchStore? = null,
+    /** Kijkprofielen en kinderprofielen (Apple: `VeyraWatchProfiles`). */
+    profiles: WatchProfilesStore? = null,
     /** Onthouden audiotaal, ondertitel en ondertitelgewoonte (Apple: `VeyraWatchHistory.audio`/`subtitles` + `VeyraSubtitleMind`). */
     trackMemory: TrackMemoryStore? = null,
     chosenGenres: List<String>,
@@ -98,6 +104,11 @@ fun WhatVeyraRemembersSection(
     var trackRevision by remember { mutableStateOf(0) }
     var sourceRevision by remember { mutableStateOf(0) }
     var orderingRevision by remember { mutableStateOf(0) }
+    var profileRevision by remember { mutableStateOf(0) }
+    var newProfileName by remember { mutableStateOf("") }
+    val profileState = remember(personalVersion, profileRevision, profiles) {
+        profiles?.snapshot() ?: WatchProfilesState()
+    }
     val audioCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.audioCount() ?: 0 }
     val subtitleCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.subtitleCount() ?: 0 }
     val habitLines = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.habitLines().orEmpty() }
@@ -126,6 +137,145 @@ fun WhatVeyraRemembersSection(
             style = MaterialTheme.typography.body2,
             color = VeyraColors.secondary,
         )
+
+        if (profiles != null) {
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Kijkprofiel",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VeyraButton(
+                    text = "Standaard",
+                    prominent = profileState.resolvedActive.isEmpty(),
+                    onClick = {
+                        profiles.setActive("")
+                        profileRevision += 1
+                        message = "Je kijkt nu als Standaard."
+                        onPersonalChange()
+                    },
+                )
+                profileState.names.forEach { name ->
+                    VeyraButton(
+                        text = name,
+                        prominent = profileState.resolvedActive == name,
+                        onClick = {
+                            profiles.setActive(name)
+                            profileRevision += 1
+                            message = "Je kijkt nu als $name."
+                            onPersonalChange()
+                        },
+                    )
+                }
+            }
+            if (profileState.names.size < WatchProfilesStore.MAX_PROFILES) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VeyraTextField(
+                        value = newProfileName,
+                        onValueChange = { newProfileName = it },
+                        placeholder = "Nieuw profiel",
+                        modifier = Modifier.weight(1f),
+                        onSubmit = {
+                            if (profiles.add(newProfileName)) {
+                                newProfileName = ""
+                                profileRevision += 1
+                                onPersonalChange()
+                            }
+                        },
+                    )
+                    VeyraButton(
+                        text = "Profiel toevoegen",
+                        enabled = newProfileName.isNotBlank(),
+                        onClick = {
+                            if (profiles.add(newProfileName)) {
+                                newProfileName = ""
+                                profileRevision += 1
+                                onPersonalChange()
+                            }
+                        },
+                    )
+                }
+            }
+            profileState.names.forEach { name ->
+                Spacer(Modifier.height(6.dp))
+                VeyraButton(
+                    text = "Verwijder profiel $name",
+                    prominent = false,
+                    onClick = {
+                        profiles.remove(name)
+                        profileRevision += 1
+                        message = "Profiel $name is verwijderd."
+                        onPersonalChange()
+                    },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Voor een gedeelde pc: elk profiel leert zijn eigen smaak en reacties. Alleen op dit apparaat; Trakt en Kronix horen bij Standaard.",
+                color = VeyraColors.faint,
+                fontSize = 11.sp,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "Kinderprofiel",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            (listOf("") + profileState.names).forEach { name ->
+                val label = name.ifEmpty { "Standaard" }
+                val isKids = profileState.kindFor(name) == ProfileKind.KIDS
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VeyraButton(
+                        text = "Kinderprofiel · $label${if (isKids) " · aan" else ""}",
+                        prominent = isKids,
+                        onClick = {
+                            profiles.setKind(if (isKids) ProfileKind.STANDARD else ProfileKind.KIDS, name)
+                            if (!isKids && profileState.ageLimitFor(name) == null) profiles.setAgeLimit(12, name)
+                            profileRevision += 1
+                            onPersonalChange()
+                        },
+                    )
+                    if (isKids) {
+                        listOf(6, 9, 12, 14, 16, 18).forEach { years ->
+                            VeyraButton(
+                                text = "$years jaar",
+                                prominent = (profileState.ageLimitFor(name) ?: 12) == years,
+                                onClick = {
+                                    profiles.setAgeLimit(years, name)
+                                    profileRevision += 1
+                                    onPersonalChange()
+                                },
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+            Text(
+                text = "Een kinderprofiel speelt geen live tv of terugkijken en houdt titels boven de gekozen leeftijdsgrens tegen. De grens komt uit de leeftijdsclassificatie van TMDB.",
+                color = VeyraColors.faint,
+                fontSize = 11.sp,
+            )
+        }
 
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
