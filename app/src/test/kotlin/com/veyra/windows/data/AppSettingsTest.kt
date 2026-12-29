@@ -15,6 +15,12 @@ class AppSettingsTest {
         assertEquals("https://image.tmdb.org/t/p/w500/abc.jpg", TmdbImages.url("/abc.jpg", 500))
         assertNull(TmdbImages.url("", 500))
         assertNull(TmdbImages.url(null, 500))
+        // Hero en grote detailachtergrond: kleine TMDB-maten worden HD, een eigen adres blijft.
+        assertEquals("https://image.tmdb.org/t/p/w1280/abc.jpg", TmdbImages.hd("https://image.tmdb.org/t/p/w500/abc.jpg"))
+        assertEquals("https://image.tmdb.org/t/p/w1280/abc.jpg", TmdbImages.hd("https://image.tmdb.org/t/p/w780/abc.jpg"))
+        assertEquals("https://image.tmdb.org/t/p/original/abc.jpg", TmdbImages.hd("https://image.tmdb.org/t/p/original/abc.jpg"))
+        assertEquals("https://example.com/w500/abc.jpg", TmdbImages.hd("https://example.com/w500/abc.jpg"))
+        assertNull(TmdbImages.hd(null))
     }
 
     @Test

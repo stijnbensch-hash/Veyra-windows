@@ -3,6 +3,7 @@ package com.veyra.windows.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.veyra.windows.data.CatalogItem
+import com.veyra.windows.data.TmdbImages
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 
 /**
@@ -25,5 +26,5 @@ fun rememberBackdropUrl(item: CatalogItem, width: Int = 1280): String? {
     LaunchedEffect(item.kind, item.id) {
         if (item.id > 0) TextlessArtworkStore.loadBackdrop(item.kind, item.id)
     }
-    return item.backdropUrl(width)
+    return TmdbImages.hd(item.backdropUrl(width))
 }

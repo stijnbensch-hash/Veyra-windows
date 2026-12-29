@@ -83,6 +83,21 @@ object TmdbImages {
     /** Of dit een beeld van TMDB is (dat de tekstloze keuze nog mag vervangen); Kronix-beeld niet. */
     fun isTmdbUrl(url: String?): Boolean =
         url?.trim()?.startsWith("https://image.tmdb.org/") == true
+
+    /**
+     * Beelden van een hero of grote detailachtergrond zijn minstens HD (1280 breed), zoals Apple's
+     * `VeyraHDImage.url` (W1476): een kleinere TMDB-maat w300/w342/w500/w780 wordt opgehoogd.
+     * Een eigen adres buiten TMDB blijft ongemoeid.
+     */
+    fun hd(url: String?): String? {
+        val value = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!value.startsWith("https://image.tmdb.org/", ignoreCase = true)) return value
+        var text = value
+        for (size in listOf("/t/p/w300/", "/t/p/w342/", "/t/p/w500/", "/t/p/w780/")) {
+            text = text.replace(size, "/t/p/w1280/")
+        }
+        return text
+    }
 }
 
 class CatalogFailure(message: String) : Exception(message)

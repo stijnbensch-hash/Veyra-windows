@@ -3248,7 +3248,7 @@ private fun HeroSlide(
             // in de pagina (heroOverflowMask + sideMask + heroTextScrim), zodat de rijen eronder op
             // het artwork staan in plaats van op een lege plaat.
             VeyraHomeHeroBackdrop(
-                url = item.backdropUrl(),
+                url = TmdbImages.hd(item.backdropUrl()),
                 contentDescription = item.title,
                 heroHeight = heroHeight,
                 shadeOpacity = shadeOpacity,
@@ -3257,7 +3257,7 @@ private fun HeroSlide(
         } else {
             // Kaartvorm: het beeld blijft binnen de kaart en dooft daarin weg.
             RemoteImage(
-                url = item.backdropUrl(),
+                url = TmdbImages.hd(item.backdropUrl()),
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
