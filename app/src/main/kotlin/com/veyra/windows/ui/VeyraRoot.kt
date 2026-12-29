@@ -922,11 +922,14 @@ fun VeyraRoot(
                             iptvStore.state.providers.filter { it.enabled },
                             privacyGate,
                         )
-                        LiveChannelFallback.resolve(
+                        LiveChannelFallback.resolveWithMissing(
                             failed = failed,
                             triedUrls = tried,
                             providers = providers,
                             cachedChannels = { providerId -> iptvRepository.cachedChannels(providerId) },
+                            loadChannels = { provider ->
+                                runCatching { iptvRepository.channels(provider) }.getOrNull()
+                            },
                             privacy = privacyGate,
                             persisted = iptvStore.state,
                         )?.also { next -> playing = next }

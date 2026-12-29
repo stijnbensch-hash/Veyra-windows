@@ -5,12 +5,16 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ServerAddress
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Port van Apple's `LiveChannelFallbackResolver`: als een live-zender niet start, zoeken we dezelfde
  * zender bij een van je andere ingestelde aanbieders (eerst het reserveadres van dezelfde aanbieder).
- * Alleen de bewaarde zenderlijsten in het geheugen worden gebruikt; er gaat geen netwerkverzoek af
- * tijdens het zoeken, zodat een trage aanbieder de speler niet laat wachten.
+ * De bewaarde zenderlijsten in het geheugen gaan voor; [resolveWithMissing] haalt pas als die niets
+ * opleveren de ontbrekende lijsten tegelijk op, met een korte bovengrens.
  */
 object LiveChannelFallback {
     fun resolve(
@@ -120,6 +124,54 @@ object LiveChannelFallback {
                 ?: IptvChannelOverrides.effectiveLogoUrl(channel, persisted.channelLogos),
         )
     }
+
+    /**
+     * Zoekt dezelfde zender als [resolve], en haalt daarvoor eerst de zenderlijst op van aanbieders
+     * waarvan deze sessie er nog geen in het geheugen heeft (Apple: 623d0ae4, 27 december 2026:
+     * antwoordt een aanbieder niet, dan speelt dezelfde zender binnen een paar seconden bij een
+     * andere aanbieder). De bestaande bewaarde lijsten gaan altijd voor; pas als die niets opleveren
+     * worden de ontbrekende lijsten tegelijk opgehaald, hooguit [LOAD_TIMEOUT_MS].
+     */
+    suspend fun resolveWithMissing(
+        failed: PlaybackRequest,
+        triedUrls: Set<String>,
+        providers: List<IptvProvider>,
+        cachedChannels: (String) -> List<IptvChannel>?,
+        loadChannels: suspend (IptvProvider) -> List<IptvChannel>?,
+        privacy: PrivacyGate? = null,
+        persisted: IptvPersistedState = IptvPersistedState(),
+        trail: LiveFallbackTrail = LiveFallbackTrail.shared,
+        circuit: IptvHostCircuit = IptvHostCircuit.shared,
+    ): PlaybackRequest? {
+        resolve(
+            failed, triedUrls, providers, cachedChannels,
+            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit,
+        )?.let { return it }
+        if (!failed.isLive) return null
+        val failedProviderId = failed.source.serverId.takeIf { it.startsWith("iptv-") }?.removePrefix("iptv-")
+        val missing = providers.filter { provider ->
+            provider.enabled && provider.id != failedProviderId && cachedChannels(provider.id) == null
+        }
+        if (missing.isEmpty()) return null
+        val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
+            coroutineScope {
+                missing.map { provider ->
+                    async {
+                        provider.id to runCatching { loadChannels(provider) }.getOrNull()
+                    }
+                }.awaitAll()
+            }
+        }?.mapNotNull { (id, channels) -> channels?.let { id to it } }?.toMap().orEmpty()
+        if (loaded.isEmpty()) return null
+        return resolve(
+            failed, triedUrls, providers,
+            cachedChannels = { providerId -> cachedChannels(providerId) ?: loaded[providerId] },
+            privacy = privacy, persisted = persisted, trail = trail, circuit = circuit,
+        )
+    }
+
+    /** Hoe lang het ophalen van ontbrekende zenderlijsten bij een laadfout hoogstens mag duren. */
+    const val LOAD_TIMEOUT_MS: Long = 8_000L
 
     /** 0 = antwoordde deze sessie al, 1 = nog onbekend, 2 = zweeg onlangs (Apple: `IPTVHostCircuit.Standing`). */
     private fun providerStanding(provider: IptvProvider, circuit: IptvHostCircuit): Int {

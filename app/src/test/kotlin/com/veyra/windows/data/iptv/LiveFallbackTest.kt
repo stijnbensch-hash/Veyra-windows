@@ -2,6 +2,7 @@ package com.veyra.windows.data.iptv
 
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.servers.PlayableSource
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -340,6 +341,46 @@ class LiveFallbackTest {
                 triedUrls = setOf(failed.source.url),
                 providers = listOf(provider),
                 cachedChannels = { cached[it] },
+            ),
+        )
+    }
+
+    @Test
+    fun aanbiederZonderBewaardeLijstWordtBijEenLaadfoutAlsNogOpgehaald() = runBlocking {
+        val provider = IptvProvider(
+            id = "p1",
+            kind = IptvSourceType.Xtream,
+            name = "Aanbieder A",
+            serverUrl = "http://primary.example.com:8080",
+            username = "user",
+            password = "pass",
+        )
+        val other = IptvProvider(id = "p2", kind = IptvSourceType.M3u, name = "Aanbieder B", playlistUrl = "http://b.example/playlist.m3u")
+        val cached = mapOf(
+            "p1" to listOf(channel("c1", "NL | NPO 1 FHD", "http://primary.example.com:8080/live/user/pass/1.ts", provider)),
+        )
+        val failed = liveRequest()
+        val asked = ArrayList<String>()
+        val next = LiveChannelFallback.resolveWithMissing(
+            failed = failed,
+            triedUrls = setOf(failed.source.url),
+            providers = listOf(provider, other),
+            cachedChannels = { cached[it] },
+            loadChannels = { asked += it.id; listOf(channel("c2", "NPO 1 HD", "http://b.example/live/2.ts", it)) },
+        )
+        assertNotNull(next)
+        assertEquals(listOf("p2"), asked)
+        assertEquals("http://b.example/live/2.ts", next.source.url)
+        assertEquals("iptv-p2", next.source.serverId)
+
+        // Lukt het ophalen niet, dan blijft het bij geen herstel.
+        assertNull(
+            LiveChannelFallback.resolveWithMissing(
+                failed = failed,
+                triedUrls = setOf(failed.source.url),
+                providers = listOf(provider, other),
+                cachedChannels = { cached[it] },
+                loadChannels = { null },
             ),
         )
     }
