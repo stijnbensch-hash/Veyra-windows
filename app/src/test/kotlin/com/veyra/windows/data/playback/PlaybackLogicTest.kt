@@ -104,6 +104,26 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun progressSnapshotStaysTheSameUntilSomethingChanges() {
+        val dir = Files.createTempDirectory("veyra-progress-snapshot")
+        val file = dir.resolve("progress.json")
+        var clock = 1_000L
+        val store = WatchProgressStore(file, now = { clock })
+        val before = store.all()
+        assertTrue(before === store.all())
+        clock = 2_000L
+        store.record(request(), 600.0, 3000.0)
+        val after = store.all()
+        assertFalse(before === after)
+        assertEquals(1, after.size)
+        assertTrue(after === store.all())
+        store.forget(request().contentId)
+        assertTrue(store.all().isEmpty())
+        Files.deleteIfExists(file)
+        Files.deleteIfExists(dir)
+    }
+
+    @Test
     fun subtitleMatchingScoresReleaseAndRanks() {
         val release = "Show.S01E02.1080p.WEB-DL.x264-GROEP.mkv"
         val same = SubtitleResult(

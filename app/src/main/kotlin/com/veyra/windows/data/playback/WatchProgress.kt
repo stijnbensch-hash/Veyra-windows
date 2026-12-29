@@ -137,13 +137,16 @@ class WatchProgressStore(
         encodeDefaults = true
     }
     private val entries: MutableList<WatchProgressEntry> = load().toMutableList()
+    private var cachedAll: List<WatchProgressEntry>? = null
 
     private fun load(): List<WatchProgressEntry> = runCatching {
         if (Files.exists(file)) json.decodeFromString<List<WatchProgressEntry>>(Files.readString(file)) else emptyList()
     }.getOrDefault(emptyList())
 
+    /** Snapshot van alle regels; blijft gelijk tot er iets geschreven wordt (Apple's kijkstand-cache). */
     @Synchronized
-    fun all(): List<WatchProgressEntry> = entries.toList()
+    fun all(): List<WatchProgressEntry> =
+        cachedAll ?: entries.toList().also { cachedAll = it }
 
     @Synchronized
     fun entry(contentId: String): WatchProgressEntry? = entries.firstOrNull { it.contentId == contentId }
@@ -549,6 +552,7 @@ class WatchProgressStore(
     }
 
     private fun save() {
+        cachedAll = null
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(entries.toList()))
