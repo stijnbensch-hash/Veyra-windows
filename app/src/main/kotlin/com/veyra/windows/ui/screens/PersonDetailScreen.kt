@@ -50,6 +50,7 @@ import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.WatchedState
+import com.veyra.windows.ui.rememberPosterUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -302,6 +303,10 @@ private fun PersonPortrait(url: String?) {
 /** Eén regel uit de filmografie: poster, titel en rol (Apple: `filmographyRow`). */
 @Composable
 private fun PersonCreditRow(credit: PersonCredit, onClick: () -> Unit) {
+    val item = remember(credit) { credit.toCatalogItem() }
+    // De poster zonder titel erop, zoals bij zoeken, Vraag Veyra en collecties (Apple:
+    // `VeyraTitlePoster`, `ebecfb82`): de naam staat hiernaast, dus niet twee keer.
+    val posterUrl = rememberPosterUrl(item, 342)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -318,9 +323,9 @@ private fun PersonCreditRow(credit: PersonCredit, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(6.dp))
                 .background(VeyraColors.surface),
         ) {
-            if (credit.posterUrl != null) {
+            if (posterUrl != null) {
                 RemoteImage(
-                    url = credit.posterUrl,
+                    url = posterUrl,
                     contentDescription = credit.title,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
