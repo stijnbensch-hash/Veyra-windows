@@ -771,17 +771,20 @@ class TmdbClient(
         if (id <= 0 || token.isBlank()) return null
         val path = if (kind == MediaKind.Movie) "movie/$id/images" else "tv/$id/images"
         return runCatching {
-            val dto = json.decodeFromString<TmdbImagesDto>(get(path, emptyMap()))
-            fun files(images: List<TmdbArtworkDto>): List<String> =
-                images.sortedByDescending { it.vote_average }
-                    .map { it.file_path }
+            // `get` zet standaard `language=nl-NL`, maar TMDB's `/images` gebruikt die parameter
+            // als filter: dan blijven alleen Nederlandse beelden over en is de keuzelijst bij
+            // bijna elke titel leeg. Apple's `ArtworkCandidateService` vraagt `/images` zonder
+            // taal, zodat alle posters, achtergronden en logo's als keuze verschijnen.
+            val dto = json.decodeFromString<TmdbImagesDto>(get(path, emptyMap(), sendLanguage = false))
+            fun files(images: List<Pair<String, Double>>): List<String> =
+                images.sortedByDescending { it.second }
+                    .map { it.first }
                     .filter { it.isNotBlank() }
                     .distinct()
             TitleArtworkOptions(
-                logos = dto.logos.map { it.file_path }.filter { it.isNotBlank() }
-                    .sortedByDescending { p -> dto.logos.firstOrNull { it.file_path == p }?.vote_average ?: 0.0 },
-                backdrops = files(dto.backdrops),
-                posters = files(dto.posters),
+                logos = files(dto.logos.map { it.file_path to it.vote_average }),
+                backdrops = files(dto.backdrops.map { it.file_path to it.vote_average }),
+                posters = files(dto.posters.map { it.file_path to it.vote_average }),
             )
         }.getOrNull()
     }
@@ -1308,11 +1311,16 @@ class TmdbClient(
         return json.decodeFromString<TmdbPage<TmdbItemDto>>(body).results
     }
 
-    private suspend fun get(path: String, query: Map<String, String>): String = withContext(Dispatchers.IO) {
+    private suspend fun get(
+        path: String,
+        query: Map<String, String>,
+        sendLanguage: Boolean = true,
+    ): String = withContext(Dispatchers.IO) {
         if (token.isBlank()) throw CatalogFailure("Stel eerst de TMDB-toegang in bij Instellingen.")
         val builder = "https://api.themoviedb.org/3/$path".toHttpUrl().newBuilder()
         // Een aanroep mag de taal zelf meegeven (de reekszoeker doet dat in het Engels); dan geen dubbele parameter.
-        if (language.isNotBlank() && "language" !in query) builder.addQueryParameter("language", language)
+        // `/images` vraagt om geen taal (zie `titleArtwork`): daar filtert `language` de beelden.
+        if (sendLanguage && language.isNotBlank() && "language" !in query) builder.addQueryParameter("language", language)
         if (region.isNotBlank() && path.startsWith("movie/") && "region" !in query) {
             builder.addQueryParameter("region", region)
         }
