@@ -105,6 +105,11 @@ import com.veyra.windows.data.home.CoWatchMatrix
 import com.veyra.windows.data.home.ForYouRule
 import com.veyra.windows.data.home.DaypartTaste
 import com.veyra.windows.data.home.TasteGraph
+import com.veyra.windows.data.home.RailBandit
+import com.veyra.windows.data.home.RailLedger
+import com.veyra.windows.data.home.RailStrategy
+import com.veyra.windows.data.home.TasteSeeds
+import com.veyra.windows.data.home.TasteSignals
 import com.veyra.windows.data.home.HeroCurtain
 import com.veyra.windows.data.home.HeroCurtainStage
 import com.veyra.windows.data.home.shadeOpacity
@@ -515,6 +520,8 @@ fun HomeScreen(
     watchedKeys: Set<String> = emptySet(),
     /** Hoe vaak een titel al voorbij kwam zonder opening (Apple: `VeyraExposureStore`). */
     exposure: ExposureStore? = null,
+    /** Welke manier van zaadjes kiezen werkt (Apple: `VeyraRailLedger`). */
+    railLedger: RailLedger? = null,
     /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
     watchedStatus: WatchedStatusKeys? = null,
 ) {
@@ -644,7 +651,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, traktCalendar, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regionCountry, regional, bedtimeMinutes, exposure, railLedger) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -668,6 +675,37 @@ fun HomeScreen(
             val seen = NowLogic.seenIds(favoriteList, watchList, events)
             val watchSeries = watchList.filter { !it.isMovie && (it.tmdbId ?: 0) > 0 }.take(12)
             val stamp = System.currentTimeMillis()
+
+            // De nabijheid in je eigen kijkpatroon (Apple's `VeyraCoWatch` en `VeyraTasteGraph`): vanuit
+            // de zaadjes door de sessies van je kijkgeschiedenis lopen.
+            val coWatch = CoWatchMatrix.build(events)
+            // Eerst de vorige rij afronden: heb je daar iets van aangezet? Dat antwoord bepaalt welke
+            // manier van zaadjes kiezen nu aan de beurt is (Apple's `VeyraRailLedger` + `VeyraRailBandit`).
+            railLedger?.settle(
+                watched = events.mapNotNull { CoWatchMatrix.titleKey(it.contentId) }.toSet(),
+                now = stamp,
+            )
+            val railStrategy = RailBandit.choice(
+                railLedger?.countsSnapshot().orEmpty(),
+                seed = RailLedger.rotationBucket(stamp),
+            ) ?: RailStrategy.CLUSTERED
+            val tasteRatings = ratingMap.mapNotNull { (key, rating) ->
+                TitleRatingsStore.contentKey(key)?.let { it to rating.value }
+            }.toMap()
+            val signalSeeds = TasteSeeds.seeds(
+                signals = TasteSignals.build(events, now = stamp),
+                ratings = tasteRatings,
+                strategy = railStrategy,
+                coWatch = coWatch,
+            )
+            // Zonder eigen geschiedenis (koud startscherm) blijven de gewone lijsten de bron, zoals voorheen.
+            val tasteSeeds = signalSeeds.ifEmpty { seeds }
+            val tasteGraph = TasteGraph.expansion(
+                coWatch.edges,
+                tasteSeeds.mapNotNull { seed ->
+                    CoWatchMatrix.titleKey(seed.contentId)?.let { key -> key to seed.weight }
+                }.toMap(),
+            )
 
             coroutineScope {
                 val trendingTask = async { client.trending() }
@@ -698,14 +736,22 @@ fun HomeScreen(
                         runCatching { client.regionalTitles(code) }.getOrDefault(emptyList())
                     }
                 }
+                suspend fun recommendationsOf(seed: com.veyra.windows.data.personal.NowSeed): List<CatalogItem> {
+                    val items = runCatching {
+                        client.recommendations(seed.kind, seed.tmdbId.toInt())
+                    }.getOrDefault(emptyList())
+                    return PrivacyFilter.visibleCatalog(items, privacy)
+                        .let { NowLogic.filterUnseen(it, seen) }
+                }
                 val tasteTasks = seeds.map { seed ->
-                    async {
-                        val items = runCatching {
-                            client.recommendations(seed.kind, seed.tmdbId.toInt())
-                        }.getOrDefault(emptyList())
-                        PrivacyFilter.visibleCatalog(items, privacy)
-                            .let { NowLogic.filterUnseen(it, seen) }
-                    }
+                    async { recommendationsOf(seed) }
+                }
+                // De smaakrij haalt zijn aanbevelingen bij de gewogen zaadjes van de gekozen strategie;
+                // vallen die samen met de gewone zaadjes, dan is het dezelfde ronde.
+                val railTasks = if (tasteSeeds.map { it.contentId } == seeds.map { it.contentId }) {
+                    tasteTasks
+                } else {
+                    tasteSeeds.map { seed -> async { recommendationsOf(seed) } }
                 }
                 // Gevolgde series uit het kijkgeheugen die niet al in de kijklijst staan, doen mee aan Binnenkort.
                 val followedSeries = watchMemory?.pinnedSeries().orEmpty()
@@ -722,6 +768,7 @@ fun HomeScreen(
                 // smaakzaden samengevoegd, dubbels eruit, en titels die in je resterende kijktijd
                 // passen eerst (Apple: `VeyraNowBrain.fitBoost` met "Mijn avond stopt rond").
                 val tasteBySeed = tasteTasks.awaitAll()
+                val railBySeed = railTasks.awaitAll()
                 // Films en series om en om (Apple: `VeyraSimilarPicksRule.selectMixed`): eerst
                 // samen afkappen gaf een rij van alleen series zodra de sterkste titels series waren.
                 val generalRecommended = ForYouRule.mixed(
@@ -779,12 +826,12 @@ fun HomeScreen(
                 // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): de
                 // aanbevelingen van het zwaarste zaadje (je laatst bekeken titel), kwaliteit eerst
                 // (hoge beoordeling bovenop), zonder wat je al kent of kijkt.
-                val tasteSeed = seeds.firstOrNull()
+                val tasteSeed = tasteSeeds.firstOrNull()
                 // De aanbevelingen van alle zaadjes samen (Apple's `VeyraRecommendationService.pool`):
                 // een titel die meerdere zaadjes aanraden weegt zwaarder dan eentje die bij één zaadje hoort.
-                val tastePool = tasteBySeed.flatten().distinctBy { it.key }
+                val tastePool = railBySeed.flatten().distinctBy { it.key }
                 val tasteSeedCounts = HashMap<String, Int>()
-                for (pool in tasteBySeed) {
+                for (pool in railBySeed) {
                     for (item in pool) {
                         tasteSeedCounts[item.key] = (tasteSeedCounts[item.key] ?: 0) + 1
                     }
@@ -805,14 +852,6 @@ fun HomeScreen(
                 val tasteRegion = tasteProfileGenres.firstOrNull()
                     ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
                     .orEmpty()
-                // De nabijheid in je eigen kijkpatroon (Apple's `VeyraTasteGraph`): vanuit de zaadjes
-                // door de sessies van je kijkgeschiedenis lopen; wie via meerdere zaadjes bereikbaar
-                // is, zit midden in een patroon dat je vaker volgde.
-                val coWatch = CoWatchMatrix.build(events)
-                val tasteSeedWeights = seeds.mapNotNull { seed ->
-                    CoWatchMatrix.titleKey(seed.contentId)?.let { key -> key to 1.0 }
-                }.toMap()
-                val tasteGraph = TasteGraph.expansion(coWatch.edges, tasteSeedWeights)
                 val taste = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
@@ -825,6 +864,15 @@ fun HomeScreen(
                     )
                 } else {
                     emptyList()
+                }
+                // Onthoud wat deze rij voorstelde, met de strategie erbij: de volgende verversing
+                // meet of je er iets van hebt aangezet (Apple's `VeyraRailLedger.record`).
+                if (taste.isNotEmpty()) {
+                    railLedger?.record(
+                        strategy = railStrategy,
+                        ids = taste.map { TasteRailRule.graphKey(it) },
+                        now = stamp,
+                    )
                 }
                 val tasteTitle = tasteSeed
                     ?.takeUnless(isSeedHidden)

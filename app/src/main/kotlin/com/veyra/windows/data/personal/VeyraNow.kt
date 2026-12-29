@@ -178,6 +178,8 @@ data class NowSeed(
     val title: String,
     val isMovie: Boolean,
     val tmdbId: Long,
+    /** Hoe zwaar dit zaadje weegt in de smaakrij (Apple's `VeyraSeed.weight`); standaard 1. */
+    val weight: Double = 1.0,
 ) {
     val kind: MediaKind get() = if (isMovie) MediaKind.Movie else MediaKind.Series
 }

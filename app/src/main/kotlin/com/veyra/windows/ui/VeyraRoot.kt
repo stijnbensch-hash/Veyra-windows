@@ -373,6 +373,8 @@ fun VeyraRoot(
     val watchMemoryStore = remember { WatchMemoryStore(dataDir.resolve("watch-memory.json")) }
     // Hoe vaak een titel al voorbij kwam zonder opening (Apple: `VeyraExposureStore`).
     val exposureStore = remember { com.veyra.windows.data.personal.ExposureStore(dataDir.resolve("exposure.json")) }
+    // Welke manier van zaadjes kiezen werkt (Apple: `VeyraRailLedger`, W1528).
+    val railLedger = remember { com.veyra.windows.data.home.RailLedger(dataDir.resolve("rail-bandit.json")) }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
     // Appgezondheid (Apple: `VeyraAppHealthWatcher`, F23-T07): per minuut starttijd, hangs, frames,
@@ -1468,6 +1470,7 @@ fun VeyraRoot(
                                     onOpenMusic = { destination = VeyraDestination.Music },
                                     watchedKeys = watchedStatusKeys,
                                     exposure = exposureStore,
+                                    railLedger = railLedger,
                                     watchedStatus = watchedStatusKeys,
                                     social = kronixController.social,
                                     kronixActive = kronixController.linked,
