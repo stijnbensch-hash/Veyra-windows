@@ -2,6 +2,7 @@ package com.veyra.windows.data.personal
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.home.TasteSignals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +73,36 @@ class TasteRegionsTest {
         val saved = SavedTitle.of(item, 1L)
         assertEquals("sv", saved.originalLanguage)
         assertEquals("sv", saved.toCatalogItem().originalLanguage)
+    }
+
+    @Test
+    fun kijkgeschiedenisDraagtTaalEnRegioMee() {
+        val now = 1_800_000_000_000L
+        fun event(id: Int, language: String?, completed: Boolean = true, genres: List<String> = listOf("crime")) = WatchEvent(
+            id = "tmdb:movie:$id@$now",
+            contentId = "tmdb:movie:$id",
+            title = "Titel $id",
+            kind = "movie",
+            startedAt = now,
+            positionSeconds = if (completed) 5400.0 else 60.0,
+            durationSeconds = 5400.0,
+            completed = completed,
+            genres = genres,
+            originalLanguage = language,
+        )
+        val swedish = (1..4).map { event(it, "sv") }
+        // Vier Zweedse misdaadfilms uit de geschiedenis zijn samen een duidelijke Noordse regio.
+        assertEquals(
+            listOf("SE", "DK", "NO", "FI", "IS"),
+            NowLogic.tasteRegionCountries(emptyList(), emptyList(), emptyMap(), "crime", swedish, now),
+        )
+        // Zes Zweedse titels uit de geschiedenis geven een voorkeurstaal, ook zonder favorieten.
+        val six = (1..6).map { event(it, "sv") }
+        assertEquals("sv", NowLogic.preferredLanguage(emptyList(), emptyList(), events = six, now = now))
+        // Vijf vroegtijdig weggelegde titels en één echte: die weggelegde tellen niet als taalvoorkeur.
+        val mostlyAbandoned = (2..6).map { event(it, "sv", completed = false) } + event(1, "sv")
+        assertTrue(NowLogic.preferredLanguage(emptyList(), emptyList(), events = mostlyAbandoned, now = now) == null)
+        // Het kijksignaal onthoudt de taal van de titel.
+        assertEquals("sv", TasteSignals.build(listOf(event(1, "sv")), now).single().language)
     }
 }

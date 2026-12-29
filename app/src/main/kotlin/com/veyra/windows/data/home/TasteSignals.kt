@@ -28,6 +28,8 @@ data class TasteSignal(
     val genres: List<String> = emptyList(),
     /** De sfeerwoorden uit de beschrijving van de titel (Apple: `VeyraTextMatch.tokens`). */
     val tokens: List<String> = emptyList(),
+    /** De oorspronkelijke taal van de titel, voor smaaktaal en herkomstregio uit de geschiedenis. */
+    val language: String? = null,
 )
 
 object TasteSignals {
@@ -44,6 +46,7 @@ object TasteSignals {
         val startedAt: Long,
         val genres: List<String>,
         val overview: String,
+        val originalLanguage: String?,
     )
 
     /** Een kijkbeurt die nooit echt begon: niet voltooid, onder tien minuten en onder 15%. */
@@ -86,6 +89,7 @@ object TasteSignals {
                     startedAt = event.startedAt,
                     genres = event.genres,
                     overview = event.overview,
+                    originalLanguage = event.originalLanguage,
                 )
             }
             var weight = 0.0
@@ -94,6 +98,7 @@ object TasteSignals {
             var title = ""
             var genres: List<String> = emptyList()
             var overview = ""
+            var language: String? = null
             val abandoned = list.all { isAbandoned(it) }
             for (summary in list) {
                 val ageDays = max(0.0, (now - summary.startedAt) / DAY_MS)
@@ -106,9 +111,11 @@ object TasteSignals {
                     title = summary.title
                     if (summary.genres.isNotEmpty()) genres = summary.genres
                     if (summary.overview.isNotBlank()) overview = summary.overview
+                    if (!summary.originalLanguage.isNullOrBlank()) language = summary.originalLanguage
                 }
                 if (genres.isEmpty() && summary.genres.isNotEmpty()) genres = summary.genres
                 if (overview.isBlank() && summary.overview.isNotBlank()) overview = summary.overview
+                if (language == null && !summary.originalLanguage.isNullOrBlank()) language = summary.originalLanguage
             }
             val repeats = 1.0 + 0.5 * (min(max(plays, 1), 6) - 1)
             val tmdbId = tmdbId(key)
@@ -124,6 +131,7 @@ object TasteSignals {
                     abandoned = abandoned,
                     genres = genres,
                     tokens = TasteTextMatch.tokens(overview),
+                    language = language,
                 ),
             )
         }

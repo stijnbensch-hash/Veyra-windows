@@ -46,6 +46,8 @@ data class WatchEvent(
     val genres: List<String> = emptyList(),
     /** De beschrijving van de titel, voor de sfeerwoorden van de smaakrij (Apple: `VeyraTextMatch`). */
     val overview: String = "",
+    /** TMDB's `original_language`, voor smaaktaal en herkomstregio uit de kijkgeschiedenis. */
+    val originalLanguage: String? = null,
 ) {
     companion object {
         const val SOURCE_LOCAL = "local"
@@ -120,6 +122,7 @@ class WatchHistoryStore(
                 startedAt = startedAt,
                 genres = request.genres,
                 overview = request.overview,
+                originalLanguage = request.originalLanguage,
             ),
         )
         while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)

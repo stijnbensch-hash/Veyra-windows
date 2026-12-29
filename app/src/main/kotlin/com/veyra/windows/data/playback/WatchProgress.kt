@@ -54,6 +54,8 @@ data class WatchProgressEntry(
     val genres: List<String> = emptyList(),
     /** De beschrijving van de titel, voor de sfeerwoorden in de smaakrij. */
     val overview: String = "",
+    /** TMDB's `original_language`, voor smaaktaal en herkomstregio uit de kijkgeschiedenis. */
+    val originalLanguage: String? = null,
 ) {
     val isEpisode: Boolean get() = kind == "episode" || (season != null && episode != null)
 
@@ -194,6 +196,7 @@ class WatchProgressStore(
             finishedAt = if (finished) existing?.finishedAt ?: stamp else null,
             genres = request.genres.ifEmpty { existing?.genres.orEmpty() },
             overview = request.overview.ifEmpty { existing?.overview.orEmpty() },
+            originalLanguage = request.originalLanguage?.takeIf { it.isNotBlank() } ?: existing?.originalLanguage,
         )
         upsert(entry)
     }
@@ -224,6 +227,8 @@ class WatchProgressStore(
                 finishedAt = stamp,
                 genres = request.genres.ifEmpty { entry(request.contentId)?.genres.orEmpty() },
                 overview = request.overview.ifEmpty { entry(request.contentId)?.overview.orEmpty() },
+                originalLanguage = request.originalLanguage?.takeIf { it.isNotBlank() }
+                    ?: entry(request.contentId)?.originalLanguage,
             ),
         )
     }

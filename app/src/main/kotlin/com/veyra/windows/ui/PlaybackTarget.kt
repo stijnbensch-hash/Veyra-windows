@@ -74,6 +74,7 @@ data class PlaybackTarget(
             ),
             genres = entry.genres,
             overview = entry.overview,
+            originalLanguage = entry.originalLanguage,
         )
 
         fun libraryMovie(item: LibraryItem): PlaybackTarget = PlaybackTarget(

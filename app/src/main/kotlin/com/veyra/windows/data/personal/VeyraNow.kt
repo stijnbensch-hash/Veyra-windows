@@ -4,6 +4,7 @@ import com.veyra.windows.data.ask.AskFilter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.SeriesAiring
+import com.veyra.windows.data.home.TasteSignals
 import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.trakt.TraktCalendarEntry
 import kotlinx.serialization.Serializable
@@ -509,15 +510,20 @@ object NowLogic {
         favorites: List<SavedTitle>,
         watchlist: List<SavedTitle>,
         ratings: Map<String, TitleRating> = emptyMap(),
+        events: List<WatchEvent> = emptyList(),
+        now: Long = System.currentTimeMillis(),
     ): Map<String, Map<String, Double>> {
         val result = LinkedHashMap<String, MutableMap<String, Double>>()
+        fun addWeight(slug: String, code: String, weight: Double) {
+            val byLanguage = result.getOrPut(slug) { LinkedHashMap() }
+            byLanguage[code] = (byLanguage[code] ?: 0.0) + weight
+        }
         fun add(title: SavedTitle, weight: Double) {
             val code = TasteRegions.normalizedLanguage(title.originalLanguage) ?: return
             val kind = if (title.isMovie) MediaKind.Movie else MediaKind.Series
             for (genreId in title.genreIds) {
                 val slug = slugFor(kind, genreId) ?: continue
-                val byLanguage = result.getOrPut(slug) { LinkedHashMap() }
-                byLanguage[code] = (byLanguage[code] ?: 0.0) + weight
+                addWeight(slug, code, weight)
             }
         }
         favorites.forEach { add(it, 1.5) }
@@ -528,6 +534,13 @@ object NowLogic {
                 ?: watchlist.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
                 ?: continue
             add(title, 1.0)
+        }
+        // Wat je echt keek telt mee met het gewicht van het kijksignaal (herhaling en recentheid
+        // zitten daarin); een titel die je nooit echt aanzette seedt geen taal en geen regio.
+        for (signal in TasteSignals.build(events, now = now)) {
+            if (signal.abandoned) continue
+            val code = TasteRegions.normalizedLanguage(signal.language) ?: continue
+            for (slug in signal.genres.distinct()) addWeight(slug, code, signal.weight)
         }
         return result.mapValues { (_, byLanguage) -> byLanguage.toMap() }
     }
@@ -542,6 +555,8 @@ object NowLogic {
         favorites: List<SavedTitle>,
         watchlist: List<SavedTitle>,
         ratings: Map<String, TitleRating> = emptyMap(),
+        events: List<WatchEvent> = emptyList(),
+        now: Long = System.currentTimeMillis(),
     ): String? {
         val samples = LinkedHashMap<String, Pair<String, Double>>()
         fun add(title: SavedTitle, weight: Double) {
@@ -557,6 +572,14 @@ object NowLogic {
                 ?: watchlist.firstOrNull { it.id == id || TitleKey.contentId(it.id) == id }
                 ?: continue
             add(title, 1.0)
+        }
+        // De kijkgeschiedenis telt mee met zijn eigen gewicht; zo telt ook een titel mee die nooit
+        // in favorieten of de kijklijst stond.
+        for (signal in TasteSignals.build(events, now = now)) {
+            if (signal.abandoned) continue
+            val code = TasteRegions.normalizedLanguage(signal.language) ?: continue
+            val previous = samples[signal.key]
+            samples[signal.key] = code to ((previous?.second ?: 0.0) + signal.weight)
         }
         if (samples.size < 6) return null
         val totals = LinkedHashMap<String, Double>()
@@ -576,8 +599,10 @@ object NowLogic {
         watchlist: List<SavedTitle>,
         ratings: Map<String, TitleRating>,
         genre: String,
+        events: List<WatchEvent> = emptyList(),
+        now: Long = System.currentTimeMillis(),
     ): List<String> {
-        val weights = genreLanguageWeights(favorites, watchlist, ratings)[genre].orEmpty()
+        val weights = genreLanguageWeights(favorites, watchlist, ratings, events, now)[genre].orEmpty()
         return TasteRegions.originCountries(weights)
     }
 

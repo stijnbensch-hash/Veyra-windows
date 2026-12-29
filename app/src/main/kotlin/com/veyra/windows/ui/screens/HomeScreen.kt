@@ -863,7 +863,7 @@ fun HomeScreen(
                     ),
                 )
                 val tasteRegion = tasteProfileGenres.firstOrNull()
-                    ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it) }
+                    ?.let { NowLogic.tasteRegionCountries(favoriteList, watchList, ratingMap, it, events, stamp) }
                     .orEmpty()
                 // Wat je al een onvoldoende gaf (4 of lager) en wat je weg tikte ("Niet interessant"
                 // of "Vandaag niet") gaat vóór het rangschikken uit de pool, zoals bij Apple; anders
@@ -875,7 +875,7 @@ fun HomeScreen(
                         tasteExcluded.add(TasteRailRule.graphKey(item))
                     }
                 }
-                val tasteLanguage = NowLogic.preferredLanguage(favoriteList, watchList, ratingMap)
+                val tasteLanguage = NowLogic.preferredLanguage(favoriteList, watchList, ratingMap, events, stamp)
                 val tasteRanked = if (tasteSeed != null && tastePool.isNotEmpty()) {
                     TasteRailRule.rank(
                         items = tastePool,
