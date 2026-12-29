@@ -2,6 +2,7 @@ package com.veyra.windows.data.sports
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class GoalAlertCenterTest {
@@ -124,5 +125,24 @@ class GoalAlertCenterTest {
         assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), now, 10, setOf("m1")))
         assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), start - 30 * 60_000L, 10, emptySet()))
         assertNull(GoalAlertDetector.kickoff(scheduled, setOf(home.id), start + 60_000L, 10, emptySet()))
+    }
+
+    @Test
+    fun `start and end alerts follow their switches`() {
+        val favs = setOf(home.id)
+        val live = match(SportsMatch.Phase.Live, "0", "0")
+        val finished = match(SportsMatch.Phase.Finished, "2", "1")
+        assertNotNull(
+            GoalAlertDetector.detect(live, favs, SportsMatch.Phase.Scheduled, null, false),
+        )
+        assertNull(
+            GoalAlertDetector.detect(live, favs, SportsMatch.Phase.Scheduled, null, false, startAlerts = false),
+        )
+        assertNotNull(
+            GoalAlertDetector.detect(finished, favs, SportsMatch.Phase.Live, 0 to 0, false),
+        )
+        assertNull(
+            GoalAlertDetector.detect(finished, favs, SportsMatch.Phase.Live, 0 to 0, false, endAlerts = false),
+        )
     }
 }

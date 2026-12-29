@@ -172,6 +172,12 @@ data class AppSettings(
     val chooseChannelOnTap: Boolean = true,
     /** "Melding vóór het begin" in minuten (Apple: `reminderLeadMinutes`, 5/10/15/30, standaard 10). */
     val reminderLeadMinutes: Int = 10,
+    /** "Melden bij de aftrap van een wedstrijd van jouw team" (Apple: `matchStartAlerts`, standaard aan). */
+    val matchStartAlerts: Boolean = true,
+    /** "Melden bij de uitslag van een wedstrijd van jouw team" (Apple: `matchEndAlerts`, standaard aan). */
+    val matchEndAlerts: Boolean = true,
+    /** "Melding in de app bij belangrijke momenten" (Apple: `bannerAlerts`, standaard aan). */
+    val nowBannerAlerts: Boolean = true,
     /** "Veyra Pulse-badges tonen" (Apple: `pulseBadgesKey`, standaard aan): icoon + tekst in een glazen pil. */
     val showPulseBadges: Boolean = true,
     /** "Recensies tonen" (Apple: `GeneralSettingsDefaults.showReviewsKey`, standaard aan). */

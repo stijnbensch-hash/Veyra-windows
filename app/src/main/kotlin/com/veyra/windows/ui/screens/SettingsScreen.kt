@@ -879,6 +879,39 @@ fun SettingsScreen(
                                     onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
                                 )
                             }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Melding in de app bij belangrijke momenten",
+                                    selected = settings.nowBannerAlerts,
+                                    onClick = { onSave(settings.copy(nowBannerAlerts = !settings.nowBannerAlerts)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Melden bij de aftrap van een wedstrijd van jouw team",
+                                    selected = settings.matchStartAlerts,
+                                    onClick = { onSave(settings.copy(matchStartAlerts = !settings.matchStartAlerts)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Melden bij de uitslag van een wedstrijd van jouw team",
+                                    selected = settings.matchEndAlerts,
+                                    onClick = { onSave(settings.copy(matchEndAlerts = !settings.matchEndAlerts)) },
+                                )
+                            }
                             Spacer(Modifier.height(12.dp))
                             Text(
                                 text = "Mijn rij",

@@ -391,9 +391,22 @@ fun VeyraRoot(
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     val rootScope = rememberCoroutineScope()
     var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
-    // De aftrapmelding van Sport volgt "Melding vóór het begin" (Apple: `reminderLead`).
-    LaunchedEffect(goalAlertCenter, settings.reminderLeadMinutes) {
-        goalAlertCenter.run(sportsStore) { settings.reminderLeadMinutes }
+    // De aftrapmelding van Sport volgt "Melding vóór het begin" en de meldingsschakelaars
+    // (Apple: `reminderLead`, `matchStartAlerts`, `matchEndAlerts`, `bannerAlerts`).
+    LaunchedEffect(
+        goalAlertCenter,
+        settings.reminderLeadMinutes,
+        settings.matchStartAlerts,
+        settings.matchEndAlerts,
+        settings.nowBannerAlerts,
+    ) {
+        goalAlertCenter.run(
+            sportsStore,
+            leadMinutes = { settings.reminderLeadMinutes },
+            startAlerts = { settings.matchStartAlerts },
+            endAlerts = { settings.matchEndAlerts },
+            bannerAlerts = { settings.nowBannerAlerts },
+        )
     }
     LaunchedEffect(playbackSettings.maxStreamingBitrate) {
         StreamBitrateCap.configure(playbackSettings.maxStreamingBitrate.kbps)

@@ -48,6 +48,8 @@ object GoalAlertDetector {
         prevPhase: SportsMatch.Phase?,
         prevScore: Pair<Int, Int>?,
         hideScores: Boolean,
+        startAlerts: Boolean = true,
+        endAlerts: Boolean = true,
     ): Draft? {
         val homeFav = match.home.id in favoriteIds
         val awayFav = match.away.id in favoriteIds
@@ -56,7 +58,7 @@ object GoalAlertDetector {
         val home = match.homeScore?.trim()?.toIntOrNull()
         val away = match.awayScore?.trim()?.toIntOrNull()
         if (prevPhase == SportsMatch.Phase.Scheduled && match.phase == SportsMatch.Phase.Live) {
-            return Draft("Begint nu", match.rankedTitle)
+            return if (startAlerts) Draft("Begint nu", match.rankedTitle) else null
         }
         if (prevScore != null && home != null && away != null && match.phase == SportsMatch.Phase.Live) {
             val homeDelta = home - prevScore.first
@@ -65,6 +67,7 @@ object GoalAlertDetector {
             if (awayDelta > 0 && awayFav) return goal(match, match.away, awayDelta, home, away, hideScores)
         }
         if (prevPhase == SportsMatch.Phase.Live && match.phase == SportsMatch.Phase.Finished) {
+            if (!endAlerts) return null
             val subtitle = if (home != null && away != null) scoreLine(match, home, away, hideScores) else match.rankedTitle
             return Draft("Eindstand", subtitle)
         }
@@ -134,7 +137,13 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
         alert = GoalAlert(nextId++, draft.title, draft.subtitle)
     }
 
-    suspend fun run(store: SportsStore, leadMinutes: () -> Int = { 10 }) {
+    suspend fun run(
+        store: SportsStore,
+        leadMinutes: () -> Int = { 10 },
+        startAlerts: () -> Boolean = { true },
+        endAlerts: () -> Boolean = { true },
+        bannerAlerts: () -> Boolean = { true },
+    ) {
         while (true) {
             val state = store.state
             if (!state.goalAlerts) {
@@ -146,7 +155,12 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
                 delay(120_000)
                 continue
             }
-            runCatching { poll(store, state, favorites, leadMinutes()) }
+            runCatching {
+                poll(
+                    store, state, favorites, leadMinutes(),
+                    startAlerts = startAlerts(), endAlerts = endAlerts(), bannerAlerts = bannerAlerts(),
+                )
+            }
             delay(45_000)
         }
     }
@@ -156,6 +170,9 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
         state: SportsPersistedState,
         favorites: List<StoredFavoriteTeam>,
         leadMinutes: Int,
+        startAlerts: Boolean,
+        endAlerts: Boolean,
+        bannerAlerts: Boolean,
     ) {
         val favoriteIds = favorites.mapTo(HashSet()) { it.id }
         val knownLeagues = favorites.mapNotNull { it.leagueId }.toSet()
@@ -174,20 +191,25 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
             .distinctBy { it.id }
         var latest: GoalAlertDetector.Draft? = null
         for (match in matches) {
-            GoalAlertDetector.kickoff(match, favoriteIds, now, leadMinutes, shownKickoffs)?.let { draft ->
-                shownKickoffs += match.id
-                latest = draft
+            if (startAlerts) {
+                GoalAlertDetector.kickoff(match, favoriteIds, now, leadMinutes, shownKickoffs)?.let { draft ->
+                    shownKickoffs += match.id
+                    latest = draft
+                }
             }
             val phase = lastPhases[match.id]
             val score = lastScores[match.id]
             val current = match.homeScore?.trim()?.toIntOrNull()?.let { h ->
                 match.awayScore?.trim()?.toIntOrNull()?.let { a -> h to a }
             }
-            GoalAlertDetector.detect(match, favoriteIds, phase, score, state.hideScores)?.let { latest = it }
+            GoalAlertDetector.detect(
+                match, favoriteIds, phase, score, state.hideScores,
+                startAlerts = startAlerts, endAlerts = endAlerts,
+            )?.let { latest = it }
             lastPhases[match.id] = match.phase
             if (current != null) lastScores[match.id] = current
         }
-        latest?.let(::show)
+        if (bannerAlerts) latest?.let(::show)
     }
 }
 
