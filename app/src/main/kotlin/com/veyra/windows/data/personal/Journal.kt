@@ -16,6 +16,8 @@ data class JournalNote(
     val text: String,
     val updatedAt: Long = 0L,
     val title: String? = null,
+    /** Het Kronix-profiel waar deze notitie zo gezien is; staat ze daar niet meer, dan is ze elders gewist. */
+    val syncedWith: String? = null,
 )
 
 /**
@@ -23,8 +25,8 @@ data class JournalNote(
  * bij een film of serie, in `journal.json` naast `history.json`. Nooit meer dan [MAX_LENGTH]
  * tekens per notitie en [MAX_NOTES] notities; de oudste notities vallen er dan af.
  *
- * Afwijking van Apple: nog geen synchronisatie via Kronix (`KronixJournalSync`); de notities blijven
- * op dit toestel. Een kijkprofiel zoals Apple's `VeyraWatchProfiles` kent de Windows-app nog niet.
+ * Met Kronix gaan de notities mee naar je andere apparaten (Apple: `KronixJournalSync`). Een
+ * kijkprofiel zoals Apple's `VeyraWatchProfiles` kent de Windows-app nog niet.
  */
 class JournalStore(
     val file: Path,
@@ -36,6 +38,10 @@ class JournalStore(
         encodeDefaults = true
     }
     private var notes: MutableMap<String, JournalNote> = load()
+
+    /** Wordt na een bewaarde of gewiste notitie aangeroepen (voor de Kronix-wachtrij). */
+    @Volatile
+    var onChanged: ((key: String, title: String, note: JournalNote?) -> Unit)? = null
 
     private fun load(): MutableMap<String, JournalNote> = runCatching {
         if (!Files.exists(file)) return@runCatching LinkedHashMap()
@@ -81,6 +87,7 @@ class JournalStore(
         }
         return if (save(updated)) {
             notes = updated
+            onChanged?.invoke(key, updated[key]?.title ?: title.orEmpty(), updated[key])
             true
         } else {
             false
@@ -141,4 +148,54 @@ object JournalLogic {
     /** De titel die in het dagboek staat: bij een aflevering de serie, anders de titel zelf. */
     fun titleOf(event: WatchEvent): String =
         if (event.kind == "episode") event.seriesTitle?.takeIf { it.isNotBlank() } ?: event.title else event.title
+
+    /**
+     * Kan deze notitie naar Kronix? Alleen bij een film of serie met een TMDB-nummer; Kronix neemt
+     * geen adressen of sleutels aan en hoogstens 2000 bytes (Apple: `VeyraJournal.canSync`).
+     */
+    fun canSync(text: String, key: String): Boolean {
+        if (!key.startsWith("tmdb:movie:") && !key.startsWith("tmdb:tv:")) return false
+        if (text.toByteArray(Charsets.UTF_8).size > JournalStore.MAX_LENGTH) return false
+        val lower = text.lowercase()
+        return !lower.contains("://") && !lower.contains("api_key=") && !lower.contains("token=")
+    }
+
+    /** Het samenvoegresultaat van [merge]: de nieuwe stand en wat nog naar Kronix moet. */
+    data class MergeResult(val notes: Map<String, JournalNote>, val upload: Map<String, JournalNote>)
+
+    /**
+     * Voegt de notities van dit toestel en van Kronix samen: de nieuwste wint, wat elders gewist is
+     * verdwijnt, en wat nog onderweg is (`pending`) blijft met rust (Apple: `VeyraJournal.merge`).
+     */
+    fun merge(
+        local: Map<String, JournalNote>,
+        remote: Map<String, JournalNote>,
+        pending: Set<String>,
+        account: String,
+    ): MergeResult {
+        val notes = LinkedHashMap(local)
+        val upload = LinkedHashMap<String, JournalNote>()
+        for (key in (local.keys + remote.keys).toSet()) {
+            if (key in pending) continue
+            val mine = notes[key]
+            val theirs = remote[key]
+            if (theirs != null) {
+                if (mine != null && mine.text != theirs.text && mine.updatedAt >= theirs.updatedAt) {
+                    if (canSync(mine.text, key)) upload[key] = mine
+                } else {
+                    notes[key] = theirs.copy(
+                        title = theirs.title ?: mine?.title,
+                        syncedWith = account,
+                    )
+                }
+            } else if (mine != null) {
+                if (mine.syncedWith == account) {
+                    notes.remove(key)
+                } else if (canSync(mine.text, key)) {
+                    upload[key] = mine
+                }
+            }
+        }
+        return MergeResult(notes, upload)
+    }
 }

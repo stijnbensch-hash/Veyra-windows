@@ -322,6 +322,7 @@ fun VeyraRoot(
             ratings = ratingsStore,
             artwork = artworkStore,
             hiddenTitles = hiddenTitlesStore,
+            journal = journalStore,
         )
     }
     // Een eigen beeldkeuze gaat (met een korte wachttijd) naar Kronix; wat van Kronix binnenkomt
@@ -332,9 +333,11 @@ fun VeyraRoot(
         hiddenTitlesStore.onLocalChange = { key, title, hidden ->
             if (hidden) kronixController.onHidden(key, title) else kronixController.onUnhidden(key)
         }
+        journalStore.onChanged = { key, title, _ -> kronixController.onJournalChanged(key, title) }
         onDispose {
             artworkStore.onChanged = null
             hiddenTitlesStore.onLocalChange = null
+            journalStore.onChanged = null
             kronixController.close()
         }
     }
@@ -1565,6 +1568,7 @@ fun VeyraRoot(
                                     onCleared = { kronixController.onHistoryCleared() },
                                     privacy = privacyGate,
                                     journal = journalStore,
+                                    journalSynced = kronixController.linked,
                                 )
                                 VeyraDestination.Collections -> CollectionsScreen(
                                     client = client,

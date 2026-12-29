@@ -77,6 +77,7 @@ fun HistoryScreen(
     onCleared: () -> Unit = {},
     privacy: PrivacyGate? = null,
     journal: JournalStore? = null,
+    journalSynced: Boolean = false,
 ) {
     val allEvents = remember(version, history) { history.all().sortedByDescending { it.startedAt } }
     val hiddenEvents = remember(allEvents, privacy?.isLocked, privacy?.store?.state) {
@@ -101,6 +102,7 @@ fun HistoryScreen(
         HistorySubpage.Journal -> JournalScreen(
             events = visibleEvents,
             journal = journal,
+            syncedWithKronix = journalSynced,
             onBack = { subpage = HistorySubpage.Replay },
         )
         HistorySubpage.Timeline -> HistoryTimelinePage(

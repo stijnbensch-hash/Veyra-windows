@@ -159,6 +159,7 @@ fun ReplayScreen(
 fun JournalScreen(
     events: List<WatchEvent>,
     journal: JournalStore?,
+    syncedWithKronix: Boolean = false,
     onBack: () -> Unit,
 ) {
     var version by remember { mutableIntStateOf(0) }
@@ -195,7 +196,13 @@ fun JournalScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            FormSection(footer = "Je notities blijven op dit toestel.") {
+            FormSection(
+                footer = if (syncedWithKronix) {
+                    "Je notities gaan via Kronix mee naar je andere apparaten."
+                } else {
+                    "Je notities blijven op dit toestel."
+                },
+            ) {
                 if (entries.isEmpty()) {
                     Text(
                         text = "Nog niets gekeken.",

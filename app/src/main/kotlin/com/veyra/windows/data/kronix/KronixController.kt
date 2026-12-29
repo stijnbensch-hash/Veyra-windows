@@ -143,6 +143,8 @@ class KronixController(
     private val artwork: ArtworkOverrideStore? = null,
     /** Verborgen titels (`VeyraHiddenTitles`), in twee richtingen met Kronix' `hidden`-rijen. */
     private val hiddenTitles: HiddenTitlesStore? = null,
+    /** Het kijkdagboek (`JournalStore`), in twee richtingen met Kronix' `note`-rijen. */
+    private val journal: com.veyra.windows.data.personal.JournalStore? = null,
 ) {
     val configured: Boolean get() = api.isConfigured
     var linked by mutableStateOf(store.isLinked)
@@ -159,6 +161,26 @@ class KronixController(
             artwork = overrides,
             outbox = outbox,
             statePath = store.path.resolveSibling("kronix-artwork.json"),
+            clock = clock,
+            scope = scope,
+            active = { linked },
+            onQueued = {
+                pendingOutbox = outbox.pendingCount()
+                scheduleFlush(1_200L)
+            },
+        )
+    }
+
+    /**
+     * Het kijkdagboek in twee richtingen met Kronix (Apple: `KronixJournalSync`): notities staan als
+     * `note`-rijen in de bibliotheek van het standaardprofiel.
+     */
+    private val journalSync: KronixJournalSync? = journal?.let { store ->
+        KronixJournalSync(
+            api = api,
+            journal = store,
+            outbox = outbox,
+            account = { this.store.readTokens()?.profileID },
             clock = clock,
             scope = scope,
             active = { linked },
@@ -417,6 +439,8 @@ class KronixController(
         runCatching { pullCalendar() }
         pullProgress()
         pullLibrary()
+        // Het kijkdagboek: lezen, samenvoegen met dit toestel en hier nieuwere notities in de wachtrij.
+        runCatching { journalSync?.refresh() }
         // Eigen artwork per titel: lezen en wat alleen hier staat versturen (Apple: `KronixArtworkSync.cycle`).
         // Faalt dit (bijvoorbeeld een afgekeurde rij), dan loopt de rest van de ronde gewoon door.
         runCatching { artworkSync?.cycle() }
@@ -541,6 +565,7 @@ class KronixController(
         applyRatings(api.libraryRows("rating"), pending)
         applyLists(api.libraryRows("list"), api.libraryRows("listEntry"), pending)
         applyHidden(api.libraryRows("hidden"), pending)
+        if ("note" in kinds) runCatching { journalSync?.refresh() }
         if ("artwork" in kinds) runCatching { artworkSync?.refresh() }
         flushLibrary()
         pendingOutbox = outbox.pendingCount()
@@ -969,6 +994,14 @@ class KronixController(
         artworkSync?.onLocalChanged()
     }
 
+    /**
+     * Een bewaarde of gewiste notitie in het kijkdagboek (Apple: `KronixJournalSync.changed`). De
+     * laatste wijziging per titel gaat in de wachtrij; alleen titels met een TMDB-nummer gaan mee.
+     */
+    fun onJournalChanged(key: String, title: String) {
+        journalSync?.onLocalChanged(key, title)
+    }
+
     // MARK: - Eigen lijsten (Apple: `VeyraKronixLists`)
 
     /** De lijsten voor films en series (zonder muziekvideolijsten), in hun eigen volgorde. */
@@ -1276,6 +1309,6 @@ class KronixController(
     companion object {
         // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
         private const val MAX_HISTORY_PAGES = 250
-        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork", "hidden")
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork", "hidden", "note")
     }
 }
