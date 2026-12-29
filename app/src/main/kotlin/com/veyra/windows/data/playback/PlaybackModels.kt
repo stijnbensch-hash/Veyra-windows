@@ -247,6 +247,42 @@ class PlaybackSettingsStore(
     val path: Path get() = file
 }
 
+/**
+ * Wat de naam van een spoor zegt als de vlag ontbreekt (Apple's `VeyraSubtitleName`, `d8900ebc`):
+ * "Verplicht" in tientallen talen betekent forced, en SDH/CC/HI/slechthorend betekent een spoor
+ * voor doven en slechthorenden. mpv geeft voor ingebakken sporen geen hearing-impaired-vlag, dus
+ * de naam is de enige bron.
+ */
+object SubtitleName {
+    private val FORCED_WORDS = listOf(
+        "forced", "geforceerd", "forcé", "forcee", "erzwungen", "forzado", "forzati", "forced-only",
+    )
+    private val NON_DESCRIPTIVE = listOf(
+        "non sdh", "non-sdh", "nonsdh", "non hi", "non-hi", "nonhi", "hi remove", "sdh remove",
+    )
+    private val DESCRIPTIVE_TOKENS = setOf("sdh", "cc", "hi")
+    private val DESCRIPTIVE_PHRASES = listOf(
+        "hearing impaired", "hard of hearing", "closed caption", "slechthorend", "doof", "geluidsbeschrijving",
+    )
+    private val WORD = Regex("[\\p{L}\\p{N}]+")
+
+    fun isForced(flag: Boolean, name: String?): Boolean {
+        if (flag) return true
+        val lower = name?.lowercase(Locale.ROOT)?.trim().orEmpty()
+        if (lower.isEmpty()) return false
+        return FORCED_WORDS.any { it in lower }
+    }
+
+    fun isHearingImpaired(name: String?): Boolean {
+        val lower = name?.lowercase(Locale.ROOT)?.trim().orEmpty()
+        if (lower.isEmpty()) return false
+        if (NON_DESCRIPTIVE.any { it in lower }) return false
+        if (DESCRIPTIVE_PHRASES.any { it in lower }) return true
+        val tokens = WORD.findAll(lower).map { it.value }.toSet()
+        return tokens.any { it in DESCRIPTIVE_TOKENS }
+    }
+}
+
 /** Eén audiotrack of ingebakken ondertitel, zoals de taalkeuze hem nodig heeft. */
 data class TrackDescriptor(
     val language: String?,
@@ -256,6 +292,8 @@ data class TrackDescriptor(
     val channels: Int? = null,
     /** Of de muxer dit spoor als standaardspoor markeert. */
     val isDefault: Boolean = false,
+    /** SDH: ondertitels voor doven en slechthorenden (flag of naam, Apple's `isHearingImpaired`). */
+    val hearingImpaired: Boolean = false,
 )
 
 /**
@@ -433,8 +471,18 @@ object PlaybackLanguages {
         val candidates = tracks.indices.filter { index ->
             if (forcedOnly) tracks[index].forced else !tracks[index].forced && !isCommentary(tracks[index])
         }
-        val chosen = candidates.firstOrNull { settings.subtitleLanguage.matches(tracks[it].language, tracks[it].title) }
-            ?: candidates.firstOrNull { settings.subtitleFallback.matches(tracks[it].language, tracks[it].title) }
+        // Apple's `VeyraNativeTrackChoice.bestFull`: binnen één taal gaat een schoon spoor voor een
+        // SDH-spoor, en bij een gelijke stand houdt het eerste spoor (de volgorde van het bestand)
+        // de voorkeur. Een SDH-spoor is geen reden om je taal over te slaan: is er geen schoon
+        // spoor in je taal, dan is SDH in je taal beter dan een schoon spoor in de terugvaltaal.
+        fun best(matches: (TrackDescriptor) -> Boolean): Int? {
+            val matching = candidates.filter { matches(tracks[it]) }
+            if (matching.isEmpty()) return null
+            val clean = matching.filterNot { tracks[it].hearingImpaired }
+            return (clean.ifEmpty { matching }).first()
+        }
+        val chosen = best { settings.subtitleLanguage.matches(it.language, it.title) }
+            ?: best { settings.subtitleFallback.matches(it.language, it.title) }
         return if (chosen == null) SubtitleChoice(null, disabled = true) else SubtitleChoice(chosen, disabled = false)
     }
 }

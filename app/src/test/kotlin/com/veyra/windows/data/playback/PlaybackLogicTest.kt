@@ -218,6 +218,40 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun cleanSubtitleGoesBeforeAnSdhTrackInTheSameLanguage() {
+        val settings = PlaybackSettings().copy(
+            subtitleMode = SubtitleMode.Full,
+            subtitleLanguage = PlaybackLanguage.Dutch,
+            subtitleFallback = PlaybackLanguage.English,
+        )
+        val tracks = listOf(
+            TrackDescriptor("dut", title = "Dutch SDH", hearingImpaired = true),
+            TrackDescriptor("dut", title = "Dutch"),
+            TrackDescriptor("eng", title = "English"),
+        )
+        assertEquals(1, PlaybackLanguages.subtitleChoice(tracks, TrackDescriptor("eng"), settings).trackIndex)
+        // Alleen SDH in je taal: SDH in je taal gaat voor een schoon spoor in de terugvaltaal.
+        val onlySdh = listOf(
+            TrackDescriptor("dut", title = "Dutch SDH", hearingImpaired = true),
+            TrackDescriptor("eng", title = "English"),
+        )
+        assertEquals(0, PlaybackLanguages.subtitleChoice(onlySdh, TrackDescriptor("eng"), settings).trackIndex)
+    }
+
+    @Test
+    fun subtitleNamesTellForcedAndSdhTracksApart() {
+        assertTrue(SubtitleName.isHearingImpaired("English SDH"))
+        assertTrue(SubtitleName.isHearingImpaired("Nederlands CC"))
+        assertTrue(SubtitleName.isHearingImpaired("English hard of hearing"))
+        assertFalse(SubtitleName.isHearingImpaired("English non-SDH"))
+        assertFalse(SubtitleName.isHearingImpaired("Hindi"))
+        assertFalse(SubtitleName.isHearingImpaired("Nederlands"))
+        assertTrue(SubtitleName.isForced(false, "English Forced"))
+        assertTrue(SubtitleName.isForced(true, null))
+        assertFalse(SubtitleName.isForced(false, "English"))
+    }
+
+    @Test
     fun threeLetterLanguageCodesMatchTheirTwoLetterOriginalLanguage() {
         val settings = PlaybackSettings()
         // Noors: het bestand noemt "nob", TMDB zegt "no" (Apple's VeyraLanguageCode, 27 december 2026).

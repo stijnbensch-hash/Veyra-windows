@@ -1,5 +1,6 @@
 package com.veyra.windows.playback.mpv
 
+import com.veyra.windows.data.playback.SubtitleName
 import com.veyra.windows.data.playback.TrackDescriptor
 
 /** Eén track uit mpv's `track-list`: audio of ingebakken/externe ondertitel. */
@@ -35,9 +36,12 @@ data class MpvTrack(
     fun toDescriptor(): TrackDescriptor = TrackDescriptor(
         language = language,
         title = title,
-        forced = forced,
+        // Apple's `VeyraSubtitleName`: ook een spoor dat alleen in zijn naam "forced" heet telt als
+        // verplicht, en SDH/CC/HI in de naam herkent een spoor voor doven en slechthorenden.
+        forced = SubtitleName.isForced(forced, title),
         channels = channels,
         isDefault = isDefault,
+        hearingImpaired = SubtitleName.isHearingImpaired(title),
     )
 }
 
