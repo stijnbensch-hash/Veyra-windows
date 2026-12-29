@@ -221,7 +221,7 @@ object PodcastRules {
         episode.published?.let { published ->
             val date = runCatching {
                 Instant.ofEpochMilli(published).atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
+                    .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("nl-NL")))
             }.getOrNull()
             if (!date.isNullOrBlank()) parts += date
         }

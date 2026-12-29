@@ -209,7 +209,7 @@ class OpenSubtitlesClient(
     private fun displayLanguage(lang: String): String = when (lang) {
         "nl" -> "Nederlands"
         "en" -> "Engels"
-        else -> java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.getDefault())
+        else -> java.util.Locale.forLanguageTag(lang).getDisplayLanguage(java.util.Locale.forLanguageTag("nl-NL"))
             .takeIf { it.isNotBlank() && !it.equals(lang, ignoreCase = true) }
             ?.replaceFirstChar { it.uppercase() } ?: lang.uppercase()
     }

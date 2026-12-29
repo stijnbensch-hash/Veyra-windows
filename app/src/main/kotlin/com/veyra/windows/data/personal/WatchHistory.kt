@@ -328,7 +328,7 @@ data class HistoryMoment(
     val heading: String get() = seriesTitle?.takeIf { it.isNotBlank() } ?: title
 
     fun clock(zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(at).atZone(zone).format(VeyraClock.formatter(Locale.getDefault()))
+        Instant.ofEpochMilli(at).atZone(zone).format(VeyraClock.formatter(Locale.forLanguageTag("nl-NL")))
 }
 
 /** Eén dag uit de tijdlijn (Apple: `VeyraHistoryDay`, Google TV: `HistoryDay`). */

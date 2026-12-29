@@ -33,14 +33,14 @@ object NowRegion {
         return null
     }
 
-    /** De landnaam in deze taal (Apple: `Locale.current.localizedString(forRegionCode:)`). */
-    fun countryName(code: String, locale: Locale = Locale.getDefault()): String =
+    /** De landnaam in deze taal; de app toont landen in het Nederlands, ook op een Engelse Windows. */
+    fun countryName(code: String, locale: Locale = Locale.forLanguageTag("nl-NL")): String =
         runCatching {
             Locale.Builder().setRegion(code).build().getDisplayCountry(locale)
         }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() && !it.equals(code, ignoreCase = true) } ?: code
 
-    /** "Automatisch (Nederland)" of "Automatisch" als het toestel geen land heeft (Apple: `VeyraRegionOption.title`). */
-    fun automaticTitle(systemRegion: String? = systemRegion(), locale: Locale = Locale.getDefault()): String {
+    /** "Automatisch (Nederland)" of "Automatisch" als het toestel geen land heeft. */
+    fun automaticTitle(systemRegion: String? = systemRegion(), locale: Locale = Locale.forLanguageTag("nl-NL")): String {
         val code = systemRegion?.takeIf { it.length == 2 } ?: return "Automatisch"
         return "Automatisch (${countryName(code, locale)})"
     }

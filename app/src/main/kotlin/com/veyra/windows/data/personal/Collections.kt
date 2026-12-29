@@ -154,7 +154,7 @@ data class VeyraCollection(
         }
 
     companion object {
-        private val collator: Collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+        private val collator: Collator = Collator.getInstance(Locale.forLanguageTag("nl-NL")).apply { strength = Collator.PRIMARY }
         private val byTitle: Comparator<CollectionItem> = Comparator { lhs, rhs -> collator.compare(lhs.title.trim(), rhs.title.trim()) }
     }
 }

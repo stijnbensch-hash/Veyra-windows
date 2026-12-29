@@ -16,7 +16,7 @@ data class MpvTrack(
     val displayName: String
         get() {
             val languageName = language?.trim()?.takeIf { it.isNotEmpty() && it != "und" }?.let { code ->
-                java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.getDefault())
+                java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.forLanguageTag("nl-NL"))
                     .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
                     ?.replaceFirstChar { it.uppercase() } ?: code.uppercase()
             }

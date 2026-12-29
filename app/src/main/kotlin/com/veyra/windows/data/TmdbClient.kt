@@ -1234,7 +1234,7 @@ class TmdbClient(
             .map { dto ->
                 val code = dto.iso_3166_1.trim().uppercase()
                 val localized = runCatching {
-                    Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.getDefault())
+                    Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.forLanguageTag("nl-NL"))
                 }.getOrNull()?.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
                 ProviderCountry(code = code, name = localized ?: dto.native_name.trim().ifEmpty { code })
             }

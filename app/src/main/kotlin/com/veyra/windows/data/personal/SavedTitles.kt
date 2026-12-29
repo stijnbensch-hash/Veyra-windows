@@ -258,7 +258,7 @@ enum class FavoritesSort(val key: String, val label: String) {
     }
 
     companion object {
-        private val collator: Collator = Collator.getInstance(Locale.getDefault()).apply {
+        private val collator: Collator = Collator.getInstance(Locale.forLanguageTag("nl-NL")).apply {
             strength = Collator.PRIMARY
         }
 

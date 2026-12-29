@@ -159,6 +159,10 @@ compose.desktop {
             // `app/resources` van de installatie. Daar hoort `mpv/libmpv-2.dll` bij; de
             // uitgifte-workflow haalt de LGPL-bouw op en zet hem in resources/windows/mpv.
             appResourcesRootDir.set(project.layout.projectDirectory.dir("resources"))
+            // `nl-NL`-datums en maandnamen (o.a. de datum op Home) komen uit `jdk.localedata`.
+            // Zonder deze module bevat het jlink-image alleen Engelse localegegevens en valt
+            // `Locale.forLanguageTag("nl-NL")` terug op Engelse weekdagen en maanden.
+            modules("jdk.localedata")
             packageName = "Veyra"
             // Gelijk aan AppInfo.VERSION (VersionBuildConfig) in de app; het buildnummer komt per push mee.
             packageVersion = veyraVersion
