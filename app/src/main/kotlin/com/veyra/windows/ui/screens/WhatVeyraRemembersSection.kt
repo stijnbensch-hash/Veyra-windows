@@ -33,6 +33,7 @@ import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchMemoryStore
+import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import kotlin.math.roundToInt
@@ -55,6 +56,8 @@ fun WhatVeyraRemembersSection(
     nowQueue: NowQueueStore?,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwise: PairwiseTasteStore? = null,
+    /** Onthouden audiotaal, ondertitel en ondertitelgewoonte (Apple: `VeyraWatchHistory.audio`/`subtitles` + `VeyraSubtitleMind`). */
+    trackMemory: TrackMemoryStore? = null,
     chosenGenres: List<String>,
     onChosenGenresChange: (List<String>) -> Unit,
     personalVersion: Int,
@@ -79,6 +82,12 @@ fun WhatVeyraRemembersSection(
     val reminderCount = remember(personalVersion) { reminders?.count() ?: 0 }
     val queueCount = remember(personalVersion) { nowQueue?.all()?.size ?: 0 }
     val memoryCount = remember(personalVersion) { watchMemory?.all()?.size ?: 0 }
+    // De onthouden track-keuzes zijn geen aparte winkel met een versieteller: na vergeten telt
+    // deze teller de stand opnieuw.
+    var trackRevision by remember { mutableStateOf(0) }
+    val audioCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.audioCount() ?: 0 }
+    val subtitleCount = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.subtitleCount() ?: 0 }
+    val habitLines = remember(personalVersion, trackRevision, trackMemory) { trackMemory?.habitLines().orEmpty() }
 
     Column(
         modifier = Modifier
@@ -118,6 +127,12 @@ fun WhatVeyraRemembersSection(
             CountRow("Mijn rij", queueCount, Modifier.weight(1f))
             Spacer(Modifier.width(16.dp))
             CountRow("Kijkgeheugen", memoryCount, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CountRow("Gekozen audiotalen", audioCount, Modifier.weight(1f))
+            Spacer(Modifier.width(16.dp))
+            CountRow("Ondertitelkeuzes", subtitleCount, Modifier.weight(1f))
         }
         Spacer(Modifier.height(6.dp))
         CountRow(
@@ -166,6 +181,20 @@ fun WhatVeyraRemembersSection(
                 fontSize = 11.sp,
             )
         }
+        // Apple's `VeyraSubtitleMind.lines`: waar je bij welke audiotaal gewoonlijk voor kiest.
+        if (habitLines.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            habitLines.forEach { line ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Ondertitels", color = VeyraColors.secondary, fontSize = 13.sp)
+                    Text(line, color = Color.White, fontSize = 13.sp)
+                }
+            }
+        }
 
         Spacer(Modifier.height(14.dp))
         Text(
@@ -194,8 +223,45 @@ fun WhatVeyraRemembersSection(
             ForgetChip("Maak mijn rij leeg", enabled = queueCount > 0, confirm == "queue") { confirm = "queue" }
             ForgetChip("Vergeet mijn keuzes", enabled = pairwiseCount > 0, confirm == "pairwise") { confirm = "pairwise" }
         }
+        if (audioCount > 0 || subtitleCount > 0 || habitLines.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ForgetChip("Vergeet audiokeuzes", enabled = audioCount > 0, confirm == "audio") { confirm = "audio" }
+                ForgetChip(
+                    "Vergeet ondertitelkeuzes",
+                    enabled = subtitleCount > 0 || habitLines.isNotEmpty(),
+                    active = confirm == "subtitles",
+                ) { confirm = "subtitles" }
+            }
+        }
 
         when (confirm) {
+            "audio" -> Confirm(
+                text = "Alle onthouden audiotalen wissen? De speler kiest daarna weer volgens je instellingen.",
+                onYes = {
+                    trackMemory?.forgetAudio()
+                    trackRevision += 1
+                    confirm = null
+                    message = "Je audiokeuzes zijn vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
+            "subtitles" -> Confirm(
+                text = "Alle onthouden ondertitelkeuzes en de aangeleerde ondertitelgewoonte wissen? De speler kiest daarna weer volgens je instellingen.",
+                onYes = {
+                    trackMemory?.forgetSubtitles()
+                    trackRevision += 1
+                    confirm = null
+                    message = "Je ondertitelkeuzes zijn vergeten."
+                    onPersonalChange()
+                },
+                onNo = { confirm = null },
+            )
             "ratings" -> Confirm(
                 text = "Alle cijfers op dit apparaat wissen? Dit kan niet ongedaan worden gemaakt.",
                 onYes = {

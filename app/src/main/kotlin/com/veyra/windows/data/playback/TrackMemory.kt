@@ -119,6 +119,45 @@ class TrackMemoryStore(
 
     fun habit(): SubtitleHabit = load().habit
 
+    /** Aantal onthouden audiotaalkeuzes voor "Wat Veyra onthoudt" (Apple: `VeyraWatchHistory.audio.count`). */
+    fun audioCount(): Int = load().audio.size
+
+    /** Aantal onthouden ondertitelkeuzes per titel. */
+    fun subtitleCount(): Int = load().subtitles.size
+
+    /**
+     * Leesbare regels voor het overzicht, bijvoorbeeld "Engelse audio: Nederlandse ondertitels"
+     * (Apple: `VeyraSubtitleMind.lines`).
+     */
+    fun habitLines(): List<String> {
+        val data = load()
+        val display = java.util.Locale.forLanguageTag("nl-NL")
+        fun name(code: String): String {
+            val raw = java.util.Locale.forLanguageTag(code).getDisplayLanguage(display)
+            val text = raw.ifBlank { code }
+            return text.replaceFirstChar { if (it.isLowerCase()) it.titlecase(display) else it.toString() }
+        }
+        return data.habit.table.keys.sorted().mapNotNull { audio ->
+            val choice = data.habit.suggestion(audio) ?: return@mapNotNull null
+            val audioName = name(audio)
+            if (choice == SubtitleHabit.OFF) {
+                "$audioName audio: geen ondertitels"
+            } else {
+                "$audioName audio: ${name(choice)} ondertitels"
+            }
+        }
+    }
+
+    /** "Vergeet audiokeuzes" wist de onthouden audiotaal per titel (Apple: `VeyraWatchHistory.audio.reset`). */
+    fun forgetAudio() {
+        update { it.copy(audio = emptyMap()) }
+    }
+
+    /** "Vergeet ondertitelkeuzes" wist de onthouden ondertitel per titel en de aangeleerde gewoonte. */
+    fun forgetSubtitles() {
+        update { it.copy(subtitles = emptyMap(), habit = SubtitleHabit()) }
+    }
+
     /** Onthoudt één keuze, ook onder de serie van een aflevering. */
     private fun put(
         entries: Map<String, TrackMemoryEntry>,

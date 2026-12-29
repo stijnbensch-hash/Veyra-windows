@@ -187,6 +187,8 @@ fun SettingsScreen(
     pairwiseStore: com.veyra.windows.data.personal.PairwiseTasteStore? = null,
     /** Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`). */
     measurementStore: com.veyra.windows.data.diagnostics.TechnicalMeasurementStore? = null,
+    /** Onthouden audiotaal, ondertitel en gewoonte, voor "Wat Veyra onthoudt". */
+    trackMemory: com.veyra.windows.data.playback.TrackMemoryStore? = null,
     /** "Mijn rij", voor het aantal titels en "Rij leegmaken" (Apple: `VeyraNowSettingsView` > Mijn rij). */
     nowQueue: com.veyra.windows.data.personal.NowQueueStore? = null,
     updater: UpdateController,
@@ -2131,6 +2133,7 @@ fun SettingsScreen(
                             watchMemory = watchMemory,
                             nowQueue = nowQueue,
                             pairwise = pairwiseStore,
+                            trackMemory = trackMemory,
                             chosenGenres = settings.tasteGenres,
                             onChosenGenresChange = { onSave(settings.copy(tasteGenres = it)) },
                             personalVersion = personalVersion,

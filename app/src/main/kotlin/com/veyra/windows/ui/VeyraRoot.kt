@@ -1737,6 +1737,7 @@ fun VeyraRoot(
                                     remindersStore = remindersStore,
                                     pairwiseStore = pairwiseTasteStore,
                                     measurementStore = technicalMeasurementStore,
+                                    trackMemory = trackMemoryStore,
                                     settingsPath = settingsStore.path.toString(),
                                     serverStorePath = serverStore.path.toString(),
                                     accounts = accounts,

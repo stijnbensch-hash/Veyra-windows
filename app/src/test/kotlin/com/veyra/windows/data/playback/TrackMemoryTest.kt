@@ -177,6 +177,33 @@ class TrackMemoryTest {
     }
 
     @Test
+    fun overviewCountsHabitLinesAndForgetSeparately() {
+        val dir = Files.createTempDirectory("veyra-track-memory")
+        val store = TrackMemoryStore(dir.resolve("track-memory.json")) { 1_000L }
+        store.rememberAudio("tmdb:movie:1", "eng")
+        store.rememberSubtitle("tmdb:movie:1", "dut")
+        // Vier eigen keuzes: de gewoonte is dan duidelijk genoeg voor een regel.
+        store.recordHabit("eng", "dut")
+        store.recordHabit("eng", "dut")
+        store.recordHabit("eng", "dut")
+        assertTrue(store.habitLines().isEmpty())
+        store.recordHabit("eng", "dut")
+
+        assertEquals(1, store.audioCount())
+        assertEquals(1, store.subtitleCount())
+        assertEquals(listOf("Engels audio: Nederlands ondertitels"), store.habitLines())
+
+        store.forgetAudio()
+        assertEquals(0, store.audioCount())
+        assertEquals(1, store.subtitleCount())
+
+        store.forgetSubtitles()
+        assertEquals(0, store.subtitleCount())
+        assertTrue(store.habitLines().isEmpty())
+        assertNull(store.subtitleChoice("tmdb:movie:1"))
+    }
+
+    @Test
     fun seriesKeyOnlyAppliesToTmdbEpisodes() {
         assertEquals("tmdb:tv:100", TrackMemoryStore.seriesKey("tmdb:tv:100:1:2"))
         assertNull(TrackMemoryStore.seriesKey("tmdb:tv:100"))
