@@ -1,6 +1,5 @@
 package com.veyra.windows.ui.screens
 
-import com.veyra.windows.data.servers.ShelfSourceIndex
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +55,6 @@ import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
-import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.SeasonMarkBadge
@@ -265,21 +263,32 @@ private fun NowContent(
                 )
             }
         }
-        items(items = state.rails, key = { "rail:${it.seedTitle}" }) { rail ->
-            Column {
-                NowGroupHeader(
-                    title = NowLogic.becauseLabel(rail.seedTitle).uppercase(Locale.forLanguageTag("nl-NL")),
-                    count = rail.items.size,
-                )
-                Spacer(Modifier.height(12.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(
-                        items = rail.items,
-                        key = { item -> "now:${rail.seedTitle}:${item.key}:${item.title}" },
-                    ) { item ->
-                        PosterCard(item = item, onClick = { onOpenItem(item) }, streamAvailable = ShelfSourceIndex.hasSource(item), watched = item.watchedState(watchedKeys))
+        // Apple's Now-pagina toont de aanbevelingen als één groep "VOOR JOU" met kaarten van 230 breed:
+        // boven het beeld het label "OP JE SMAAK", onder het beeld de tekstbalk met titel, soort
+        // (Film/Serie) en in cyaan de redenregel "Omdat je X keek" (Apple: `cardCaption` + `cardBar`).
+        val picks = state.rails
+            .flatMap { rail -> rail.items.map { item -> item to NowLogic.becauseLabel(rail.seedTitle) } }
+            .distinctBy { (item, _) -> item.key }
+        if (picks.isNotEmpty()) {
+            item(key = "picks") {
+                Column {
+                    NowGroupHeader(title = "VOOR JOU", count = picks.size)
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        items(
+                            items = picks,
+                            key = { (item, reason) -> "now:${item.key}:${item.title}:$reason" },
+                        ) { (item, reason) ->
+                            WideCard(
+                                artUrl = item.backdropUrl(780),
+                                title = item.title,
+                                subtitle = if (item.kind == com.veyra.windows.data.MediaKind.Movie) "Film" else "Serie",
+                                captionTag = "OP JE SMAAK",
+                                reason = reason,
+                                watched = item.watchedState(watchedKeys),
+                                onClick = { onOpenItem(item) },
+                            )
+                        }
                     }
                 }
             }

@@ -336,7 +336,7 @@ private sealed interface HomeLoad {
     data class Failed(val message: String) : HomeLoad
 }
 
-private val WideCardWidth = 230.dp
+internal val WideCardWidth = 230.dp
 
 /** "Kaartgrootte" onder Home (Apple: `VeyraNowCardSize.growth`): schaalt de brede Veyra Now-kaarten. */
 private val LocalHomeCardScale = staticCompositionLocalOf { 1f }
@@ -3101,7 +3101,7 @@ private fun ProgrammeBackdrop(
  * balk op de onderrand van die balk.
  */
 @Composable
-private fun WideCard(
+internal fun WideCard(
     artUrl: String?,
     title: String,
     subtitle: String?,
@@ -3129,6 +3129,8 @@ private fun WideCard(
     logoWhite: Boolean = false,
     /** Symbool op de programma-achtergrond als er geen beeld is (Apple: `artView(icon:)`). */
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
+    /** Redenregel in de tekstbalk, cyaan (Apple: `VeyraNowScreen.cardBar(reason:)`, "Omdat je X keek"). */
+    reason: String? = null,
     /** Kijkstand van de titel (Apple: `VeyraWatchedCheckmark` rechtsboven op de kaart). */
     watched: WatchedState = WatchedState.None,
     /** Resterende afleveringen: het rode cijfer rechts in de tekstbalk (Apple: `cardBar`, `episodesLeft`). */
@@ -3394,6 +3396,19 @@ private fun WideCard(
                             )
                         }
                     }
+                }
+                // Apple's `cardBar(reason:)`: de redenregel onder de ondertitel in cyaan 85%, 12 medium.
+                if (!reason.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = reason,
+                        color = VeyraColors.cyan.copy(alpha = 0.85f),
+                        fontSize = (12 * scale).sp,
+                        lineHeight = (16 * scale).sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (progress != null) {
