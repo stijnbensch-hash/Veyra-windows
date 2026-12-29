@@ -797,9 +797,11 @@ fun HomeScreen(
                 }
                 val tasteTopGenre = taste.flatMap { it.genreIds }.groupingBy { it }.eachCount()
                     .maxByOrNull { it.value }?.key
-                val tasteSubtitle = tasteSeed?.let { seed ->
-                    tasteTopGenre?.let { HomeLogic.genreLabel(seed.kind, listOf(it)) }
-                }.orEmpty()
+                val tasteSubtitle = tasteSeed
+                    ?.takeUnless(isSeedHidden)
+                    ?.let { seed ->
+                        tasteTopGenre?.let { HomeLogic.genreLabel(seed.kind, listOf(it)) }
+                    }.orEmpty()
 
                 // De hero-wissel bovenaan (Apple: `spotlight` uit de trending-lijst), met per titel
                 // het opgezochte clearlogo en de genrenamen.
@@ -2373,13 +2375,15 @@ private fun HomeContent(
         }
         // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): posters van
         // goed beoordeelde titels uit je smaak, met de kop "Omdat je <titel> keek".
-        HomeRow.Taste -> if (showNowTaste && visibleTaste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
+        HomeRow.Taste -> if (showNowTaste && visibleTaste.isNotEmpty()) {
             block("taste") {
+                val hasHeader = state.tasteTitle.isNotBlank()
                 HomeSection(
                     title = state.tasteTitle,
-                    subtitle = state.tasteSubtitle.takeIf { it.isNotBlank() },
-                    count = visibleTaste.size,
-                    onAction = state.tasteSeed?.let { seed -> onOpenSimilar?.let { cb -> { cb(seed) } } },
+                    subtitle = state.tasteSubtitle.takeIf { hasHeader && it.isNotBlank() },
+                    count = if (hasHeader) visibleTaste.size else null,
+                    onAction = if (hasHeader) state.tasteSeed?.let { seed -> onOpenSimilar?.let { cb -> { cb(seed) } } } else null,
+                    showHeader = hasHeader,
                 ) {
                     HomeRail {
                         itemsIndexed(items = visibleTaste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
@@ -3512,6 +3516,7 @@ internal fun HomeSection(
     count: Int? = null,
     subtitle: String? = null,
     onAction: (() -> Unit)? = null,
+    showHeader: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     // Sinds 6 december 2026 is de Now-pagina (`VeyraNowScreen`) ook Home op de Mac en Apple TV, en
@@ -3521,23 +3526,25 @@ internal fun HomeSection(
     // ijs→cyaan→rode lijn en tekstknop (`VeyraRailHeader`) hoort bij de oude iPhone-Home en wordt
     // hier dus niet gebruikt.
     Column(Modifier.padding(horizontal = HomePagePadding)) {
-        VeyraNowRailHeader(
-            title = title,
-            count = count,
-            onAction = onAction,
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = subtitle,
-                color = VeyraColors.ice.copy(alpha = 0.62f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
+        if (showHeader) {
+            VeyraNowRailHeader(
+                title = title,
+                count = count,
+                onAction = onAction,
             )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    color = VeyraColors.ice.copy(alpha = 0.62f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                )
+            }
+            // Apple's Now-pagina: `VStack(alignment: .leading, spacing: 12 * scale)` = 12 punten op de Mac.
+            Spacer(Modifier.height(12.dp))
         }
-        // Apple's Now-pagina: `VStack(alignment: .leading, spacing: 12 * scale)` = 12 punten op de Mac.
-        Spacer(Modifier.height(12.dp))
         content()
     }
 }
