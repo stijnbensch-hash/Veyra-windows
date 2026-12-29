@@ -313,17 +313,36 @@ class PersonalPreferencesStore(val file: Path) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     @Serializable
-    private data class Stored(val favoritesSort: String = FavoritesSort.Recent.key)
+    private data class Stored(
+        val favoritesSort: String = FavoritesSort.Recent.key,
+        /** Back-ups die buiten de vaste back-upmap bewaard zijn, nieuwste eerst. */
+        val recentBackups: List<String> = emptyList(),
+    )
 
-    fun loadFavoriteSort(): FavoritesSort = runCatching {
-        if (Files.exists(file)) FavoritesSort.of(json.decodeFromString<Stored>(Files.readString(file)).favoritesSort)
-        else FavoritesSort.Recent
-    }.getOrDefault(FavoritesSort.Recent)
+    private fun read(): Stored = runCatching {
+        if (Files.exists(file)) json.decodeFromString<Stored>(Files.readString(file)) else Stored()
+    }.getOrDefault(Stored())
 
-    fun saveFavoriteSort(sort: FavoritesSort) {
+    private fun write(value: Stored) {
         runCatching {
             Files.createDirectories(file.parent)
-            Files.writeString(file, json.encodeToString(Stored(sort.key)))
+            Files.writeString(file, json.encodeToString(value))
         }
+    }
+
+    fun loadFavoriteSort(): FavoritesSort = FavoritesSort.of(read().favoritesSort)
+
+    fun saveFavoriteSort(sort: FavoritesSort) {
+        write(read().copy(favoritesSort = sort.key))
+    }
+
+    fun loadRecentBackups(): List<String> = read().recentBackups
+
+    /** Onthoudt een back-up buiten de vaste map zodat hij in "Laatste back-ups" blijft staan. */
+    fun rememberRecentBackup(path: String, limit: Int = 10) {
+        val current = read()
+        val clean = current.recentBackups.filterNot { it == path }.toMutableList()
+        clean.add(0, path)
+        write(current.copy(recentBackups = clean.take(limit)))
     }
 }

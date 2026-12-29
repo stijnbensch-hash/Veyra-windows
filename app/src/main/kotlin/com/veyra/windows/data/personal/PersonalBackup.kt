@@ -150,7 +150,11 @@ class PersonalBackupManager(
     fun createBackupAt(target: Path): Result<Path> = runCatching {
         target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
         Files.writeString(target, PersonalBackupCodec.encode(snapshot()))
-        if (target.toAbsolutePath().parent == backupDir.toAbsolutePath()) prune()
+        if (target.toAbsolutePath().parent == backupDir.toAbsolutePath()) {
+            prune()
+        } else {
+            preferences.rememberRecentBackup(target.toAbsolutePath().toString())
+        }
         target
     }
 
@@ -165,19 +169,31 @@ class PersonalBackupManager(
      * houdt zijn oude tijd niet. Alleen als de naam geen tijd bevat valt het terug op de tijd.
      */
     fun backups(): List<Path> {
-        if (!Files.exists(backupDir)) return emptyList()
-        return runCatching {
-            Files.list(backupDir).use { stream ->
-                stream.filter { path ->
-                    val name = path.fileName.toString()
-                    name.startsWith("veyra-backup-") && name.endsWith(".json")
-                }.toList()
-            }.sortedWith(
+        val inDir = if (!Files.exists(backupDir)) {
+            emptyList()
+        } else {
+            runCatching {
+                Files.list(backupDir).use { stream ->
+                    stream.filter { path ->
+                        val name = path.fileName.toString()
+                        name.startsWith("veyra-backup-") && name.endsWith(".json")
+                    }.toList()
+                }
+            }.getOrDefault(emptyList())
+        }
+        // Een back-up die de kijker buiten de vaste map bewaarde, blijft ook in "Laatste back-ups"
+        // staan (W1462). Weggehaalde of verdwenen bestanden vallen stil weg.
+        val elsewhere = preferences.loadRecentBackups().mapNotNull { text ->
+            runCatching { Path.of(text).toAbsolutePath() }.getOrNull()
+                ?.takeIf { it.parent != backupDir.toAbsolutePath() && Files.isRegularFile(it) }
+        }
+        return (inDir + elsewhere)
+            .distinctBy { it.toAbsolutePath() }
+            .sortedWith(
                 compareByDescending<Path> { backupStamp(it).first }
                     .thenByDescending { backupStamp(it).second }
                     .thenByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) },
             )
-        }.getOrDefault(emptyList())
     }
 
     /** De tijd in de bestandsnaam (`yyyyMMdd-HHmmss`) en het volgnummer als dezelfde seconde meerdere keren voorkomt. */

@@ -65,6 +65,15 @@ class PersonalBackupTest {
         assertEquals(1, restored.favorites.size)
         assertEquals("The Matrix", restored.favorites.single().title)
         assertTrue(fixture.manager.suggestedBackupName().startsWith("veyra-backup-"))
+        // Een back-up buiten de vaste map blijft in "Laatste back-ups", ook na een herstart.
+        assertTrue(fixture.manager.backups().any { it.toAbsolutePath() == chosen.toAbsolutePath() })
+        assertTrue(
+            PersonalPreferencesStore(dir.resolve("personal.json")).loadRecentBackups()
+                .any { java.nio.file.Path.of(it).toAbsolutePath() == chosen.toAbsolutePath() },
+        )
+        // Een back-up in de vaste map staat er één keer en niet dubbel in de lijst.
+        val inside = fixture.manager.createBackup().getOrThrow()
+        assertEquals(1, fixture.manager.backups().count { it.toAbsolutePath() == inside.toAbsolutePath() })
     }
 
     @Test
