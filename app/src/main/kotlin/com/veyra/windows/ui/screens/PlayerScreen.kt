@@ -57,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,6 +105,7 @@ import com.veyra.windows.data.playback.ResumeRule
 import com.veyra.windows.data.playback.SkipSegment
 import com.veyra.windows.data.playback.SkipSegmentLogic
 import com.veyra.windows.data.playback.SkipSegmentType
+import com.veyra.windows.data.playback.StillWatchingRule
 import com.veyra.windows.data.playback.SubtitleMode
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -205,6 +207,10 @@ fun PlayerScreen(
     var showSubtitleSearch by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableIntStateOf(0) }
+    // "Kijk je nog?": de klok telt vanaf de laatste handeling van de kijker en loopt door over
+    // afleveringen die vanzelf starten (Apple: `VeyraPlaybackModel.startIdleMonitor`).
+    var lastUserActivityAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var stillWatchingPrompt by remember { mutableStateOf(false) }
     var draggedFraction by remember { mutableStateOf<Float?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     var ended by remember { mutableStateOf(false) }
@@ -261,12 +267,17 @@ fun PlayerScreen(
     // Eén volumestap voor de balk, de pijltjestoetsen en de onthouden stand: de getoonde waarde
     // (`volume`) en mpv lopen zo nooit uiteen, en de grens is 130% (`PlaybackVolume.MAX`), wat mpv
     // zelf ook als maximum aanhoudt.
+    val noteUserActivity: () -> Unit = {
+        lastUserActivityAt = System.currentTimeMillis()
+        if (stillWatchingPrompt) stillWatchingPrompt = false
+    }
     val adjustVolume: (Int) -> Unit = { delta ->
         val next = PlaybackVolume.step(volume, delta)
         volume = next
         controller?.setVolume(next)
         if (next != settings.volume) onSettingsChange(settings.copy(volume = next))
         lastInteraction += 1
+        noteUserActivity()
     }
 
     val resumeAt = remember(request.contentId) { ResumeRule.startPosition(progressStore.entry(request.contentId)) }
@@ -361,6 +372,31 @@ fun PlayerScreen(
             (reachedEof || ResumeRule.isFinished(snapshot.positionSeconds, snapshot.durationSeconds))
         onFinishedWatching(completed)
         onClose()
+    }
+
+    // "Kijk je nog?": na vier uur zonder handeling vraagt de speler of er nog gekeken wordt; na
+    // nog een minuut zonder antwoord stopt hij. De klok staat op de laatste handeling en wordt
+    // niet gereset als een volgende aflevering vanzelf begint (Apple, 26 december 2026).
+    LaunchedEffect(request.contentId) {
+        while (true) {
+            delay(StillWatchingRule.CHECK_INTERVAL_MS)
+            val allowed = state.loaded && !ended && startupError == null && errorText == null &&
+                (!request.isLive || !state.paused)
+            when (StillWatchingRule.action(
+                now = System.currentTimeMillis(),
+                lastActivityAt = lastUserActivityAt,
+                promptShown = stillWatchingPrompt,
+                allowed = allowed,
+            )) {
+                StillWatchingRule.Action.Prompt -> stillWatchingPrompt = true
+                StillWatchingRule.Action.Stop -> {
+                    stillWatchingPrompt = false
+                    controller?.pause()
+                    closePlayer()
+                }
+                StillWatchingRule.Action.None -> Unit
+            }
+        }
     }
 
     // Speler maken en bij het verlaten weer sluiten.
@@ -730,6 +766,7 @@ fun PlayerScreen(
         } else if (showSubtitleSearch && event.key != Key.Escape) {
             false
         } else {
+            noteUserActivity()
             when (event.key) {
                 Key.Spacebar -> {
                     controller?.togglePause()
@@ -796,6 +833,7 @@ fun PlayerScreen(
                         awaitPointerEvent()
                         lastInteraction += 1
                         controlsVisible = true
+                        noteUserActivity()
                     }
                 }
             },
@@ -1365,6 +1403,38 @@ fun PlayerScreen(
 
         if (showAttribution) {
             AttributionDialog(onClose = { showAttribution = false })
+        }
+
+        // "Kijk je nog?" (Apple: `MacPlayerView` / `VeyraPlayerChrome`, 26 december 2026).
+        if (stillWatchingPrompt) {
+            Dialog(onDismissRequest = noteUserActivity) {
+                Column(
+                    modifier = Modifier
+                        .width(420.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .veyraCard(radius = 20.dp)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Kijk je nog?", style = MaterialTheme.typography.h4, color = Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Afspelen stopt zo als er geen reactie komt.",
+                        color = VeyraColors.secondary,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        VeyraButton("Stoppen", {
+                            stillWatchingPrompt = false
+                            controller?.pause()
+                            closePlayer()
+                        }, prominent = false)
+                        VeyraButton("Ja, doorgaan", noteUserActivity)
+                    }
+                }
+            }
         }
     }
 }
