@@ -391,6 +391,9 @@ class KronixController(
      * Met [full] wordt ook de kop van de live feed opnieuw gevraagd en de hele geschiedenis gelopen.
      */
     suspend fun sync(full: Boolean = true, silent: Boolean = false) {
+        // Na een verbinding die op een ander spoor de tokens bewaarde (of in een test) kan de koppelstand
+        // vers zijn; de bewaarde tokens zijn dan de bron.
+        refreshLinkState()
         if (!linked) return
         syncLock.withLock {
             syncing = true

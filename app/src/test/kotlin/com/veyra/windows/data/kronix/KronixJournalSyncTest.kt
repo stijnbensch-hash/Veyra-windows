@@ -127,7 +127,8 @@ class JournalMergeTest {
         val result = JournalLogic.merge(local, remote, setOf("tmdb:movie:2"), "p1")
         assertEquals("lokaal nieuwer", result.notes["tmdb:movie:1"]?.text)
         assertTrue("tmdb:movie:1" in result.upload)
-        assertEquals("website", result.notes["tmdb:movie:2"]?.text)
+        // Wat nog onderweg is blijft met rust: de lokale notitie blijft staan tot de wachtrij leeg is.
+        assertEquals("onderweg", result.notes["tmdb:movie:2"]?.text)
         assertEquals("website nieuwer", result.notes["tmdb:movie:3"]?.text)
         assertEquals("p1", result.notes["tmdb:movie:3"]?.syncedWith)
     }
