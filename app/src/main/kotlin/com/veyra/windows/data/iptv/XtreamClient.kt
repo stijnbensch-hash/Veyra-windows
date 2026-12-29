@@ -142,13 +142,24 @@ object XtreamApi {
             .build().toString()
     }
 
-    /** Eén verzoek in de achtergrond; de foutzin noemt nooit het adres of inloggegevens. */
-    suspend fun fetchText(url: String, timeoutMs: Long = 0): String = withContext(Dispatchers.IO) {
+    /**
+     * Eén verzoek in de achtergrond; de foutzin noemt nooit het adres of inloggegevens.
+     *
+     * Een lijstvraag (`action=`) wacht terwijl de host van de aanbieder rust (Apple: `XtreamClient.fetchData`,
+     * `IPTVHostCircuit`). De accountvraag gaat altijd door: die is klein en merkt als eerste dat de
+     * aanbieder terug is. Een geslaagd antwoord heft de rust op; een time-out of geweigerde
+     * verbinding telt mee voor de volgende rust.
+     */
+    suspend fun fetchText(url: String, timeoutMs: Long = 0, ignoreRest: Boolean = false): String = withContext(Dispatchers.IO) {
+        val isList = url.contains("action=")
+        if (isList && !ignoreRest && !IptvHostCircuit.shared.canProbe(url)) {
+            throw IptvFailure(IptvHostCircuit.RESTING_MESSAGE)
+        }
         val client = if (timeoutMs > 0) {
             timeoutClient.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
         } else timeoutClient
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        try {
+        val text = try {
             client.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) throw IptvFailure("De portal weigert de inloggegevens.", response.code)
                 if (!response.isSuccessful) throw IptvFailure("De portal antwoordde met status ${response.code}.", response.code)
@@ -158,13 +169,17 @@ object XtreamApi {
             throw failure
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = !isList)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }
+        IptvHostCircuit.shared.noteSuccess(url)
+        text
     }
 
     /** Streamende GET voor grote lijsten, zolang de server het toestaat. */
-    suspend fun streamLines(url: String, onLine: (String) -> Unit): Unit = withContext(Dispatchers.IO) {
+    suspend fun streamLines(url: String, onLine: (String) -> Unit, ignoreRest: Boolean = false): Unit = withContext(Dispatchers.IO) {
+        if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvFailure(IptvHostCircuit.RESTING_MESSAGE)
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         try {
             timeoutClient.newCall(request).execute().use { response ->
@@ -177,9 +192,11 @@ object XtreamApi {
             throw failure
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }
+        IptvHostCircuit.shared.noteSuccess(url)
     }
 
     fun objects(json: String): List<JSONObject> {

@@ -89,6 +89,7 @@ class ChannelHealthStore(
     private val clock: () -> Long = System::currentTimeMillis,
     private val spacingMs: Long = ChannelHealthPolicy.SPACING_MS,
     private val quietMs: Long = ChannelHealthPolicy.QUIET_AFTER_PLAYBACK_MS,
+    private val hostCircuit: IptvHostCircuit = IptvHostCircuit.shared,
 ) {
     companion object {
         val shared: ChannelHealthStore by lazy { ChannelHealthStore() }
@@ -170,6 +171,9 @@ class ChannelHealthStore(
     fun refreshIfNeeded(channel: IptvChannel) {
         val url = channel.streamUrl
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return
+        // Een paneel dat net drie verbindingen achter elkaar verbrak of liet wachten, verbreekt de
+        // vierde ook (Apple: `IPTVHostCircuit`). De host krijgt even rust; de wachtrij groeit niet.
+        if (!hostCircuit.canProbe(url)) return
         synchronized(lock) {
             val now = clock()
             if (!ChannelHealthPolicy.mayQueue(activePlayers, quietUntil, now)) return
@@ -203,6 +207,12 @@ class ChannelHealthStore(
                 }
                 val wait = synchronized(lock) { (lastProbeAt + spacingMs - clock()).coerceAtLeast(0L) }
                 if (wait > 0) delay(wait)
+                // Niet gecontroleerd: de aanbieder kreeg rust terwijl deze zender nog in de rij stond.
+                // Geen uitslag en geen controletijd vastleggen; na de rust mag hij opnieuw in de rij.
+                if (!hostCircuit.canProbe(url)) {
+                    synchronized(lock) { if (inFlight == url) inFlight = null }
+                    continue
+                }
                 synchronized(lock) {
                     if (gen != generation || !ChannelHealthPolicy.mayQueue(activePlayers, quietUntil, clock())) {
                         if (gen == generation) inFlight = null
@@ -269,6 +279,7 @@ class ChannelHealthStore(
  */
 class ChannelHealthProbe(
     private val client: OkHttpClient = defaultClient(),
+    private val hostCircuit: IptvHostCircuit = IptvHostCircuit.shared,
 ) {
     private sealed interface Reply {
         data class Status(val code: Int) : Reply
@@ -281,11 +292,16 @@ class ChannelHealthProbe(
 
     suspend fun check(rawUrl: String): ChannelHealthStatus {
         val url = rawUrl.toHttpUrlOrNull() ?: return ChannelHealthStatus.Unknown
+        // De host rust: er is niets gevraagd en er komt geen uitslag (Apple: `IPTVChannelHealthProbe.check`).
+        if (!hostCircuit.canProbe(rawUrl)) return ChannelHealthStatus.Unknown
         val host = url.host.lowercase()
         var shortQuestionFailed = false
         if (host !in refusesHead) {
             when (val answer = reply(url.toString(), "HEAD")) {
-                is Reply.Status -> if (answer.code in 200..299) return ChannelHealthStatus.Online else shortQuestionFailed = true
+                is Reply.Status -> if (answer.code in 200..299) {
+                    hostCircuit.noteSuccess(rawUrl)
+                    return ChannelHealthStatus.Online
+                } else shortQuestionFailed = true
                 Reply.TimedOut -> shortQuestionFailed = true
                 Reply.ConnectionLost, Reply.Failed -> Unit
             }
@@ -293,11 +309,20 @@ class ChannelHealthProbe(
         return when (val answer = reply(url.toString(), "GET")) {
             is Reply.Status -> {
                 val works = answer.code in 200..299
-                if (works && shortQuestionFailed) refusesHead.add(host)
+                if (works) {
+                    if (shortQuestionFailed) refusesHead.add(host)
+                    hostCircuit.noteSuccess(rawUrl)
+                }
                 if (works) ChannelHealthStatus.Online else ChannelHealthStatus.Offline
             }
-            Reply.TimedOut -> ChannelHealthStatus.Unknown
-            Reply.ConnectionLost -> ChannelHealthStatus.Unknown
+            Reply.TimedOut -> {
+                hostCircuit.noteReset(rawUrl, timedOut = true)
+                ChannelHealthStatus.Unknown
+            }
+            Reply.ConnectionLost -> {
+                hostCircuit.noteReset(rawUrl, timedOut = false)
+                ChannelHealthStatus.Unknown
+            }
             Reply.Failed -> ChannelHealthStatus.Offline
         }
     }

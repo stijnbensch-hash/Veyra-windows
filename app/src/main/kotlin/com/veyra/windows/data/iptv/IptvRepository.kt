@@ -66,8 +66,8 @@ class IptvRepository(
         if (!force) channelCache[provider.id]?.takeIf { now - it.at < IptvPlayback.channelsTtlMs }?.let { return it.channels }
         val loaded = withContext(Dispatchers.IO) {
             when (provider.kind) {
-                IptvSourceType.M3u -> loadM3u(provider)
-                IptvSourceType.Xtream -> loadXtream(provider)
+                IptvSourceType.M3u -> loadM3u(provider, ignoreRest = force)
+                IptvSourceType.Xtream -> loadXtream(provider, ignoreRest = force)
             }
         }
         if (loaded.isEmpty()) throw IptvFailure("De provider heeft geen live zenders teruggegeven.")
@@ -100,11 +100,12 @@ class IptvRepository(
         return ChannelsLoad(lists.flatten(), messages.toList())
     }
 
-    private suspend fun loadM3u(provider: IptvProvider): List<IptvChannel> {
+    private suspend fun loadM3u(provider: IptvProvider, ignoreRest: Boolean = false): List<IptvChannel> {
         val primary = provider.playlistUrl.trim()
         if (!M3uParser.isHttp(primary)) throw IptvFailure("Het playlist-adres is geen geldig HTTP(S)-adres.")
         suspend fun parse(url: String): List<IptvChannel> {
-            val text = XtreamApi.fetchText(url, timeoutMs = 90_000)
+            if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvHostResting()
+            val text = XtreamApi.fetchText(url, timeoutMs = 90_000, ignoreRest = ignoreRest)
             M3uParser.epgSource(text)?.let { guideUrl -> playlistGuideUrl[provider.id] = guideUrl }
             return M3uParser.parse(text, provider.id, provider.displayName)
         }
@@ -116,15 +117,17 @@ class IptvRepository(
         }
     }
 
-    private suspend fun loadXtream(provider: IptvProvider): List<IptvChannel> {
+    private suspend fun loadXtream(provider: IptvProvider, ignoreRest: Boolean = false): List<IptvChannel> {
         fun attempt(server: String): List<IptvChannel> {
             val categories = fetchBlocking(
                 XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_categories"),
+                ignoreRest = ignoreRest,
             )
             val parsedCategories = XtreamApi.parseCategories(categories)
             val categoryNames = parsedCategories.associate { it.id to it.name }
             val streams = fetchBlocking(
                 XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_streams"),
+                ignoreRest = ignoreRest,
             )
             // Een volledige lijst die alleen radiostreams bevat is geen geldige stand (Apple:
             // `XtreamClient.liveStreams` + `VeyraEPGStore.liveCatalogIsPartial`). De vorige goede
@@ -144,7 +147,7 @@ class IptvRepository(
         fun playlist(server: String): List<IptvChannel> {
             val url = XtreamApi.getPhpUrl(server, provider.username, provider.password)
                 ?: throw IptvFailure("Vul een geldig portaladres in.")
-            val text = fetchBlocking(url, timeoutMs = 90_000)
+            val text = fetchBlocking(url, timeoutMs = 90_000, ignoreRest = ignoreRest)
             return M3uParser.parse(text, provider.id, provider.displayName).map { channel ->
                 channel.copy(
                     sourceType = IptvSourceType.Xtream,
@@ -169,23 +172,27 @@ class IptvRepository(
         }
     }
 
-    private fun fetchBlocking(url: String?, timeoutMs: Long = 0): String {
+    private fun fetchBlocking(url: String?, timeoutMs: Long = 0, ignoreRest: Boolean = false): String {
         if (url == null) throw IptvFailure("Vul een geldig portaladres in.")
+        if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvFailure(IptvHostCircuit.RESTING_MESSAGE)
         val active = if (timeoutMs > 0) {
             client.newBuilder().readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
         } else client
         val request = Request.Builder().url(url).header("User-Agent", XtreamApi.USER_AGENT).build()
-        try {
+        val text = try {
             active.newCall(request).execute().use { response ->
                 if (response.code == 401 || response.code == 403) throw IptvFailure("De portal weigert de inloggegevens.", response.code)
                 if (!response.isSuccessful) throw IptvFailure("De portal antwoordde met status ${response.code}.", response.code)
-                return response.body?.string() ?: throw IptvFailure("De portal gaf een leeg antwoord.")
+                response.body?.string() ?: throw IptvFailure("De portal gaf een leeg antwoord.")
             }
         } catch (failure: IptvFailure) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }
+        IptvHostCircuit.shared.noteSuccess(url)
+        return text
     }
 
     suspend fun guide(
@@ -257,14 +264,18 @@ class IptvRepository(
             guidePaceStore.save(provider.id, pace)
         }
         val result = try {
-            buildProviderGuide(provider, channels, now, priority)
+            buildProviderGuide(provider, channels, now, priority, ignoreRest = force)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            synchronized(guideLock) {
-                guidePace[provider.id]?.let { pace ->
-                    pace.failed(now)
-                    guidePaceStore.save(provider.id, pace)
+            // Rust van de host (IPTVHostCircuit) is geen mislukking van de gids: er is niets
+            // gevraagd. De volgende ronde probeert het gewoon weer zonder de rust op te hogen.
+            if (failure !is IptvHostResting) {
+                synchronized(guideLock) {
+                    guidePace[provider.id]?.let { pace ->
+                        pace.failed(now)
+                        guidePaceStore.save(provider.id, pace)
+                    }
                 }
             }
             throw failure
@@ -284,6 +295,7 @@ class IptvRepository(
         channels: List<IptvChannel>,
         now: Long,
         priority: Set<String>,
+        ignoreRest: Boolean,
     ): ProviderGuide {
         val own = provider.ownGuideUrl
         val providerUrl: String? = when (provider.kind) {
@@ -296,7 +308,7 @@ class IptvRepository(
             }
         } else null
 
-        fun download(url: String): ProviderGuide = downloadGuide(provider, channels, url, now, priority)
+        fun download(url: String): ProviderGuide = downloadGuide(provider, channels, url, now, priority, ignoreRest)
 
         fun fromProvider(): ProviderGuide {
             val primaryUrl = providerUrl ?: throw IptvFailure("Deze playlist verwijst niet naar een programmagids.")
@@ -325,8 +337,10 @@ class IptvRepository(
         url: String,
         now: Long,
         priority: Set<String>,
+        ignoreRest: Boolean = false,
     ): ProviderGuide {
         if (!M3uParser.isHttp(url)) throw IptvFailure("De EPG-bron bevat geen geldig HTTP(S)-adres.")
+        if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvHostResting(GUIDE_UNREACHABLE)
         val temp = Files.createTempFile(AppPaths.cacheDir(), "guide", ".xml")
         try {
             val request = Request.Builder()
@@ -355,9 +369,11 @@ class IptvRepository(
                 }
             } catch (failure: IptvFailure) {
                 throw failure
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
                 throw IptvFailure(GUIDE_UNREACHABLE)
             }
+            IptvHostCircuit.shared.noteSuccess(url)
             return parseGuideFile(temp, channels, now, priority)
         } finally {
             runCatching { Files.deleteIfExists(temp) }

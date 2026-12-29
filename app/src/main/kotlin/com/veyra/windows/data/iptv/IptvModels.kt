@@ -128,7 +128,10 @@ data class LiveFolder(
 )
 
 /** Een fout van een IPTV-provider of EPG-bron; de zin noemt nooit het adres of een wachtwoord. */
-class IptvFailure(message: String, val status: Int? = null) : Exception(message)
+open class IptvFailure(message: String, val status: Int? = null) : Exception(message)
+
+/** De host van de aanbieder rust na herhaalde time-outs; er is niets gevraagd (Apple: `IPTVHostCircuit`). */
+class IptvHostResting(message: String = IptvHostCircuit.RESTING_MESSAGE) : IptvFailure(message)
 
 /** Een gearchiveerde uitzending die als bron te openen is. */
 data class IptvCatchUpSource(
