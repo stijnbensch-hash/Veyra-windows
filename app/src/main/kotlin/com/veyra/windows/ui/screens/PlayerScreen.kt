@@ -1670,14 +1670,9 @@ fun PlayerScreen(
                         lineHeight = 19.sp,
                     )
                     Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        VeyraButton("Stoppen", {
-                            stillWatchingPrompt = false
-                            controller?.pause()
-                            closePlayer()
-                        }, prominent = false)
-                        VeyraButton("Ja, doorgaan", noteUserActivity)
-                    }
+                    // Zoals Apple's `.alert("Kijk je nog?")`: één knop "Ja, doorgaan"; bij geen
+                    // reactie stopt de speler zelf na een minuut (StillWatchingRule).
+                    VeyraButton("Ja, doorgaan", noteUserActivity)
                 }
             }
         }
