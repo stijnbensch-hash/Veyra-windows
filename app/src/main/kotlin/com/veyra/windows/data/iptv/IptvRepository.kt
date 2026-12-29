@@ -61,22 +61,47 @@ class IptvRepository(
     private val guidePace = HashMap<String, GuideDownloadPace>()
     private val guideLock = Any()
 
-    /** De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is. */
+    /**
+     * De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is.
+     * Zonder [force] komt een bewaarde lijst eerst van schijf (Apple: `VeyraEPGStore.restoreFromCache`),
+     * zodat Home en Live tv na het starten niet op een grote lijst hoeven te wachten. Mislukt het
+     * ophalen, dan blijft de vorige volledige lijst staan als die er is.
+     */
     suspend fun channels(provider: IptvProvider, force: Boolean = false, now: Long = System.currentTimeMillis()): List<IptvChannel> {
         if (!force) channelCache[provider.id]?.takeIf { now - it.at < IptvPlayback.channelsTtlMs }?.let { return it.channels }
         // Handmatig vernieuwen tijdens de hostrust: kijk eerst kort of de aanbieder weer
         // verbindingen aanneemt en hef de rust dan pas op (Apple: `IPTVHostCircuit.recheck`,
         // 27 december 2026). Anders kreeg de kijker meteen "antwoordt niet" zonder vraag.
         if (force) recheckProviderHosts(provider)
-        val loaded = withContext(Dispatchers.IO) {
-            when (provider.kind) {
-                IptvSourceType.M3u -> loadM3u(provider, ignoreRest = false)
-                IptvSourceType.Xtream -> loadXtream(provider, ignoreRest = false)
+        val previous = channelCache[provider.id]?.channels
+        var saved: StoredLiveCatalog? = null
+        if (!force && previous == null) {
+            saved = withContext(Dispatchers.IO) { IptvLiveCatalogCache.read(provider) }
+            if (saved != null) {
+                channelCache[provider.id] = CachedChannels(saved.savedAt, saved.channels)
+                if (now - saved.savedAt < IptvPlayback.channelsTtlMs) return saved.channels
             }
         }
-        if (loaded.isEmpty()) throw IptvFailure("De provider heeft geen live zenders teruggegeven.")
-        channelCache[provider.id] = CachedChannels(now, loaded)
-        return loaded
+        val loaded = try {
+            withContext(Dispatchers.IO) {
+                when (provider.kind) {
+                    IptvSourceType.M3u -> loadM3u(provider, ignoreRest = false)
+                    IptvSourceType.Xtream -> loadXtream(provider, ignoreRest = false)
+                }
+            }
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            val fallback = saved?.channels ?: previous
+            if (fallback != null) {
+                channelCache[provider.id] = CachedChannels(now, fallback)
+                return fallback
+            }
+            throw failure
+        }
+        if (loaded.channels.isEmpty()) throw IptvFailure("De provider heeft geen live zenders teruggegeven.")
+        channelCache[provider.id] = CachedChannels(now, loaded.channels)
+        withContext(Dispatchers.IO) { IptvLiveCatalogCache.write(provider, loaded, now) }
+        return loaded.channels
     }
 
     /** De bewaarde zenderlijst van één provider in het geheugen, of null als die er nog niet is. */
@@ -132,14 +157,14 @@ class IptvRepository(
         for (url in providerHostUrls(provider)) IptvHostCircuit.shared.recheck(url)
     }
 
-    private suspend fun loadM3u(provider: IptvProvider, ignoreRest: Boolean = false): List<IptvChannel> {
+    private suspend fun loadM3u(provider: IptvProvider, ignoreRest: Boolean = false): LiveCatalog {
         val primary = provider.playlistUrl.trim()
         if (!M3uParser.isHttp(primary)) throw IptvFailure("Het playlist-adres is geen geldig HTTP(S)-adres.")
-        suspend fun parse(url: String): List<IptvChannel> {
+        suspend fun parse(url: String): LiveCatalog {
             if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvHostResting()
             val text = XtreamApi.fetchText(url, timeoutMs = 90_000, ignoreRest = ignoreRest)
             M3uParser.epgSource(text)?.let { guideUrl -> playlistGuideUrl[provider.id] = guideUrl }
-            return M3uParser.parse(text, provider.id, provider.displayName)
+            return LiveCatalog(M3uParser.parse(text, provider.id, provider.displayName))
         }
         return try {
             parse(primary)
@@ -149,8 +174,8 @@ class IptvRepository(
         }
     }
 
-    private suspend fun loadXtream(provider: IptvProvider, ignoreRest: Boolean = false): List<IptvChannel> {
-        fun attempt(server: String): List<IptvChannel> {
+    private suspend fun loadXtream(provider: IptvProvider, ignoreRest: Boolean = false): LiveCatalog {
+        fun attempt(server: String): LiveCatalog {
             val categories = fetchBlocking(
                 XtreamApi.apiUrl(server, provider.username, provider.password, "get_live_categories"),
                 ignoreRest = ignoreRest,
@@ -174,20 +199,22 @@ class IptvRepository(
             if (IptvCatalogGuard.isPartial(channels, parsedCategories.size, radioGroups, previousCount)) {
                 throw IptvIncompleteCatalog("De zenderlijst van de portal is afgekapt; de vorige lijst blijft staan.")
             }
-            return channels
+            return LiveCatalog(channels, parsedCategories.size, radioGroups)
         }
-        fun playlist(server: String): List<IptvChannel> {
+        fun playlist(server: String): LiveCatalog {
             val url = XtreamApi.getPhpUrl(server, provider.username, provider.password)
                 ?: throw IptvFailure("Vul een geldig portaladres in.")
             val text = fetchBlocking(url, timeoutMs = 90_000, ignoreRest = ignoreRest)
-            return M3uParser.parse(text, provider.id, provider.displayName).map { channel ->
-                channel.copy(
-                    sourceType = IptvSourceType.Xtream,
-                    id = channel.id.replaceFirst("m3u-${provider.id}-", "xt-${provider.id}-"),
-                )
-            }
+            return LiveCatalog(
+                M3uParser.parse(text, provider.id, provider.displayName).map { channel ->
+                    channel.copy(
+                        sourceType = IptvSourceType.Xtream,
+                        id = channel.id.replaceFirst("m3u-${provider.id}-", "xt-${provider.id}-"),
+                    )
+                },
+            )
         }
-        fun withFallback(load: () -> List<IptvChannel>, server: String): List<IptvChannel> = try {
+        fun withFallback(load: () -> LiveCatalog, server: String): LiveCatalog = try {
             load()
         } catch (failure: IptvFailure) {
             // Alleen een weigering van de JSON-interface zelf: een netwerkfout of een fout wachtwoord wordt niet door de playlist opgelost.
@@ -479,6 +506,7 @@ class IptvRepository(
 
     fun invalidate(providerId: String) {
         channelCache.remove(providerId)
+        IptvLiveCatalogCache.delete(providerId)
         playlistGuideUrl.remove(providerId)
         synchronized(guideLock) {
             guideCache.remove(providerId)
@@ -489,6 +517,7 @@ class IptvRepository(
 
     fun clear() {
         channelCache.clear()
+        IptvLiveCatalogCache.clear()
         playlistGuideUrl.clear()
         synchronized(guideLock) {
             guideCache.clear()

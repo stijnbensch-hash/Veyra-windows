@@ -19,6 +19,7 @@ data class IptvCatchUpRule(
 )
 
 /** Eén live zender uit een M3U-lijst of Xtream-portal. Het stroomadres kan provider-inloggegevens bevatten. */
+@Serializable
 data class IptvChannel(
     val id: String,
     val name: String,
