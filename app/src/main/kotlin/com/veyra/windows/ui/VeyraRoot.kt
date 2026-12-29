@@ -1180,6 +1180,7 @@ fun VeyraRoot(
                                     streamingStore = streamingStore,
                                     streamingLogosWhite = settings.streamingLogosWhite,
                                     mdbList = mdbListController,
+                                    traktConnected = traktController.linked,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
                                     watchedKeys = watchedStatusKeys,

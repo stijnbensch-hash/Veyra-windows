@@ -80,6 +80,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -470,6 +471,8 @@ fun HomeScreen(
     onOpenIptvSeries: (IptvSeries) -> Unit = {},
     onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
+    /** Trakt gekoppeld (Apple: `TraktStore.shared.isConnected`), voor de leer-melding op een nieuwe Home. */
+    traktConnected: Boolean = false,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix) voor de ✓ en "N te gaan"-badges. */
     watchedKeys: Set<String> = emptySet(),
     /** Dezelfde kijkstand met het aantal openstaande afleveringen per serie (Apple: `ContinueItem.episodesLeft`). */
@@ -1231,6 +1234,7 @@ fun HomeScreen(
             streamingLogosWhite = streamingLogosWhite,
             onOpenStreaming = onOpenStreaming,
             mdbList = mdbList,
+            traktConnected = traktConnected,
             watchedKeys = watchedKeys,
             watchedStatus = watchedStatus,
             queue = queueEntries,
@@ -1360,6 +1364,8 @@ private fun HomeContent(
     streamingLogosWhite: Boolean = false,
     onOpenStreaming: (StreamingProvider) -> Unit = {},
     mdbList: MdbListController? = null,
+    /** Trakt gekoppeld (Apple: `TraktStore.shared.isConnected`). */
+    traktConnected: Boolean = false,
     watchedKeys: Set<String> = emptySet(),
     watchedStatus: WatchedStatusKeys? = null,
     queue: List<NowQueueEntry> = emptyList(),
@@ -1765,6 +1771,30 @@ private fun HomeContent(
                                 .padding(horizontal = HomePagePadding),
                         )
                     }
+                }
+            }
+        }
+        // Apple's Now-pagina (`VeyraNowScreen.content`): een nieuwe gebruiker heeft nog niets
+        // geleerd. Leg uit dat het scherm zich vult naarmate je kijkt, zonder koppelverzoek
+        // (Apple: `!TraktStore.shared.isConnected, !VeyraWatchHistory.kronixActive,
+        // VeyraWatchMemory.shared.entries.isEmpty`).
+        if (!traktConnected && !kronixActive && watchMemory?.all().orEmpty().isEmpty()) {
+            block("learn") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HomePagePadding)
+                        .veyraGlass(radius = 24.dp)
+                        .padding(24.dp),
+                ) {
+                    Text(
+                        text = "Veyra Now leert van wat je kijkt. Kijk een paar afleveringen of programma's en dit vult zich.",
+                        color = VeyraColors.secondary,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
