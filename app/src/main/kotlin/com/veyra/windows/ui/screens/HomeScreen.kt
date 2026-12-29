@@ -1567,6 +1567,22 @@ private fun HomeContent(
                 )
             }
         }
+        // De streamingrij staat bij Apple vast bovenaan Home, als accessory van de Veyra Now-rail
+        // onder de hero (`VeyraHomeGroups.streamingAccessory`), en niet in de verplaatsbare indeling:
+        // de Veyra-knoppen (Podcasts, Veyra Now, Verras me, Vraag Veyra) zijn er altijd, ook zonder
+        // diensten (Apple: "Ook zonder streamingdiensten blijft de weg naar Veyra Now bestaan").
+        // De schakelaar "Streamingdiensten" in de indeling regelt alleen de logotegels erachter.
+        block("streaming", nextGap = 38.dp) {
+            HomeStreamingRibbon(
+                providers = if (homeLayout.isVisible(HomeRow.Streaming)) providers else emptyList(),
+                streamingLogosWhite = streamingLogosWhite,
+                onOpenNow = { onNavigate(VeyraDestination.Now) },
+                onOpenPodcasts = { onNavigate(VeyraDestination.Podcasts) },
+                onOpenSurprise = { onNavigate(VeyraDestination.Surprise) },
+                onOpenAsk = { onNavigate(VeyraDestination.Ask) },
+                onOpenStreaming = onOpenStreaming,
+            )
+        }
         // Home-indeling (Apple: `VeyraHomeLayoutStore` + `sections(rowKeys:)`): alleen zichtbare
         // rijen, in de gekozen volgorde, met elke eigen plank (`shelf:<id>`) als eigen rij.
         homeEntries.forEach { entry ->
@@ -1996,23 +2012,9 @@ private fun HomeContent(
                 }
             }
         }
-        // Streamingdiensten (Apple: `VeyraHomeStreamingRibbon`, als accessory van de Veyra Now-rail):
-        // links de knoppen van Veyra (Podcasts, Veyra Now, Verras me, Vraag Veyra), daarna de logotegels
-        // (140×56) gecentreerd zolang ze passen. Geen kop erboven, zoals bij Apple; ook zonder
-        // streamingdiensten blijven de knoppen van Veyra staan.
-        HomeRow.Streaming -> {
-            block("streaming") {
-                HomeStreamingRibbon(
-                    providers = providers,
-                    streamingLogosWhite = streamingLogosWhite,
-                    onOpenNow = { onNavigate(VeyraDestination.Now) },
-                    onOpenPodcasts = { onNavigate(VeyraDestination.Podcasts) },
-                    onOpenSurprise = { onNavigate(VeyraDestination.Surprise) },
-                    onOpenAsk = { onNavigate(VeyraDestination.Ask) },
-                    onOpenStreaming = onOpenStreaming,
-                )
-            }
-        }
+        // De streamingrij staat vast boven de indeling (zie hierboven); de schakelaar regelt alleen
+        // de diensten erachter.
+        HomeRow.Streaming -> Unit
         HomeRow.NewOnChannels -> if (showNowNewOnChannels && (newOnChannelsUpcoming.isNotEmpty() || iptvChosenSeries.isNotEmpty())) {
             block("newonchannels") {
                 if (newOnChannelsUpcoming.isNotEmpty()) {
