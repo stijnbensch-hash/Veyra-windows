@@ -200,6 +200,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -240,7 +241,13 @@ private data class HomeNewOnChannelsCard(
 )
 
 /** Eén titel in de hero-wissel, met het opgezochte clearlogo en de genrenamen. */
-private data class HomeSpotlight(val item: CatalogItem, val logoUrl: String?, val genre: String)
+private data class HomeSpotlight(
+    val item: CatalogItem,
+    val logoUrl: String?,
+    val genre: String,
+    /** Apple's `reasonLine` bovenin de hero ("Verder kijken · …" of "Nieuwe aflevering over … dagen"). */
+    val reason: String? = null,
+)
 
 /**
  * Wat Home voor een "Verder kijken"-kaart uit TMDB bijhaalt als Kronix of de eigen geschiedenis het
@@ -252,6 +259,48 @@ private data class ContinueArt(val title: String? = null, val backdrop: String? 
 /** De titel van een kijkregel zoals hij op een kaart hoort (Apple: `ContinueItem.title`). */
 private fun continueDisplayTitle(entry: WatchProgressEntry): String =
     cleanEntryTitle(if (entry.isEpisode) entry.seriesTitle ?: entry.title else entry.title)
+
+/** Apple's `continueRibbonInfo`: "Verder kijken · <basisregel>" bovenin de hero. */
+private fun heroContinueReason(entry: WatchProgressEntry): String {
+    val base = if (entry.kind == "episode") {
+        entry.episodeCode?.trim()?.takeIf { it.isNotEmpty() } ?: "Aflevering"
+    } else {
+        "Film"
+    }
+    val remainingSeconds = (entry.durationSeconds - entry.positionSeconds).coerceAtLeast(0.0)
+    val progress = when {
+        remainingSeconds > 0 -> "nog ${heroDurationText(remainingSeconds)}"
+        entry.remotePercent != null -> "${entry.remotePercent.toInt()}%"
+        else -> "${(entry.fraction.coerceIn(0f, 1f) * 100f).toInt()}%"
+    }
+    return "Verder kijken · $base · $progress"
+}
+
+/** Apple's `VeyraDuration.text`: uren en minuten leesbaar ("1 u 12 min", "20 min", "40 s"). */
+private fun heroDurationText(seconds: Double): String {
+    val total = seconds.toLong().coerceAtLeast(0)
+    val hours = total / 3600
+    val minutes = (total % 3600) / 60
+    return when {
+        hours > 0 && minutes > 0 -> "$hours u $minutes min"
+        hours > 0 -> "$hours u"
+        minutes > 0 -> "$minutes min"
+        else -> "$total s"
+    }
+}
+
+/** Apple's `VeyraHeroExtras.nextEpisodeText`: binnen twee maanden gepland, anders `null`. */
+private fun heroNextEpisodeReason(airDate: String?): String? {
+    if (airDate.isNullOrBlank()) return null
+    val date = runCatching { LocalDate.parse(airDate.trim().take(10)) }.getOrNull() ?: return null
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), date).toInt()
+    return when (days) {
+        0 -> "Nieuwe aflevering vandaag"
+        1 -> "Nieuwe aflevering morgen"
+        in 2..60 -> "Nieuwe aflevering over $days dagen"
+        else -> null
+    }
+}
 
 private sealed interface HomeLoad {
     object Loading : HomeLoad
@@ -704,10 +753,26 @@ fun HomeScreen(
                         // Het logo meteen in het geheugen laden, zodat de hero op het eerste beeld al
                         // het clearlogo toont en niet eerst een leeg vak (of de titel als terugval).
                         if (logo != null) runCatching { ImageStore.load(logo) }
+                        // Apple's `cinematicContent`: de redenregel ("Verder kijken · …" als deze titel in
+                        // "Verder kijken" staat, anders "Nieuwe aflevering over N dagen" uit TMDB's
+                        // `next_episode_to_air` voor een serie).
+                        val continueMatch = visibleContinue.firstOrNull { entry ->
+                            entry.tmdbId == item.id.toLong() &&
+                                (entry.kind == "episode") == (item.kind == MediaKind.Series)
+                        }
+                        val reason = if (continueMatch != null) {
+                            heroContinueReason(continueMatch)
+                        } else if (item.kind == MediaKind.Series && item.id > 0) {
+                            val next = runCatching { client.seriesAiring(item.id) }.getOrNull()?.nextEpisode
+                            heroNextEpisodeReason(next?.airDate)
+                        } else {
+                            null
+                        }
                         HomeSpotlight(
                             item = item,
                             logoUrl = logo,
                             genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                            reason = reason,
                         )
                     }
                 }.awaitAll()
@@ -2727,6 +2792,26 @@ private fun HeroSlide(
                 if (item.id > 0) PosterEnrichmentStore.loadCertification(item)
             }
             val certification = PosterEnrichmentStore.certification(item.kind, item.id)
+            // Apple's `reasonLine`: klein, zacht (wit 66%), schaduw zwart 60% radius 3 y 1, hooguit één regel.
+            if (!spot.reason.isNullOrBlank()) {
+                Text(
+                    text = spot.reason,
+                    color = Color.White.copy(alpha = 0.66f),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.6f),
+                            offset = Offset(0f, with(density) { 1.dp.toPx() }),
+                            blurRadius = with(density) { 3.dp.toPx() },
+                        ),
+                    ),
+                )
+            }
             // Apple's gegevensblok: de regel jaar + zes spaties + genre + leeftijdsgrens + "Film"/"Serie"
             // (jaar en soort in cyaan), daaronder de cijferrij. Vaste minimumhoogte (14 × 2,8 = 39) zodat
             // de rest van het blok niet verspringt zolang de scores onderweg zijn.
