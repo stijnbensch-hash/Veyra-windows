@@ -58,9 +58,10 @@ private val SHOW_ID = Regex("^tmdb:tv:(\\d+)$")
 private val EPISODE_ID = Regex("^tmdb:tv:(\\d+):(\\d+):(\\d+)$")
 
 /**
- * Bouwt de kijkstand uit de eigen geschiedenis, Trakt en Kronix. Trakt en Kronix gaan vóór de
- * geschiedenis waar het om een serie gaat: zij kennen het aantal uitgezonden afleveringen en dus of
- * een serie "Bekeken" is of nog "N te gaan" heeft.
+ * Bouwt de kijkstand uit de eigen geschiedenis, Trakt en Kronix. Kronix gaat vóór Trakt en de
+ * geschiedenis (Apple: `TraktStore.usesTraktShapedWatchState` + `applyKronixWatched`); Trakt en
+ * Kronix kennen het aantal uitgezonden afleveringen en dus of een serie "Bekeken" is of nog
+ * "N te gaan" heeft.
  */
 fun buildWatchedStatus(
     events: List<WatchEvent>,
@@ -129,24 +130,6 @@ fun buildWatchedStatus(
         }
     }
 
-    // Kronix: bekeken titels en series, begonnen series en hoeveel er nog open staan.
-    for (key in kronix.titles) {
-        if (key.startsWith("tmdb:movie:") || SHOW_ID.matches(key)) markWatched(key)
-    }
-    for (key in kronix.started) {
-        if (key in watched) continue
-        val left = kronix.left[key]
-        if (left != null && left <= 0) markWatched(key) else markPartial(key, left)
-    }
-    for ((key, left) in kronix.left) {
-        if (key in watched) continue
-        if (left <= 0) {
-            if (key in kronix.started || watchedEpisodes.keys.any { "tmdb:tv:$it" == key }) markWatched(key)
-        } else if (SHOW_ID.matches(key)) {
-            markPartial(key, left)
-        }
-    }
-
     // Wat je hier zelf keek: een serie waarvan je afleveringen zag krijgt een half merkteken
     // (of "N te gaan" als Trakt het totaal kent). Specials tellen niet mee.
     for ((id, episodes) in watchedEpisodes) {
@@ -165,17 +148,43 @@ fun buildWatchedStatus(
         }
     }
 
-    // Kronix als bron voor het aantal uitgezonden afleveringen (Apple: `KronixWatchedMirror.build`):
-    // Kronix kent alleen hoeveel er nog open staan (`left`), geen totaal. Met het aantal gezien uit
-    // de eigen geschiedenis is het uitgezonden aantal gezien + openstaand, zodat de kijkbalk van
-    // "Verder kijken" ook zonder Trakt de afleveringsvoortgang toont in plaats van de positie in de
-    // lopende aflevering. Trakt's totaal gaat altijd vóór.
-    for ((key, left) in kronix.left) {
+    // Kronix gaat vóór (Apple: `TraktStore.usesTraktShapedWatchState` + `applyKronixWatched`):
+    // zodra Kronix actief is, komt de kijkstand uit Kronix en niet uit Trakt of de eigen
+    // geschiedenis. Voor elke titel of serie waar Kronix iets over zegt, bepaalt Kronix dus de
+    // stand en het aantal openstaande afleveringen; Trakt en de geschiedenis wijken daarvoor.
+    val kronixKeys = LinkedHashSet<String>()
+    kronixKeys += kronix.titles
+    kronixKeys += kronix.started
+    kronixKeys += kronix.left.keys
+    for (key in kronixKeys) {
+        val isShow = SHOW_ID.matches(key)
+        if (!isShow && !key.startsWith("tmdb:movie:")) continue
+        if (!isShow) {
+            markWatched(key)
+            continue
+        }
         val id = SHOW_ID.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 } ?: continue
-        if (key in watched || id in episodeCounts) continue
-        val open = left.takeIf { it > 0 } ?: continue
-        val seen = watchedEpisodes[id]?.size ?: continue
-        if (seen > 0) episodeCounts[id] = seen to seen + open
+        val left = kronix.left[key]
+        val fullyWatched = key in kronix.titles || (left != null && left <= 0)
+        // Wat er gezien is: de eigen geschiedenis telt (Apple's `KronixWatchedMirror.build` rekent
+        // uit de kijkbeurten); alleen zonder eigen afleveringen valt het terug op Trakt's telling.
+        val seen = watchedEpisodes[id]?.size?.takeIf { it > 0 } ?: (episodeCounts[id]?.first ?: 0)
+        if (fullyWatched) {
+            markWatched(key)
+            if (seen > 0) episodeCounts[id] = seen to seen else episodeCounts.remove(id)
+            continue
+        }
+        // Kronix zegt dat de serie nog niet af is: dat gaat vóór een Trakt- of lokale "bekeken".
+        watched.remove(key)
+        partial[key] = left?.takeIf { it > 0 }
+        // Het aantal uitgezonden afleveringen uit Kronix' openstaande afleveringen plus wat er
+        // gezien is: Apple's `KronixWatchedMirror.build` rekent `aired = watched + left`. Zonder
+        // openstaande afleveringen geen telling.
+        if (left != null && left > 0 && seen > 0) {
+            episodeCounts[id] = seen to (seen + left)
+        } else {
+            episodeCounts.remove(id)
+        }
     }
 
     return WatchedStatusKeys(watched, partial, episodeCounts)
