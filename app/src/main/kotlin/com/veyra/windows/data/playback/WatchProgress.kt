@@ -56,6 +56,8 @@ data class WatchProgressEntry(
     val overview: String = "",
     /** TMDB's `original_language`, voor smaaktaal en herkomstregio uit de kijkgeschiedenis. */
     val originalLanguage: String? = null,
+    /** Het kijkprofiel waartoe deze regel hoort; leeg bij het standaardprofiel (Apple: `profile`). */
+    val profile: String? = null,
 ) {
     val isEpisode: Boolean get() = kind == "episode" || (season != null && episode != null)
 
@@ -136,6 +138,8 @@ object ResumeRule {
 class WatchProgressStore(
     private val file: Path = AppPaths.dataDir().resolve("progress.json"),
     private val now: () -> Long = System::currentTimeMillis,
+    /** Het actieve kijkprofiel; leeg of null is het standaardprofiel. */
+    private val profile: () -> String? = { null },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -144,7 +148,14 @@ class WatchProgressStore(
     }
     private val entries: MutableList<WatchProgressEntry> = load().toMutableList()
     private var cachedAll: List<WatchProgressEntry>? = null
+    private var cachedAllProfile: String? = null
     private var cachedById: Map<String, WatchProgressEntry>? = null
+    private var cachedByIdProfile: String? = null
+
+    private fun activeProfile(): String = profile()?.takeIf { it.isNotBlank() } ?: ""
+
+    private fun matches(entry: WatchProgressEntry): Boolean =
+        (entry.profile.orEmpty()) == activeProfile()
 
     private fun load(): List<WatchProgressEntry> = runCatching {
         if (Files.exists(file)) json.decodeFromString<List<WatchProgressEntry>>(Files.readString(file)) else emptyList()
@@ -152,17 +163,30 @@ class WatchProgressStore(
 
     /** Snapshot van alle regels; blijft gelijk tot er iets geschreven wordt (Apple's kijkstand-cache). */
     @Synchronized
-    fun all(): List<WatchProgressEntry> =
-        cachedAll ?: entries.toList().also { cachedAll = it }
+    fun all(): List<WatchProgressEntry> {
+        val active = activeProfile()
+        if (cachedAllProfile != active) {
+            cachedAll = entries.filter { matches(it) }
+            cachedAllProfile = active
+        }
+        return cachedAll ?: emptyList()
+    }
+
+    /** Alle regels van alle profielen, voor opslag en synchronisatie. */
+    @Synchronized
+    fun allProfiles(): List<WatchProgressEntry> = entries.toList()
 
     /** Eén regel op zijn id; de opzoektabel wordt één keer gebouwd tot er iets geschreven wordt (Apple: f01f8d12). */
     @Synchronized
     fun entry(contentId: String): WatchProgressEntry? {
-        val index = cachedById ?: HashMap<String, WatchProgressEntry>(entries.size * 2).also { map ->
-            for (item in entries) map.putIfAbsent(item.contentId, item)
-            cachedById = map
+        val active = activeProfile()
+        if (cachedByIdProfile != active) {
+            cachedById = HashMap<String, WatchProgressEntry>(entries.size * 2).also { map ->
+                for (item in entries) if (matches(item)) map.putIfAbsent(item.contentId, item)
+            }
+            cachedByIdProfile = active
         }
-        return index[contentId]
+        return cachedById?.get(contentId)
     }
 
     /** Houdt de voortgang van deze weergave bij; 0 tot de clip klaar is. */
@@ -174,7 +198,7 @@ class WatchProgressStore(
         val stamp = now()
         val finished = ResumeRule.isFinished(position, durationSeconds) ||
             (durationSeconds > 0 && position >= durationSeconds - 1.0)
-        val existing = entries.firstOrNull { it.contentId == request.contentId }
+        val existing = entries.firstOrNull { it.contentId == request.contentId && matches(it) }
         val entry = WatchProgressEntry(
             contentId = request.contentId,
             kind = if (request.isEpisode) "episode" else "movie",
@@ -197,6 +221,7 @@ class WatchProgressStore(
             genres = request.genres.ifEmpty { existing?.genres.orEmpty() },
             overview = request.overview.ifEmpty { existing?.overview.orEmpty() },
             originalLanguage = request.originalLanguage?.takeIf { it.isNotBlank() } ?: existing?.originalLanguage,
+            profile = activeProfile().ifEmpty { null },
         )
         upsert(entry)
     }
@@ -204,7 +229,8 @@ class WatchProgressStore(
     @Synchronized
     fun markFinished(request: PlaybackRequest) {
         val stamp = now()
-        val duration = entry(request.contentId)?.durationSeconds ?: 0.0
+        val existing = entry(request.contentId)
+        val duration = existing?.durationSeconds ?: 0.0
         upsert(
             WatchProgressEntry(
                 contentId = request.contentId,
@@ -225,10 +251,10 @@ class WatchProgressStore(
                 updatedAt = stamp,
                 finished = true,
                 finishedAt = stamp,
-                genres = request.genres.ifEmpty { entry(request.contentId)?.genres.orEmpty() },
-                overview = request.overview.ifEmpty { entry(request.contentId)?.overview.orEmpty() },
-                originalLanguage = request.originalLanguage?.takeIf { it.isNotBlank() }
-                    ?: entry(request.contentId)?.originalLanguage,
+                genres = request.genres.ifEmpty { existing?.genres.orEmpty() },
+                overview = request.overview.ifEmpty { existing?.overview.orEmpty() },
+                originalLanguage = request.originalLanguage?.takeIf { it.isNotBlank() } ?: existing?.originalLanguage,
+                profile = activeProfile().ifEmpty { null },
             ),
         )
     }
@@ -255,7 +281,7 @@ class WatchProgressStore(
         backdropUrl: String? = null,
     ) {
         val stamp = now()
-        val existing = entries.firstOrNull { it.contentId == contentId }
+        val existing = entries.firstOrNull { it.contentId == contentId && matches(it) }
         upsert(
             WatchProgressEntry(
                 contentId = contentId,
@@ -276,6 +302,7 @@ class WatchProgressStore(
                 updatedAt = stamp,
                 finished = true,
                 finishedAt = existing?.finishedAt ?: stamp,
+                profile = activeProfile().ifEmpty { null },
             ),
         )
     }
@@ -283,7 +310,7 @@ class WatchProgressStore(
     /** Haalt alle afleveringen van een serie uit de voortgang (voor "niet bekeken" op de seriepagina). */
     @Synchronized
     fun forgetSeriesEpisodes(tmdbId: Long) {
-        if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode }) save()
+        if (entries.removeAll { matches(it) && it.tmdbId == tmdbId && it.isEpisode }) save()
     }
 
     /**
@@ -293,18 +320,18 @@ class WatchProgressStore(
      */
     @Synchronized
     fun finishedEpisodeIds(tmdbId: Long, season: Int? = null): List<String> = entries
-        .filter { it.tmdbId == tmdbId && it.isEpisode && it.finished && (season == null || it.season == season) }
+        .filter { matches(it) && it.tmdbId == tmdbId && it.isEpisode && it.finished && (season == null || it.season == season) }
         .map { it.contentId }
 
     /** Haalt de afleveringen van één seizoen uit de voortgang ("Markeer seizoen als niet bekeken"). */
     @Synchronized
     fun forgetSeasonEpisodes(tmdbId: Long, season: Int) {
-        if (entries.removeAll { it.tmdbId == tmdbId && it.isEpisode && it.season == season }) save()
+        if (entries.removeAll { matches(it) && it.tmdbId == tmdbId && it.isEpisode && it.season == season }) save()
     }
 
     @Synchronized
     fun forget(contentId: String) {
-        if (entries.removeAll { it.contentId == contentId }) save()
+        if (entries.removeAll { matches(it) && it.contentId == contentId }) save()
     }
 
     @Synchronized
@@ -326,7 +353,7 @@ class WatchProgressStore(
         posterUrl: String? = null,
         backdropUrl: String? = null,
     ) {
-        val index = entries.indexOfFirst { it.contentId == contentId }
+        val index = entries.indexOfFirst { it.contentId == contentId && matches(it) }
         val existing = entries.getOrNull(index)
         if (deleted || (percent != null && percent <= 0.0)) {
             if (existing == null) return
@@ -419,6 +446,7 @@ class WatchProgressStore(
                 updatedAt = updatedAt,
                 finished = false,
                 remotePercent = p,
+                profile = activeProfile().ifEmpty { null },
             ),
         )
         trim()
@@ -434,7 +462,7 @@ class WatchProgressStore(
     fun applyRemoteCompleted(rows: List<RemoteCompletion>) {
         if (rows.isEmpty()) return
         val byId = HashMap<String, Int>()
-        entries.forEachIndexed { index, entry -> byId[entry.contentId] = index }
+        entries.forEachIndexed { index, entry -> if (matches(entry)) byId[entry.contentId] = index }
         var changed = false
         for (row in rows) {
             val index = byId[row.contentId]
@@ -510,6 +538,7 @@ class WatchProgressStore(
             // Afgekeken van elders: herkenbaar als externe regel, zodat een wissing bij Kronix haar
             // weer wegneemt en een eigen afspeelbeurt of handmatige vink haar overneemt.
             remotePercent = if (finished) 100.0 else null,
+            profile = activeProfile().ifEmpty { null },
         )
     }
 
@@ -565,7 +594,7 @@ class WatchProgressStore(
     }
 
     private fun upsert(entry: WatchProgressEntry) {
-        val index = entries.indexOfFirst { it.contentId == entry.contentId }
+        val index = entries.indexOfFirst { it.contentId == entry.contentId && matches(it) }
         if (index >= 0) entries[index] = entry else entries.add(entry)
         // Begrensd houden, zoals Apple's begrensde geschiedenis: de oudste regels vallen weg.
         trim()
@@ -574,7 +603,9 @@ class WatchProgressStore(
 
     private fun save() {
         cachedAll = null
+        cachedAllProfile = null
         cachedById = null
+        cachedByIdProfile = null
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(entries.toList()))

@@ -48,6 +48,8 @@ data class WatchEvent(
     val overview: String = "",
     /** TMDB's `original_language`, voor smaaktaal en herkomstregio uit de kijkgeschiedenis. */
     val originalLanguage: String? = null,
+    /** Het kijkprofiel waartoe deze beurt hoort; leeg bij het standaardprofiel (Apple: `profile`). */
+    val profile: String? = null,
 ) {
     companion object {
         const val SOURCE_LOCAL = "local"
@@ -65,6 +67,8 @@ data class WatchEvent(
 class WatchHistoryStore(
     val file: Path,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Het actieve kijkprofiel; leeg of null is het standaardprofiel. */
+    private val profile: () -> String? = { null },
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -84,7 +88,15 @@ class WatchHistoryStore(
      * opnieuw uit (Apple: `VeyraWatchHistoryEngine` bewaart zijn samenvatting, 26 december 2026).
      */
     private var cachedAll: List<WatchEvent>? = null
+    private var cachedAllProfile: String? = null
     private var cachedWatchedKeys: Set<String>? = null
+    private var cachedWatchedProfile: String? = null
+
+    private fun activeProfile(): String = profile()?.takeIf { it.isNotBlank() } ?: ""
+
+    /** Of een kijkbeurt bij het actieve profiel hoort (Apple: `VeyraWatchProfiles.matches`). */
+    private fun matches(event: WatchEvent): Boolean =
+        (event.profile.orEmpty()) == activeProfile()
 
     private fun load(): List<WatchEvent> = runCatching {
         if (!Files.exists(file)) return@runCatching emptyList()
@@ -100,10 +112,21 @@ class WatchHistoryStore(
         .take(MAX_EVENTS)
 
     @Synchronized
-    fun all(): List<WatchEvent> = cachedAll ?: events.toList().also { cachedAll = it }
+    fun all(): List<WatchEvent> {
+        val active = activeProfile()
+        if (cachedAllProfile != active) {
+            cachedAll = events.filter { matches(it) }
+            cachedAllProfile = active
+        }
+        return cachedAll ?: emptyList()
+    }
+
+    /** Alle kijkbeurten van alle profielen, bijvoorbeeld voor export of opschoning. */
+    @Synchronized
+    fun allProfiles(): List<WatchEvent> = events.toList()
 
     @Synchronized
-    fun count(): Int = events.size
+    fun count(): Int = all().size
 
     /** Begint een kijkbeurt en geeft de id terug, waarmee de speler hem bijwerkt en afsluit. */
     @Synchronized
@@ -123,6 +146,7 @@ class WatchHistoryStore(
                 genres = request.genres,
                 overview = request.overview,
                 originalLanguage = request.originalLanguage,
+                profile = activeProfile().ifEmpty { null },
             ),
         )
         while (events.size > MAX_EVENTS) events.removeAt(events.size - 1)
@@ -160,19 +184,24 @@ class WatchHistoryStore(
 
     @Synchronized
     fun clear() {
-        if (events.isEmpty()) return
-        events.clear()
-        save()
+        val active = activeProfile()
+        if (events.removeAll { (it.profile.orEmpty()) == active }) save()
     }
 
-    /** Voltooide kijkbeurten die nog niet naar Trakt geupload zijn. */
+    /** Voltooide kijkbeurten die nog niet naar Trakt geupload zijn; alleen het standaardprofiel gaat de deur uit. */
     @Synchronized
-    fun unsyncedCompleted(): List<WatchEvent> = events.filter { it.completed && !it.syncedToTrakt }
+    fun unsyncedCompleted(): List<WatchEvent> {
+        if (activeProfile().isNotEmpty()) return emptyList()
+        return events.filter { it.completed && !it.syncedToTrakt && it.profile.isNullOrBlank() }
+    }
 
     /** Lokale kijkbeurten die nog niet naar Kronix gingen; wat uit Kronix of Trakt kwam gaat nooit terug. */
     @Synchronized
-    fun unsyncedForKronix(): List<WatchEvent> = events.filter {
-        !it.syncedToKronix && (it.source == null || it.source == WatchEvent.SOURCE_LOCAL)
+    fun unsyncedForKronix(): List<WatchEvent> {
+        if (activeProfile().isNotEmpty()) return emptyList()
+        return events.filter {
+            !it.syncedToKronix && it.profile.isNullOrBlank() && (it.source == null || it.source == WatchEvent.SOURCE_LOCAL)
+        }
     }
 
     /** Markeert kijkbeurten als naar Kronix geupload (of overgeslagen: geen Kronix-identiteit om te versturen). */
@@ -193,7 +222,7 @@ class WatchHistoryStore(
     /** Haalt een titel uit de geschiedenis, bijvoorbeeld omdat hij op een ander toestel als niet gezien werd gemarkeerd. */
     @Synchronized
     fun removeContent(contentId: String) {
-        if (events.removeAll { it.contentId == contentId }) save()
+        if (events.removeAll { it.contentId == contentId && matches(it) }) save()
     }
 
     /**
@@ -203,8 +232,8 @@ class WatchHistoryStore(
      */
     @Synchronized
     fun removeContentAndEpisodes(contentId: String): List<String> {
-        val removed = events.filter { it.contentId == contentId || it.contentId.startsWith("$contentId:") }
-        if (removed.isNotEmpty() && events.removeAll { it.contentId == contentId || it.contentId.startsWith("$contentId:") }) {
+        val removed = events.filter { matches(it) && (it.contentId == contentId || it.contentId.startsWith("$contentId:")) }
+        if (removed.isNotEmpty() && events.removeAll { matches(it) && (it.contentId == contentId || it.contentId.startsWith("$contentId:")) }) {
             save()
         }
         return removed.map { it.contentId }.distinct()
@@ -217,15 +246,15 @@ class WatchHistoryStore(
     @Synchronized
     fun removeSeasonEpisodes(seriesContentId: String, season: Int): List<String> {
         val prefix = "$seriesContentId:$season:"
-        val removed = events.filter { it.contentId.startsWith(prefix) }
-        if (removed.isNotEmpty() && events.removeAll { it.contentId.startsWith(prefix) }) save()
+        val removed = events.filter { matches(it) && it.contentId.startsWith(prefix) }
+        if (removed.isNotEmpty() && events.removeAll { matches(it) && it.contentId.startsWith(prefix) }) save()
         return removed.map { it.contentId }.distinct()
     }
 
     /** Haalt alle kijkbeurten die uit Kronix kwamen weg (na een wissing van de hele geschiedenis daar). */
     @Synchronized
     fun removeKronix() {
-        if (events.removeAll { it.source == WatchEvent.SOURCE_KRONIX }) save()
+        if (events.removeAll { matches(it) && it.source == WatchEvent.SOURCE_KRONIX }) save()
     }
 
     /** Markeert kijkbeurten als naar Trakt geupload (of overgeslagen: geen TMDB-id om te versturen). */
@@ -250,6 +279,7 @@ class WatchHistoryStore(
         val known = events.map { it.id }.toMutableSet()
         val contentAt = events.map { "${it.contentId}@${it.startedAt}" }.toMutableSet()
         val fresh = items.filter { it.id.isNotBlank() && it.contentId.isNotBlank() && known.add(it.id) && contentAt.add("${it.contentId}@${it.startedAt}") }
+            .map { it.copy(profile = activeProfile().ifEmpty { null }) }
         if (fresh.isEmpty()) return
         events.addAll(fresh)
         events.sortByDescending { it.startedAt }
@@ -321,19 +351,27 @@ class WatchHistoryStore(
     /** De kijkbeurten per dag, nieuwste dag eerst (Apple: `VeyraHistoryTimeline.days`). */
     @Synchronized
     fun days(zone: ZoneId = ZoneId.systemDefault(), limit: Int = HistoryTimeline.LIMIT): List<HistoryDay> =
-        HistoryTimeline.days(events, zone, limit)
+        HistoryTimeline.days(all(), zone, limit)
 
     /** De titels die je hebt uitgekeken, in content-id-vorm; een aflevering telt ook voor zijn serie. */
     @Synchronized
-    fun watchedKeys(): Set<String> =
-        cachedWatchedKeys ?: HistoryTimeline.watchedKeys(events).also { cachedWatchedKeys = it }
+    fun watchedKeys(): Set<String> {
+        val active = activeProfile()
+        if (cachedWatchedProfile != active) {
+            cachedWatchedKeys = HistoryTimeline.watchedKeys(all())
+            cachedWatchedProfile = active
+        }
+        return cachedWatchedKeys ?: emptySet()
+    }
 
     @Synchronized
     fun isWatched(contentId: String): Boolean = contentId in watchedKeys()
 
     private fun save() {
         cachedAll = null
+        cachedAllProfile = null
         cachedWatchedKeys = null
+        cachedWatchedProfile = null
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(events.toList()))

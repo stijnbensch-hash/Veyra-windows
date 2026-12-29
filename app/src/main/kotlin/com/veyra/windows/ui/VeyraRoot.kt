@@ -286,8 +286,10 @@ fun VeyraRoot(
     val iptvRepository = remember { IptvRepository() }
     val playbackSettingsStore = remember { PlaybackSettingsStore() }
     val afterWatchStore = remember { AfterWatchStore() }
-    val progressStore = remember { WatchProgressStore() }
     val dataDir = remember { AppPaths.dataDir() }
+    // Kijkprofielen (Apple: `VeyraWatchProfiles`), lokaal in `profiles.json`.
+    val profilesStore = remember { com.veyra.windows.data.personal.WatchProfilesStore(dataDir.resolve("profiles.json")) }
+    val progressStore = remember { WatchProgressStore(profile = { profilesStore.active }) }
     // Live tv-voorkeuren (Apple: `IPTVPlaybackSettingsDefaults`): gidsthema, buffering,
     // catch-up-correctie en verversintervallen, bewaard in `iptv-settings.json`.
     remember { IptvPlayback.configure(dataDir.resolve("iptv-settings.json")) }
@@ -301,9 +303,7 @@ fun VeyraRoot(
     val ratingsStore = remember { TitleRatingsStore(dataDir.resolve("ratings.json")) }
     val collectionsStore = remember { CollectionsStore(dataDir.resolve("collections.json")) }
     val streamingStore = remember { StreamingStore(dataDir.resolve("streaming.json")) }
-    val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json")) }
-    // Kijkprofielen (Apple: `VeyraWatchProfiles`), lokaal in `profiles.json`.
-    val profilesStore = remember { com.veyra.windows.data.personal.WatchProfilesStore(dataDir.resolve("profiles.json")) }
+    val historyStore = remember { WatchHistoryStore(dataDir.resolve("history.json"), profile = { profilesStore.active }) }
     // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
     // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
