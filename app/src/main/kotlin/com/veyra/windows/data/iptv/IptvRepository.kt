@@ -36,6 +36,16 @@ data class ChannelsLoad(
 class IptvRepository(
     private val client: OkHttpClient = companionClient(),
 ) {
+    // Apple's `VeyraEPGService` (39fb6395, 27 december 2026): een aanbieder maakt de gids pas
+    // op het moment van de vraag (gemeten 45 tot 125 seconden), dus de oude grens van 90
+    // seconden viel vlak voor het einde weg. Een server die geen verbinding aanneemt geeft
+    // binnen een paar seconden antwoord, zodat niemand de hele wachttijd uitzit.
+    private val guideClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(240, TimeUnit.SECONDS)
+        .callTimeout(260, TimeUnit.SECONDS)
+        .build()
+
     private data class CachedChannels(val at: Long, val channels: List<IptvChannel>)
 
     internal data class ProviderGuide(
@@ -46,6 +56,8 @@ class IptvRepository(
     private val channelCache = ConcurrentHashMap<String, CachedChannels>()
     private val playlistGuideUrl = ConcurrentHashMap<String, String>()
     private val guideCache = HashMap<String, Pair<Long, ProviderGuide>>()
+    /** Wanneer de gids per provider vanzelf weer gevraagd mag worden (Apple's `guidePace`). */
+    private val guidePace = HashMap<String, GuideDownloadPace>()
     private val guideLock = Any()
 
     /** De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is. */
@@ -225,11 +237,34 @@ class IptvRepository(
         now: Long,
         priority: Set<String>,
     ): ProviderGuide {
-        if (!force) synchronized(guideLock) {
-            guideCache[provider.id]?.takeIf { now - it.first < IptvPlayback.guideTtlMs }?.let { return it.second }
+        synchronized(guideLock) {
+            val cached = guideCache[provider.id]
+            if (!force) {
+                if (cached != null && now - cached.first < IptvPlayback.guideTtlMs) return cached.second
+                val pace = guidePace.getOrPut(provider.id) { GuideDownloadPace() }
+                val hasGuide = cached?.second?.byChannel?.isNotEmpty() == true
+                if (!pace.mayStart(hasGuide, now)) {
+                    // Een eerdere gids blijft bruikbaar; zonder gids meldt de aanroeper dat de
+                    // gids niet bereikbaar is (Apple: `guideMessage = guideUnreachableMessage`).
+                    if (cached != null && hasGuide) return cached.second
+                    throw IptvFailure(GUIDE_UNREACHABLE)
+                }
+            }
+            // Een expliciete "Vernieuwen" slaat de wachtregel over maar begint wel een nieuwe ronde.
+            guidePace.getOrPut(provider.id) { GuideDownloadPace() }.started(now)
         }
-        val result = buildProviderGuide(provider, channels, now, priority)
-        synchronized(guideLock) { guideCache[provider.id] = now to result }
+        val result = try {
+            buildProviderGuide(provider, channels, now, priority)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            synchronized(guideLock) { guidePace[provider.id]?.failed(now) }
+            throw failure
+        }
+        synchronized(guideLock) {
+            guidePace[provider.id]?.loaded(now)
+            guideCache[provider.id] = now to result
+        }
         return result
     }
 
@@ -289,7 +324,7 @@ class IptvRepository(
                 .header("Accept", "application/xml, text/xml, */*")
                 .build()
             try {
-                client.newCall(request).execute().use { response ->
+                guideClient.newCall(request).execute().use { response ->
                     if (response.code == 401 || response.code == 403) throw IptvFailure("De EPG-server weigert de inloggegevens.", response.code)
                     if (!response.isSuccessful) throw IptvFailure("De EPG-server antwoordde met status ${response.code}.", response.code)
                     val body = response.body ?: throw IptvFailure("De EPG-server gaf een leeg antwoord.")
@@ -385,13 +420,19 @@ class IptvRepository(
     fun invalidate(providerId: String) {
         channelCache.remove(providerId)
         playlistGuideUrl.remove(providerId)
-        synchronized(guideLock) { guideCache.remove(providerId) }
+        synchronized(guideLock) {
+            guideCache.remove(providerId)
+            guidePace.remove(providerId)
+        }
     }
 
     fun clear() {
         channelCache.clear()
         playlistGuideUrl.clear()
-        synchronized(guideLock) { guideCache.clear() }
+        synchronized(guideLock) {
+            guideCache.clear()
+            guidePace.clear()
+        }
     }
 
     companion object {
