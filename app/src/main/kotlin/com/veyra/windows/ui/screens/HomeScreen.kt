@@ -1702,22 +1702,6 @@ private fun HomeContent(
                 )
             }
         }
-        // De streamingrij staat bij Apple vast bovenaan Home, als accessory van de Veyra Now-rail
-        // onder de hero (`VeyraHomeGroups.streamingAccessory`), en niet in de verplaatsbare indeling:
-        // de Veyra-knoppen (Podcasts, Veyra Now, Verras me, Vraag Veyra) zijn er altijd, ook zonder
-        // diensten (Apple: "Ook zonder streamingdiensten blijft de weg naar Veyra Now bestaan").
-        // De schakelaar "Streamingdiensten" in de indeling regelt alleen de logotegels erachter.
-        block("streaming", nextGap = 38.dp) {
-            HomeStreamingRibbon(
-                providers = if (homeLayout.isVisible(HomeRow.Streaming)) providers else emptyList(),
-                streamingLogosWhite = streamingLogosWhite,
-                onOpenNow = { onNavigate(VeyraDestination.Now) },
-                onOpenPodcasts = { onNavigate(VeyraDestination.Podcasts) },
-                onOpenSurprise = { onNavigate(VeyraDestination.Surprise) },
-                onOpenAsk = { onNavigate(VeyraDestination.Ask) },
-                onOpenStreaming = onOpenStreaming,
-            )
-        }
         // Home-indeling (Apple: `VeyraHomeLayoutStore` + `sections(rowKeys:)`): alleen zichtbare
         // rijen, in de gekozen volgorde, met elke eigen plank (`shelf:<id>`) als eigen rij.
         homeEntries.forEach { entry ->
@@ -1765,7 +1749,7 @@ private fun HomeContent(
                     actionBesideTitle = true,
                 ) {
                     HomeRail {
-                        itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { index, entry ->
+                        itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { _, entry ->
                             val dismissId = NowDismissals.continueId(entry.contentId)
                             val (dismiss, snooze) = dismissMenuForId(dismissId)
                             val hideKey = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
@@ -1793,47 +1777,31 @@ private fun HomeContent(
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
-                                // Apple: `continueRailRow` tekent de eerste titel als uitgelichte kaart
-                                // (`VeyraBentoContinueHeroContent`, 1,5× breed, logo en tekst op het beeld,
-                                // ronde afspeelknop) en de rest als gewone `VeyraBentoContinueMiniContent`.
-                                val continueMark = SeasonMark.resolved(
-                                    explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
-                                    episodeCode = entry.episodeCode,
-                                )
-                                if (index == 0) {
-                                    // Apple's `VeyraHomeGroups.continueProgress` (W1367): de balk toont
-                                    // de afleveringsvoortgang van een serie, anders de positie in de aflevering.
-                                    val continueBar = if (entry.isEpisode) {
-                                        watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
-                                    } else {
-                                        entry.fraction
-                                    }
-                                    ContinueHeroCard(
-                                        entry = entry,
-                                        seasonMark = continueMark,
-                                        title = continueDisplayTitle(entry),
-                                        subtitle = HomeLogic.continueSubtitle(entry),
-                                        episodesLeft = episodesLeft(entry),
-                                        onClick = { onContinueWatching(entry) },
-                                        progress = continueBar,
-                                    )
+                                // Apple's `VeyraHomeGroups.continueProgress` (W1367): de balk toont
+                                // de afleveringsvoortgang van een serie, anders de positie in de aflevering.
+                                val continueBar = if (entry.isEpisode) {
+                                    watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
                                 } else {
-                                    // Apple's `VeyraBentoContinueMiniContent`: 380 breed, beeld met
-                                    // "X te gaan"-pil, seizoensteken, kijkbalk en daaronder het clearlogo
-                                    // links en de cyaan meta rechts -- geen tekstbalk.
-                                    ContinueMiniCard(
-                                        entry = entry,
-                                        seasonMark = continueMark,
-                                        title = continueDisplayTitle(entry),
-                                        episodesLeft = episodesLeft(entry),
-                                        onClick = { onContinueWatching(entry) },
-                                        progress = if (entry.isEpisode) {
-                            watchedStatus?.continueProgress(entry.tmdbId, entry.fraction) ?: entry.fraction
-                        } else {
-                            entry.fraction
-                        },
-                                    )
+                                    entry.fraction
                                 }
+                                WideCard(
+                                    artUrl = entry.backdropUrl,
+                                    logoUrl = entry.logoUrl,
+                                    title = continueDisplayTitle(entry),
+                                    subtitle = HomeLogic.continueSubtitle(entry),
+                                    // Kronix' merkteken gaat vóór; zonder Kronix de premiere uit de afleveringscode
+                                    // (Apple: `resolvedSeasonMark`).
+                                    seasonMark = SeasonMark.resolved(
+                                        explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                                        episodeCode = entry.episodeCode,
+                                    ),
+                                    progress = continueBar.coerceIn(0f, 1f),
+                                    // Apple's `playProgress`: de ijsblauwe kijkbalk onderaan het beeld
+                                    // (VeyraHairline) naast de rode voortgangsbalk onder de tekstbalk.
+                                    watchProgress = entry.fraction.coerceIn(0f, 1f),
+                                    episodesLeft = episodesLeft(entry),
+                                    onClick = { onContinueWatching(entry) },
+                                )
                             }
                         }
                     }
@@ -1947,22 +1915,17 @@ private fun HomeContent(
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
                             ) {
-                                UpcomingBentoCard(
-                                    card = card.entry,
+                                WideCard(
                                     artUrl = card.artUrl,
-                                    reminded = reminders?.find(reminder.titleKey) != null,
-                                    onToggleReminder = {
-                                        val store = reminders
-                                        if (store != null) {
-                                            if (store.find(reminder.titleKey) != null) {
-                                                store.remove(reminder.titleKey)
-                                            } else {
-                                                store.put(reminder)
-                                            }
-                                            onPersonalChange()
-                                        }
-                                    },
-                                    onOpen = { onOpenItem(reminder.toCatalogItem()) },
+                                    logoUrl = card.logoUrl,
+                                    title = card.entry.reminder.title,
+                                    subtitle = card.entry.detail,
+                                    captionTrailing = card.entry.dateLabel,
+                                    seasonMark = SeasonMark.resolved(
+                                        explicit = card.entry.reminder.seasonMark,
+                                        episodeCode = card.entry.reminder.episodeCode,
+                                    ),
+                                    onClick = { onOpenItem(card.entry.reminder.toCatalogItem()) },
                                 )
                             }
                         }
@@ -2185,9 +2148,24 @@ private fun HomeContent(
                 }
             }
         }
-        // De streamingrij staat vast boven de indeling (zie hierboven); de schakelaar regelt alleen
-        // de diensten erachter.
-        HomeRow.Streaming -> Unit
+        HomeRow.Streaming -> if (providers.isNotEmpty()) {
+            block("streaming") {
+                HomeSection(title = "Streamingdiensten") {
+                    HomeRail {
+                        itemsIndexed(items = providers, key = { index, provider -> "stream:${provider.id}:$index" }) { _, provider ->
+                            WideCard(
+                                artUrl = provider.artUrl,
+                                title = provider.name,
+                                subtitle = null,
+                                onClick = { onOpenStreaming(provider) },
+                                logoFit = true,
+                                logoWhite = streamingLogosWhite,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         HomeRow.NewOnChannels -> if (showNowNewOnChannels && (newOnChannelsUpcoming.isNotEmpty() || iptvChosenSeries.isNotEmpty())) {
             block("newonchannels") {
                 if (newOnChannelsUpcoming.isNotEmpty()) {
