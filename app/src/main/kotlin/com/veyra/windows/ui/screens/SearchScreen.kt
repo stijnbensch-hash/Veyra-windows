@@ -48,6 +48,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.search.SearchHistoryStore
 import com.veyra.windows.data.search.SearchKind
 import com.veyra.windows.data.search.SearchLogic
+import com.veyra.windows.data.search.SearchRanking
 import com.veyra.windows.data.search.SearchTypo
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.ui.PosterCard
@@ -115,7 +116,12 @@ fun SearchScreen(
         state = SearchLoad.Loading
         state = try {
             val result = client.searchPage(trimmed, 1)
-            var ready = SearchLoad.Ready(result.items, result.page, result.totalPages, query = trimmed)
+            var ready = SearchLoad.Ready(
+                SearchRanking.ranked(result.items, trimmed, watchedKeys),
+                result.page,
+                result.totalPages,
+                query = trimmed,
+            )
             // Apple's `VeyraSearchService` + `VeyraSearchTypo`: een tikfout geeft bij TMDB niets of
             // een handvol titels waar je woorden niet in staan. Zoek dan de varianten en verbeter.
             if (SearchTypo.looksWrong(result.items.map { it.title }, trimmed)) {
@@ -132,7 +138,7 @@ fun SearchScreen(
                         val found = runCatching { client.searchPage(better, 1) }.getOrNull()
                         if (found != null && found.items.isNotEmpty()) {
                             ready = SearchLoad.Ready(
-                                items = found.items,
+                                items = SearchRanking.ranked(found.items, better, watchedKeys),
                                 page = found.page,
                                 totalPages = found.totalPages,
                                 query = better,
@@ -168,7 +174,11 @@ fun SearchScreen(
                     val next = client.searchPage(current.query.ifEmpty { trimmed }, current.page + 1)
                     val latest = state as? SearchLoad.Ready ?: current
                     state = latest.copy(
-                        items = (latest.items + next.items).distinctBy { it.key },
+                        items = SearchRanking.ranked(
+                            (latest.items + next.items).distinctBy { it.key },
+                            current.query.ifEmpty { trimmed },
+                            watchedKeys,
+                        ),
                         page = next.page,
                         totalPages = next.totalPages,
                         loadingMore = false,

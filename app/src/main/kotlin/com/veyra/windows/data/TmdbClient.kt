@@ -251,12 +251,16 @@ private data class TmdbItemDto(
     val media_type: String? = null,
     val title: String? = null,
     val name: String? = null,
+    val original_title: String? = null,
+    val original_name: String? = null,
     val overview: String? = null,
     val poster_path: String? = null,
     val backdrop_path: String? = null,
     val release_date: String? = null,
     val first_air_date: String? = null,
     val vote_average: Double? = null,
+    val vote_count: Int? = null,
+    val popularity: Double? = null,
     val genre_ids: List<Int> = emptyList(),
     val runtime: Int? = null,
     val genres: List<TmdbGenreDto> = emptyList(),
@@ -437,6 +441,10 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
         runtimeMinutes = runtime?.takeIf { it > 0 },
         releaseDate = date?.trim()?.takeIf { it.isNotEmpty() },
         originalLanguage = original_language?.trim()?.lowercase()?.takeIf { it.isNotEmpty() },
+        originalTitle = (if (kind == MediaKind.Series) original_name ?: original_title else original_title ?: original_name)
+            ?.trim()?.takeIf { it.isNotEmpty() },
+        popularity = popularity,
+        voteCount = vote_count,
     )
 }
 

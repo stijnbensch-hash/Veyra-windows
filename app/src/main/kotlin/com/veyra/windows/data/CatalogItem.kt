@@ -32,6 +32,12 @@ data class CatalogItem(
     val releaseDate: String? = null,
     /** Oorspronkelijke taal (ISO 639-1) zoals TMDB die meegaf, voor de taalfilter op cataloguslijsten. */
     val originalLanguage: String? = null,
+    /** Oorspronkelijke titel van TMDB, voor de rangorde van zoekresultaten (Apple's `VeyraSearchRanking`). */
+    val originalTitle: String? = null,
+    /** Populariteit van TMDB, als tiebreaker binnen dezelfde trede van de zoekrangorde. */
+    val popularity: Double? = null,
+    /** Aantal stemmen van TMDB, voor de gewogen kwaliteitsscore in de zoekrangorde. */
+    val voteCount: Int? = null,
 ) {
     val key: String get() = "${kind.name}-$id"
 
