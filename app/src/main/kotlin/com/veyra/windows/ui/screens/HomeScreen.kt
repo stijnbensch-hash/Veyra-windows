@@ -258,7 +258,7 @@ private data class HomeSpotlight(
 private data class ContinueArt(val title: String? = null, val backdrop: String? = null, val logo: String? = null)
 
 /** De titel van een kijkregel zoals hij op een kaart hoort (Apple: `ContinueItem.title`). */
-private fun continueDisplayTitle(entry: WatchProgressEntry): String =
+internal fun continueDisplayTitle(entry: WatchProgressEntry): String =
     cleanEntryTitle(if (entry.isEpisode) entry.seriesTitle ?: entry.title else entry.title)
 
 /** Apple's `continueRibbonInfo`: "Verder kijken · <basisregel>" bovenin de hero. */

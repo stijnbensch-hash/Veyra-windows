@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.veyra.windows.ui.HomeCardMenu
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Icon
@@ -41,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.SeasonMark
+import com.veyra.windows.data.kronix.KronixHomeRails
+import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowReminder
 import com.veyra.windows.data.personal.NowRemindersStore
@@ -50,7 +54,9 @@ import com.veyra.windows.data.personal.PairwiseTasteStore
 import com.veyra.windows.data.personal.NowTimelineDay
 import com.veyra.windows.data.personal.SavedTitlesStore
 import com.veyra.windows.data.personal.TitleRatingsStore
+import com.veyra.windows.data.personal.WatchedStatusKeys
 import com.veyra.windows.data.personal.WatchHistoryStore
+import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.theme.VeyraColors
@@ -104,11 +110,19 @@ fun VeyraNowScreen(
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
     /** Gecombineerde kijkstand (geschiedenis + Trakt + Kronix); null valt terug op de geschiedenis. */
-    watchedStatusKeys: Set<String>? = null,
+    watchedStatusKeys: WatchedStatusKeys? = null,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwiseStore: PairwiseTasteStore? = null,
     /** "Mijn rij" (Apple: `VeyraNowQueue`): de bewaarplaats van je rij, voor het blok "MIJN RIJ". */
     queue: com.veyra.windows.data.personal.NowQueueStore? = null,
+    /** "Verder kijken" (Apple: de groep `VERDER KIJKEN`, `home-continue`): de kijkvoortgang van deze pc en Kronix. */
+    continueWatching: List<WatchProgressEntry> = emptyList(),
+    /** Een tik op een "Verder kijken"-kaart: meteen spelen of eerst de titelpagina (Apple: `onPlay` / `onOpenContinue`). */
+    onContinueWatching: (WatchProgressEntry) -> Unit = {},
+    /** "Verwijder uit Verder kijken" verbergt de titel (Apple: `VeyraHiddenTitles`). */
+    hiddenTitles: HiddenTitlesStore? = null,
+    /** Seizoenspremière of -finale uit Kronix' rails (Apple: `resolvedSeasonMark`). */
+    kronixSeasonMarks: Map<String, String> = emptyMap(),
 ) {
     if (!client.hasToken) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
@@ -236,6 +250,14 @@ fun VeyraNowScreen(
     val queueEntries = remember(queue, version, privacyLocked) {
         queue?.all().orEmpty().filter { !it.privateEntry || privacyLocked != true }
     }
+    // "Verder kijken" op de Now-pagina (Apple's `home-continue`: `hidingHiddenTitles` en
+    // `hidingPrivateListTitles`): verborgen titels en privétitels blijven weg; een ruwe
+    // TMDB-sleutel zonder echte titel levert geen kaart op.
+    val continueRow = remember(continueWatching, hiddenTitles, version, privacyLocked, privacyState) {
+        PrivacyFilter.visibleProgress(continueWatching, privacy)
+            .filterNot { hiddenTitles?.isHidden(it.tmdbId, !it.isEpisode) == true }
+            .filter { continueDisplayTitle(it).isNotBlank() }
+    }
     var clockNow by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -271,6 +293,17 @@ fun VeyraNowScreen(
                 state = current,
                 watchedKeys = watchedKeys,
                 queue = queueEntries,
+                continueRow = continueRow,
+                watchedStatus = if (privacyLocked == true) null else watchedStatusKeys,
+                kronixSeasonMarks = kronixSeasonMarks,
+                onContinueWatching = onContinueWatching,
+                onHideContinue = { entry ->
+                    val key = HiddenTitlesStore.key(entry.tmdbId, !entry.isEpisode)
+                    if (key != null) {
+                        hiddenTitles?.hide(key, continueDisplayTitle(entry))
+                        onPersonalChange()
+                    }
+                },
                 onOpenItem = onOpenItem,
                 onQueueOpen = { entry ->
                     val tmdbId = entry.tmdbId
@@ -317,27 +350,72 @@ private fun NowContent(
     state: NowLoad.Ready,
     watchedKeys: Set<String>,
     queue: List<com.veyra.windows.data.personal.NowQueueEntry>,
+    continueRow: List<WatchProgressEntry>,
+    watchedStatus: WatchedStatusKeys?,
+    kronixSeasonMarks: Map<String, String>,
+    onContinueWatching: (WatchProgressEntry) -> Unit,
+    onHideContinue: (WatchProgressEntry) -> Unit,
     onOpenItem: (CatalogItem) -> Unit,
     onQueueOpen: (com.veyra.windows.data.personal.NowQueueEntry) -> Unit,
     onQueueRemove: (String) -> Unit,
     onQueueMove: (String, Int) -> Unit,
     onToggleReminder: (NowReminder) -> Unit,
 ) {
-    // Volgorde van Apple's Now-pagina (`VeyraNowGroup.allCases`): aanbevelingen ("VOOR JOU") staan
-    // boven "BINNENKORT" (de dagblokken van later). Elke groep heeft Apple's kop: witte titel in
-    // hoofdletters met 2 punten spatiëring, een cyaan tellercapsule en een dunne lijn ernaast.
+    // Volgorde van Apple's Now-pagina (`VeyraNowGroup.allCases`): "VERDER KIJKEN", dan de rij en
+    // aanbevelingen ("VOOR JOU"), dan "BINNENKORT" (de dagblokken van later). Elke groep heeft
+    // Apple's kop: witte titel in hoofdletters met 2 punten spatiëring, een cyaan tellercapsule en
+    // een dunne lijn ernaast.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        if (state.rails.isEmpty() && state.days.isEmpty() && state.taste.isEmpty) {
+        if (state.rails.isEmpty() && state.days.isEmpty() && state.taste.isEmpty && queue.isEmpty() && continueRow.isEmpty()) {
             item(key = "empty") {
                 VeyraEmptyState(
                     title = "Nog niets voor jou",
                     message = "Veyra Now leert van wat je kijkt. Kijk een paar afleveringen of programma's, bewaar een titel of geef een cijfer en dit vult zich.",
                     modifier = Modifier.widthIn(max = 640.dp),
                 )
+            }
+        }
+        // "Verder kijken" (Apple's Now-pagina: de groep `VERDER KIJKEN` uit `home-continue`,
+        // `hidesCardTag: true`): kaarten van 230 breed met het liggende beeld, de ijsblauwe kijkbalk
+        // onderaan het beeld en in de tekstbalk de rode voortgangsbalk en het aantal openstaande
+        // afleveringen; rechtsklik "Verwijder uit Verder kijken". Staat als eerste groep bovenaan.
+        if (continueRow.isNotEmpty()) {
+            item(key = "continue") {
+                Column {
+                    NowGroupHeader(title = "VERDER KIJKEN", count = continueRow.size)
+                    Spacer(Modifier.height(12.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        itemsIndexed(
+                            items = continueRow,
+                            key = { index, entry -> "continue:${entry.contentId}:$index" },
+                        ) { _, entry ->
+                            val mark = SeasonMark.resolved(
+                                explicit = kronixSeasonMarks[KronixHomeRails.titleKey(entry.contentId)],
+                                episodeCode = entry.episodeCode,
+                            )
+                            val fraction = entry.fraction.takeIf { it > 0f }
+                            HomeCardMenu(
+                                onHideContinue = { onHideContinue(entry) },
+                            ) {
+                                WideCard(
+                                    artUrl = entry.backdropUrl ?: entry.posterUrl,
+                                    logoUrl = entry.logoUrl,
+                                    title = continueDisplayTitle(entry),
+                                    subtitle = HomeLogic.continueSubtitle(entry),
+                                    seasonMark = mark,
+                                    progress = fraction,
+                                    watchProgress = fraction,
+                                    episodesLeft = continueEpisodesLeft(entry, watchedStatus),
+                                    onClick = { onContinueWatching(entry) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         // "Mijn rij" (Apple's Now-pagina: `queueSection` / `queueContent` met de kop "MIJN RIJ"): de
@@ -451,6 +529,18 @@ private fun NowGroupHeader(title: String, count: Int) {
                 .background(VeyraFrame.resting),
         )
     }
+}
+
+/**
+ * Het aantal openstaande afleveringen van een serie in "Verder kijken": van Kronix' rail zelf,
+ * anders uit de kijkstand (`watchedStatusKeys.partialRemaining`), zoals op Home
+ * (Apple: `ContinueItem.episodesLeft`, `VeyraWatchStack`).
+ */
+private fun continueEpisodesLeft(entry: WatchProgressEntry, status: WatchedStatusKeys?): Int? {
+    entry.episodesLeft?.let { return it }
+    if (!entry.isEpisode) return null
+    val tmdb = entry.tmdbId?.takeIf { it > 0 } ?: return null
+    return status?.partialRemaining("tmdb:tv:$tmdb")?.takeIf { it > 0 }
 }
 
 /** De korte dagnaam bij "BINNENKORT": "Vandaag", "Morgen" of "wo 9 dec" (Apple's `dayLabel`). */

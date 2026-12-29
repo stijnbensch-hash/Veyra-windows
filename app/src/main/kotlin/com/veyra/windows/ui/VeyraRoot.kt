@@ -53,6 +53,7 @@ import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixHomeRails
+import com.veyra.windows.data.kronix.KronixHomeRule
 import com.veyra.windows.data.kronix.KronixStore
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoPlayer
@@ -92,6 +93,7 @@ import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.PlaybackSettingsStore
 import com.veyra.windows.data.playback.SubtitleService
+import com.veyra.windows.data.playback.WatchProgressEntry
 import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.podcast.PodcastPlayer
 import com.veyra.windows.data.podcast.PodcastSearchClient
@@ -938,6 +940,31 @@ fun VeyraRoot(
                         val selectedSource = selection
                         val selectedSeries = librarySeries
                         val selectedItem = detail
+                        // Apple: `skipContinueWatchingDetails` bepaalt of een tik op "Verder kijken"
+                        // meteen speelt of eerst de titelpagina opent; zonder TMDB-id speelt hij altijd.
+                        // Home en Veyra Now gebruiken dezelfde tik (Apple: `onPlay` / `onOpenContinue`).
+                        val onContinueEntry: (WatchProgressEntry) -> Unit = { entry ->
+                            val tmdb = entry.tmdbId?.toInt()?.takeIf { it > 0 }
+                            if (playbackSettings.skipContinueWatchingDetails || tmdb == null) {
+                                selection = PlaybackTarget.fromProgress(entry)
+                            } else {
+                                openItem(
+                                    CatalogItem(
+                                        id = tmdb,
+                                        kind = if (entry.kind == "episode") MediaKind.Series else MediaKind.Movie,
+                                        title = entry.seriesTitle ?: entry.title,
+                                        overview = "",
+                                        posterPath = null,
+                                        backdropPath = null,
+                                        posterUrlOverride = entry.posterUrl,
+                                        backdropUrlOverride = entry.backdropUrl,
+                                        year = entry.year?.toString(),
+                                        rating = null,
+                                        imdbId = entry.imdbId,
+                                    ),
+                                )
+                            }
+                        }
                         when {
                             selectedSource != null -> SourceSelectionScreen(
                                 target = selectedSource,
@@ -1081,30 +1108,7 @@ fun VeyraRoot(
                                         destination = VeyraDestination.Home
                                     },
                                     continueWatching = PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
-                                    // Apple: `skipContinueWatchingDetails` bepaalt of een tik op "Verder kijken"
-                                    // meteen speelt of eerst de titelpagina opent; zonder TMDB-id speelt hij altijd.
-                                    onContinueWatching = { entry ->
-                                        val tmdb = entry.tmdbId?.toInt()?.takeIf { it > 0 }
-                                        if (playbackSettings.skipContinueWatchingDetails || tmdb == null) {
-                                            selection = PlaybackTarget.fromProgress(entry)
-                                        } else {
-                                            openItem(
-                                                CatalogItem(
-                                                    id = tmdb,
-                                                    kind = if (entry.kind == "episode") MediaKind.Series else MediaKind.Movie,
-                                                    title = entry.seriesTitle ?: entry.title,
-                                                    overview = "",
-                                                    posterPath = null,
-                                                    backdropPath = null,
-                                                    posterUrlOverride = entry.posterUrl,
-                                                    backdropUrlOverride = entry.backdropUrl,
-                                                    year = entry.year?.toString(),
-                                                    rating = null,
-                                                    imdbId = entry.imdbId,
-                                                ),
-                                            )
-                                        }
-                                    },
+                                    onContinueWatching = onContinueEntry,
                                     showHeroOnHome = settings.showHeroOnHome,
                                     heroUsesTaste = settings.heroUsesTaste,
                                     heroUnwatchedOnly = settings.heroUnwatchedOnly,
@@ -1208,6 +1212,24 @@ fun VeyraRoot(
                                     reminders = remindersStore,
                                     pairwiseStore = pairwiseTasteStore,
                                     queue = nowQueueStore,
+                                    // "Verder kijken" op de Now-pagina (Apple: `kronixOrLocalContinue` +
+                                    // `continueWatchingLimit`): Kronix' rails eerst, aangevuld met wat alleen
+                                    // deze pc als onderbroken kent; privé- en verborgen titels blijven weg.
+                                    continueWatching = if (kronixController.linked) {
+                                        KronixHomeRule.continueEntries(
+                                            kronixController.homeRails,
+                                            PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate),
+                                        )
+                                    } else {
+                                        PrivacyFilter.visibleProgress(progressStore.continueWatching(), privacyGate)
+                                    },
+                                    onContinueWatching = onContinueEntry,
+                                    hiddenTitles = hiddenTitlesStore,
+                                    kronixSeasonMarks = if (kronixController.linked) {
+                                        kronixController.homeRails.seasonMarks()
+                                    } else {
+                                        emptyMap()
+                                    },
                                     version = personalVersion,
                                     onPersonalChange = personalChanged,
                                     onOpenItem = openItem,
