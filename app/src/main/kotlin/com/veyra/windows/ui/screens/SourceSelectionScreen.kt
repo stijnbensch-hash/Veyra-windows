@@ -141,6 +141,8 @@ fun SourceSelectionScreen(
     sourceReliability: Boolean = true,
     sourceTitleCheck: Boolean = true,
     onOpenSettings: () -> Unit,
+    /** De volledige, geordende lijst die nu in de bronkeuze staat (voor bronwissel tijdens haperen). */
+    onSourcesShown: (List<PlayableSource>) -> Unit = {},
     onPlay: (PlayableSource) -> Unit,
 ) {
     val enabled = accounts.filter { it.enabled }
@@ -255,6 +257,7 @@ fun SourceSelectionScreen(
         val ordered = sourceOrderStore.sortSources(rawShown)
         SourceRanking.rankSources(ordered, target.query, sourceReliability, sourceTitleCheck)
     }
+    LaunchedEffect(shownSources) { onSourcesShown(shownSources) }
 
     // "Eerste bron automatisch selecteren": kort aftellen met de knop "Zelf kiezen" (Apple: `VeyraAutoSourceCountdown`).
     var autoCountdown by remember(target) { mutableStateOf<Int?>(null) }

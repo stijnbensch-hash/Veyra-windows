@@ -93,7 +93,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceReliability
+import com.veyra.windows.data.playback.StallSwitchPolicy
+import com.veyra.windows.data.playback.StallTracker
 import com.veyra.windows.playback.mpv.VideoFrame
 import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
@@ -194,6 +197,11 @@ fun PlayerScreen(
      * reserveadres (Apple: `LiveChannelFallbackResolver`). Nul als er geen andere weg is.
      */
     findLiveFallback: (suspend (PlaybackRequest, Set<String>) -> PlaybackRequest?)? = null,
+    /**
+     * Schakelt na herhaald haperen over naar een lichtere bron, op dezelfde plek. Geeft `true` als de
+     * wissel is aangenomen (één keer per titel per app-sessie); `null` als er geen bronkeuze is.
+     */
+    onSwitchSource: ((PlayableSource, Double) -> Boolean)? = null,
     /** Meldt of de kijkbeurt uitgekeken is (>= 90% of het einde van het bestand), vóór `onClose`. */
     onFinishedWatching: (completed: Boolean) -> Unit = {},
     /** Eén technische afspeelmeting bij het sluiten van deze kijkbeurt (Apple: `VeyraTechnicalEvents`). */
@@ -314,6 +322,9 @@ fun PlayerScreen(
     var undoSeekPosition by remember { mutableStateOf<Double?>(null) }
     var undoSeekAt by remember { mutableStateOf(0L) }
     var seekRunOrigin by remember { mutableStateOf<Pair<Double, Long>?>(null) }
+    // Haperen: de laatste sprong (tijdstip) en de melding dat de speler zelf naar een lichtere bron wisselde.
+    var lastSeekAt by remember { mutableStateOf(0L) }
+    var switchedNotice by remember { mutableStateOf<String?>(null) }
 
     // Philips Hue-verlichting: de speler geeft elk ruw beeld door aan de beeldbron; de lichtsessie leest daar
     // hooguit 48×27 punten uit (zie Instellingen > Verlichting). Zonder koppeling of met de functie uit gebeurt er niets.
@@ -338,8 +349,16 @@ fun PlayerScreen(
             }
         }
     }
-    val seekTo: (Double) -> Unit = { lightSource.pictureDidJump(); noteJump(it); controller?.seekAbsolute(it) }
-    val seekBy: (Double) -> Unit = { lightSource.pictureDidJump(); controller?.seekRelative(it) }
+    val seekTo: (Double) -> Unit = {
+        lightSource.pictureDidJump(); noteJump(it)
+        lastSeekAt = System.currentTimeMillis()
+        controller?.seekAbsolute(it)
+    }
+    val seekBy: (Double) -> Unit = {
+        lightSource.pictureDidJump()
+        lastSeekAt = System.currentTimeMillis()
+        controller?.seekRelative(it)
+    }
     // Eén volumestap voor de balk, de pijltjestoetsen en de onthouden stand: de getoonde waarde
     // (`volume`) en mpv lopen zo nooit uiteen, en de grens is 130% (`PlaybackVolume.MAX`), wat mpv
     // zelf ook als maximum aanhoudt.
@@ -570,6 +589,49 @@ fun PlayerScreen(
         }
     }
 
+    // Haperen: drie keer stilvallen binnen tweeënhalve minuut schakelt één keer over naar een
+    // lichtere bron (Apple: `offerAlternativeSourceIfStalling`). Alleen films en afleveringen uit
+    // de bronkeuze; live tv houdt zijn eigen herstelpad.
+    LaunchedEffect(controller, request.contentId, request.source.url) {
+        val active = controller ?: return@LaunchedEffect
+        if (request.isLive) return@LaunchedEffect
+        val tracker = StallTracker()
+        var wasPlaying = false
+        var previousPosition = 0.0
+        active.state.collect { snapshot ->
+            val now = System.currentTimeMillis()
+            if (abs(snapshot.positionSeconds - previousPosition) > 5.0) lastSeekAt = now
+            previousPosition = snapshot.positionSeconds
+            val playing = snapshot.loaded && !snapshot.paused && !snapshot.buffering && !snapshot.eofReached
+            val buffering = snapshot.loaded && !snapshot.paused && snapshot.buffering
+            val stalled = tracker.note(
+                nowMs = now,
+                startedAtMs = loadStartedAt,
+                lastSeekAtMs = lastSeekAt,
+                wasPlaying = wasPlaying,
+                isBuffering = buffering,
+            )
+            if (stalled) {
+                val alternative = StallSwitchPolicy.alternative(
+                    sources = request.alternatives,
+                    currentId = request.source.id,
+                    currentSizeBytes = request.source.sizeBytes,
+                )
+                if (alternative != null && onSwitchSource?.invoke(alternative, snapshot.positionSeconds) == true) {
+                    switchedNotice = "Haperde: verder met ${StallSwitchPolicy.label(alternative)}"
+                }
+            }
+            wasPlaying = playing
+        }
+    }
+
+    // De melding over een bronwissel verdwijnt na tien seconden (Apple: `postSwitched`).
+    LaunchedEffect(switchedNotice) {
+        val notice = switchedNotice ?: return@LaunchedEffect
+        delay(10_000)
+        if (switchedNotice == notice) switchedNotice = null
+    }
+
     // Laden zodra de speler bestaat, en de gebeurtenissen aan de UI koppelen.
     LaunchedEffect(controller, request.contentId, request.source.url) {
         val active = controller ?: return@LaunchedEffect
@@ -582,6 +644,8 @@ fun PlayerScreen(
             onMeasurement?.invoke(previous.finish())
         }
         loadStartedAt = System.currentTimeMillis()
+        lastSeekAt = 0L
+        switchedNotice = null
         measurementRecorder = com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder(
             kind = when {
                 request.isLive -> "live"
@@ -724,10 +788,15 @@ fun PlayerScreen(
                 }
             }
         }
-        historyEventId = if (request.isLive) null else historyStore.begin(request)
+        // Een bronwissel houdt dezelfde kijkbeurt: geen tweede regel in de kijkgeschiedenis.
+        if (request.isLive) {
+            historyEventId = null
+        } else if (historyEventId == null) {
+            historyEventId = historyStore.begin(request)
+        }
         // Teletekstpagina uit Instellingen > Live TV (Apple: `teletextPageOverride`, W1478).
         active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
-        active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
+        active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
         active.setVolume(settings.volume)
         audioMenuOpen = false
         subtitleMenuOpen = false
@@ -1026,6 +1095,23 @@ fun PlayerScreen(
             }
         }
 
+        // Melding na een automatische bronwissel wegens haperen (Apple: "Haperde: verder met …").
+        switchedNotice?.let { notice ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .veyraCard(radius = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("ANDERE BRON", color = VeyraColors.cyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(notice, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
         // Laadfouten en meldingen van de speler.
         val failure = startupError ?: (errorText ?: state.loadError)
         if (failure != null) {
@@ -1049,7 +1135,7 @@ fun PlayerScreen(
                         if (active != null) {
                             errorText = null
                             active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
-                            active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else resumeAt)
+                            active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
                         }
                     })
                     VeyraButton("Sluiten", closePlayer)

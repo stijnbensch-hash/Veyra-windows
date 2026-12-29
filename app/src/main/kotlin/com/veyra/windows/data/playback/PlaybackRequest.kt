@@ -39,6 +39,14 @@ data class PlaybackRequest(
      * afspelen gaat de balk zelf nooit het netwerk op.
      */
     val epgProgrammes: List<IptvProgramme> = emptyList(),
+    /**
+     * Waar deze afspeelbeurt begint in seconden, los van de bewaarde voortgang. Alleen gevuld na een
+     * bronwissel tijdens het haperen, zodat de nieuwe bron op dezelfde plek verdergaat (Apple:
+     * `PlaybackViewModel.switchSource`).
+     */
+    val startAt: Double? = null,
+    /** De bronnen uit de laatste bronkeuze, om na herhaald haperen een lichtere te kunnen kiezen. */
+    val alternatives: List<PlayableSource> = emptyList(),
 ) {
     val isEpisode: Boolean get() = season != null && episode != null
 

@@ -515,6 +515,11 @@ fun VeyraRoot(
     var librarySeries by remember { mutableStateOf<Pair<LibraryItem, MediaServerAccount>?>(null) }
     var seriesContext by remember { mutableStateOf<SeriesContext?>(null) }
     var playing by remember { mutableStateOf<PlaybackRequest?>(null) }
+    // De laatst getoonde bronlijst en de titels waarvoor deze app-sessie al zelf naar een lichtere
+    // bron overschakelde na herhaald haperen (Apple: `VeyraSourceMind.lastList` en
+    // `VeyraPlaybackSessionServices.autoSwitched`).
+    var lastShownSources by remember { mutableStateOf<List<PlayableSource>>(emptyList()) }
+    val stallSwitchedTitles = remember { mutableSetOf<String>() }
     var multiview by remember { mutableStateOf<MultiviewLaunch?>(null) }
     var liveOnFinished by remember { mutableStateOf<((Long) -> Unit)?>(null) }
     var liveStartedAt by remember { mutableStateOf<Long?>(null) }
@@ -901,6 +906,17 @@ fun VeyraRoot(
                     onMeasurement = { measurement ->
                         if (settings.technicalMeasurements) technicalMeasurementStore.record(measurement)
                     },
+                    onSwitchSource = { alternative, position ->
+                        val current = playing
+                        if (current == null || current.isLive || alternative.id == current.source.id ||
+                            !stallSwitchedTitles.add(current.contentId)
+                        ) {
+                            false
+                        } else {
+                            playing = current.copy(source = alternative, startAt = position)
+                            true
+                        }
+                    },
                     findLiveFallback = { failed, tried ->
                         val providers = PrivacyFilter.visibleProviders(
                             iptvStore.state.providers.filter { it.enabled },
@@ -1240,7 +1256,11 @@ fun VeyraRoot(
                                 sourceReliability = playbackSettings.sourceReliability,
                                 sourceTitleCheck = playbackSettings.sourceTitleCheck,
                                 onOpenSettings = openSettings,
-                                onPlay = { source -> playing = buildPlaybackRequest(selectedSource, source) },
+                                onSourcesShown = { lastShownSources = it },
+                                onPlay = { source ->
+                                    playing = buildPlaybackRequest(selectedSource, source)
+                                        .copy(alternatives = lastShownSources)
+                                },
                             )
                             selectedSeries != null -> SeriesEpisodesScreen(
                                 series = selectedSeries.first,
