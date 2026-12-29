@@ -69,6 +69,7 @@ object SettingsSearch {
                 "Lijsten bij Films & Series", "Herinneringen", "Sportmeldingen", "Ontdekkingen",
                 "Kaartcarrousel", "Schermvullend, wisselt", "Vast schermvullend",
                 "Verder met je collecties", "Omdat je dit keek", "Nieuwe films", "Nieuwe series",
+                "Voor jou", "Jouw collecties", "Gedeeld met jou", "Gedeeld door vrienden", "Muziekvideo's", "Eigen planken",
                 "IPTV films", "IPTV series",
                 "Kijklijst", "Bewaarde titels",
                 "Verborgen titels", "Weer tonen",

@@ -29,15 +29,36 @@ class HomeLayoutTest {
     @Test
     fun moveSwapsWithTheNeighbourAndClearsThePreset() {
         val preset = HomePresets.all.first { it.id == "aanbevolen" }.layout
-        assertEquals("voorJou", preset.orderedKeys.first())
+        assertEquals("smaak", preset.orderedKeys.first())
         val moved = preset.move(HomeRow.Streaming, -1)
         assertNull(moved.preset)
         assertEquals(
-            listOf("voorJou", "meerzoals", "streaming", "volgende", "vandaag"),
+            listOf("smaak", "voorJou", "trending", "streaming", "volgende"),
             moved.orderedKeys.take(5),
         )
-        val first = preset.move(HomeRow.Recommended, -1)
+        val first = preset.move(HomeRow.Taste, -1)
         assertEquals(preset.orderedKeys, first.orderedKeys)
+    }
+
+    @Test
+    fun defaultOrderFollowsApplesBentoTileConfigurableOrder() {
+        val appleOrder = listOf(
+            "streaming", "volgende", "podcasts", "podcastsNieuw", "muziekvideos", "vandaag",
+            "nieuwOpZenders", "jeVolgt", "collecties", "gedeeld", "vrienden", "kijklijst",
+            "trending", "voorJou", "smaak", "continueCollecties", "sport", "iptvFilms",
+            "iptvSeries", "shelves", "releasesFilms", "releasesSeries",
+        )
+        // De rijen die alleen Windows kent vallen weg; de rest staat in Apple's volgorde.
+        assertEquals(appleOrder, HomeLayout.defaultOrder.filter { it in appleOrder })
+    }
+
+    @Test
+    fun aSavedLegacyDefaultLayoutMovesToTheNewDefaultOrder() {
+        val legacy = HomeLayout(order = HomeLayout.legacyDefaultOrder)
+        assertEquals(HomeLayout.defaultOrder, legacy.orderedKeys)
+        // Een indeling die de gebruiker zelf verzette, blijft zoals hij hem achterliet.
+        val own = listOf("trending", "streaming") + HomeLayout.defaultOrder.filter { it != "trending" && it != "streaming" }
+        assertEquals(own, HomeLayout(order = own).orderedKeys)
     }
 
     @Test
@@ -46,17 +67,9 @@ class HomeLayoutTest {
         assertFalse(normalized.contains("onbekend"))
         assertEquals(HomeRow.entries.size, normalized.size)
         // Nieuwe rijen komen op hun standaardplek, direct na de dichtstbijzijnde voorganger die er
-        // al staat (Apple's `insertionIndex`): Verder kijken vóór de gekozen rijen, de rijen na
-        // Streaming schuiven daarlangs en de rest volgt na Binnenkort.
-        assertEquals(
-            listOf(
-                "volgende", "podcasts", "podcastsNieuw", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "jeVolgt", "collecties",
-                "continueCollecties", "gedeeld", "vrienden", "kijklijst", "trending", "shelves", "muziekvideos",
-                "releasesFilms", "releasesSeries", "vandaag",
-                "live", "queue", "voorJou", "meerzoals", "smaak", "sport", "iptvFilms", "iptvSeries",
-            ),
-            normalized,
-        )
+        // al staat (Apple's `insertionIndex`); met streaming vooraan en vandaag verderop is dat
+        // precies de standaardvolgorde.
+        assertEquals(HomeLayout.defaultOrder, normalized)
     }
 
     @Test
@@ -86,7 +99,7 @@ class HomeLayoutTest {
         assertEquals(listOf(first, second), shelfSections)
         val shelvesIndex = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.Shelves }
         assertEquals(-1, shelvesIndex)
-        val idx = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.MusicVideos }
+        val idx = sections.indexOfFirst { it is HomeSectionEntry.Row && it.row == HomeRow.ReleasesFilms }
         assertEquals(second, (sections[idx - 1] as HomeSectionEntry.Shelf).key)
     }
 
