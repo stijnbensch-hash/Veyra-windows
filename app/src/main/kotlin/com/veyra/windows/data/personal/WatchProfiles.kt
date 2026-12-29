@@ -167,6 +167,21 @@ class WatchProfilesStore(
         const val MAX_PROFILES = 4
         const val MAX_NAME_LENGTH = 24
 
+        /** Bestandspad per kijkprofiel (Apple: `scopedKey`); leeg of null blijft het basisbestand. */
+        fun scopedFile(base: Path, profile: String?): Path {
+            val name = profile?.trim().orEmpty()
+            if (name.isEmpty()) return base
+            val safe = name.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("")
+            val fileName = base.fileName.toString()
+            val dot = fileName.lastIndexOf('.')
+            val scoped = if (dot > 0) {
+                "${fileName.substring(0, dot)}.$safe${fileName.substring(dot)}"
+            } else {
+                "$fileName.$safe"
+            }
+            return base.resolveSibling(scoped)
+        }
+
         /** De leeftijd die bij een classificatie hoort (MPAA, Amerikaanse tv en de Europese getallen van TMDB). */
         fun minimumAge(certification: String): Int? {
             val value = certification.trim().uppercase()

@@ -78,3 +78,61 @@ class ProfileScopingTest {
         assertEquals(1, history.allProfiles().size)
     }
 }
+
+class ProfileScopedStoresTest {
+    @Test
+    fun search_history_follows_the_active_profile() {
+        val dir = Files.createTempDirectory("profiles-search")
+        var active = ""
+        val store = com.veyra.windows.data.search.SearchHistoryStore(dir.resolve("search-history.json"), profile = { active })
+        store.record("batman")
+        active = "Kinderen"
+        assertTrue(store.load().isEmpty())
+        store.record("paw patrol")
+        assertEquals(listOf("paw patrol"), store.load())
+        active = ""
+        assertEquals(listOf("batman"), store.load())
+        store.clear()
+        active = "Kinderen"
+        assertEquals(listOf("paw patrol"), store.load())
+    }
+
+    @Test
+    fun pairwise_taste_is_kept_per_profile() {
+        val dir = Files.createTempDirectory("profiles-pairwise")
+        var active = ""
+        val store = PairwiseTasteStore(dir.resolve("pairwise-taste.json"), now = { 1_000L }, profile = { active })
+        val a = PairwiseCandidate("A", listOf("drama"), 2000, true)
+        val b = PairwiseCandidate("B", listOf("comedy"), 1990, true)
+        store.record(a, b, 1_000L)
+        assertEquals(1, store.count())
+        active = "Kinderen"
+        assertEquals(0, store.count())
+        assertTrue(store.choices().isEmpty())
+        store.record(b, a, 2_000L)
+        assertEquals(1, store.count())
+        assertEquals("B", store.choices().single().winner.title)
+        active = ""
+        assertEquals(1, store.count())
+        assertEquals("A", store.choices().single().winner.title)
+    }
+
+    @Test
+    fun surprise_shown_and_taste_are_scoped() {
+        val dir = Files.createTempDirectory("profiles-surprise")
+        var active = ""
+        val shown = com.veyra.windows.data.ask.SurpriseShownStore(dir.resolve("surprise-shown.json"), now = { 1_000L }, profile = { active })
+        val taste = com.veyra.windows.data.ask.SurpriseTasteStore(dir.resolve("surprise-taste.json"), profile = { active })
+        shown.remember(listOf("tmdb:movie:1"), 1_000L)
+        taste.record("tmdb:movie:1", liked = true)
+        assertEquals(setOf("tmdb:movie:1"), shown.shown().keys)
+        active = "Kinderen"
+        assertTrue(shown.shown().isEmpty())
+        assertTrue(taste.load().liked.isEmpty())
+        shown.remember(listOf("tmdb:movie:2"), 2_000L)
+        assertEquals(setOf("tmdb:movie:2"), shown.shown().keys)
+        active = ""
+        assertEquals(setOf("tmdb:movie:1"), shown.shown().keys)
+        assertEquals(listOf("tmdb:movie:1"), taste.load().liked)
+    }
+}

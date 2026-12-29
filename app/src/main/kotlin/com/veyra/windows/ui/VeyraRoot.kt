@@ -309,7 +309,9 @@ fun VeyraRoot(
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
     val journalStore = remember { JournalStore(dataDir.resolve("journal.json")) }
     val personalPrefs = remember { PersonalPreferencesStore(dataDir.resolve("personal.json")) }
-    val searchHistoryStore = remember { SearchHistoryStore(dataDir.resolve("search-history.json")) }
+    val searchHistoryStore = remember {
+        SearchHistoryStore(dataDir.resolve("search-history.json"), profile = { profilesStore.active })
+    }
     val traktStore = remember { TraktStore(dataDir.resolve("trakt.json")) }
     val traktController = remember { TraktController(traktStore) }
     val simklStore = remember { SimklStore(dataDir.resolve("simkl.json")) }
@@ -370,7 +372,10 @@ fun VeyraRoot(
     val remindersStore = remember { NowRemindersStore(dataDir.resolve("reminders.json")) }
     // "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`): de keuzes en het model.
     val pairwiseTasteStore = remember {
-        com.veyra.windows.data.personal.PairwiseTasteStore(dataDir.resolve("pairwise-taste.json"))
+        com.veyra.windows.data.personal.PairwiseTasteStore(
+            dataDir.resolve("pairwise-taste.json"),
+            profile = { profilesStore.active },
+        )
     }
     // "Mijn rij" (Apple: `VeyraNowQueue`): titels die je straks wilt kijken, in je eigen volgorde.
     val nowQueueStore = remember { NowQueueStore(dataDir.resolve("now-queue.json")) }
@@ -393,8 +398,12 @@ fun VeyraRoot(
             pushAuthenticated = { body, platform -> kronixController.pushAppHealth(body, platform) },
         )
     }
-    val surpriseShownStore = remember { SurpriseShownStore(dataDir.resolve("surprise-shown.json")) }
-    val surpriseTasteStore = remember { SurpriseTasteStore(dataDir.resolve("surprise-taste.json")) }
+    val surpriseShownStore = remember {
+        SurpriseShownStore(dataDir.resolve("surprise-shown.json"), profile = { profilesStore.active })
+    }
+    val surpriseTasteStore = remember {
+        SurpriseTasteStore(dataDir.resolve("surprise-taste.json"), profile = { profilesStore.active })
+    }
     val backupManager = remember {
         PersonalBackupManager(
             favorites = favoritesStore,

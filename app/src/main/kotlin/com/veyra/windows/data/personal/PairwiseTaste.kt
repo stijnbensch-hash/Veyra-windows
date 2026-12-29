@@ -176,6 +176,8 @@ object PairwiseTaste {
 class PairwiseTasteStore(
     val file: Path,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Het actieve kijkprofiel; elk profiel leert zijn eigen paarvoorkeuren (Apple: `scopedKey`). */
+    private val profile: () -> String? = { null },
 ) {
     companion object {
         /** Zoveel keuzes blijven bewaard; oudere vallen eruit. */
@@ -187,14 +189,26 @@ class PairwiseTasteStore(
         prettyPrint = true
         encodeDefaults = true
     }
-    private var current: PairwiseState = load()
+    private var loadedFile: Path = activeFile()
+    private var current: PairwiseState = load(loadedFile)
 
-    private fun load(): PairwiseState = runCatching {
-        if (!Files.exists(file)) return@runCatching PairwiseState()
-        val text = Files.readString(file)
+    private fun activeFile(): Path = WatchProfilesStore.scopedFile(file, profile())
+
+    /** Wisselt van kijkprofiel: de bewaarde stand van dat profiel wordt geladen. */
+    private fun ensureProfile() {
+        val target = activeFile()
+        if (target != loadedFile) {
+            loadedFile = target
+            current = load(target)
+        }
+    }
+
+    private fun load(target: Path): PairwiseState = runCatching {
+        if (!Files.exists(target)) return@runCatching PairwiseState()
+        val text = Files.readString(target)
         runCatching { json.decodeFromString<PairwiseState>(text) }
             .getOrElse {
-                runCatching { Files.writeString(file.resolveSibling("${file.fileName}.unreadable"), text) }
+                runCatching { Files.writeString(target.resolveSibling("${target.fileName}.unreadable"), text) }
                 PairwiseState()
             }
     }.getOrDefault(PairwiseState()).let { state ->
@@ -213,25 +227,46 @@ class PairwiseTasteStore(
     }
 
     @Synchronized
-    fun state(): PairwiseState = current
+    fun state(): PairwiseState {
+        ensureProfile()
+        return current
+    }
 
     @Synchronized
-    fun choices(): List<PairwiseChoice> = current.choices
+    fun choices(): List<PairwiseChoice> {
+        ensureProfile()
+        return current.choices
+    }
 
     @Synchronized
-    fun weights(): Map<String, Double> = current.weights
+    fun weights(): Map<String, Double> {
+        ensureProfile()
+        return current.weights
+    }
 
     @Synchronized
-    fun count(): Int = current.choices.size
+    fun count(): Int {
+        ensureProfile()
+        return current.choices.size
+    }
 
     @Synchronized
-    fun hasLearned(): Boolean = current.weights.isNotEmpty()
+    fun hasLearned(): Boolean {
+        ensureProfile()
+        return current.weights.isNotEmpty()
+    }
 
     @Synchronized
-    fun isColdStartDone(): Boolean = current.choices.size >= PairwiseTaste.coldStartThreshold
+    fun isColdStartDone(): Boolean {
+        ensureProfile()
+        return current.choices.size >= PairwiseTaste.coldStartThreshold
+    }
 
     @Synchronized
-    fun preferredGenres(): List<String> = PairwiseTaste.preferredGenres(current.weights)
+    fun preferredGenres(): List<String> {
+        ensureProfile()
+        return PairwiseTaste.preferredGenres(current.weights)
+    }
 
     /**
      * Onthoudt één keuze en herberekent het model. Zes keuzes zijn samen goedkoop, dus dit mag
@@ -239,6 +274,7 @@ class PairwiseTasteStore(
      */
     @Synchronized
     fun record(winner: PairwiseCandidate, loser: PairwiseCandidate, at: Long = now()): Map<String, Double> {
+        ensureProfile()
         val choices = (current.choices + PairwiseChoice(winner, loser, at)).takeLast(MAX_CHOICES)
         val weights = PairwiseTaste.fit(choices)
         current = current.copy(
@@ -255,6 +291,7 @@ class PairwiseTasteStore(
     /** De vraag tonen: onthoud wanneer, zodat hij een week wegblijft. */
     @Synchronized
     fun markAsked(at: Long = now()) {
+        ensureProfile()
         if (current.lastAskedAt == at) return
         current = current.copy(lastAskedAt = at)
         save()
@@ -263,6 +300,7 @@ class PairwiseTasteStore(
     /** "Niet nu": een week geen vraag. De keuzes en het geleerde model blijven staan. */
     @Synchronized
     fun skip(at: Long = now()) {
+        ensureProfile()
         current = current.copy(
             skipUntil = at + PairwiseTaste.questionIntervalMs,
             lastAskedAt = at,
@@ -272,8 +310,9 @@ class PairwiseTasteStore(
 
     @Synchronized
     fun reset() {
+        ensureProfile()
         current = PairwiseState()
-        runCatching { Files.deleteIfExists(file) }
+        runCatching { Files.deleteIfExists(loadedFile) }
     }
 
     /**
@@ -282,6 +321,7 @@ class PairwiseTasteStore(
      */
     @Synchronized
     fun isDue(at: Long = now(), watchEvents: Int = 0, modelConfidence: Double = 0.0): Boolean {
+        ensureProfile()
         val state = current
         val skipUntil = state.skipUntil
         if (skipUntil != null && at < skipUntil) return false
@@ -295,13 +335,16 @@ class PairwiseTasteStore(
 
     /** De bonus voor het smaakprofiel (0.25: lichter dan je eigen genrekeuze van 0.5). */
     @Synchronized
-    fun genreBonus(maximum: Double = 0.25): Map<String, Double> =
-        PairwiseTaste.genreBonus(current.weights, maximum)
+    fun genreBonus(maximum: Double = 0.25): Map<String, Double> {
+        ensureProfile()
+        return PairwiseTaste.genreBonus(current.weights, maximum)
+    }
 
     private fun save() {
         runCatching {
-            file.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-            Files.writeString(file, json.encodeToString(current))
+            val target = activeFile()
+            target.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+            Files.writeString(target, json.encodeToString(current))
         }
     }
 }

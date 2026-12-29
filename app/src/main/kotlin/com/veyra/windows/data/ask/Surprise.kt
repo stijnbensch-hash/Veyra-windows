@@ -3,6 +3,7 @@ package com.veyra.windows.data.ask
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.personal.NowExploration
+import com.veyra.windows.data.personal.WatchProfilesStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -104,6 +105,8 @@ data class SurprisePlan(val suggestions: List<SurpriseSuggestion>, val pickedKey
  */
 class SurpriseShownStore(
     val file: Path,
+    /** Het actieve kijkprofiel; elke profiel onthoudt zijn eigen getoonde titels (Apple: `scopedShownKey`). */
+    private val profile: () -> String? = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json {
@@ -111,20 +114,23 @@ class SurpriseShownStore(
         prettyPrint = true
         encodeDefaults = true
     }
+    private fun activeFile(): Path = WatchProfilesStore.scopedFile(file, profile())
     private fun load(): Map<String, Long> = runCatching {
-        if (!Files.exists(file)) return@runCatching emptyMap()
-        val text = Files.readString(file)
+        val active = activeFile()
+        if (!Files.exists(active)) return@runCatching emptyMap()
+        val text = Files.readString(active)
         runCatching { json.decodeFromString<Map<String, Long>>(text) }
             .getOrElse {
-                runCatching { Files.writeString(file.resolveSibling("${file.fileName}.unreadable"), text) }
+                runCatching { Files.writeString(active.resolveSibling("${active.fileName}.unreadable"), text) }
                 emptyMap()
             }
     }.getOrDefault(emptyMap())
 
     private fun save(shown: Map<String, Long>) {
         runCatching {
-            file.parent?.let { Files.createDirectories(it) }
-            Files.writeString(file, json.encodeToString(shown))
+            val active = activeFile()
+            active.parent?.let { Files.createDirectories(it) }
+            Files.writeString(active, json.encodeToString(shown))
         }
     }
 
@@ -257,16 +263,22 @@ object Surprise {
 @Serializable
 data class SurpriseTaste(val liked: List<String> = emptyList(), val disliked: List<String> = emptyList())
 
-class SurpriseTasteStore(val file: Path) {
+class SurpriseTasteStore(
+    val file: Path,
+    /** Het actieve kijkprofiel; elk profiel houdt zijn eigen interesses bij. */
+    private val profile: () -> String? = { null },
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         prettyPrint = true
         encodeDefaults = true
     }
+    private fun activeFile(): Path = WatchProfilesStore.scopedFile(file, profile())
 
     fun load(): SurpriseTaste = runCatching {
-        if (!Files.exists(file)) return@runCatching SurpriseTaste()
-        json.decodeFromString<SurpriseTaste>(Files.readString(file))
+        val active = activeFile()
+        if (!Files.exists(active)) return@runCatching SurpriseTaste()
+        json.decodeFromString<SurpriseTaste>(Files.readString(active))
     }.getOrDefault(SurpriseTaste())
 
     /** Noteert een oordeel: interessant haalt de titel van de niet-interessant-lijst en andersom. */
@@ -284,8 +296,9 @@ class SurpriseTasteStore(val file: Path) {
             )
         }
         runCatching {
-            file.parent?.let { Files.createDirectories(it) }
-            Files.writeString(file, json.encodeToString(next))
+            val active = activeFile()
+            active.parent?.let { Files.createDirectories(it) }
+            Files.writeString(active, json.encodeToString(next))
         }
         return next
     }

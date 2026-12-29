@@ -2,6 +2,7 @@ package com.veyra.windows.data.search
 
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.personal.WatchProfilesStore
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -67,18 +68,25 @@ object SearchLogic {
  * Je recente zoekopdrachten, lokaal op dit apparaat (Apple: `VeyraSearchHistory`), als leesbaar
  * JSON naast de andere persoonlijke bestanden.
  */
-class SearchHistoryStore(val file: Path) {
+class SearchHistoryStore(
+    val file: Path,
+    /** Het actieve kijkprofiel; elke profiel krijgt zijn eigen recente zoekopdrachten (Apple: `scopedKey`). */
+    private val profile: () -> String? = { null },
+) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
+    private fun activeFile(): Path = WatchProfilesStore.scopedFile(file, profile())
+
     @Serializable
     private data class Stored(val queries: List<String> = emptyList())
 
     fun load(): List<String> = runCatching {
-        if (!Files.exists(file)) return@runCatching emptyList()
-        json.decodeFromString<Stored>(Files.readString(file)).queries
+        val active = activeFile()
+        if (!Files.exists(active)) return@runCatching emptyList()
+        json.decodeFromString<Stored>(Files.readString(active)).queries
     }.getOrDefault(emptyList())
 
     fun record(query: String): List<String> {
@@ -89,14 +97,16 @@ class SearchHistoryStore(val file: Path) {
 
     fun clear() {
         runCatching {
-            if (Files.exists(file)) Files.delete(file)
+            val active = activeFile()
+            if (Files.exists(active)) Files.delete(active)
         }
     }
 
     private fun save(queries: List<String>) {
         runCatching {
-            Files.createDirectories(file.parent)
-            Files.writeString(file, json.encodeToString(Stored(queries)))
+            val active = activeFile()
+            Files.createDirectories(active.parent)
+            Files.writeString(active, json.encodeToString(Stored(queries)))
         }
     }
 }
