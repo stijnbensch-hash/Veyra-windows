@@ -1,11 +1,8 @@
 package com.veyra.windows.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.theme.VeyraColors
-import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.rememberBackdropUrl
 import com.veyra.windows.ui.rememberPosterUrl
@@ -161,17 +156,16 @@ private fun HomeEditorialLeadTile(
         bottomEnd = large.dp,
         bottomStart = small.dp,
     )
+    // Apple's `EditorialLeadFocusStroke` tekent alleen op de Apple TV een cyaan→rode rand bij
+    // focus; op de Mac (en dus op Windows) is er geen kader om de tegel, ook niet onder de muis.
     val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val url = rememberBackdropUrl(item, 1280) ?: rememberPosterUrl(item, 500)
     Box(
         modifier = Modifier
             .size(width, height)
             .clip(shape)
             .background(VeyraColors.surface)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onOpen)
-            .then(if (hovered) Modifier.border(2.dp, VeyraFrame.active, shape) else Modifier),
+            .clickable(interactionSource = interaction, indication = null, onClick = onOpen),
     ) {
         RemoteImage(
             url = url,
