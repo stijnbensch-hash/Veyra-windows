@@ -207,6 +207,9 @@ data class SeriesEpisode(
     val stillUrl: String?,
     val runtime: Int?,
     val rating: Double?,
+    /** Weergavenummer uit een gekozen episode group; leeg bij de gewone uitzendvolgorde. */
+    val shownSeason: Int? = null,
+    val shownEpisode: Int? = null,
 )
 
 @Serializable
@@ -1160,6 +1163,51 @@ class TmdbClient(
                     rating = episode.vote_average?.takeIf { it > 0.0 },
                 )
             }
+    }
+
+    /**
+     * De afleveringsvolgorden die TMDB voor een serie aanbiedt (`/3/tv/{id}/episode_groups`; Apple:
+     * `SeriesService.episodeGroups`). Lege lijst als er geen groepen zijn of de aanvraag faalt.
+     */
+    suspend fun episodeGroups(seriesId: Int): List<EpisodeGroup> {
+        if (seriesId <= 0) return emptyList()
+        val body = get("tv/$seriesId/episode_groups", emptyMap())
+        return runCatching {
+            json.decodeFromString<EpisodeGroupListDto>(body).results.sortedBy { it.order }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * De inhoud van één episode group (`/3/tv/episode_group/{id}`; Apple: `SeriesService.episodeGroup`).
+     * Ontbreken titel of omschrijving in de catalogustaal, dan vult een Engelse aanvraag ze aan.
+     */
+    suspend fun episodeGroup(groupId: String): EpisodeGroupDetails? {
+        if (groupId.isBlank()) return null
+        val body = get("episode_group/$groupId", emptyMap())
+        val details = runCatching { json.decodeFromString<EpisodeGroupDetails>(body) }.getOrNull() ?: return null
+        val needFallback = details.groups.any { group ->
+            group.episodes.any { it.name.isNullOrBlank() || it.overview.isNullOrBlank() }
+        }
+        if (!needFallback) return details
+        val english = runCatching {
+            json.decodeFromString<EpisodeGroupDetails>(
+                get("episode_group/$groupId", mapOf("language" to "en-US"), sendLanguage = false),
+            )
+        }.getOrNull() ?: return details
+        val englishById = english.groups.flatMap { it.episodes }.associateBy { it.id }
+        return details.copy(
+            groups = details.groups.map { group ->
+                group.copy(
+                    episodes = group.episodes.map { entry ->
+                        val fill = englishById[entry.id]
+                        entry.copy(
+                            name = entry.name?.takeIf { it.isNotBlank() } ?: fill?.name,
+                            overview = entry.overview?.takeIf { it.isNotBlank() } ?: fill?.overview,
+                        )
+                    },
+                )
+            },
+        )
     }
 
     /** Films die de komende weken in de bioscoop uitkomen (per regio), voor "Binnenkort". */

@@ -304,6 +304,7 @@ fun VeyraRoot(
     }
     // Verborgen titels in Verder kijken/Binnenkort (`VeyraHiddenTitles`): lokaal en via Kronix.
     val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
+    val episodeOrderingStore = remember { com.veyra.windows.data.EpisodeOrderingStore(dataDir.resolve("episode-orderings.json")) }
     val kronixController = remember {
         KronixController(
             store = KronixStore(dataDir.resolve("kronix.json")),
@@ -1271,6 +1272,7 @@ fun VeyraRoot(
                                 watchMemory = watchMemoryStore,
                                 artwork = artworkStore,
                                 progressStore = progressStore,
+                                episodeOrdering = episodeOrderingStore,
                                 onEpisodes = { catalog, episodes ->
                                     val seriesItem = LibraryItem(
                                         id = "tmdb:${catalog.id}",

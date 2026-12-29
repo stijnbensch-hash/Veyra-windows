@@ -49,6 +49,9 @@ import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +106,10 @@ import com.veyra.windows.data.playback.WatchProgressStore
 import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.personal.WatchedEdit
+import com.veyra.windows.data.EpisodeGroup
+import com.veyra.windows.data.EpisodeOrderingLayout
+import com.veyra.windows.data.EpisodeOrderingStore
+import com.veyra.windows.data.OrderedSeason
 import com.veyra.windows.data.privacy.PrivacyFilter
 import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.servers.LibraryItem
@@ -185,6 +192,8 @@ fun DetailScreen(
     watchedStatusKeys: Set<String>? = null,
     /** Opent de persoonspagina van een castkaart (Apple: `CastRow` → `PersonDetailView`). */
     onOpenPerson: ((CastPerson) -> Unit)? = null,
+    /** Per serie gekozen afleveringsvolgorde via TMDB episode groups (Apple: `EpisodeOrderingStore`). */
+    episodeOrdering: EpisodeOrderingStore? = null,
 ) {
     val enabled = accounts.filter { it.enabled }
     var filmCollection by remember(item.key) { mutableStateOf<FilmCollection?>(null) }
@@ -309,6 +318,31 @@ fun DetailScreen(
     var episodesAttempt by remember(item.key) { mutableIntStateOf(0) }
     var selectedSeason by remember(item.key) { mutableStateOf<Int?>(null) }
     var seriesTab by remember(item.key) { mutableStateOf(SeriesTab.Episodes) }
+    // Afleveringsvolgorde per serie via TMDB episode groups (Apple: `EpisodeOrderingLayout`).
+    var orderingGroups by remember(item.key) { mutableStateOf<List<EpisodeGroup>>(emptyList()) }
+    var orderingGroupId by remember(item.key) { mutableStateOf(episodeOrdering?.selected(item.id)) }
+    var orderingLayout by remember(item.key) { mutableStateOf<List<OrderedSeason>?>(null) }
+
+    LaunchedEffect(item.key, client) {
+        if (item.kind != MediaKind.Series || item.id <= 0 || !client.hasToken) return@LaunchedEffect
+        orderingGroups = runCatching {
+            withContext(Dispatchers.IO) { client.episodeGroups(item.id) }
+        }.getOrDefault(emptyList())
+    }
+
+    LaunchedEffect(item.key, client, orderingGroupId) {
+        val groupId = orderingGroupId
+        if (item.kind != MediaKind.Series || item.id <= 0 || !client.hasToken || groupId == null) {
+            orderingLayout = null
+            return@LaunchedEffect
+        }
+        val details = runCatching {
+            withContext(Dispatchers.IO) { client.episodeGroup(groupId) }
+        }.getOrNull()
+        orderingLayout = details?.let { loaded ->
+            EpisodeOrderingLayout.build(loaded, stillUrl = { path -> TmdbImages.url(path, 780) })
+        }
+    }
 
     LaunchedEffect(item.key, client, seasonsAttempt) {
         if (item.kind != MediaKind.Series) return@LaunchedEffect
@@ -429,6 +463,13 @@ fun DetailScreen(
                 episodesAttempt += 1
             },
             progressStore = progressStore,
+            orderingGroups = orderingGroups,
+            selectedOrderingId = orderingGroupId,
+            orderingLayout = orderingLayout,
+            onSelectOrdering = { groupId ->
+                orderingGroupId = groupId
+                episodeOrdering?.select(item.id, groupId)
+            },
         )
         return
     }
@@ -919,6 +960,10 @@ private fun SeriesDetailPage(
     onRetrySeasons: () -> Unit,
     onRetryEpisodes: () -> Unit,
     progressStore: WatchProgressStore?,
+    orderingGroups: List<EpisodeGroup> = emptyList(),
+    selectedOrderingId: String? = null,
+    orderingLayout: List<OrderedSeason>? = null,
+    onSelectOrdering: (String?) -> Unit = {},
 ) {
     val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
@@ -1031,6 +1076,10 @@ private fun SeriesDetailPage(
                             onRetrySeasons = onRetrySeasons,
                             onRetryEpisodes = onRetryEpisodes,
                             onOpenEpisode = onOpenEpisode,
+                            orderingGroups = orderingGroups,
+                            selectedOrderingId = selectedOrderingId,
+                            orderingLayout = orderingLayout,
+                            onSelectOrdering = onSelectOrdering,
                         )
                     } else {
                         val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
@@ -1335,6 +1384,10 @@ private fun SeriesEpisodesSection(
     onRetrySeasons: () -> Unit,
     onRetryEpisodes: () -> Unit,
     onOpenEpisode: (SeriesEpisode) -> Unit,
+    orderingGroups: List<EpisodeGroup> = emptyList(),
+    selectedOrderingId: String? = null,
+    orderingLayout: List<OrderedSeason>? = null,
+    onSelectOrdering: (String?) -> Unit = {},
 ) {
     when {
         seasons == null && seasonsError == null -> {
@@ -1364,6 +1417,21 @@ private fun SeriesEpisodesSection(
         }
     }
     val available = seasons.orEmpty()
+    val chosenLayout = orderingLayout
+    if (chosenLayout != null && chosenLayout.isNotEmpty()) {
+        OrderedEpisodesSection(
+            item = item,
+            layout = chosenLayout,
+            standardSeasons = available,
+            orderingGroups = orderingGroups,
+            selectedOrderingId = selectedOrderingId,
+            continueTarget = continueTarget,
+            progressStore = progressStore,
+            onSelectOrdering = onSelectOrdering,
+            onOpenEpisode = onOpenEpisode,
+        )
+        return
+    }
     val season = available.firstOrNull { it.number == selectedSeason }
         ?: available.firstOrNull { it.number > 0 }
         ?: available.first()
@@ -1378,6 +1446,7 @@ private fun SeriesEpisodesSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OrderingSelector(groups = orderingGroups, selectedId = selectedOrderingId, onSelect = onSelectOrdering)
         // Seizoenkaarten: poster 126×189, naam, "gezien/totaal" en een voortgangsbalk.
         Row(
             modifier = Modifier
@@ -1515,6 +1584,159 @@ private fun SeriesEpisodesSection(
     }
 }
 
+/** Keuzemenu "Afleveringsvolgorde" boven de seizoenkaarten (Apple: `VeyraSeriesEpisodes` menu). */
+@Composable
+private fun OrderingSelector(
+    groups: List<EpisodeGroup>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    if (groups.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val selected = groups.firstOrNull { it.id == selectedId }
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "Afleveringsvolgorde: ${selected?.orderingTitle ?: "Standaard"}",
+                color = VeyraColors.cyan,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                tint = VeyraColors.cyan,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(onClick = {
+                open = false
+                onSelect(null)
+            }) {
+                Text("Standaard")
+            }
+            groups.forEach { group ->
+                DropdownMenuItem(onClick = {
+                    open = false
+                    onSelect(group.id)
+                }) {
+                    Text(group.orderingTitle)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * De seizoenen en afleveringen in een gekozen afleveringsvolgorde (Apple: `isAlternateOrdering`
+ * in `VeyraSeriesEpisodes`). De canonieke seizoen- en afleveringsnummers blijven de identiteit:
+ * voortgang, vinkjes en de speler gebruiken die, terwijl de lijst de groepsnummers toont. Een
+ * seizoen als geheel markeren kan hier niet, omdat een groep niet met één canoniek seizoen samenvalt.
+ */
+@Composable
+private fun OrderedEpisodesSection(
+    item: CatalogItem,
+    layout: List<OrderedSeason>,
+    standardSeasons: List<SeriesSeason>,
+    orderingGroups: List<EpisodeGroup>,
+    selectedOrderingId: String?,
+    continueTarget: ContinueTarget?,
+    progressStore: WatchProgressStore?,
+    onSelectOrdering: (String?) -> Unit,
+    onOpenEpisode: (SeriesEpisode) -> Unit,
+) {
+    val posterBySeason = remember(standardSeasons) { standardSeasons.associate { it.number to it.posterUrl } }
+    val fallbackPoster = remember(standardSeasons) { standardSeasons.firstOrNull { it.posterUrl != null }?.posterUrl }
+    val seasons = remember(layout, posterBySeason, fallbackPoster) {
+        layout.map { ordered ->
+            SeriesSeason(
+                number = ordered.number,
+                name = ordered.name,
+                episodeCount = ordered.episodes.size,
+                posterUrl = posterBySeason[ordered.posterSeasonNumber] ?: fallbackPoster,
+                airDate = ordered.airDate,
+            )
+        }
+    }
+    var selectedOrder by remember(item.key, layout) {
+        mutableStateOf(
+            continueTarget?.let { target ->
+                layout.firstOrNull { ordered ->
+                    ordered.episodes.any { it.season == target.season && it.number == target.episode }
+                }?.number
+            } ?: layout.firstOrNull { it.number > 0 }?.number ?: layout.firstOrNull()?.number,
+        )
+    }
+    val selected = seasons.firstOrNull { it.number == selectedOrder } ?: seasons.first()
+    val orderedSeason = layout.first { it.number == selected.number }
+    val aired = orderedSeason.episodes.filter { !isUnreleased(it.airDate) }
+    val watched = aired.count { episode ->
+        progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OrderingSelector(groups = orderingGroups, selectedId = selectedOrderingId, onSelect = onSelectOrdering)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            seasons.forEach { entry ->
+                val episodes = layout.first { it.number == entry.number }.episodes
+                val airedHere = episodes.filter { !isUnreleased(it.airDate) }
+                val watchedHere = airedHere.count { episode ->
+                    progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true
+                }
+                SeasonCard(
+                    season = entry,
+                    watched = watchedHere,
+                    total = airedHere.size,
+                    selected = entry.number == selected.number,
+                    onClick = { selectedOrder = entry.number },
+                    title = entry.name,
+                )
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = orderedSeason.name,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "$watched/${aired.size} bekeken",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            orderedSeason.episodes.forEach { episode ->
+                SeriesEpisodeRow(
+                    episode = episode,
+                    progress = progressEntry(progressStore, item.id, episode.season, episode.number),
+                    isNext = continueTarget?.season == episode.season && continueTarget?.episode == episode.number,
+                    isResuming = continueTarget?.isResuming == true,
+                    onClick = { onOpenEpisode(episode) },
+                )
+            }
+        }
+    }
+}
+
 /** Eén seizoen als kaart (Apple: `VeyraSeasonCardLabel` + `VeyraSeasonCardStyle`). */
 @Composable
 private fun SeasonCard(
@@ -1523,6 +1745,7 @@ private fun SeasonCard(
     total: Int,
     selected: Boolean,
     onClick: () -> Unit,
+    title: String = seasonTitle(season),
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -1559,7 +1782,7 @@ private fun SeasonCard(
         ) {
             RemoteImage(
                 url = season.posterUrl,
-                contentDescription = seasonTitle(season),
+                contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
             )
@@ -1575,7 +1798,7 @@ private fun SeasonCard(
             )
         }
         Text(
-            text = seasonTitle(season),
+            text = title,
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -1622,7 +1845,8 @@ private fun SeriesEpisodeRow(
     val unreleased = isUnreleased(episode.airDate)
     val watched = progress?.finished == true
     val fraction = if (progress != null && !watched) progress.fraction else 0f
-    val title = episodeDisplayName(episode.name, episode.number)
+    val shownNumber = episode.shownEpisode ?: episode.number
+    val title = episodeDisplayName(episode.name, shownNumber)
     // "Afleveringsspoilers verbergen" (Apple: `VeyraEpisodeSpoilerModifier`): beeld vervaagt met
     // 24 en de beschrijving met 7 zolang je de aflevering nog niet gezien hebt; de titel blijft.
     val hideSpoiler = GeneralDisplaySettings.hideEpisodeSpoilers && !watched && !unreleased
@@ -1687,7 +1911,7 @@ private fun SeriesEpisodeRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "E${episode.number}",
+                    text = "E$shownNumber",
                     color = VeyraColors.cyan,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
