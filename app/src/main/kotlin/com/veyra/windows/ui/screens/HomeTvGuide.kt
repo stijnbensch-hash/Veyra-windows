@@ -110,6 +110,7 @@ internal fun HomeTvGuideSection(
     onOpenGuide: () -> Unit,
     favoriteChannelIds: Set<String> = emptySet(),
     onToggleFavorite: (IptvChannel) -> Unit = {},
+    onHideChannel: (IptvChannel) -> Unit = {},
     isFollowing: (String) -> Boolean = { false },
     onToggleFollow: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -135,6 +136,7 @@ internal fun HomeTvGuideSection(
                     favorite = row.channel.id in favoriteChannelIds,
                     health = healthStatuses[row.channel.streamUrl] ?: healthStore.status(row.channel.streamUrl),
                     onToggleFavorite = onToggleFavorite,
+                    onHideChannel = onHideChannel,
                     isFollowing = isFollowing,
                     onToggleFollow = onToggleFollow,
                 )
@@ -203,6 +205,7 @@ private fun GuideChannelRow(
     favorite: Boolean,
     health: ChannelHealthStatus?,
     onToggleFavorite: (IptvChannel) -> Unit,
+    onHideChannel: (IptvChannel) -> Unit,
     isFollowing: (String) -> Boolean,
     onToggleFollow: (String) -> Unit,
 ) {
@@ -225,14 +228,15 @@ private fun GuideChannelRow(
             runCatching { listState.scrollToItem(anchor) }
         }
     }
-    // Apple's `channelMenu`: "Kijk live" en de favoriet aan of uit. "Standaardlogo herstellen" en
-    // "Zender verbergen" kent Windows niet (geen eigen zenderlogo en geen verborgen zender).
+    // Apple's `channelMenu`: "Kijk live", de favoriet aan of uit en "Zender verbergen". De zender
+    // verdwijnt daarna uit de Home-gids; terugzetten gaat via het zenderbeheer in Live tv.
     val channelMenu = buildList {
         add("Kijk live" to { onPlay(channel, null, row.programmes) })
         add(
             (if (favorite) "Uit favorieten verwijderen" else "Aan favorieten toevoegen") to
                 { onToggleFavorite(channel) },
         )
+        add("Zender verbergen" to { onHideChannel(channel) })
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

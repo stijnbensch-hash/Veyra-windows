@@ -3,6 +3,8 @@ package com.veyra.windows.ui.screens
 import com.veyra.windows.data.iptv.IptvGuideTheme
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.settings.VeyraClock
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SettingsInputAntenna
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -224,6 +227,7 @@ fun LiveTvScreen(
     LaunchedEffect(privacyLocked, privacyState) { selected = null }
     var windowOffset by remember { mutableIntStateOf(0) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var showChannelManager by remember { mutableStateOf(false) }
     // Apple's `displayMode`: "Kanalen" (platte lijst) of "Gids" (programmaraster), met de
     // wisselknop in de werkbalkrij (`modeToggleButton`).
     var channelListMode by remember { mutableStateOf(false) }
@@ -234,6 +238,8 @@ fun LiveTvScreen(
     val favoriteSet = remember(favorites) { favorites.toSet() }
     val hidden = persisted.hiddenCategories
     val hiddenSet = remember(hidden) { hidden.toSet() }
+    val hiddenChannels = persisted.hiddenChannelIds
+    val hiddenChannelSet = remember(hiddenChannels) { hiddenChannels.toSet() }
     // Een index op id en groep: met tienduizenden zenders liep Live tv anders voor elke groep en
     // elke recente zender de hele lijst af (Apple, `76062fd1` en `f00a02d3`).
     val channelIndex = remember(channels) { IptvChannelIndex(channels) }
@@ -243,9 +249,10 @@ fun LiveTvScreen(
             .orEmpty()
     }
 
-    val visibleChannels = remember(channels, selectedFilter, searchQuery, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hiddenSet, selectedFolderChannelIds) {
+    val visibleChannels = remember(channels, selectedFilter, searchQuery, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hiddenSet, hiddenChannelSet, selectedFolderChannelIds) {
         val query = searchQuery.trim().lowercase(Locale.ROOT)
         channels.filter { channel ->
+            if (channel.id in hiddenChannelSet) return@filter false
             if (categoryKey(channel) in hiddenSet) return@filter false
             val matchesQuery = query.isEmpty() ||
                 channel.name.lowercase(Locale.ROOT).contains(query) ||
@@ -266,20 +273,23 @@ fun LiveTvScreen(
     val groups = remember(channels) {
         channels.mapNotNull { it.group?.takeIf { group -> group.isNotBlank() } }.distinct().sorted()
     }
-    val filterOptions = remember(channels, groups, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hidden) {
+    val filterOptions = remember(channels, groups, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hidden, hiddenChannelSet) {
+        val visibleChannelsForFilters = channels.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet }
+        val visibleIds = visibleChannelsForFilters.mapTo(HashSet()) { it.id }
+        val visibleGroups = visibleChannelsForFilters.mapNotNullTo(HashSet()) { it.group }
         buildList {
             add(FilterOption("all", "Alle zenders"))
-            if (persisted.favoriteChannelIds.any { channelIndex.contains(it) }) {
+            if (persisted.favoriteChannelIds.any { it in visibleIds }) {
                 add(FilterOption("fav", "Favorieten"))
             }
-            if (persisted.recentChannelIds.any { channelIndex.contains(it) }) {
+            if (persisted.recentChannelIds.any { it in visibleIds }) {
                 add(FilterOption("recent", "Recent"))
             }
-            persisted.folders.forEach { folder -> add(FilterOption(LiveFolders.categoryId(folder.id), folder.title)) }
+            persisted.folders.forEach { folder ->
+                if (folder.channelIds.any { it in visibleIds }) add(FilterOption(LiveFolders.categoryId(folder.id), folder.title))
+            }
             groups.forEach { group ->
-                val entry = channelIndex.firstInGroup(group)
-                val key = entry?.let(::categoryKey)
-                if (key == null || key !in hidden) add(FilterOption("group:$group", group))
+                if (group in visibleGroups) add(FilterOption("group:$group", group))
             }
         }
     }
@@ -474,6 +484,12 @@ fun LiveTvScreen(
                         selected = showFolders,
                         onClick = { showFolders = !showFolders },
                     )
+                    LivePillIconButton(
+                        icon = Icons.Filled.VisibilityOff,
+                        contentDescription = "Zenders verbergen of tonen",
+                        selected = showChannelManager,
+                        onClick = { showChannelManager = !showChannelManager },
+                    )
                 }
             }
         }
@@ -655,6 +671,7 @@ fun LiveTvScreen(
                                             channel = channel,
                                             favorite = channel.id in favoriteSet,
                                             onClick = { openLive(channel) },
+                                            onHide = { store.setChannelHidden(channel.id, true) },
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -748,6 +765,7 @@ fun LiveTvScreen(
                                 },
                                 onToggleFavorite = { store.toggleFavoriteChannel(channel.id) },
                                 onPlay = { openLive(channel) },
+                                onHide = { store.setChannelHidden(channel.id, true) },
                                 modifier = Modifier.height(guideRowHeight).fillMaxWidth(),
                             )
                         }
@@ -814,6 +832,13 @@ fun LiveTvScreen(
             Spacer(Modifier.height(24.dp))
         }
     }
+    if (showChannelManager) {
+        LiveChannelManagerDialog(
+            store = store,
+            channels = channels,
+            onDismiss = { showChannelManager = false },
+        )
+    }
 }
 
 /** Eén zenderkaart in Apple's `channelGrid`: logo, naam, optioneel "Favoriet" en een afspeelpijl. */
@@ -822,10 +847,15 @@ private fun ChannelGridCard(
     channel: IptvChannel,
     favorite: Boolean,
     onClick: () -> Unit,
+    onHide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    ContextMenuArea(
+        items = { listOf(ContextMenuItem("Zender verbergen", onHide)) },
+        enabled = true,
+    ) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -865,6 +895,7 @@ private fun ChannelGridCard(
             }
         }
         Text(text = "▶", color = VeyraColors.cyan, fontSize = 14.sp)
+    }
     }
 }
 
@@ -945,10 +976,15 @@ private fun ChannelGuideCell(
     health: ChannelHealthStatus? = null,
     onToggleFavorite: () -> Unit,
     onPlay: () -> Unit,
+    onHide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
+    ContextMenuArea(
+        items = { listOf(ContextMenuItem("Zender verbergen", onHide)) },
+        enabled = true,
+    ) {
     Row(
         modifier = modifier
             .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
@@ -1016,6 +1052,7 @@ private fun ChannelGuideCell(
         ) {
             Text("▶", color = VeyraColors.cyan, fontSize = 12.sp)
         }
+    }
     }
 }
 

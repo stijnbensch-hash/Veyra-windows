@@ -974,11 +974,12 @@ fun HomeScreen(
     // `nowScreenHomeGroups`): nieuwe series en seizoenen op de favoriete live-zenders, uit de eigen
     // programmagids. Alleen met IPTV-favorieten; zonder favorieten of providers blijven de rijen weg.
     val favoriteChannels = iptvStore?.state?.favoriteChannelIds.orEmpty()
+    val hiddenChannelIds = iptvStore?.state?.hiddenChannelIds.orEmpty().toSet()
     val iptvProvidersKey = iptvStore?.state?.providers.orEmpty()
         .filter { it.enabled }
         .joinToString("|") { "${it.id}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.guideUrl}:${it.backupPlaylistUrl}" }
     var newOnChannels by remember { mutableStateOf<List<HomeNewOnChannelsCard>>(emptyList()) }
-    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, iptvProvidersKey, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, iptvRepository, favoriteChannels, hiddenChannelIds, iptvProvidersKey, privacyLocked, privacyState) {
         val store = iptvStore
         val repository = iptvRepository
         val favorites = favoriteChannels.toSet()
@@ -995,7 +996,8 @@ fun HomeScreen(
                     val at = System.currentTimeMillis()
                     val channels = withContext(Dispatchers.IO) {
                         val load = repository.allChannels(providers, now = at)
-                        PrivacyFilter.visibleChannels(load.channels, privacy).filter { it.id in favorites }
+                        PrivacyFilter.visibleChannels(load.channels, privacy)
+                            .filter { it.id in favorites && it.id !in hiddenChannelIds }
                     }
                     if (channels.isEmpty()) {
                         newOnChannels = emptyList()
@@ -1036,13 +1038,13 @@ fun HomeScreen(
     // "Enkel favoriete zenders tonen" (Apple's Live TV-instelling in Indeling): dan telt alleen een
     // favoriete zender mee; zonder favorieten blijft de rij leeg zoals Apple's "Live nu".
     val allRecentChannels = iptvStore?.state?.recentChannelIds.orEmpty()
-    val recentChannels = remember(allRecentChannels, favoriteChannels, liveFavoritesOnly) {
+    val recentChannels = remember(allRecentChannels, favoriteChannels, liveFavoritesOnly, hiddenChannelIds) {
         allRecentChannels
-            .filter { !liveFavoritesOnly || it in favoriteChannels }
+            .filter { (!liveFavoritesOnly || it in favoriteChannels) && it !in hiddenChannelIds }
             .take(HomeGuideLogic.CHANNEL_LIMIT)
     }
     var guideRows by remember { mutableStateOf<List<HomeGuideRow>>(emptyList()) }
-    LaunchedEffect(iptvStore, iptvRepository, recentChannels, iptvProvidersKey, privacyLocked, privacyState) {
+    LaunchedEffect(iptvStore, iptvRepository, recentChannels, hiddenChannelIds, iptvProvidersKey, privacyLocked, privacyState) {
         val store = iptvStore
         val repository = iptvRepository
         if (store == null || repository == null || recentChannels.isEmpty()) {
@@ -2213,6 +2215,7 @@ private fun HomeContent(
                     onOpenGuide = { onNavigate(VeyraDestination.Live) },
                     favoriteChannelIds = iptvStore?.state?.favoriteChannelIds.orEmpty().toSet(),
                     onToggleFavorite = { channel -> iptvStore?.toggleFavoriteChannel(channel.id) },
+                    onHideChannel = { channel -> iptvStore?.setChannelHidden(channel.id, true) },
                     isFollowing = { title -> watchMemory?.isFollowing(title) == true },
                     onToggleFollow = { title ->
                         val memory = watchMemory

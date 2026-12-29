@@ -32,6 +32,7 @@ class IptvProviderCopyTest {
             multiviewChannelIds = listOf("m3u-p1-9"),
             folders = listOf(LiveFolder(id = "f1", title = "Sport", channelIds = listOf("xt-p1-1", "xt-ander-1"))),
             hiddenCategories = listOf("p1:films", "ander:films"),
+            hiddenChannelIds = listOf("xt-p1-1", "xt-ander-1"),
         )
         val next = assertNotNull(IptvProviderCopy.duplicate(state, "p1", newId = "p2"))
         assertEquals(2, next.providers.size)
@@ -44,6 +45,7 @@ class IptvProviderCopyTest {
         )
         assertEquals(listOf("xt-p1-2", "xt-p2-2"), next.recentChannelIds)
         assertEquals(listOf("m3u-p1-9", "m3u-p2-9"), next.multiviewChannelIds)
+        assertEquals(listOf("xt-p1-1", "xt-ander-1", "xt-p2-1"), next.hiddenChannelIds)
         assertEquals(listOf("p1:films", "ander:films", "p2:films"), next.hiddenCategories)
         val copiedFolder = next.folders.firstOrNull { it.id != "f1" }
         assertNotNull(copiedFolder)

@@ -27,6 +27,8 @@ data class IptvPersistedState(
     val watchedAirings: List<String> = emptyList(),
     val followedTitles: List<String> = emptyList(),
     val hiddenCategories: List<String> = emptyList(),
+    /** Losse zenders die de kijker heeft verborgen (Apple: `IPTVProviderPreferences.hiddenLiveChannelIDs`). */
+    val hiddenChannelIds: List<String> = emptyList(),
     val lastChannelId: String? = null,
     val multiviewChannelIds: List<String> = emptyList(),
 )
@@ -81,6 +83,7 @@ object IptvProviderCopy {
             hiddenCategories = current.hiddenCategories +
                 current.hiddenCategories.filter { it.startsWith("$sourceId:") }
                     .map { "$newId:${it.removePrefix("$sourceId:")}" },
+            hiddenChannelIds = mapped(current.hiddenChannelIds),
         )
     }
 }
@@ -129,6 +132,7 @@ class IptvStore(
                     recentChannelIds = parsed.recentChannelIds.distinct().take(MAX_RECENT),
                     multiviewChannelIds = parsed.multiviewChannelIds.distinct().take(MAX_MULTIVIEW),
                     hiddenCategories = parsed.hiddenCategories.distinct(),
+                    hiddenChannelIds = parsed.hiddenChannelIds.distinct(),
                     followedTitles = parsed.followedTitles.distinct(),
                 )
             }
@@ -215,6 +219,7 @@ class IptvStore(
                 folder.copy(channelIds = folder.channelIds.filterNot { it.isChannelOf(id) })
             },
             hiddenCategories = current.hiddenCategories.filterNot { it.startsWith("$id:") },
+            hiddenChannelIds = current.hiddenChannelIds.filterNot { it.isChannelOf(id) },
             lastChannelId = current.lastChannelId?.takeUnless { it.isChannelOf(id) },
         )
     }
@@ -362,6 +367,29 @@ class IptvStore(
 
     fun isCategoryHidden(providerId: String, categoryId: String): Boolean =
         "$providerId:$categoryId" in state.hiddenCategories
+
+    // Verborgen zenders (Apple: `IPTVProviderPreferences.hiddenLiveChannelIDs`)
+
+    fun toggleHiddenChannel(channelId: String) {
+        update { current ->
+            val next = if (channelId in current.hiddenChannelIds) current.hiddenChannelIds - channelId
+            else current.hiddenChannelIds + channelId
+            current.copy(hiddenChannelIds = next)
+        }
+    }
+
+    fun setChannelHidden(channelId: String, hidden: Boolean) {
+        update { current ->
+            val exists = channelId in current.hiddenChannelIds
+            when {
+                hidden && !exists -> current.copy(hiddenChannelIds = current.hiddenChannelIds + channelId)
+                !hidden && exists -> current.copy(hiddenChannelIds = current.hiddenChannelIds - channelId)
+                else -> current
+            }
+        }
+    }
+
+    fun isChannelHidden(channelId: String): Boolean = channelId in state.hiddenChannelIds
 
     // Multiview
 
