@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowExploration
 import com.veyra.windows.data.personal.NowRegion
 import com.veyra.windows.data.personal.TasteChoices
@@ -1184,6 +1185,36 @@ fun SettingsScreen(
                                 chosen = settings.chosenIptvSeriesCategories,
                                 onChosenChange = { onSave(settings.copy(chosenIptvSeriesCategories = it)) },
                             )
+                            // Apple's `VeyraNowSettingsView.menuSections`: "Weggetikte items terugzetten",
+                            // alleen zichtbaar als er iets weggetikt of uitgesteld is.
+                            val hiddenNowCount = NowDismissals.activeCount(
+                                settings.nowDismissedIds,
+                                settings.nowSnoozedUntil,
+                                System.currentTimeMillis(),
+                            )
+                            if (hiddenNowCount > 0) {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "Weggetikt",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                VeyraButton(
+                                    text = "Weggetikte items terugzetten",
+                                    prominent = false,
+                                    onClick = {
+                                        onSave(settings.copy(nowDismissedIds = emptyList(), nowSnoozedUntil = emptyMap()))
+                                    },
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "$hiddenNowCount item(s) weggetikt met \"Niet interessant\" of \"Vandaag niet tonen\". Wissen zet ze terug in de aanbevelingen op dit apparaat.",
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(14.dp))
                         // Apple's "Wat Veyra onthoudt" > "Leer Veyra kennen": zelf gekozen genres

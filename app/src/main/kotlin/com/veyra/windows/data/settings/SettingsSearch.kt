@@ -61,6 +61,7 @@ object SettingsSearch {
                 "Volgende uit je rij als kaart tonen", "Mijn rij", "Rij leegmaken", "Kijkgeheugen", "Kijkgeheugen gebruiken", "Kijkgeheugen wissen",
                 "Verkennen", "Vertrouwd", "Gebalanceerd", "Verrassend",
                 "Meer uit mijn regio", "Mijn regio", "Regio", "Automatisch (leer van mijn kijkgedrag)",
+                "Weggetikt", "Niet interessant", "Vandaag niet", "Vandaag niet tonen", "Weggetikte items terugzetten",
                 "Mijn avond stopt rond", "Avond", "Bedtijd", "Geen grens", "22:00", "23:00", "00:00", "01:00",
                 "Je volgt", "Volglijst", "Dupliceren",
                 "Hero tonen op Home", "Hero", "Hero-modus", "Bronnen", "Eerste bron", "Tweede bron", "Uit",

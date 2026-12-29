@@ -126,6 +126,7 @@ import com.veyra.windows.data.mdblist.MdbScores
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionsStore
+import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
 import com.veyra.windows.data.personal.NowRegion
@@ -177,6 +178,7 @@ import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraHairline
 import com.veyra.windows.ui.VeyraLoading
 import com.veyra.windows.ui.VeyraMenuPillShape
+import com.veyra.windows.ui.NowDismissMenu
 import com.veyra.windows.ui.VeyraNowRailHeader
 import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.VeyraSectionTitle
@@ -366,6 +368,12 @@ fun HomeScreen(
     regional: Boolean = true,
     /** "Mijn regio" (Apple: `VeyraNowSettings.regionCountry`): ISO-landcode van de eigen keuze, `null` = automatisch. */
     regionCountry: String? = null,
+    /** "Niet interessant" (Apple: `VeyraNowSettings.dismissedIDs`): weggetikte titels blijven uit de aanbevelingen. */
+    nowDismissedIds: List<String> = emptyList(),
+    /** "Vandaag niet" (Apple: `VeyraNowSettings.snoozedUntil`): titelsleutel naar epoch-ms waarop de titel terugkomt. */
+    nowSnoozedUntil: Map<String, Long> = emptyMap(),
+    /** Tik een aanbeveling weg: `snooze = false` is "Niet interessant", `true` is "Vandaag niet". */
+    onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
     chosenIptvSeriesCategories: List<String> = emptyList(),
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
@@ -1061,6 +1069,9 @@ fun HomeScreen(
             showNowSport = showNowSport,
             showNowNewOnChannels = showNowNewOnChannels,
             showNowQueue = showNowQueue,
+            nowDismissedIds = nowDismissedIds,
+            nowSnoozedUntil = nowSnoozedUntil,
+            onDismissNow = onDismissNow,
             chosenIptvSeriesCategories = chosenIptvSeriesCategories,
             watchMemory = watchMemory,
             version = version,
@@ -1129,6 +1140,9 @@ private fun HomeContent(
     showNowSport: Boolean = true,
     showNowNewOnChannels: Boolean = true,
     showNowQueue: Boolean = true,
+    nowDismissedIds: List<String> = emptyList(),
+    nowSnoozedUntil: Map<String, Long> = emptyMap(),
+    onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     chosenIptvSeriesCategories: List<String> = emptyList(),
     watchMemory: WatchMemoryStore? = null,
     version: Int = 0,
@@ -1371,6 +1385,27 @@ private fun HomeContent(
     // De Home-rijen in volgorde, met elke eigen plank (`shelf:<id>`) op zijn eigen plek.
     val shelfKeys = remember(shelves) { shelves.map { HomeLayout.shelfEntry(it.id) } }
     val homeEntries = remember(homeLayout, shelfKeys) { homeLayout.visibleSections(shelfKeys) }
+    // "Niet interessant" en "Vandaag niet" (Apple: `VeyraNowSettings.dismissedIDs` / `snoozedUntil`):
+    // weggetikte titels blijven uit de aanbevelingen (hero, Aanbevolen voor jou, Meer zoals en
+    // Omdat je dit keek). Een uitstel van gisteren telt niet meer en de titel komt gewoon terug.
+    val dismissNow = System.currentTimeMillis()
+    val visibleSpotlight = NowDismissals.visible(
+        state.spotlight, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it.item) }, dismissNow,
+    )
+    val visibleRecommended = NowDismissals.visible(
+        state.recommended, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
+    )
+    val visibleMoreLike = NowDismissals.visible(
+        state.moreLike, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
+    )
+    val visibleTaste = NowDismissals.visible(
+        state.taste, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it) }, dismissNow,
+    )
+    fun dismissMenu(item: CatalogItem): Pair<(() -> Unit)?, (() -> Unit)?> {
+        val callback = onDismissNow ?: return null to null
+        val id = NowDismissals.id(item)
+        return ({ callback(id, false) }) to ({ callback(id, true) })
+    }
     // Apple's `heroHeight` bij tekst-op-beeld op de Mac: `min(780, max(440, availableHeight * 0.72))`.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
@@ -1382,9 +1417,9 @@ private fun HomeContent(
             contentPadding = PaddingValues(bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-        if (showHeroOnHome && state.spotlight.isNotEmpty()) {
+        if (showHeroOnHome && visibleSpotlight.isNotEmpty()) {
             block("hero", nextGap = 10.dp) {
-                val heroItems = if (heroStyle == HeroStyle.FixedFullscreen) state.spotlight.take(1) else state.spotlight
+                val heroItems = if (heroStyle == HeroStyle.FixedFullscreen) visibleSpotlight.take(1) else visibleSpotlight
                 HomeHero(
                     items = heroItems,
                     onOpenItem = onOpenItem,
@@ -1392,6 +1427,8 @@ private fun HomeContent(
                     mdbList = mdbList,
                     height = heroHeight,
                     style = heroStyle,
+                    onDismiss = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), false) } },
+                    onSnooze = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), true) } },
                 )
             }
         } else {
@@ -1583,35 +1620,41 @@ private fun HomeContent(
                 }
             }
         }
-        HomeRow.Recommended -> if (state.recommended.isNotEmpty()) {
+        HomeRow.Recommended -> if (visibleRecommended.isNotEmpty()) {
             block("recommended") {
-                HomeSection(title = "Aanbevolen voor jou", count = state.recommended.size) {
+                HomeSection(title = "Aanbevolen voor jou", count = visibleRecommended.size) {
                     HomeRail {
-                        itemsIndexed(items = state.recommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
-                                watched = item.watchedState(watchedKeys),
-                            )
+                        itemsIndexed(items = visibleRecommended, key = { index, item -> "recommended:${item.key}:$index" }) { _, item ->
+                            val (dismiss, snooze) = dismissMenu(item)
+                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                                WideCard(
+                                    artUrl = item.backdropUrl(780),
+                                    title = item.title,
+                                    subtitle = HomeLogic.recommendationDetail(item),
+                                    onClick = { onOpenItem(item) },
+                                    watched = item.watchedState(watchedKeys),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-        HomeRow.MoreLike -> if (state.moreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
+        HomeRow.MoreLike -> if (visibleMoreLike.isNotEmpty() && state.moreLikeTitle.isNotBlank()) {
             block("morelike") {
-                HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = state.moreLike.size) {
+                HomeSection(title = "Meer zoals ${state.moreLikeTitle}", count = visibleMoreLike.size) {
                     HomeRail {
-                        itemsIndexed(items = state.moreLike, key = { index, item -> "morelike:${item.key}:$index" }) { _, item ->
-                            WideCard(
-                                artUrl = item.backdropUrl(780),
-                                title = item.title,
-                                subtitle = HomeLogic.recommendationDetail(item),
-                                onClick = { onOpenItem(item) },
-                                watched = item.watchedState(watchedKeys),
-                            )
+                        itemsIndexed(items = visibleMoreLike, key = { index, item -> "morelike:${item.key}:$index" }) { _, item ->
+                            val (dismiss, snooze) = dismissMenu(item)
+                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                                WideCard(
+                                    artUrl = item.backdropUrl(780),
+                                    title = item.title,
+                                    subtitle = HomeLogic.recommendationDetail(item),
+                                    onClick = { onOpenItem(item) },
+                                    watched = item.watchedState(watchedKeys),
+                                )
+                            }
                         }
                     }
                 }
@@ -1619,22 +1662,25 @@ private fun HomeContent(
         }
         // "Omdat je dit keek" (Apple: `BentoTile.smaak`, `VeyraHomeTasteRail`): posters van
         // goed beoordeelde titels uit je smaak, met de kop "Omdat je <titel> keek".
-        HomeRow.Taste -> if (showNowTaste && state.taste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
+        HomeRow.Taste -> if (showNowTaste && visibleTaste.isNotEmpty() && state.tasteTitle.isNotBlank()) {
             block("taste") {
                 HomeSection(
                     title = state.tasteTitle,
                     subtitle = state.tasteSubtitle.takeIf { it.isNotBlank() },
-                    count = state.taste.size,
+                    count = visibleTaste.size,
                 ) {
                     HomeRail {
-                        itemsIndexed(items = state.taste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
-                            PosterCard(
-                                item = item,
-                                genre = HomeLogic.genreLabel(item.kind, item.genreIds),
-                                watched = item.watchedState(watchedKeys),
-                                onClick = { onOpenItem(item) },
-                                modifier = Modifier.width(PosterCardWidth),
-                            )
+                        itemsIndexed(items = visibleTaste, key = { index, item -> "taste:${item.key}:$index" }) { _, item ->
+                            val (dismiss, snooze) = dismissMenu(item)
+                            NowDismissMenu(onDismiss = dismiss, onSnooze = snooze) {
+                                PosterCard(
+                                    item = item,
+                                    genre = HomeLogic.genreLabel(item.kind, item.genreIds),
+                                    watched = item.watchedState(watchedKeys),
+                                    onClick = { onOpenItem(item) },
+                                    modifier = Modifier.width(PosterCardWidth),
+                                )
+                            }
                         }
                     }
                 }
@@ -2202,6 +2248,9 @@ private fun HomeHero(
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
     style: HeroStyle = HeroStyle.Fullscreen,
+    /** Rechtsklik op de hero: "Niet interessant" / "Vandaag niet" (Apple: hero-menu op "Bekijken"). */
+    onDismiss: ((CatalogItem) -> Unit)? = null,
+    onSnooze: ((CatalogItem) -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -2216,45 +2265,53 @@ private fun HomeHero(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .let { base ->
-                if (style.isCard) {
-                    base.padding(horizontal = 40.dp, vertical = 14.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                } else {
-                    base
-                }
-            }
-            .hoverable(interaction),
+    val current = items.getOrNull(safeIndex)?.item
+    val dismissCallback = onDismiss
+    val snoozeCallback = onSnooze
+    NowDismissMenu(
+        onDismiss = if (dismissCallback != null && current != null) ({ dismissCallback(current) }) else null,
+        onSnooze = if (snoozeCallback != null && current != null) ({ snoozeCallback(current) }) else null,
     ) {
-        Crossfade(targetState = safeIndex, animationSpec = tween(1200)) { shown ->
-            val spot = items[shown.coerceIn(0, items.lastIndex)]
-            HeroSlide(
-                spot = spot,
-                onOpen = { onOpenItem(spot.item) },
-                mdbList = mdbList,
-                heroHeight = height,
-            )
-        }
-        if (items.size > 1 && style.rotates) {
-            HeroArrow(
-                symbol = "‹",
-                onClick = { index = safeIndexOf(index - 1, items.size) },
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
-            )
-            HeroArrow(
-                symbol = "›",
-                onClick = { index = safeIndexOf(index + 1, items.size) },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
-            )
-        }
-        // De klok rechtsboven op het beeld (Apple: `heroHeader` → `header(cards:)` met dezelfde
-        // 56 punten rechts vrij voor de sluitknop als in de gewone kop).
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding + 56.dp)) {
-            ClockPill(now = now)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .let { base ->
+                    if (style.isCard) {
+                        base.padding(horizontal = 40.dp, vertical = 14.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                    } else {
+                        base
+                    }
+                }
+                .hoverable(interaction),
+        ) {
+            Crossfade(targetState = safeIndex, animationSpec = tween(1200)) { shown ->
+                val spot = items[shown.coerceIn(0, items.lastIndex)]
+                HeroSlide(
+                    spot = spot,
+                    onOpen = { onOpenItem(spot.item) },
+                    mdbList = mdbList,
+                    heroHeight = height,
+                )
+            }
+            if (items.size > 1 && style.rotates) {
+                HeroArrow(
+                    symbol = "‹",
+                    onClick = { index = safeIndexOf(index - 1, items.size) },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                )
+                HeroArrow(
+                    symbol = "›",
+                    onClick = { index = safeIndexOf(index + 1, items.size) },
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp),
+                )
+            }
+            // De klok rechtsboven op het beeld (Apple: `heroHeader` → `header(cards:)` met dezelfde
+            // 56 punten rechts vrij voor de sluitknop als in de gewone kop).
+            Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding + 56.dp)) {
+                ClockPill(now = now)
+            }
         }
     }
 }

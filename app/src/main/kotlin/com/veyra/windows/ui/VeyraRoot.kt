@@ -73,6 +73,7 @@ import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
+import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.PersonalBackupManager
@@ -1074,6 +1075,24 @@ fun VeyraRoot(
                                     bedtimeMinutes = settings.bedtimeMinutes,
                                     regional = settings.regional,
                                     regionCountry = settings.regionCountry,
+                                    nowDismissedIds = settings.nowDismissedIds,
+                                    nowSnoozedUntil = settings.nowSnoozedUntil,
+                                    // "Niet interessant" / "Vandaag niet" (Apple: `VeyraNowSettingsStore.dismiss` /
+                                    // `snoozeForToday`): bewaard in de app-instellingen, net als de rest van Veyra Now.
+                                    onDismissNow = { id, snooze ->
+                                        val now = System.currentTimeMillis()
+                                        val updated = if (snooze) {
+                                            settings.copy(
+                                                nowSnoozedUntil = NowDismissals.snoozeForToday(settings.nowSnoozedUntil, id, now),
+                                            )
+                                        } else {
+                                            val (dismissed, snoozed) = NowDismissals.dismiss(
+                                                settings.nowDismissedIds, settings.nowSnoozedUntil, id,
+                                            )
+                                            settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
+                                        }
+                                        if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
+                                    },
                                     chosenIptvSeriesCategories = settings.chosenIptvSeriesCategories,
                                     showContinueWatching = settings.showContinueWatching,
                                     continueWatchingLimit = settings.continueWatchingLimit,

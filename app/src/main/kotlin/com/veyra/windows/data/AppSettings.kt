@@ -172,6 +172,10 @@ data class AppSettings(
     val regional: Boolean = true,
     /** "Mijn regio" (Apple: `VeyraNowSettings.regionCountry`): ISO-landcode, `null` = automatisch (land van het toestel). */
     val regionCountry: String? = null,
+    /** "Niet interessant" (Apple: `VeyraNowSettings.dismissedIDs`): titels die je van Home wegtikte, als titelsleutel ("tmdb:movie:603"). */
+    val nowDismissedIds: List<String> = emptyList(),
+    /** "Vandaag niet" (Apple: `VeyraNowSettings.snoozedUntil`): titelsleutel naar epoch-ms waarop de titel terugkomt (begin van morgen). */
+    val nowSnoozedUntil: Map<String, Long> = emptyMap(),
     /** "Kijkgeheugen gebruiken" (Apple: `VeyraNowSettings.memoryOn`, standaard aan): uit laat Home het kijkgeheugen negeren; de bewaarde titels blijven staan. */
     val useWatchMemory: Boolean = true,
     /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */
