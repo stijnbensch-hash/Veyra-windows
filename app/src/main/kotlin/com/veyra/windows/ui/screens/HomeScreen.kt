@@ -3,6 +3,7 @@ package com.veyra.windows.ui.screens
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.poster.PosterEnrichmentStore
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
@@ -99,6 +101,9 @@ import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
 import com.veyra.windows.data.home.ForYouRule
+import com.veyra.windows.data.home.HeroCurtain
+import com.veyra.windows.data.home.HeroCurtainStage
+import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
 import com.veyra.windows.data.home.HomeRow
@@ -3082,6 +3087,32 @@ private fun HomeHero(
     var index by remember(items) { mutableStateOf(0) }
     val safeIndex = if (items.isEmpty()) 0 else index.coerceIn(0, items.lastIndex)
 
+    // Apple's `VeyraHeroCurtain` (26-27 december 2026): na een wissel 1,2 s alleen beeld, daarna
+    // alles open, tot 8 s zonder bediening alleen het logo, en bij het openen van de app verborgen
+    // tot de eerste handeling.
+    var lastInput by remember { mutableLongStateOf(UserActivity.lastInputAt) }
+    var touched by remember { mutableStateOf(UserActivity.hasBeenTouched) }
+    var freshSince by remember { mutableStateOf<Long?>(null) }
+    var stage by remember {
+        mutableStateOf(
+            if (UserActivity.hasBeenTouched) HeroCurtainStage.Open else HeroCurtainStage.Picture,
+        )
+    }
+    LaunchedEffect(safeIndex, items.size) {
+        if (items.isNotEmpty()) freshSince = System.currentTimeMillis()
+        lastInput = UserActivity.lastInputAt
+        touched = UserActivity.hasBeenTouched
+        stage = HeroCurtain.stand(System.currentTimeMillis(), freshSince, lastInput, touched)
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250L)
+            lastInput = UserActivity.lastInputAt
+            touched = UserActivity.hasBeenTouched
+            stage = HeroCurtain.stand(System.currentTimeMillis(), freshSince, lastInput, touched)
+        }
+    }
+
     LaunchedEffect(items.size, items, hovered, style) {
         if (items.size <= 1 || hovered || !style.rotates) return@LaunchedEffect
         while (true) {
@@ -3120,6 +3151,7 @@ private fun HomeHero(
                     mdbList = mdbList,
                     heroHeight = height,
                     fadesIntoPage = !style.isCard,
+                    textVisible = stage == HeroCurtainStage.Open,
                 )
             }
             if (items.size > 1 && style.rotates) {
@@ -3190,6 +3222,8 @@ private fun HeroSlide(
     heroHeight: Dp = 600.dp,
     /** Now-pagina op Mac/Windows: het beeld loopt onder de hero door en vloeit daar weg (Apple: `fadesIntoPage`). */
     fadesIntoPage: Boolean = true,
+    /** Rust de hero (Apple's `VeyraHeroCurtain.resting`): alleen het logo blijft staan. */
+    textVisible: Boolean = true,
 ) {
     val item = spot.item
     // Apple's `heroRatings(for:)`: de scores uit MDBList waar een sleutel is, anders de TMDB-score;
@@ -3279,6 +3313,13 @@ private fun HeroSlide(
                 if (item.id > 0) PosterEnrichmentStore.loadCertification(item)
             }
             val certification = PosterEnrichmentStore.certification(item.kind, item.id)
+            // Apple's `VeyraHeroCurtain`: buiten de rust staat de tekst (reden, gegevens, cijfers en
+            // omschrijving) op alpha 1, in rust op 0 zodat alleen het logo overblijft.
+            val textAlpha by animateFloatAsState(if (textVisible) 1f else 0f, tween(400), label = "hero-curtain")
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.graphicsLayer { alpha = textAlpha },
+            ) {
             // Apple's `reasonLine`: klein, zacht (wit 66%), schaduw zwart 60% radius 3 y 1, hooguit één regel.
             if (!spot.reason.isNullOrBlank()) {
                 Text(
@@ -3371,6 +3412,7 @@ private fun HeroSlide(
                 style = shadowStyle,
                 modifier = Modifier.widthIn(max = 476.dp).heightIn(min = 60.dp),
             )
+            }
             // Het clearlogo zoals Apple's hero (`cinematicLogo`): een vast vak van 440×110 met het
             // logo onderin. Zonder logo (of zolang het nog niet binnen is) staat de titel er als
             // terugval; het logo wordt hier zelf ook opgezocht, zodat de hero het altijd krijgt.

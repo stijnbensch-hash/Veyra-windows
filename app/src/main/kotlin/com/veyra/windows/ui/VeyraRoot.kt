@@ -30,9 +30,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
+import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -788,9 +791,20 @@ fun VeyraRoot(
         Box(
             Modifier
                 .fillMaxSize()
+                // Apple's `VeyraUserActivity.noteInput`: elke toets en elke muisbeweging telt als
+                // bediening (voor de hero-curtain: na 8 seconden rust alleen het logo).
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            UserActivity.note()
+                        }
+                    }
+                }
                 .focusRequester(focusRequester)
                 .focusable()
                 .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown || event.type == KeyEventType.KeyUp) UserActivity.note()
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val ctrl = event.isCtrlPressed
                     val shift = event.isShiftPressed
