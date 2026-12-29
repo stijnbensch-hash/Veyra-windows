@@ -1808,12 +1808,15 @@ private fun HomeContent(
                             items = podcastContinue,
                             key = { index, (podcast, progress) -> "podcast:${podcast.id}:${progress.episode.id}:$index" },
                         ) { _, (podcast, progress) ->
-                            val remaining = ((progress.duration - progress.position).coerceAtLeast(0) / 60).toInt()
-                            WideCard(
-                                artUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                title = progress.episode.title,
-                                subtitle = if (remaining > 0) "${podcast.title} · nog $remaining min" else podcast.title,
+                            // Apple's `VeyraPodcastsHomeRow.card`: vierkant artwork (150), cyaan
+                            // voortgangsbalk, afleveringstitel (14 semibold) en podcastnaam (12,
+                            // secundair) -- geen glazen tekstbalk en geen "nog X min" in de ondertitel.
+                            PodcastHomeCard(
+                                episodeTitle = progress.episode.title,
+                                podcastTitle = podcast.title,
+                                artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
                                 progress = progress.fraction,
+                                isVideo = progress.episode.isVideo,
                                 onClick = { onPlayPodcast(podcast, progress) },
                             )
                         }
@@ -1835,11 +1838,12 @@ private fun HomeContent(
                             items = podcastNew,
                             key = { index, (podcast, progress) -> "podcast-new:${podcast.id}:${progress.episode.id}:$index" },
                         ) { _, (podcast, progress) ->
-                            WideCard(
-                                artUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                title = progress.episode.title,
-                                subtitle = podcast.title,
-                                progress = progress.fraction.takeIf { it > 0f },
+                            PodcastHomeCard(
+                                episodeTitle = progress.episode.title,
+                                podcastTitle = podcast.title,
+                                artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
+                                progress = progress.fraction,
+                                isVideo = progress.episode.isVideo,
                                 onClick = { onPlayPodcast(podcast, progress) },
                             )
                         }
