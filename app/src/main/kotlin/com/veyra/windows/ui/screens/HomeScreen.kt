@@ -2201,19 +2201,33 @@ private fun HomeContent(
                                 key = { index, card -> "newchan:${card.programme.id}:$index" },
                             ) { _, card ->
                                 val live = card.programme.start <= nowMillis && nowMillis < card.programme.end
-                                WideCard(
-                                    artUrl = null,
-                                    title = card.programme.title,
-                                    subtitle = "${card.programme.channelName} · ${card.programme.label}",
-                                    // Apple kleurt het label van een lopende uitzending rood en laat
-                                    // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
-                                    // `trailing: item.isLive ? nil : timeText(...)`).
-                                    captionTag = "Nieuw op je zenders",
-                                    captionTagLive = live,
-                                    captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
-                                    backdropIcon = Icons.Filled.SmartDisplay,
-                                    onClick = { playNewProgramme(card) },
-                                )
+                                // Apple's `home-newchan`-menu (`VeyraFollowProgrammeButton`): "Volg dit
+                                // programma" / "Niet meer volgen".
+                                val title = card.programme.title
+                                val following = watchMemory?.isFollowing(title) == true
+                                HomeCardMenu(
+                                    onFollow = watchMemory?.let { store ->
+                                        {
+                                            if (store.isFollowing(title)) store.unfollow(title) else store.follow(title)
+                                            onPersonalChange()
+                                        }
+                                    },
+                                    followLabel = if (following) "Niet meer volgen" else "Volg dit programma",
+                                ) {
+                                    WideCard(
+                                        artUrl = null,
+                                        title = title,
+                                        subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                        // Apple kleurt het label van een lopende uitzending rood en laat
+                                        // de tijd dan weg (`tagColor: item.isLive ? red : cyan`,
+                                        // `trailing: item.isLive ? nil : timeText(...)`).
+                                        captionTag = "Nieuw op je zenders",
+                                        captionTagLive = live,
+                                        captionTrailing = if (live) null else HomeLogic.airingTime(card.programme.start, now),
+                                        backdropIcon = Icons.Filled.SmartDisplay,
+                                        onClick = { playNewProgramme(card) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -2258,15 +2272,29 @@ private fun HomeContent(
                             items = newOnChannelsPast,
                             key = { index, card -> "newpast:${card.programme.id}:$index" },
                         ) { _, card ->
-                            WideCard(
-                                artUrl = null,
-                                title = card.programme.title,
-                                subtitle = "${card.programme.channelName} · ${card.programme.label}",
-                                captionTag = "Nieuw afgelopen 2 weken",
-                                captionTrailing = HomeLogic.airingTime(card.programme.start, now),
-                                backdropIcon = Icons.Filled.SmartDisplay,
-                                onClick = { playNewProgramme(card) },
-                            )
+                            // Apple's `home-newpast`-menu (`VeyraFollowProgrammeButton`): "Volg dit
+                            // programma" / "Niet meer volgen".
+                            val title = card.programme.title
+                            val following = watchMemory?.isFollowing(title) == true
+                            HomeCardMenu(
+                                onFollow = watchMemory?.let { store ->
+                                    {
+                                        if (store.isFollowing(title)) store.unfollow(title) else store.follow(title)
+                                        onPersonalChange()
+                                    }
+                                },
+                                followLabel = if (following) "Niet meer volgen" else "Volg dit programma",
+                            ) {
+                                WideCard(
+                                    artUrl = null,
+                                    title = title,
+                                    subtitle = "${card.programme.channelName} · ${card.programme.label}",
+                                    captionTag = "Nieuw afgelopen 2 weken",
+                                    captionTrailing = HomeLogic.airingTime(card.programme.start, now),
+                                    backdropIcon = Icons.Filled.SmartDisplay,
+                                    onClick = { playNewProgramme(card) },
+                                )
+                            }
                         }
                     }
                 }
