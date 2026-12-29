@@ -128,6 +128,9 @@ import com.veyra.windows.data.personal.CollectionItem
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.NowLogic
 import com.veyra.windows.data.personal.NowQueueEntry
+import com.veyra.windows.data.personal.NowRegion
+import com.veyra.windows.data.personal.NowRegionalRule
+import com.veyra.windows.data.personal.ViewingWindow
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
@@ -357,6 +360,12 @@ fun HomeScreen(
     showNowNewOnChannels: Boolean = true,
     /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
     showNowQueue: Boolean = true,
+    /** "Mijn avond stopt rond" (Apple: `VeyraNowSettings.bedtimeMinutes`): begrenst de kijktijd waarop de aanbevelingen worden geordend. */
+    bedtimeMinutes: Int? = null,
+    /** "Meer uit mijn regio" (Apple: `VeyraNowSettings.regional`): nieuwe titels uit je land tussen de aanbevelingen. */
+    regional: Boolean = true,
+    /** "Mijn regio" (Apple: `VeyraNowSettings.regionCountry`): ISO-landcode van de eigen keuze, `null` = automatisch. */
+    regionCountry: String? = null,
     /** "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): gekozen IPTV-seriecategorieën. */
     chosenIptvSeriesCategories: List<String> = emptyList(),
     /** "Podcasts: verder luisteren" op Home (Apple: `BentoTile.podcasts`). */
@@ -496,7 +505,7 @@ fun HomeScreen(
     }
     // De eigen streaminglijst uit Instellingen → Home: verandert mee met de lijst en het land per dienst.
     val customStreaming = streamingStore?.entries
-    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, heroUsesTaste, heroUnwatchedOnly, watchedKeys) {
+    LaunchedEffect(client, attempt, version, privacyLocked, privacyState, customStreaming, hiddenTitles, watchMemory, mergedContinue, calendarReminders, heroUsesTaste, heroUnwatchedOnly, watchedKeys, regional, regionCountry, bedtimeMinutes) {
         // Bij een nieuwe ronde (andere Kronix-rails, voortgang of herinneringen) blijft de vorige
         // pagina staan tot de nieuwe klaar is; alleen de eerste keer of na een fout is er een laadscherm.
         if (state !is HomeLoad.Ready) state = HomeLoad.Loading
@@ -531,6 +540,14 @@ fun HomeScreen(
                 val providersTask = async {
                     runCatching { customStreaming ?: client.streamingProviders() }.getOrDefault(emptyList())
                 }
+                // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries.catalogueTitles`): alleen als de
+                // schakelaar aan staat en er een bruikbaar land is.
+                val regionalCountry = if (regional) NowRegion.country(regionCountry) else null
+                val regionalTask = regionalCountry?.let { code ->
+                    async {
+                        runCatching { client.regionalTitles(code) }.getOrDefault(emptyList())
+                    }
+                }
                 val tasteTasks = seeds.map { seed ->
                     async {
                         val items = runCatching {
@@ -552,11 +569,29 @@ fun HomeScreen(
                 }
 
                 // "Aanbevolen voor jou" (Apple: één rij, `voorJouItems`): de aanbevelingen van alle
-                // smaakzaden samengevoegd, dubbels eruit en beperkt tot 20.
+                // smaakzaden samengevoegd, dubbels eruit, en titels die in je resterende kijktijd
+                // passen eerst (Apple: `VeyraNowBrain.fitBoost` met "Mijn avond stopt rond").
                 val tasteBySeed = tasteTasks.awaitAll()
-                val recommended = tasteBySeed.flatten()
+                val generalRecommended = ViewingWindow.orderByFit(
+                    tasteBySeed.flatten().distinctBy { it.key },
+                    LocalDateTime.now(),
+                    bedtimeMinutes,
+                )
+                // "Meer uit mijn regio" (Apple: `VeyraRegionalSeries.picks` + `VeyraRegionalRule.weave`):
+                // nieuwe titels uit je eigen land, goed genoeg en nog niet gezien, weven tussen de gewone.
+                val regionalItems = regionalTask?.await().orEmpty()
+                    .let { PrivacyFilter.visibleCatalog(it, privacy) }
+                    .let { NowLogic.filterUnseen(it, seen) }
                     .distinctBy { it.key }
-                    .take(HomeLogic.RECOMMENDED_LIMIT)
+                val regionalPicks = NowRegionalRule.select(
+                    regionalItems.map { NowRegionalRule.Entry(it.key, it.rating ?: 0.0, seen = false) },
+                )
+                val byKey = (generalRecommended + regionalItems).associateBy { it.key }
+                val recommended = NowRegionalRule.weave(
+                    general = generalRecommended.map { it.key },
+                    regional = regionalPicks,
+                    limit = HomeLogic.RECOMMENDED_LIMIT,
+                ).mapNotNull { byKey[it] }
                 val derived = airingTasks.awaitAll().filterNotNull()
 
                 // "Meer zoals <titel>" (Apple: `moreLikeSeed` in `VeyraHomeGroups.swift`): de laatst

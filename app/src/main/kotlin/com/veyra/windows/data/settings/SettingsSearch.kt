@@ -60,6 +60,8 @@ object SettingsSearch {
                 "Sport en jouw teams", "Nieuw op je zenders", "Nieuw in je gekozen series", "Nieuwe series uit IPTV",
                 "Volgende uit je rij als kaart tonen", "Mijn rij", "Rij leegmaken", "Kijkgeheugen", "Kijkgeheugen gebruiken", "Kijkgeheugen wissen",
                 "Verkennen", "Vertrouwd", "Gebalanceerd", "Verrassend",
+                "Meer uit mijn regio", "Mijn regio", "Regio", "Automatisch (leer van mijn kijkgedrag)",
+                "Mijn avond stopt rond", "Avond", "Bedtijd", "Geen grens", "22:00", "23:00", "00:00", "01:00",
                 "Je volgt", "Volglijst", "Dupliceren",
                 "Hero tonen op Home", "Hero", "Hero-modus", "Bronnen", "Eerste bron", "Tweede bron", "Uit",
                 "TMDB populair", "TMDB best beoordeeld", "TMDB trending (vandaag)", "TMDB trending (deze week)",

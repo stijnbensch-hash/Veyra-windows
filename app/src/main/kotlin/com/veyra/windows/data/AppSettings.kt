@@ -162,6 +162,16 @@ data class AppSettings(
     val showNowNewOnChannels: Boolean = true,
     /** "Volgende uit je rij als kaart tonen" (Apple: `showQueue`): de rij "Mijn rij" op Home. */
     val showNowQueue: Boolean = true,
+    /**
+     * "Mijn avond stopt rond" (Apple: `VeyraNowSettings.bedtimeMinutes`): `null` = automatisch
+     * (leren uit je kijkgedrag), `0` = geen grens, anders minuten na middernacht (1320 = 22:00 t/m
+     * 1500 = 01:00). Begrenst hoeveel kijktijd er voor de aanbevelingen over is.
+     */
+    val bedtimeMinutes: Int? = null,
+    /** "Meer uit mijn regio" (Apple: `VeyraNowSettings.regional`, standaard aan): nieuwe titels uit je land tussen de aanbevelingen. */
+    val regional: Boolean = true,
+    /** "Mijn regio" (Apple: `VeyraNowSettings.regionCountry`): ISO-landcode, `null` = automatisch (land van het toestel). */
+    val regionCountry: String? = null,
     /** "Kijkgeheugen gebruiken" (Apple: `VeyraNowSettings.memoryOn`, standaard aan): uit laat Home het kijkgeheugen negeren; de bewaarde titels blijven staan. */
     val useWatchMemory: Boolean = true,
     /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */

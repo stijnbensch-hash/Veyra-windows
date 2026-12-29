@@ -8,6 +8,7 @@ import com.veyra.windows.data.catalog.CatalogFilter
 import com.veyra.windows.data.catalog.CatalogSort
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.LogoOption
+import com.veyra.windows.data.personal.NowRegionalRule
 import com.veyra.windows.data.poster.PosterEnrichmentRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -665,6 +666,43 @@ class TmdbClient(
         return runCatching { catalogPage(kind, query.path, query.params, 1).items }
             .getOrDefault(emptyList())
             .take(limit)
+    }
+
+    /**
+     * Nieuwe titels uit één land (Apple: `VeyraRegionalSeries.catalogueTitles`): series en films
+     * met dat land als herkomstland uit de laatste 180 dagen (tot 30 dagen vooruit), op
+     * populariteit. Series eerst (max 20), films vullen aan (max 8).
+     */
+    suspend fun regionalTitles(country: String, today: LocalDate = LocalDate.now()): List<CatalogItem> {
+        val code = country.trim().uppercase(Locale.ROOT)
+        if (code.length != 2) return emptyList()
+        val from = today.minusDays(NowRegionalRule.NEW_SERIES_DAYS).toString()
+        val until = today.plusDays(30).toString()
+        val series = runCatching {
+            discover(
+                MediaKind.Series,
+                mapOf(
+                    "with_origin_country" to code,
+                    "first_air_date.gte" to from,
+                    "first_air_date.lte" to until,
+                    "sort_by" to "popularity.desc",
+                    "include_adult" to "false",
+                ),
+            )
+        }.getOrDefault(emptyList())
+        val films = runCatching {
+            discover(
+                MediaKind.Movie,
+                mapOf(
+                    "with_origin_country" to code,
+                    "primary_release_date.gte" to from,
+                    "primary_release_date.lte" to until,
+                    "sort_by" to "popularity.desc",
+                    "include_adult" to "false",
+                ),
+            )
+        }.getOrDefault(emptyList())
+        return (series.take(20) + films.take(8)).distinctBy { it.key }
     }
 
     /**

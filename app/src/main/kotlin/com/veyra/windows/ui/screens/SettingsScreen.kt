@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -85,6 +86,7 @@ import java.util.Locale
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.personal.NowExploration
+import com.veyra.windows.data.personal.NowRegion
 import com.veyra.windows.data.personal.TasteChoices
 import com.veyra.windows.data.AppTextSize
 import com.veyra.windows.data.CatalogLanguageFilter
@@ -948,6 +950,107 @@ fun SettingsScreen(
                                     onClick = { onSave(settings.copy(showNowQueue = !settings.showNowQueue)) },
                                 )
                             }
+                            Spacer(Modifier.height(12.dp))
+                            // "Meer uit mijn regio" + "Mijn regio" (Apple: `VeyraNowSettingsView.cardsSections`):
+                            // nieuwe series en films uit je eigen land tussen de aanbevelingen.
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                VeyraChip(
+                                    text = "Meer uit mijn regio",
+                                    selected = settings.regional,
+                                    onClick = { onSave(settings.copy(regional = !settings.regional)) },
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Mijn regio",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            val regionSelection = settings.regionCountry
+                                ?.trim()
+                                ?.uppercase()
+                                ?.takeIf { it in NowRegion.choices }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 116.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val regionOptions: List<Pair<String?, String>> =
+                                    listOf(regionSelection to NowRegion.automaticTitle()) +
+                                        NowRegion.choices.map { code -> code to NowRegion.countryName(code) }
+                                regionOptions.chunked(3).forEach { row ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { (code, label) ->
+                                            VeyraChip(
+                                                text = label,
+                                                selected = regionSelection == code,
+                                                onClick = { onSave(settings.copy(regionCountry = code)) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Nieuwe series en films uit je eigen land tussen de aanbevelingen. Alleen een landcode gaat over de lijn; geen locatie of account.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            // "Mijn avond stopt rond" (Apple: `VeyraNowSettingsView.behaviourSections` > `bedtimeRow`):
+                            // een bovengrens op de kijktijd waarop de aanbevelingen worden geordend.
+                            Text(
+                                text = "Mijn avond stopt rond",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            val bedtimeSelection: Int? = settings.bedtimeMinutes?.let { value ->
+                                if (value <= 0) 0 else value.coerceIn(1320, 1500)
+                            }
+                            val bedtimeOptions: List<Pair<String, Int?>> = listOf(
+                                "Automatisch (leer van mijn kijkgedrag)" to null,
+                                "Geen grens" to 0,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                bedtimeOptions.forEachIndexed { index, (label, value) ->
+                                    if (index > 0) Spacer(Modifier.width(8.dp))
+                                    VeyraChip(
+                                        text = label,
+                                        selected = bedtimeSelection == value,
+                                        onClick = { onSave(settings.copy(bedtimeMinutes = value)) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(1320 to "22:00", 1380 to "23:00", 1440 to "00:00", 1500 to "01:00")
+                                    .forEachIndexed { index, (value, label) ->
+                                        if (index > 0) Spacer(Modifier.width(8.dp))
+                                        VeyraChip(
+                                            text = label,
+                                            selected = bedtimeSelection == value,
+                                            onClick = { onSave(settings.copy(bedtimeMinutes = value)) },
+                                        )
+                                    }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Hoeveel kijktijd je nog hebt voor de aanbevelingen van Veyra Now: een korte aflevering past nog, een lange film niet meer. Automatisch leert het uit je kijkgedrag; op Windows rekent Veyra dan met de standaardavond tot 23:00.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
                             Spacer(Modifier.height(12.dp))
                             // "Verkennen" (Apple: `VeyraNowSettingsView.behaviourSections` > `explorationRow`):
                             // scherpt de genres van "Verras me" aan (vertrouwd) of vlakt ze af (verrassend).
