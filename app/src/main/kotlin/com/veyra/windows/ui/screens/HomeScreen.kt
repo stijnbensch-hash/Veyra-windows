@@ -1647,6 +1647,7 @@ private fun HomeContent(
                     title = "Verder kijken (${continueRow.size})",
                     actionLabel = "Alles",
                     onAction = { showAllContinue = true },
+                    actionBesideTitle = true,
                 ) {
                     HomeRail {
                         itemsIndexed(items = continueRow, key = { index, entry -> "continue:${entry.contentId}:$index" }) { _, entry ->
@@ -2865,6 +2866,7 @@ private fun HomeSection(
     subtitle: String? = null,
     actionLabel: String = "Alles bekijken",
     onAction: (() -> Unit)? = null,
+    actionBesideTitle: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // Apple's Home-rijen (VeyraHomeGroups / VeyraRailHeader in VeyraSectionTitle.swift): cyaantitel in
@@ -2878,6 +2880,7 @@ private fun HomeSection(
             subtitle = subtitle,
             actionLabel = actionLabel.takeIf { onAction != null },
             onAction = onAction,
+            actionBesideTitle = actionBesideTitle,
         )
         // Apple: `VeyraHomeTitleMetrics.gap` = 16 punten tussen de kop en de kaarten.
         Spacer(Modifier.height(16.dp))

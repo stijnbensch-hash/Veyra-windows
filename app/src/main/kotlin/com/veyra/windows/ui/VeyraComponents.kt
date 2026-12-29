@@ -495,6 +495,37 @@ fun VeyraSectionTitleLine(modifier: Modifier = Modifier) {
  * cyaan streepje onder de muis in plaats van een losse pil. Een ondertitel staat er klein onder.
  */
 @Composable
+private fun RailHeaderAction(actionLabel: String?, onAction: (() -> Unit)?) {
+    if (actionLabel.isNullOrBlank() || onAction == null) return
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    Column(
+        modifier = Modifier
+            .hoverable(interaction)
+            .clickable(interactionSource = interaction, indication = null, onClick = onAction),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = actionLabel,
+            color = if (hovered || focused) VeyraColors.cyan else Color.White.copy(alpha = 0.92f),
+            // Apple's `VeyraSeeAllButtonStyle`: 17 punten semivetter op de Mac.
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .height(4.dp)
+                .fillMaxWidth(if (hovered || focused) 1f else 0f)
+                .clip(RoundedCornerShape(50))
+                .background(VeyraColors.cyan),
+        )
+    }
+}
+
+@Composable
 fun VeyraRailHeader(
     title: String,
     modifier: Modifier = Modifier,
@@ -502,12 +533,14 @@ fun VeyraRailHeader(
     trailing: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    /** Apple's `continueRailRow`: "Alles" staat direct naast de titel (8 punten), vóór de lijn. */
+    actionBesideTitle: Boolean = false,
 ) {
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (actionBesideTitle) 8.dp else 12.dp),
         ) {
             Text(
                 text = title.uppercase(),
@@ -517,6 +550,9 @@ fun VeyraRailHeader(
                 letterSpacing = 0.6.sp,
                 maxLines = 2,
             )
+            if (actionBesideTitle) {
+                RailHeaderAction(actionLabel, onAction)
+            }
             VeyraSectionTitleLine(Modifier.weight(1f))
             if (!trailing.isNullOrBlank()) {
                 Text(
@@ -527,33 +563,8 @@ fun VeyraRailHeader(
                     maxLines = 1,
                 )
             }
-            if (!actionLabel.isNullOrBlank() && onAction != null) {
-                val interaction = remember { MutableInteractionSource() }
-                val hovered by interaction.collectIsHoveredAsState()
-                val focused by interaction.collectIsFocusedAsState()
-                Column(
-                    modifier = Modifier
-                        .hoverable(interaction)
-                        .clickable(interactionSource = interaction, indication = null, onClick = onAction),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = actionLabel,
-                        color = if (hovered || focused) VeyraColors.cyan else Color.White.copy(alpha = 0.92f),
-                        // Apple's `VeyraSeeAllButtonStyle`: 17 punten semivetter op de Mac.
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .height(4.dp)
-                            .fillMaxWidth(if (hovered || focused) 1f else 0f)
-                            .clip(RoundedCornerShape(50))
-                            .background(VeyraColors.cyan),
-                    )
-                }
+            if (!actionBesideTitle) {
+                RailHeaderAction(actionLabel, onAction)
             }
         }
         if (!subtitle.isNullOrBlank()) {
