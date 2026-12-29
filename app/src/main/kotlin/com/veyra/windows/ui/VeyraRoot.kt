@@ -1175,6 +1175,11 @@ fun VeyraRoot(
                                     showUpcoming = settings.showUpcoming,
                                     liveFavoritesOnly = settings.liveFavoritesOnly,
                                     homeLayout = remember(personalVersion) { homeLayoutStore.load() },
+                                    // "Rij bewerken…" in het kaartmenu van Home (Apple: `VeyraRowEditSheet`).
+                                    onHomeLayoutChange = { next ->
+                                        homeLayoutStore.save(next)
+                                        personalChanged()
+                                    },
                                     favorites = favoritesStore,
                                     watchlist = watchlistStore,
                                     ratings = ratingsStore,

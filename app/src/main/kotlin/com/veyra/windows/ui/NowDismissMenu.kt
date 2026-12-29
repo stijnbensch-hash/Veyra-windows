@@ -74,6 +74,8 @@ fun HomeCardMenu(
     canMoveDown: Boolean = true,
     onRemove: (() -> Unit)? = null,
     removeLabel: String = "Haal uit mijn rij",
+    /** "Rij bewerken…" (Apple: `VeyraRowEditButton` in `VeyraRowEditor.swift`), op de kaarten van Home. */
+    onEditRow: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     ContextMenuArea(
@@ -96,13 +98,15 @@ fun HomeCardMenu(
                 onWatchlist?.let { add(ContextMenuItem(watchlistLabel, it)) }
                 onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
                 onShowAll?.let { add(ContextMenuItem(showAllLabel, it)) }
+                // Apple: `VeyraRowEditButton(edit: editRow)` staat achteraan, na het kaartmenu.
+                onEditRow?.let { add(ContextMenuItem("Rij bewerken\u2026", it)) }
             }
         },
         enabled = onMoveUp != null || onMoveDown != null || onRemove != null ||
             onRemind != null || onHideContinue != null || onInterested != null ||
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
             onSimilar != null || onArtwork != null || onPrivacy != null ||
-            onWatchlist != null || onDelete != null || onShowAll != null,
+            onWatchlist != null || onDelete != null || onShowAll != null || onEditRow != null,
     ) {
         content()
     }

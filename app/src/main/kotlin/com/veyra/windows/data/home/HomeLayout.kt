@@ -166,6 +166,12 @@ data class HomeLayout(
         return copy(hidden = nextHidden.sortedBy { defaultOrder.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }, preset = null)
     }
 
+    /**
+     * Zet elke verborgen rij terug (Apple's `VeyraRowStore.showAll()`: `hidden = []`), voor de knop
+     * "Verborgen rijen terugzetten" in "Rij bewerken…". De volgorde en de presets blijven staan.
+     */
+    fun showAll(): HomeLayout = if (hidden.isEmpty()) this else copy(hidden = emptyList())
+
     /** Is deze eigen plank op Home te zien? Het blok "Eigen planken" is de hoofdschakelaar. */
     fun isShelfVisible(key: String): Boolean = isVisible(HomeRow.Shelves) && key !in hidden
 

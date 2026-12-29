@@ -136,6 +136,22 @@ class HomeLayoutTest {
     }
 
     @Test
+    fun showAllRestoresHiddenRowsForTheRowEditor() {
+        val hidden = HomeLayout.standard
+            .setVisible(HomeRow.Streaming, false)
+            .setVisible(HomeRow.Friends, false)
+        assertTrue(hidden.hidden.isNotEmpty())
+        val restored = hidden.showAll()
+        assertTrue(restored.hidden.isEmpty())
+        assertTrue(HomeRow.entries.all { restored.isVisible(it) })
+        // De volgorde die de gebruiker koos blijft staan; alleen de verborgen rijen komen terug.
+        val moved = hidden.move(HomeRow.Collections, -1).showAll()
+        assertEquals(hidden.move(HomeRow.Collections, -1).orderedKeys, moved.orderedKeys)
+        // Zonder verborgen rijen verandert er niets.
+        assertEquals(HomeLayout.standard, HomeLayout.standard.showAll())
+    }
+
+    @Test
     fun storeRoundTrips() {
         val file = Files.createTempFile("home-layout", ".json")
         Files.delete(file)

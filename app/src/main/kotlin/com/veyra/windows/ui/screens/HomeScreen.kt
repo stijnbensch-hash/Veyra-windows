@@ -384,6 +384,11 @@ fun HomeScreen(
     liveFavoritesOnly: Boolean = false,
     /** De Home-indeling (Apple: `VeyraHomeLayoutStore`): volgorde en zichtbaarheid van de rijen. */
     homeLayout: HomeLayout = HomeLayout(),
+    /**
+     * Slaat een wijziging uit "Rij bewerken…" (Apple: `VeyraRowEditSheet`) op in `HomeLayoutStore`.
+     * `null` (een aanroeper zonder opslag, of de tests) laat de knop in het kaartmenu weg.
+     */
+    onHomeLayoutChange: ((HomeLayout) -> Unit)? = null,
     favorites: SavedTitlesStore? = null,
     watchlist: SavedTitlesStore? = null,
     ratings: TitleRatingsStore? = null,
@@ -1200,6 +1205,7 @@ fun HomeScreen(
             continueWatchingLimit = continueWatchingLimit,
             showUpcoming = showUpcoming,
             homeLayout = homeLayout,
+            onHomeLayoutChange = onHomeLayoutChange,
             privacy = privacy,
             shelves = shelves,
             musicVideos = musicVideos,
@@ -1348,6 +1354,7 @@ private fun HomeContent(
     continueWatchingLimit: Int = 20,
     showUpcoming: Boolean = true,
     homeLayout: HomeLayout = HomeLayout(),
+    onHomeLayoutChange: ((HomeLayout) -> Unit)? = null,
     privacy: PrivacyGate?,
     shelves: List<HomeShelf>,
     musicVideos: MusicVideoStore? = null,
@@ -1397,6 +1404,18 @@ private fun HomeContent(
 ) {
     val now = rememberCurrentTime()
     val scope = rememberCoroutineScope()
+    // "Rij bewerken…" (Apple: `VeyraRowEditButton` in `VeyraRowEditor.swift`): vanuit het
+    // rechterklikmenu van een kaart op een rij van de Home-indeling. De vaste blokken van Apple's
+    // Now-pagina (gids, mijn rij, tijdvakken) hebben op Apple geen rij-editor en hier dus ook niet;
+    // zonder opslag (`onHomeLayoutChange == null`) valt de knop weg.
+    var editingRow by remember { mutableStateOf<HomeRow?>(null) }
+    fun rowEditAction(row: HomeRow): (() -> Unit)? {
+        if (onHomeLayoutChange == null) return null
+        if (row == HomeRow.Guide || row == HomeRow.Queue || row == HomeRow.Teams ||
+            row == HomeRow.Now || row == HomeRow.LaterToday || row == HomeRow.Recent
+        ) return null
+        return { editingRow = row }
+    }
     // Tekstloze achtergronden voor de brede kaarten en de hero (Apple: `VeyraTMDBArtwork`); zodra
     // ze binnen zijn, tekenen die kaarten meteen het beeld zonder titel erop. Kronix-beeld en een
     // eigen keuze blijven staan (zie `CatalogItem.backdropUrl`).
@@ -1926,6 +1945,7 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
+                                onEditRow = rowEditAction(HomeRow.Continue),
                             ) {
                                 // Apple's `VeyraHomeGroups.continueProgress` (W1367): de balk toont
                                 // de afleveringsvoortgang van een serie, anders de positie in de aflevering.
@@ -2069,6 +2089,7 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(menuItem) } },
                                 onPrivacy = privacyMenuAction(menuItem).second,
                                 privacyLabel = privacyMenuAction(menuItem).first,
+                                onEditRow = rowEditAction(HomeRow.Upcoming),
                             ) {
                                 WideCard(
                                     artUrl = card.artUrl,
@@ -2210,6 +2231,7 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
+                                onEditRow = rowEditAction(HomeRow.Recommended),
                             ) {
                                 WideCard(
                                     artUrl = item.cardUrl(780),
@@ -2244,6 +2266,7 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
+                                onEditRow = rowEditAction(HomeRow.MoreLike),
                             ) {
                                 WideCard(
                                     artUrl = item.cardUrl(780),
@@ -2287,6 +2310,7 @@ private fun HomeContent(
                                 onArtwork = onOpenArtwork?.let { cb -> { cb(item) } },
                                 onPrivacy = privacyMenuAction(item).second,
                                 privacyLabel = privacyMenuAction(item).first,
+                                onEditRow = rowEditAction(HomeRow.Taste),
                             ) {
                                 PosterCard(
                                     item = item,
@@ -2377,6 +2401,7 @@ private fun HomeContent(
                             HomeCardMenu(
                                 onShowAll = { onOpenStreaming(provider) },
                                 showAllLabel = "Alles van ${provider.name} tonen",
+                                onEditRow = rowEditAction(HomeRow.Streaming),
                             ) {
                                 WideCard(
                                     artUrl = provider.artUrl,
@@ -2414,6 +2439,7 @@ private fun HomeContent(
                                         }
                                     },
                                     followLabel = if (following) "Niet meer volgen" else "Volg dit programma",
+                                    onEditRow = rowEditAction(HomeRow.NewOnChannels),
                                 ) {
                                     WideCard(
                                         artUrl = null,
@@ -2485,6 +2511,7 @@ private fun HomeContent(
                                     }
                                 },
                                 followLabel = if (following) "Niet meer volgen" else "Volg dit programma",
+                                onEditRow = rowEditAction(HomeRow.NewOnChannelsPast),
                             ) {
                                 WideCard(
                                     artUrl = null,
@@ -2682,6 +2709,7 @@ private fun HomeContent(
                                         "Zet in kijklijst"
                                     },
                                     onDelete = { scope.launch { social?.hideSharedItem(shared) } },
+                                    onEditRow = rowEditAction(HomeRow.Shared),
                                 ) {
                                     WideCard(
                                         artUrl = item.posterUrl(),
@@ -2797,6 +2825,19 @@ private fun HomeContent(
         }
         }
         }
+        }
+        // Het venster "Rij bewerken…" (Apple: `VeyraRowEditSheet`): staat bovenop de lijst zodra
+        // een kaart op een rij het opent.
+        editingRow?.let { row ->
+            val applyLayout = onHomeLayoutChange
+            if (applyLayout != null) {
+                HomeRowEditDialog(
+                    row = row,
+                    layout = homeLayout,
+                    onApply = applyLayout,
+                    onDismiss = { editingRow = null },
+                )
+            }
         }
     }
 }
