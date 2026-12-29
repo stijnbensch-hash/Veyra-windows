@@ -150,8 +150,8 @@ fun SearchScreen(
                         variants.map { variant ->
                             async { runCatching { client.searchPage(variant, 1).items }.getOrDefault(emptyList()) }
                         }.awaitAll()
-                    }.flatten().flatMap { item -> listOf(item.title) }
-                        .map { SearchTypo.Known(it) }
+                    }.flatten()
+                        .map { item -> SearchTypo.Known(item.title, item.popularity ?: 0.0) }
                     val better = SearchTypo.correction(trimmed, known)
                     if (better != null) {
                         val found = runCatching { client.searchPage(better, 1) }.getOrNull()

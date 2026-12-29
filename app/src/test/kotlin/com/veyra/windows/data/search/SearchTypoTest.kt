@@ -39,6 +39,15 @@ class SearchTypoTest {
     }
 
     @Test
+    fun knownPopularityBreaksTiesBetweenEquallyCloseTitles() {
+        // "breking" ligt één letter van zowel "breaking" als "braking"; de bekendste titel hoort te winnen.
+        val famous = SearchTypo.Known("Breaking Bad", popularity = 120.0)
+        val unknown = SearchTypo.Known("Braking Bad", popularity = 5.0)
+        assertEquals("breaking bad", SearchTypo.correction("breking bad", listOf(famous, unknown)))
+        assertEquals("breaking bad", SearchTypo.correction("breking bad", listOf(unknown, famous)))
+    }
+
+    @Test
     fun looksWrongOnlyWhenFewHitsAndNoTitleContainsTheTypedText() {
         assertTrue(SearchTypo.looksWrong(listOf("Some Movie", "Another"), "breking bad"))
         assertTrue(SearchTypo.looksWrong(emptyList(), "breking bad"))
