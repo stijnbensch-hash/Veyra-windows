@@ -3775,49 +3775,50 @@ private fun ContinueCollectionCard(
     val card = data.card
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val shape = VeyraPosterShape
+    // Apple's `VeyraContinueCollectionsSection` (Mac, regular): 280 breed, padding 18, naam 19 bold
+    // in kapitalen, "x / y bekeken" 15 semibold in cyaan, balk van 6, "Volgende: ..." 15 secundair,
+    // onderlinge afstand 8, hoek 16, dun kader VeyraFrame.resting (3 en tint onder de muis).
+    val cardShape = RoundedCornerShape(16.dp)
+    val tint = rememberPosterTint(card.artUrl)
     val fraction = if (card.count > 0) data.watchedCount.toFloat() / card.count else 0f
     Box(
         modifier = Modifier
-            .width(WideCardWidth)
-            .aspectRatio(16f / 9f)
+            .width(280.dp)
             .hoverable(interaction)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .clip(shape)
-            .background(VeyraFrame.fill),
+            .clip(cardShape)
+            .background(VeyraColors.surface.copy(alpha = 0.4f)),
     ) {
         if (!card.artUrl.isNullOrBlank()) {
             RemoteImage(
                 url = card.artUrl,
                 contentDescription = card.name,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
             )
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
+                        // Apple: startPoint .bottom (zwart 90%) naar .top (zwart 15%).
                         Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.88f),
-                                Color.Black.copy(alpha = 0.55f),
-                                Color.Black.copy(alpha = 0.15f),
-                            ),
+                            0f to Color.Black.copy(alpha = 0.15f),
+                            0.5f to Color.Black.copy(alpha = 0.55f),
+                            1f to Color.Black.copy(alpha = 0.90f),
                         ),
                     ),
             )
         }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = card.name.uppercase(),
                 color = Color.White,
-                fontSize = 13.sp,
+                fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -3825,21 +3826,21 @@ private fun ContinueCollectionCard(
             Text(
                 text = "${data.watchedCount} / ${card.count} bekeken",
                 color = VeyraColors.cyan,
-                fontSize = 11.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(Color.White.copy(alpha = 0.15f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                        .height(5.dp)
+                        .height(6.dp)
                         .clip(RoundedCornerShape(50))
                         .background(VeyraColors.cyan),
                 )
@@ -3847,26 +3848,27 @@ private fun ContinueCollectionCard(
             data.nextTitle?.takeIf { it.isNotBlank() }?.let { next ->
                 Text(
                     text = "Volgende: $next",
-                    color = Color.White.copy(alpha = 0.62f),
-                    fontSize = 11.sp,
+                    color = VeyraColors.secondary,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (hovered) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .border(2.dp, VeyraFrame.active, shape),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .border(1.dp, VeyraFrame.resting, shape),
-            )
-        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(
+                    width = if (hovered) 3.dp else 1.5.dp,
+                    brush = if (hovered) {
+                        tint?.let { Brush.horizontalGradient(listOf(it, Color.White.copy(alpha = 0.85f), it)) }
+                            ?: VeyraFrame.active
+                    } else {
+                        VeyraFrame.resting
+                    },
+                    shape = cardShape,
+                ),
+        )
     }
 }
 
