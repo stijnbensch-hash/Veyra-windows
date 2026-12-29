@@ -1,5 +1,7 @@
 package com.veyra.windows.ui.screens
 
+import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -123,6 +126,7 @@ fun CollectionsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var editingCollection by remember { mutableStateOf<VeyraCollection?>(null) }
     // Apple's `VeyraContinueCollectionsSection.candidates`: minstens één titel bekeken en
     // minstens één nog niet, en niet leeg.
     val continuing = remember(all, watchedKeys) {
@@ -195,19 +199,21 @@ fun CollectionsScreen(
                 }
             }
         } else {
-            items(all, key = { it.id }) { collection ->
+            itemsIndexed(all, key = { _, collection -> collection.id }) { index, collection ->
                 CollectionCard(
                     collection = collection,
                     watchedKeys = watchedKeys,
-                    pendingDelete = pendingDelete == collection.id,
+                    index = index,
+                    canMoveLeft = index > 0,
+                    canMoveRight = index < all.lastIndex,
                     onOpen = { onOpen(collection.id) },
-                    onAskDelete = { pendingDelete = collection.id },
-                    onCancelDelete = { pendingDelete = null },
-                    onConfirmDelete = {
-                        collections.delete(collection.id)
-                        pendingDelete = null
+                    onEdit = { editingCollection = collection },
+                    onManage = { onOpen(collection.id) },
+                    onMoveTo = { to ->
+                        collections.moveCollection(collection.id, to)
                         onPersonalChange()
                     },
+                    onAskDelete = { pendingDelete = collection.id },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -223,6 +229,29 @@ fun CollectionsScreen(
                 onPersonalChange()
                 onOpen(created.id)
             },
+        )
+    }
+    editingCollection?.let { editing ->
+        CollectionCreateDialog(
+            collections = collections,
+            onDismiss = { editingCollection = null },
+            onCreated = {},
+            editing = editing,
+            onEdited = {
+                editingCollection = null
+                onPersonalChange()
+            },
+        )
+    }
+    pendingDelete?.let { id ->
+        CollectionDeleteDialog(
+            name = all.firstOrNull { it.id == id }?.name.orEmpty(),
+            onConfirm = {
+                collections.delete(id)
+                pendingDelete = null
+                onPersonalChange()
+            },
+            onCancel = { pendingDelete = null },
         )
     }
     if (showSearch) {
@@ -331,19 +360,25 @@ private fun ContinueCollectionCard(
 }
 
 /**
- * "Nieuwe collectie" (Apple: `VeyraCreateCollectionSheet`): naam, beschrijving en de sortering
- * kiezen; de collectie wordt meteen aangemaakt en geopend.
+ * "Nieuwe collectie" / "Bewerk collectie" (Apple: `VeyraCreateCollectionSheet`, ook met
+ * `editing:`): naam, beschrijving en de sortering kiezen; bij aanmaken wordt de collectie meteen
+ * geopend, bij bewerken blijven naam, beschrijving en sortering meteen bewaard.
  */
 @Composable
 private fun CollectionCreateDialog(
     collections: CollectionsStore,
     onDismiss: () -> Unit,
     onCreated: (VeyraCollection) -> Unit,
+    editing: VeyraCollection? = null,
+    onEdited: () -> Unit = {},
 ) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var sortMode by remember { mutableStateOf(CollectionSortMode.ReleaseDate) }
+    var name by remember(editing?.id) { mutableStateOf(editing?.name.orEmpty()) }
+    var description by remember(editing?.id) { mutableStateOf(editing?.description.orEmpty()) }
+    var sortMode by remember(editing?.id) { mutableStateOf(editing?.sortMode ?: CollectionSortMode.ReleaseDate) }
     val fieldLabel = VeyraColors.ice.copy(alpha = 0.72f)
+    val changed = editing == null || name.trim() != editing.name ||
+        description.trim().takeIf { it.isNotEmpty() } != editing.description ||
+        sortMode != editing.sortMode
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -355,7 +390,11 @@ private fun CollectionCreateDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Nieuwe collectie", style = MaterialTheme.typography.h4, color = Color.White)
+            Text(
+                if (editing == null) "Nieuwe collectie" else "Bewerk collectie",
+                style = MaterialTheme.typography.h4,
+                color = Color.White,
+            )
             Text("NAAM", color = fieldLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.6.sp)
             VeyraTextField(
                 value = name,
@@ -393,15 +432,22 @@ private fun CollectionCreateDialog(
             ) {
                 VeyraButton(text = "Annuleren", onClick = onDismiss, prominent = false)
                 VeyraButton(
-                    text = "Maken",
-                    enabled = name.trim().isNotEmpty(),
+                    text = if (editing == null) "Maken" else "Bewaren",
+                    enabled = name.trim().isNotEmpty() && changed,
                     onClick = {
-                        val created = collections.create(
-                            name = name,
-                            description = description.trim().takeIf { it.isNotEmpty() },
-                            sortMode = sortMode,
-                        )
-                        onCreated(created)
+                        if (editing == null) {
+                            val created = collections.create(
+                                name = name,
+                                description = description.trim().takeIf { it.isNotEmpty() },
+                                sortMode = sortMode,
+                            )
+                            onCreated(created)
+                        } else {
+                            collections.rename(editing.id, name)
+                            collections.setDescription(editing.id, description)
+                            collections.setSortMode(editing.id, sortMode)
+                            onEdited()
+                        }
                     },
                 )
             }
@@ -568,25 +614,45 @@ private fun CollectionSearchRow(
 /**
  * Eén collectiekaart zoals Apple's `VeyraCollectionCard`: een kaart van 140 hoog (230 op iPad/Mac,
  * hoek 16) met het artwork, de postertintgloed onderin en een dun kader, en daaronder de titel
- * (19 vet, wit) met rechts de telling in cyaan (15 medium). De verwijderactie staat op Apple in het
- * contextmenu; op Windows verschijnt hij als chip in de hoek van het beeld onder de muis.
+ * (19 vet, wit) met rechts de telling in cyaan (15 medium). Het rechtsklikmenu volgt Apple's
+ * `cardContextMenu` (`VeyraCollectionsBrowserView`): "Bewerk collectie", "Beheer films", de vier
+ * herschikstanden en "Verwijder collectie". Compose's contextmenu kent geen submenu, dus de vier
+ * knoppen van Apple's "Herschikken"-menu staan los in het menu en vallen aan de uiteinden weg.
  */
 @Composable
 private fun CollectionCard(
     collection: VeyraCollection,
     watchedKeys: Set<String>,
-    pendingDelete: Boolean,
+    index: Int,
+    canMoveLeft: Boolean,
+    canMoveRight: Boolean,
     onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onManage: () -> Unit,
+    onMoveTo: (Int) -> Unit,
     onAskDelete: () -> Unit,
-    onCancelDelete: () -> Unit,
-    onConfirmDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val shape = RoundedCornerShape(16.dp)
     val artUrl = collection.coverUrl
     val tint = rememberPosterTint(artUrl)
+    val contextItems = {
+        buildList {
+            add(ContextMenuItem("Bewerk collectie", onEdit))
+            add(ContextMenuItem("Beheer films", onManage))
+            if (canMoveLeft) {
+                add(ContextMenuItem("Naar begin", { onMoveTo(0) }))
+                add(ContextMenuItem("Naar links", { onMoveTo((index - 1).coerceAtLeast(0)) }))
+            }
+            if (canMoveRight) {
+                add(ContextMenuItem("Naar rechts", { onMoveTo(index + 1) }))
+                add(ContextMenuItem("Naar einde", { onMoveTo(Int.MAX_VALUE) }))
+            }
+            add(ContextMenuItem("Verwijder collectie", onAskDelete))
+        }
+    }
+    ContextMenuArea(items = contextItems, enabled = true) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             modifier = Modifier
@@ -619,23 +685,6 @@ private fun CollectionCard(
                 state = markState,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
             )
-            if (pendingDelete) {
-                Row(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Verwijderen?", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    VeyraChip(text = "Ja", selected = true, onClick = onConfirmDelete)
-                    VeyraChip(text = "Nee", onClick = onCancelDelete)
-                }
-            } else if (hovered) {
-                VeyraChip(
-                    text = "Verwijderen",
-                    onClick = onAskDelete,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-                )
-            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -659,6 +708,55 @@ private fun CollectionCard(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
+        }
+    }
+    }
+}
+
+/**
+ * Apple's bevestiging bij "Verwijder collectie" (`VeyraCollectionsBrowserView`):
+ * "Collectie verwijderen?" met de naam en "De films zelf blijven beschikbaar in Veyra."
+ */
+@Composable
+private fun CollectionDeleteDialog(
+    name: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            modifier = Modifier
+                .width(440.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(VeyraFrame.panelFill)
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Collectie verwijderen?",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "\"$name\" wordt verwijderd. De films zelf blijven beschikbaar in Veyra.",
+                color = VeyraColors.secondary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VeyraButton(
+                    text = "Verwijderen",
+                    onClick = onConfirm,
+                    destructive = true,
+                )
+                VeyraButton(
+                    text = "Annuleren",
+                    onClick = onCancel,
+                )
+            }
         }
     }
 }
