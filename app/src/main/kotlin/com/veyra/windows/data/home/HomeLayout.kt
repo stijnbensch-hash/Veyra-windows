@@ -27,6 +27,13 @@ enum class HomeRow(val key: String, val title: String, val detail: String) {
     Upcoming("vandaag", "Binnenkort", "Aankomende afleveringen en films"),
     Guide("live", "TV-gids", "Wat er nu op je favoriete zenders loopt"),
     Queue("queue", "Mijn rij", "Titels die je straks wilt kijken"),
+    // De tijdvakgroepen van Apple's Now-pagina (`VeyraNowGrouping`: JOUW TEAMS, NU, LATER VANDAAG,
+    // ZOJUIST), tussen "Mijn rij" en de aanbevelingen. Op Home vallen de dagrijen van "Binnenkort"
+    // weg (Apple: `dropsDayRows`); wat een andere dag begint, staat in de rij "Binnenkort".
+    Teams("jouwTeams", "Jouw teams", "Live en komende wedstrijden van je favoriete teams"),
+    Now("nu", "Nu", "Wat er nu live is op tv en in de sport"),
+    LaterToday("laterVandaag", "Later vandaag", "Wat er vandaag nog op je zenders en in de sport begint"),
+    Recent("zojuist", "Zojuist", "Net afgelopen wedstrijden en gemiste uitzendingen van je favorieten"),
     Recommended("voorJou", "Voor jou", "Suggesties uit je kijklijst"),
     MoreLike("meerzoals", "Meer zoals je laatst keek", "Titels die lijken op wat je het laatst bekeek"),
     Streaming("streaming", "Streamingdiensten", "Netflix, Disney+ en andere diensten"),

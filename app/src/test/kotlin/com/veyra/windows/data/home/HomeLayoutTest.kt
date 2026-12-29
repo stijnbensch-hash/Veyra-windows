@@ -43,13 +43,15 @@ class HomeLayoutTest {
     @Test
     fun defaultOrderFollowsApplesNowPageHomeOrder() {
         // Apple's Now-pagina op de Mac en Apple TV (`VeyraNowScreen.homeBlocks`): eerst Verder
-        // kijken en Binnenkort, dan de gids, mijn rij, de aanbevelingen, en daarna de rest.
+        // kijken en Binnenkort, dan de gids, mijn rij, de tijdvakgroepen (JOUW TEAMS, NU, LATER
+        // VANDAAG, ZOJUIST), de aanbevelingen, en daarna de rest.
         val nowPageOrder = listOf(
-            "volgende", "vandaag", "live", "queue", "voorJou", "meerzoals", "streaming",
-            "nieuwOpZenders", "nieuwAfgelopen", "collecties", "gedeeld", "shelves",
+            "volgende", "vandaag", "live", "queue", "jouwTeams", "nu", "laterVandaag", "zojuist",
+            "voorJou", "meerzoals", "streaming", "nieuwOpZenders", "nieuwAfgelopen", "collecties",
+            "gedeeld", "shelves",
         )
         assertEquals(nowPageOrder, HomeLayout.defaultOrder.filter { it in nowPageOrder })
-        assertEquals(nowPageOrder.take(12), HomeLayout.defaultOrder.take(12))
+        assertEquals(nowPageOrder.take(16), HomeLayout.defaultOrder.take(16))
     }
 
     @Test

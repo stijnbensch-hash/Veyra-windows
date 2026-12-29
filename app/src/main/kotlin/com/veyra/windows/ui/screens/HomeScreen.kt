@@ -106,6 +106,8 @@ import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.HomeNewProgramme
 import com.veyra.windows.data.home.HomeUpcoming
+import com.veyra.windows.data.home.NowTimedGroup
+import com.veyra.windows.data.home.NowTimedLogic
 import com.veyra.windows.data.home.NewOnChannelsRule
 import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.iptv.ChannelMatching
@@ -152,6 +154,7 @@ import com.veyra.windows.data.settings.GeneralDisplaySettings
 import com.veyra.windows.data.sports.EspnSportsClient
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
+import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.WatchProgressEntry
@@ -1588,6 +1591,33 @@ private fun HomeContent(
     val liveChipsDismiss: ((SportsMatch) -> Unit)? = onDismissNow?.let { callback ->
         { match: SportsMatch -> callback(liveMatchChipKey(match), true) }
     }
+    // De tijdvakgroepen van Apple's Now-pagina (JOUW TEAMS, NU, LATER VANDAAG, ZOJUIST), uit
+    // dezelfde wedstrijden en gidsrijen als de livebalkjes en de gids. Weggetikte kaarten vallen
+    // weg op hun eigen sleutel (`ribbon-sport-*`, `ribbon-live-*`, `ribbon-tv-*`, `ribbon-missed-*`).
+    val followedShowTitles = remember(continueWatching, watchMemory, version) {
+        buildSet {
+            for (entry in continueWatching) {
+                val name = continueDisplayTitle(entry)
+                if (name.isNotBlank()) add(GuideLogic.followKey(name))
+            }
+            for (entry in watchMemory?.all().orEmpty()) {
+                add(entry.key)
+                add(GuideLogic.followKey(entry.title))
+            }
+        }
+    }
+    val timedSport = remember(sportEvents, favoriteSportIds, sportNow, nowDismissedIds, nowSnoozedUntil, dismissNow, showNowSport, sportsStore) {
+        if (!showNowSport || sportsStore == null) {
+            emptyList()
+        } else {
+            NowTimedLogic.sportItems(sportEvents, favoriteSportIds, sportNow)
+                .filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, it.dismissalKey, dismissNow) }
+        }
+    }
+    val timedTv = remember(guideRows, followedShowTitles, nowMillis, nowDismissedIds, nowSnoozedUntil, dismissNow) {
+        NowTimedLogic.programmeItems(guideRows, followedShowTitles, nowMillis)
+            .filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, it.dismissalKey, dismissNow) }
+    }
     val visibleSpotlight = NowDismissals.visible(
         state.spotlight, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it.item) }, dismissNow,
     )
@@ -1796,6 +1826,15 @@ private fun HomeContent(
                 }
             }
         }
+        // De kaarten van de tijdvakrijen, wedstrijden vóór uitzendingen (Apple geeft sport een
+        // hogere prioriteit dan live tv binnen dezelfde groep).
+        val timedTeams = timedSport.filter { it.group == NowTimedGroup.Teams }.map { TimedCard.Sport(it) }
+        val timedNow = timedSport.filter { it.group == NowTimedGroup.Now }.map { TimedCard.Sport(it) } +
+            timedTv.filter { it.group == NowTimedGroup.Now }.map { TimedCard.Tv(it) }
+        val timedSoon = timedSport.filter { it.group == NowTimedGroup.Soon }.map { TimedCard.Sport(it) } +
+            timedTv.filter { it.group == NowTimedGroup.Soon }.map { TimedCard.Tv(it) }
+        val timedRecent = timedSport.filter { it.group == NowTimedGroup.Recent }.map { TimedCard.Sport(it) } +
+            timedTv.filter { it.group == NowTimedGroup.Recent }.map { TimedCard.Tv(it) }
         // Home-indeling (Apple: `VeyraHomeLayoutStore` + `sections(rowKeys:)`): alleen zichtbare
         // rijen, in de gekozen volgorde, met elke eigen plank (`shelf:<id>`) als eigen rij.
         homeEntries.forEach { entry ->
@@ -2078,6 +2117,57 @@ private fun HomeContent(
                     }
                 }
             }
+        }
+        // De tijdvakgroepen van Apple's Now-pagina (`VeyraNowGrouping`): "Jouw teams", "Nu",
+        // "Later vandaag" en "Zojuist", uit dezelfde wedstrijden en gidsrijen als de livebalkjes
+        // en de gids. De kaarten dragen Apple's eigen wegzetsleutels.
+        HomeRow.Teams -> if (timedTeams.isNotEmpty()) block("timed-teams") {
+            HomeTimedSection(
+                title = HomeRow.Teams.title,
+                cards = timedTeams,
+                now = nowMillis,
+                hideScores = sportHideScores,
+                onPlaySport = liveChipsPlay,
+                onChooseChannel = liveChipsChoose,
+                onPlayProgramme = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                onDismissNow = onDismissNow,
+            )
+        }
+        HomeRow.Now -> if (timedNow.isNotEmpty()) block("timed-now") {
+            HomeTimedSection(
+                title = HomeRow.Now.title,
+                cards = timedNow,
+                now = nowMillis,
+                hideScores = sportHideScores,
+                onPlaySport = liveChipsPlay,
+                onChooseChannel = liveChipsChoose,
+                onPlayProgramme = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                onDismissNow = onDismissNow,
+            )
+        }
+        HomeRow.LaterToday -> if (timedSoon.isNotEmpty()) block("timed-soon") {
+            HomeTimedSection(
+                title = HomeRow.LaterToday.title,
+                cards = timedSoon,
+                now = nowMillis,
+                hideScores = sportHideScores,
+                onPlaySport = liveChipsPlay,
+                onChooseChannel = liveChipsChoose,
+                onPlayProgramme = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                onDismissNow = onDismissNow,
+            )
+        }
+        HomeRow.Recent -> if (timedRecent.isNotEmpty()) block("timed-recent") {
+            HomeTimedSection(
+                title = HomeRow.Recent.title,
+                cards = timedRecent,
+                now = nowMillis,
+                hideScores = sportHideScores,
+                onPlaySport = liveChipsPlay,
+                onChooseChannel = liveChipsChoose,
+                onPlayProgramme = { channel, programme, programmes -> playProgramme(channel, programme, programmes) },
+                onDismissNow = onDismissNow,
+            )
         }
         // "Aanbevolen voor jou" (Apple's Now-groep `home-foryou`, VeyraHomeGroups.swift): kaarten
         // van 230 met de redenregel in de balk, net als Verder kijken en Binnenkort. De mozaïek
@@ -2700,7 +2790,7 @@ private fun HomeContent(
  * de focusrand, zodat de eerste kaart niet tegen de rand wordt afgesneden.
  */
 @Composable
-private fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+internal fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
@@ -3189,7 +3279,7 @@ private fun BentoShelfPanel(
 }
 
 @Composable
-private fun HomeSection(
+internal fun HomeSection(
     title: String,
     count: Int? = null,
     subtitle: String? = null,
@@ -3331,6 +3421,10 @@ internal fun WideCard(
     logoWhite: Boolean = false,
     /** Symbool op de programma-achtergrond als er geen beeld is (Apple: `artView(icon:)`). */
     backdropIcon: ImageVector = Icons.Filled.PlayArrow,
+    /** Wedstrijdkaart: de twee teamlogo's naast elkaar op het beeld (Apple: `teamLogo` in `artView`). */
+    teamLogos: Pair<SportsTeam, SportsTeam>? = null,
+    /** Wedstrijdkaart: de stand rechtsonder op het beeld (Apple: `cardArt(score:)`). */
+    scoreText: String? = null,
     /** Redenregel in de tekstbalk, cyaan (Apple: `VeyraNowScreen.cardBar(reason:)`, "Omdat je X keek"). */
     reason: String? = null,
     /** Herinnering aan: het cyaan belletje linksonder op het beeld (Apple: `cardArt(reminded:)`). */
@@ -3412,7 +3506,18 @@ internal fun WideCard(
                 )
             }
             val clearLogo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
-            if (logoFit || (artUrl == null && clearLogo != null)) {
+            if (teamLogos != null && artUrl == null) {
+                // Wedstrijdkaart: de twee teamlogo's naast elkaar in het midden (Apple: de
+                // `HStack` met `teamLogo` in `artView`; een team zonder logo laat zijn plek leeg).
+                Row(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    TeamLogoBadge(teamLogos.first)
+                    TeamLogoBadge(teamLogos.second)
+                }
+            } else if (logoFit || (artUrl == null && clearLogo != null)) {
                 // Een streaminglogo of clearlogo is een merk op een transparante ondergrond: passend
                 // in de kaart (Apple: `artView(fills: false)`), met ruimte eromheen, zonder verloop onderin.
                 val logo = artUrl ?: clearLogo
@@ -3514,6 +3619,23 @@ internal fun WideCard(
                         modifier = Modifier.size(13.dp),
                     )
                 }
+            }
+            // De stand rechtsonder op het beeld (Apple: `cardArt(score:)`): een zwarte capsule
+            // (zwart 60%, volle ronding) met de stand in 16 vet wit, 8 punten van de rand.
+            if (!scoreText.isNullOrBlank()) {
+                Text(
+                    text = scoreText,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.60f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
             }
             // Zachte gloed in de kleur van het beeld (Apple: `VeyraPosterTintGlow`).
             PosterTintGlow(tint = tint, modifier = Modifier.fillMaxSize())
@@ -3627,6 +3749,39 @@ internal fun WideCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Een teamlogo op een wedstrijdkaart (Apple: `teamLogo` in `VeyraNowScreen`): passend in de
+ * breedte, hoogstens 30% van de kaartbreedte hoog, met een zachte zwarte schaduw. Zonder logo de
+ * korte teamnaam in ijsblauw als plaatshouder (zoals het livebalkje op Home).
+ */
+@Composable
+private fun TeamLogoBadge(team: SportsTeam) {
+    if (!team.logoUrl.isNullOrBlank()) {
+        RemoteImage(
+            url = team.logoUrl,
+            contentDescription = team.name,
+            modifier = Modifier
+                .height(69.dp)
+                .widthIn(max = 96.dp)
+                .shadow(
+                    elevation = 4.dp,
+                    shape = RoundedCornerShape(4.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.5f),
+                    spotColor = Color.Black.copy(alpha = 0.5f),
+                ),
+            contentScale = ContentScale.Fit,
+        )
+    } else {
+        Text(
+            text = team.abbreviation.ifBlank { team.name.take(3).uppercase() },
+            color = VeyraColors.cyan.copy(alpha = 0.6f),
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
