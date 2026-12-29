@@ -325,13 +325,25 @@ object HomeLogic {
         return Regex(pattern, RegexOption.IGNORE_CASE).matches(title.trim())
     }
 
-    /** De regel onder een titel in "Verder kijken": "Film" of het afleveringsnummer met naam. */
+    /**
+     * De regel onder een titel in "Verder kijken", zoals Apple's Home-groep `home-continue`
+     * (`VeyraHomeGroups.swift`) + `ContinueItem.subtitle`:
+     *  - een film: "Film" (ook als het kijkitem geen jaar of aflevering heeft);
+     *  - een aflevering met code én een eigen naam: "S2E4 · naam"; een generieke naam
+     *    ("Episode 4" naast "S2E4") telt als geen naam (`isGenericEpisodeTitle`);
+     *  - een aflevering met alleen een code: de code;
+     *  - zonder code: het jaartal van de serie, en niets als dat er niet is (Apple's `default:
+     *    year`), niet Windows' oude "Aflevering".
+     */
     fun continueSubtitle(entry: WatchProgressEntry): String {
         if (!entry.isEpisode) return "Film"
-        return listOfNotNull(
-            entry.episodeCode,
-            entry.subtitle?.trim()?.takeIf { it.isNotEmpty() },
-        ).joinToString(" · ").ifBlank { "Aflevering" }
+        val code = entry.episodeCode?.trim()?.takeIf { it.isNotEmpty() }
+        val name = entry.subtitle?.trim()?.takeIf { it.isNotEmpty() && !isGenericEpisodeTitle(it, code) }
+        return when {
+            code != null && name != null -> "$code · $name"
+            code != null -> code
+            else -> entry.year?.toString().orEmpty()
+        }
     }
 
     /** De regel onder een aanbevolen titel: jaar en genre, zoals Apple's `recommendationCard`. */

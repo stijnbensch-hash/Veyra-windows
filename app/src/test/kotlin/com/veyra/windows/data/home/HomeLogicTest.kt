@@ -223,8 +223,14 @@ class HomeLogicTest {
         assertEquals("S01E02 · Pilot", HomeLogic.continueSubtitle(aflevering))
         val zonderSubtitle = aflevering.copy(subtitle = null)
         assertEquals("S01E02", HomeLogic.continueSubtitle(zonderSubtitle))
-        val zonderAflevering = aflevering.copy(season = null, episode = null, subtitle = null)
-        assertEquals("Aflevering", HomeLogic.continueSubtitle(zonderAflevering))
+        // Apple's `ContinueItem.subtitle`: een generieke afleveringstitel naast de code valt weg.
+        assertEquals("S01E02", HomeLogic.continueSubtitle(aflevering.copy(subtitle = "Aflevering 2")))
+        // Zonder code valt Apple terug op het jaartal van de serie, en anders op niets.
+        val zonderAflevering = aflevering.copy(season = null, episode = null, subtitle = null, year = 2020)
+        assertEquals("2020", HomeLogic.continueSubtitle(zonderAflevering))
+        assertEquals("", HomeLogic.continueSubtitle(zonderAflevering.copy(year = null)))
+        // Ook met een afleveringstitel maar zonder code toont Apple het jaar, niet de titel.
+        assertEquals("2020", HomeLogic.continueSubtitle(aflevering.copy(season = null, episode = null, year = 2020)))
 
         assertEquals("1 titel", HomeLogic.collectionCount(1))
         assertEquals("3 titels", HomeLogic.collectionCount(3))
