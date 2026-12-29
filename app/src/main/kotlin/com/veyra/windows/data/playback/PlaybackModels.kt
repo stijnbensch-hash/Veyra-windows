@@ -389,6 +389,26 @@ object PlaybackLanguages {
         add("vi", "vie")
         add("id", "ind")
         add("ms", "may", "msa")
+        // Apple's `VeyraLanguageCode` (27 december 2026, c587014e): een bestand noemt de
+        // drieletterige vorm, TMDB de tweeletterige; zonder deze regels zijn dat twee talen.
+        add("no", "nn", "nno")
+        add("sl", "slv")
+        add("hr", "hrv")
+        add("sr", "srp")
+        add("et", "est")
+        add("lv", "lav")
+        add("lt", "lit")
+        add("ca", "cat")
+        add("eu", "eus", "baq")
+        add("gl", "glg")
+        add("ga", "gle")
+        add("cy", "cym", "wel")
+        add("ka", "kat", "geo")
+        add("ta", "tam")
+        add("te", "tel")
+        add("ml", "mal")
+        add("bn", "ben")
+        add("zh", "cn", "yue")
     }
 
     /**

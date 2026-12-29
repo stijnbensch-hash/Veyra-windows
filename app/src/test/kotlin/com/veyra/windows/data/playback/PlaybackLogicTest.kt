@@ -218,6 +218,21 @@ class PlaybackLogicTest {
     }
 
     @Test
+    fun threeLetterLanguageCodesMatchTheirTwoLetterOriginalLanguage() {
+        val settings = PlaybackSettings()
+        // Noors: het bestand noemt "nob", TMDB zegt "no" (Apple's VeyraLanguageCode, 27 december 2026).
+        val norwegian = listOf(TrackDescriptor("eng", isDefault = true), TrackDescriptor("nob"))
+        assertEquals(1, PlaybackLanguages.audioTrackIndex(norwegian, settings, originalLanguage = "no"))
+        assertEquals(1, PlaybackLanguages.audioTrackIndex(norwegian, settings, originalLanguage = "nb"))
+        val czech = listOf(TrackDescriptor("ces"))
+        assertEquals(0, PlaybackLanguages.audioTrackIndex(czech, settings, originalLanguage = "cs"))
+        val chinese = listOf(TrackDescriptor("yue"))
+        assertEquals(0, PlaybackLanguages.audioTrackIndex(chinese, settings, originalLanguage = "zh"))
+        val welsh = listOf(TrackDescriptor("wel"))
+        assertEquals(0, PlaybackLanguages.audioTrackIndex(welsh, settings, originalLanguage = "cy"))
+    }
+
+    @Test
     fun skipSegmentsPickActiveAndMarkers() {
         val segments = listOf(
             SkipSegment(SkipSegmentType.Intro, 5.0, 70.0),
