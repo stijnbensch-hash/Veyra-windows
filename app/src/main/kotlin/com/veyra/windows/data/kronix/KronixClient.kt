@@ -54,6 +54,12 @@ interface KronixApi {
     /** Alle rijen van één soort (`favorite`, `rating`, `watchlist`, `progress`...), zonder gewiste. */
     suspend fun libraryRows(kind: String): List<KronixLibraryRow>
 
+    /**
+     * Alle rijen van één soort, ook de gewiste (tombstones met `deleted=true`). Een opzegging
+     * (podcastabonnement) is alleen zo te zien: de gewone lijst laat tombstones weg.
+     */
+    suspend fun libraryRowsIncludingDeleted(kind: String): List<KronixLibraryRow> = libraryRows(kind)
+
     /** De geschiedenis van Kronix, nieuwste pagina eerst; `next` is de cursor voor de volgende pagina. */
     suspend fun history(before: String? = null, limit: Int = 500): Pair<List<KronixHistoryItem>, String?>
 
@@ -81,6 +87,12 @@ interface KronixApi {
      * bij het afmelden van dit toestel.
      */
     suspend fun pushMetrics(path: String, body: String, platform: String, method: String = "POST"): KronixHealthReply? = null
+
+    /** De gedeelde muziekvideowachtrij van dit profiel (Apple: `KronixClient.musicVideoQueue`). */
+    suspend fun musicVideoQueue(): Pair<Int, JSONObject?>? = null
+
+    /** Schrijft de wachtrij. 409 betekent: een ander toestel was eerder en zijn stand staat in de body. */
+    suspend fun saveMusicVideoQueue(body: JSONObject): Pair<Int, JSONObject?>? = null
 }
 
 /**
@@ -103,6 +115,9 @@ class KronixClient(
     override val isAuthenticated: Boolean get() = storage.read() != null
 
     private val refreshLock = Mutex()
+
+    /** De enige beeldhost die een muziekvideoregel mag dragen (zelfde regel als de server). */
+    private val CLIP_ARTWORK = Regex("^https://[a-z0-9][a-z0-9.-]*\\.(mzstatic|ytimg)\\.com/[A-Za-z0-9._/-]{1,300}$")
     private val timeoutClients = HashMap<Long, OkHttpClient>()
 
     private data class Reply(val status: Int, val text: String)
@@ -203,18 +218,23 @@ class KronixClient(
         )
     }
 
-    override suspend fun libraryRows(kind: String): List<KronixLibraryRow> {
+    override suspend fun libraryRows(kind: String): List<KronixLibraryRow> = fetchLibraryRows(kind, includingDeleted = false)
+
+    override suspend fun libraryRowsIncludingDeleted(kind: String): List<KronixLibraryRow> = fetchLibraryRows(kind, includingDeleted = true)
+
+    private suspend fun fetchLibraryRows(kind: String, includingDeleted: Boolean): List<KronixLibraryRow> {
         val profile = profileIDOrThrow()
         val rows = ArrayList<KronixLibraryRow>()
         var after: String? = null
         do {
             var path = "/v1/dev/profiles/$profile/library?kind=$kind&limit=500"
+            if (includingDeleted) path += "&includeDeleted=true"
             after?.let { path += "&after=${kronixQueryValue(it)}" }
             val answer = JSONObject(getText(path))
             val items = answer.optJSONArray("items") ?: org.json.JSONArray()
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
-                KronixParsers.libraryRow(kind, item, clock())?.let { rows += it }
+                KronixParsers.libraryRow(kind, item, clock(), includingDeleted)?.let { rows += it }
             }
             after = answer.optString("next", "").ifEmpty { null }
         } while (after != null && rows.size < 5_000)
@@ -251,7 +271,15 @@ class KronixClient(
                                 // Een posteradres hoort niet op de draad (422 van de server).
                                 if (key == "poster") continue
                                 val entry = source.get(key)
-                                if (entry is String && (entry.startsWith("http://") || entry.startsWith("https://"))) continue
+                                if (entry is String && (entry.startsWith("http://") || entry.startsWith("https://"))) {
+                                    // Twee adressen mogen wel, en alleen deze: het openbare feedadres van een
+                                    // podcastabonnement (podcastfeed) en de hoes van een muziekvideoregel
+                                    // (listEntry/collectionEntry, alleen de beeldhost van de catalogus).
+                                    val allowed = (change.kind == "podcastfeed" && key == "url") ||
+                                        ((change.kind == "listEntry" || change.kind == "collectionEntry") &&
+                                            key == "artwork" && CLIP_ARTWORK.matches(entry))
+                                    if (!allowed) continue
+                                }
                                 value.put(key, entry)
                             }
                         }
@@ -298,6 +326,30 @@ class KronixClient(
         val profile = profileIDOrThrow()
         val path = "/v1/dev/profiles/$profile/calendar?from=${kronixQueryValue(from)}&to=${kronixQueryValue(to)}"
         return KronixParsers.calendar(JSONObject(getText(path)))
+    }
+
+    override suspend fun musicVideoQueue(): Pair<Int, JSONObject?>? {
+        val profile = profileIDOrThrow()
+        val reply = authorizedQueue("/v1/dev/profiles/$profile/musicvideo-queue", "GET", null)
+        return reply.status to runCatching { JSONObject(reply.text) }.getOrNull()
+    }
+
+    override suspend fun saveMusicVideoQueue(body: JSONObject): Pair<Int, JSONObject?>? {
+        val profile = profileIDOrThrow()
+        val reply = authorizedQueue("/v1/dev/profiles/$profile/musicvideo-queue", "PUT", body)
+        return reply.status to runCatching { JSONObject(reply.text) }.getOrNull()
+    }
+
+    /** Als [authorized], maar 409 (een ander toestel schreef eerder) is een antwoord en geen fout. */
+    private suspend fun authorizedQueue(path: String, method: String, body: JSONObject?): Reply {
+        var current = validTokens()
+        var reply = send(path, method, body, current.accessToken, 20)
+        if (reply.status == 401) {
+            current = refresh(force = true, staleAccess = current.accessToken)
+            reply = send(path, method, body, current.accessToken, 20)
+        }
+        if (reply.status != 200 && reply.status != 409) check(reply)
+        return reply
     }
 
     override suspend fun progress(maxRows: Int): List<KronixProgressRow> {

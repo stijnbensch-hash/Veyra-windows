@@ -235,6 +235,8 @@ data class KronixLibraryRow(
     val poster: String?,
     val key: String,
     val valueJSON: String,
+    /** Alleen bij [KronixApi.libraryRowsIncludingDeleted]: deze rij is gewist (tombstone). */
+    val deleted: Boolean = false,
 )
 
 /** Een bibliotheekrij uit de live feed; alleen wat de app nodig heeft om te weten wat er veranderd is. */
@@ -439,7 +441,12 @@ object KronixParsers {
         )
     }
 
-    fun libraryRow(kind: String, item: JSONObject, now: Long = System.currentTimeMillis()): KronixLibraryRow? {
+    fun libraryRow(
+        kind: String,
+        item: JSONObject,
+        now: Long = System.currentTimeMillis(),
+        includingDeleted: Boolean = false,
+    ): KronixLibraryRow? {
         val rawContent = item.optString("contentID", "")
         val key = item.optString("key", rawContent)
         val contentID = if (rawContent.isEmpty()) {
@@ -447,8 +454,9 @@ object KronixParsers {
         } else {
             rawContent
         }
-        if (item.optBoolean("deleted", false)) return null
-        if (contentID.isEmpty() && kind != "collection" && kind != "list") return null
+        val deleted = item.optBoolean("deleted", false)
+        if (deleted && !includingDeleted) return null
+        if (contentID.isEmpty() && !deleted && kind != "collection" && kind != "list") return null
         val value = item.optJSONObject("value") ?: JSONObject()
         return KronixLibraryRow(
             kind = kind,
@@ -459,6 +467,7 @@ object KronixParsers {
             poster = item.optString("poster", "").ifEmpty { null },
             key = key.ifEmpty { contentID },
             valueJSON = value.toString(),
+            deleted = deleted,
         )
     }
 

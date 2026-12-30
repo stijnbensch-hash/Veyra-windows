@@ -22,6 +22,8 @@ data class Podcast(
     val categories: List<String> = emptyList(),
     /** Of de feed afleveringen met video heeft. */
     val hasVideo: Boolean = false,
+    /** Wanneer je je abonneerde, in milliseconden; voor de Kronix-sync (`podcastfeed`, Apple: `addedAt`). */
+    val addedAt: Long = 0L,
 ) {
     val id: String get() = feedUrl
 }

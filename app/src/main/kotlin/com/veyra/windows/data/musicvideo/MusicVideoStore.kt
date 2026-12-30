@@ -265,6 +265,24 @@ class MusicVideoStore(
 
     // ---- Lijsten ----
 
+    /**
+     * Wordt geroepen na een wijziging aan de lijsten op dit toestel (lijst maken, hernoemen,
+     * verwijderen, clip erop of eraf), zodat de Kronix-sync de wijziging kan aanbieden. Een ronde
+     * van Kronix ([replaceListsFromCloud]) zwijgt.
+     */
+    @Volatile
+    var onListsChanged: (() -> Unit)? = null
+
+    /** Vervangt alle lijsten door wat van Kronix kwam, zonder het als eigen wijziging te melden. */
+    internal fun replaceListsFromCloud(lists: List<MusicVideoList>) {
+        updateStorage { it.copy(lists = lists) }
+        publish()
+    }
+
+    private fun notifyListsChanged() {
+        onListsChanged?.invoke()
+    }
+
     fun lists(): List<MusicVideoList> = mutable.value.lists
 
     fun list(id: String): MusicVideoList? = mutable.value.lists.firstOrNull { it.id == id }
@@ -275,13 +293,14 @@ class MusicVideoStore(
     fun createList(name: String): MusicVideoList {
         val clean = name.trim().take(60).ifEmpty { "Nieuwe lijst" }
         val list = MusicVideoList(
-            id = "local:${java.util.UUID.randomUUID()}",
+            id = java.util.UUID.randomUUID().toString().lowercase(),
             name = clean,
             kind = MusicVideoListRule.KIND,
             createdAt = clock(),
         )
         updateStorage { it.copy(lists = it.lists + list) }
         publish()
+        notifyListsChanged()
         return list
     }
 
@@ -293,12 +312,14 @@ class MusicVideoStore(
             storage.copy(lists = storage.lists.map { if (it.id == id) it.copy(name = clean) else it })
         }
         publish()
+        notifyListsChanged()
     }
 
     fun deleteList(id: String) {
         if (id == MusicVideoListRule.LIBRARY_KEY || id == MusicVideoListRule.FAVORITES_KEY) return
         updateStorage { storage -> storage.copy(lists = storage.lists.filterNot { it.id == id }) }
         publish()
+        notifyListsChanged()
     }
 
     /** Kan deze clip in deze lijst? Een eigen mediabestand heeft geen identiteit die een lijst kent. */
@@ -329,6 +350,7 @@ class MusicVideoStore(
             })
         }
         publish()
+        notifyListsChanged()
         return true
     }
 
@@ -340,6 +362,7 @@ class MusicVideoStore(
             })
         }
         publish()
+        notifyListsChanged()
     }
 
     /** Maakt een muziekvideolijst en zet de clip erin; een bestaande lijst met dezelfde naam wordt hergebruikt. */

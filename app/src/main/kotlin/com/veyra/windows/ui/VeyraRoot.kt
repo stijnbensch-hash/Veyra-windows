@@ -79,6 +79,7 @@ import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixHomeRule
 import com.veyra.windows.data.kronix.KronixStore
+import com.veyra.windows.data.kronix.MusicVideoQueueSync
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoPlayer
 import com.veyra.windows.data.musicvideo.MusicVideoStore
@@ -363,6 +364,8 @@ fun VeyraRoot(
     // Verborgen titels in Verder kijken/Binnenkort (`VeyraHiddenTitles`): lokaal en via Kronix.
     val hiddenTitlesStore = remember { HiddenTitlesStore(dataDir.resolve("hidden-titles.json")) }
     val episodeOrderingStore = remember { com.veyra.windows.data.EpisodeOrderingStore(dataDir.resolve("episode-orderings.json")) }
+    val podcastStore = remember { PodcastStore() }
+    val musicVideoStore = remember { MusicVideoStore(dataDir.resolve("musicvideos.json")) }
     val kronixController = remember {
         KronixController(
             store = KronixStore(dataDir.resolve("kronix.json")),
@@ -374,25 +377,33 @@ fun VeyraRoot(
             artwork = artworkStore,
             hiddenTitles = hiddenTitlesStore,
             journal = journalStore,
+            collections = collectionsStore,
+            podcasts = podcastStore,
+            musicVideos = musicVideoStore,
         )
     }
     // Een eigen beeldkeuze gaat (met een korte wachttijd) naar Kronix; wat van Kronix binnenkomt
     // schrijft de store zelf en telt niet als een nieuwe keuze (Apple: `.artworkOverridesChanged`).
     // En verbergen/weer tonen gaat dezelfde weg op (Apple: `VeyraHiddenTitles.pushToKronix`/`unhideInKronix`).
-    DisposableEffect(kronixController, artworkStore, hiddenTitlesStore) {
+    DisposableEffect(kronixController, artworkStore, hiddenTitlesStore, collectionsStore, podcastStore, musicVideoStore) {
         artworkStore.onChanged = { kronixController.onArtworkChanged() }
+        collectionsStore.onLocalChange = { kronixController.onCollectionsChanged() }
+        podcastStore.onLocalChange = { kronixController.onPodcastsChanged() }
+        musicVideoStore.onListsChanged = { kronixController.onMusicVideoListsChanged() }
         hiddenTitlesStore.onLocalChange = { key, title, hidden ->
             if (hidden) kronixController.onHidden(key, title) else kronixController.onUnhidden(key)
         }
         journalStore.onChanged = { key, title, _ -> kronixController.onJournalChanged(key, title) }
         onDispose {
             artworkStore.onChanged = null
+            collectionsStore.onLocalChange = null
+            podcastStore.onLocalChange = null
+            musicVideoStore.onListsChanged = null
             hiddenTitlesStore.onLocalChange = null
             journalStore.onChanged = null
             kronixController.close()
         }
     }
-    val podcastStore = remember { PodcastStore() }
     // Philips Hue-verlichting: instellingen en sleutel laden, en de lichtsessie als luisteraar van de speler zetten.
     remember {
         runCatching {
@@ -623,7 +634,6 @@ fun VeyraRoot(
         iptvStore.rememberChannel(row.channel.id)
         playing = liveChannelRequest(row.channel, row.programmes, joinedAt)
     }
-    val musicVideoStore = remember { MusicVideoStore(dataDir.resolve("musicvideos.json")) }
     val musicVideoPlayer = remember {
         MusicVideoPlayer(
             store = musicVideoStore,
@@ -631,8 +641,25 @@ fun VeyraRoot(
             onTakeOver = { playing = null },
         )
     }
-    DisposableEffect(musicVideoPlayer) {
-        onDispose { musicVideoPlayer.dispose() }
+    val musicVideoQueueSync = remember(musicVideoPlayer, kronixController) {
+        MusicVideoQueueSync(
+            player = musicVideoPlayer,
+            deviceID = { kronixController.deviceID },
+            deviceName = { kronixController.deviceName },
+            fetch = { kronixController.musicVideoQueue() },
+            save = { body -> kronixController.saveMusicVideoQueue(body) },
+            scope = rootScope,
+            active = { kronixController.linked },
+        )
+    }
+    LaunchedEffect(kronixController.linked) {
+        if (kronixController.linked) musicVideoQueueSync.start() else musicVideoQueueSync.stop()
+    }
+    DisposableEffect(musicVideoPlayer, musicVideoQueueSync) {
+        onDispose {
+            musicVideoQueueSync.stop()
+            musicVideoPlayer.dispose()
+        }
     }
     val subtitleService = remember { SubtitleService { playbackSettings } }
     val introDb = remember { IntroDbClient(apiKey = { playbackSettings.introDbApiKey }) }

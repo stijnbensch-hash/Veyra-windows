@@ -145,10 +145,19 @@ class KronixController(
     private val hiddenTitles: HiddenTitlesStore? = null,
     /** Het kijkdagboek (`JournalStore`), in twee richtingen met Kronix' `note`-rijen. */
     private val journal: com.veyra.windows.data.personal.JournalStore? = null,
+    /** De collecties (`CollectionsStore`), in twee richtingen met Kronix' `collection`/`collectionEntry`-rijen. */
+    private val collections: com.veyra.windows.data.personal.CollectionsStore? = null,
+    /** De podcasts (`PodcastStore`), in twee richtingen met Kronix' `podcast`- en `podcastfeed`-rijen. */
+    private val podcasts: com.veyra.windows.data.podcast.PodcastStore? = null,
+    /** De muziekvideolijsten (`MusicVideoStore`), in twee richtingen met Kronix' `list`/`listEntry` (clips). */
+    private val musicVideos: com.veyra.windows.data.musicvideo.MusicVideoStore? = null,
 ) {
     val configured: Boolean get() = api.isConfigured
     var linked by mutableStateOf(store.isLinked)
         private set
+    /** De korte id en naam van deze pc, zoals Kronix en de gedeelde wachtrij ze kennen. */
+    val deviceID: String get() = device.id()
+    val deviceName: String get() = device.name()
 
     /**
      * De eigen beeldkeuzes (poster, achtergrond, kaart, clearlogo) in twee richtingen met Kronix
@@ -181,6 +190,59 @@ class KronixController(
             journal = store,
             outbox = outbox,
             account = { this.store.readTokens()?.profileID },
+            clock = clock,
+            scope = scope,
+            active = { linked },
+            onQueued = {
+                pendingOutbox = outbox.pendingCount()
+                scheduleFlush(1_200L)
+            },
+        )
+    }
+
+    /**
+     * De collecties in twee richtingen met Kronix (Apple: `KronixCollectionSync`). Wat Kronix heeft
+     * vervangt de collecties op deze pc; een eigen wijziging gaat via de wachtrij terug.
+     */
+    private val collectionSync: KronixCollectionSync? = collections?.let { store ->
+        KronixCollectionSync(
+            api = api,
+            collections = store,
+            outbox = outbox,
+            statePath = store.path.resolveSibling("kronix-collections.json"),
+            clock = clock,
+            scope = scope,
+            active = { linked },
+            onQueued = {
+                pendingOutbox = outbox.pendingCount()
+                scheduleFlush(1_200L)
+            },
+        )
+    }
+
+    /** Podcasts in twee richtingen met Kronix (Apple: `KronixPodcastSync`): voortgang en abonnementen. */
+    private val podcastSync: KronixPodcastSync? = podcasts?.let { store ->
+        KronixPodcastSync(
+            api = api,
+            store = store,
+            outbox = outbox,
+            clock = clock,
+            scope = scope,
+            active = { linked },
+            onQueued = {
+                pendingOutbox = outbox.pendingCount()
+                scheduleFlush(1_200L)
+            },
+        )
+    }
+
+    /** Muziekvideolijsten in twee richtingen met Kronix (Apple: `KronixListSync` voor clips). */
+    private val musicVideoSync: KronixMusicVideoSync? = musicVideos?.let { store ->
+        KronixMusicVideoSync(
+            api = api,
+            store = store,
+            outbox = outbox,
+            statePath = store.path.resolveSibling("kronix-musicvideo-lists.json"),
             clock = clock,
             scope = scope,
             active = { linked },
@@ -358,6 +420,9 @@ class KronixController(
         calendar = emptyList()
         clearLists()
         runCatching { artworkSync?.reset() }
+        runCatching { collectionSync?.reset() }
+        runCatching { podcastSync?.reset() }
+        runCatching { musicVideoSync?.reset() }
         refreshLinkState()
         social?.reset()
         message = "Kronix is ontkoppeld."
@@ -375,6 +440,9 @@ class KronixController(
         calendar = emptyList()
         clearLists()
         runCatching { artworkSync?.reset() }
+        runCatching { collectionSync?.reset() }
+        runCatching { podcastSync?.reset() }
+        runCatching { musicVideoSync?.reset() }
         refreshLinkState()
         lastSync = null
         social?.reset()
@@ -447,6 +515,12 @@ class KronixController(
         // Eigen artwork per titel: lezen en wat alleen hier staat versturen (Apple: `KronixArtworkSync.cycle`).
         // Faalt dit (bijvoorbeeld een afgekeurde rij), dan loopt de rest van de ronde gewoon door.
         runCatching { artworkSync?.cycle() }
+        // Collecties: lezen en wat alleen hier staat eenmalig aanbieden (Apple: `KronixCollectionSync.cycle`).
+        runCatching { collectionSync?.cycle() }
+        // Podcasts: voortgang en abonnementen lezen en wat hier nieuwer of nieuw is aanbieden.
+        runCatching { podcastSync?.cycle() }
+        // Muziekvideolijsten: lezen en wat hier al stond eenmalig aanbieden.
+        runCatching { musicVideoSync?.cycle() }
         queueLocalHistory()
         flushEvents()
         flushRemovals()
@@ -570,6 +644,9 @@ class KronixController(
         applyHidden(api.libraryRows("hidden"), pending)
         if ("note" in kinds) runCatching { journalSync?.refresh() }
         if ("artwork" in kinds) runCatching { artworkSync?.refresh() }
+        if ("collection" in kinds || "collectionEntry" in kinds) runCatching { collectionSync?.refresh() }
+        if ("podcast" in kinds || "podcastfeed" in kinds) runCatching { podcastSync?.refresh() }
+        if ("list" in kinds || "listEntry" in kinds) runCatching { musicVideoSync?.refresh() }
         flushLibrary()
         pendingOutbox = outbox.pendingCount()
     }
@@ -1005,6 +1082,35 @@ class KronixController(
         journalSync?.onLocalChanged(key, title)
     }
 
+    /** Een collectie gemaakt, hernoemd, verplaatst, gevuld of gewist (Apple: `KronixCollectionSync.storeChanged`). */
+    fun onCollectionsChanged() {
+        collectionSync?.onLocalChanged()
+    }
+
+    /** Een podcastabonnement of afspeelstand gewijzigd (Apple: `KronixPodcastSync.changed`). */
+    fun onPodcastsChanged() {
+        podcastSync?.onLocalChanged()
+    }
+
+    /** Een muziekvideolijst gemaakt, hernoemd, gevuld of gewist. */
+    fun onMusicVideoListsChanged() {
+        musicVideoSync?.onLocalChanged()
+    }
+
+    /** Leest de gedeelde muziekvideowachtrij van dit profiel; `null` als er geen koppeling is. */
+    suspend fun musicVideoQueue(): Pair<Int, JSONObject?>? {
+        refreshLinkState()
+        if (!linked) return null
+        return runCatching { api.musicVideoQueue() }.getOrNull()
+    }
+
+    /** Schrijft de gedeelde muziekvideowachtrij; 409 betekent dat een ander toestel eerder was. */
+    suspend fun saveMusicVideoQueue(body: JSONObject): Pair<Int, JSONObject?>? {
+        refreshLinkState()
+        if (!linked) return null
+        return runCatching { api.saveMusicVideoQueue(body) }.getOrNull()
+    }
+
     // MARK: - Eigen lijsten (Apple: `VeyraKronixLists`)
 
     /** De lijsten voor films en series (zonder muziekvideolijsten), in hun eigen volgorde. */
@@ -1316,6 +1422,6 @@ class KronixController(
     companion object {
         // Apple's `KronixHistorySync.maxPages`: de hele geschiedenis ophalen, niet alleen de nieuwste 2500.
         private const val MAX_HISTORY_PAGES = 250
-        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork", "hidden", "note")
+        private val LIBRARY_KINDS = setOf("favorite", "watchlist", "rating", "list", "listEntry", "artwork", "hidden", "note", "collection", "collectionEntry", "podcast", "podcastfeed")
     }
 }

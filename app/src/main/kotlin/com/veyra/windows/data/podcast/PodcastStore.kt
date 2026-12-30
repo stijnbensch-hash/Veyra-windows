@@ -44,6 +44,8 @@ data class PodcastLibrary(
     val providers: List<String> = emptyList(),
     /** Afspeelsnelheid van de podcastspeler (Apple en Google TV bewaren die ook). */
     val speed: Float = 1.0f,
+    /** Abonnementen die je hier opzegde (feedadres → tijdstip), voor de Kronix-sync. */
+    val removedFeeds: Map<String, Long> = emptyMap(),
 ) {
     fun follows(provider: String) = providers.any { it.equals(provider, ignoreCase = true) }
     fun order(feedId: String) = orders[feedId] ?: PodcastOrder.Newest
@@ -84,6 +86,7 @@ private data class PodcastStorage(
     val orders: Map<String, PodcastOrder> = emptyMap(),
     val providers: List<String> = emptyList(),
     val speed: Float = 1.0f,
+    val removedFeeds: Map<String, Long> = emptyMap(),
 )
 
 /**
@@ -134,6 +137,7 @@ class PodcastStore(
             orders = stored.orders,
             providers = stored.providers,
             speed = stored.speed.takeIf { it in PODCAST_SPEEDS } ?: 1.0f,
+            removedFeeds = stored.removedFeeds,
         )
     }
 
@@ -150,6 +154,7 @@ class PodcastStore(
                     orders = library.orders,
                     providers = library.providers,
                     speed = library.speed,
+                    removedFeeds = library.removedFeeds,
                 )
                 val temp = path.resolveSibling("${path.fileName}.tmp")
                 val text = json.encodeToString(storage)
@@ -163,12 +168,20 @@ class PodcastStore(
         }
     }
 
-    private fun update(transform: (PodcastLibrary) -> PodcastLibrary) {
+    /**
+     * Wordt geroepen na een wijziging op dit toestel (abonneren, opzeggen, afspeelstand), zodat de
+     * Kronix-sync de wijziging kan aanbieden. Een ronde van Kronix gebruikt `notify = false`.
+     */
+    @Volatile
+    var onLocalChange: (() -> Unit)? = null
+
+    private fun update(transform: (PodcastLibrary) -> PodcastLibrary, notify: Boolean = true) {
         synchronized(lock) {
             val next = transform(mutable.value)
             mutable.value = next
             persist(next)
         }
+        if (notify) onLocalChange?.invoke()
     }
 
     // ---- Sleutel van Podcast Index ----
@@ -195,16 +208,30 @@ class PodcastStore(
         if (mutable.value.podcast(url) != null) throw PodcastException("Je bent al op deze podcast geabonneerd.")
         val feed = download(url)
         feeds[url] = feed to clock()
+        val subscribed = feed.podcast.copy(addedAt = clock())
         update { library ->
             if (library.podcast(url) != null) library
-            else library.copy(podcasts = sorted(library.podcasts + feed.podcast))
+            else library.copy(
+                podcasts = sorted(library.podcasts + subscribed),
+                removedFeeds = library.removedFeeds - url,
+            )
         }
         freshAt = 0L
-        return feed.podcast
+        return subscribed
     }
 
     fun unsubscribe(podcast: Podcast) {
-        update { library ->
+        unsubscribe(podcast, fromCloud = false)
+    }
+
+    /**
+     * Opzeggen. Van Kronix (`fromCloud = true`) telt niet als eigen opzegging: er hoeft geen wissing
+     * terug. Een eigen opzegging onthoudt het tijdstip, zodat een apparaat dat de podcast nog had
+     * hem niet opnieuw aanbiedt en de opzegging bij Kronix terechtkomt.
+     */
+    fun unsubscribe(podcast: Podcast, fromCloud: Boolean) {
+        val at = clock()
+        update(notify = !fromCloud) { library ->
             library.copy(
                 podcasts = library.podcasts.filter { it.id != podcast.id },
                 progress = library.progress.filterValues { it.feedId != podcast.id },
@@ -212,10 +239,48 @@ class PodcastStore(
                 marks = library.marks - podcast.id,
                 orders = library.orders - podcast.id,
                 fresh = library.fresh.filter { it.feedId != podcast.id },
+                removedFeeds = if (fromCloud) library.removedFeeds else library.removedFeeds + (podcast.id to at),
             )
         }
         feeds.remove(podcast.id)
         runCatching { Files.deleteIfExists(cacheFile(podcast.id)) }
+    }
+
+    /**
+     * Een abonnement dat een ander toestel toevoegde (Kronix `podcastfeed`). De feed wordt hier
+     * opgehaald; lukt dat niet, dan blijft het bij deze ronde en probeert de volgende het opnieuw.
+     */
+    suspend fun addFromCloud(url: String, addedAt: Long): Boolean {
+        val canonical = PodcastRules.feedUrl(url) ?: return false
+        if (mutable.value.podcast(canonical) != null) return true
+        return try {
+            val feed = download(canonical)
+            feeds[canonical] = feed to clock()
+            update(notify = false) { library ->
+                if (library.podcast(canonical) != null) library
+                else library.copy(
+                    podcasts = sorted(library.podcasts + feed.podcast.copy(addedAt = addedAt)),
+                    removedFeeds = library.removedFeeds - canonical,
+                )
+            }
+            freshAt = 0L
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** De opzeggingen op dit toestel (feedadres → tijdstip), voor de Kronix-sync. */
+    fun removedFeeds(): Map<String, Long> = mutable.value.removedFeeds
+
+    /** Onthoudt wanneer een abonnement van vóór het `addedAt`-veld begon (Kronix-sync). */
+    fun stampAddedAt(feedId: String, at: Long) {
+        update(notify = false) { library ->
+            if (library.podcasts.none { it.id == feedId && it.addedAt == 0L }) return@update library
+            library.copy(podcasts = sorted(library.podcasts.map { if (it.id == feedId && it.addedAt == 0L) it.copy(addedAt = at) else it }))
+        }
     }
 
     // ---- Wachtrij ----
@@ -452,10 +517,11 @@ class PodcastStore(
     }
 
     private fun updatePodcast(fresh: Podcast) {
-        update { library ->
+        update(notify = false) { library ->
             val old = library.podcast(fresh.id) ?: return@update library
-            if (old == fresh) return@update library
-            library.copy(podcasts = sorted(library.podcasts.map { if (it.id == fresh.id) fresh else it }))
+            val merged = if (fresh.addedAt == 0L) fresh.copy(addedAt = old.addedAt) else fresh
+            if (old == merged) return@update library
+            library.copy(podcasts = sorted(library.podcasts.map { if (it.id == merged.id) merged else it }))
         }
     }
 

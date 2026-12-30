@@ -85,6 +85,9 @@ class MusicVideoPlayer(
     private var startupError: String? = null
     private var volume = 100
 
+    /** Waar de volgende clip moet beginnen (alleen als een ander toestel deze clip aanwees). */
+    private var pendingStartAt: Double? = null
+
     private fun ensureController(): MpvController? {
         controller?.let { return it }
         startupError = null
@@ -128,6 +131,7 @@ class MusicVideoPlayer(
         onTakeOver()
         loadJob?.cancel()
         startedId = null
+        pendingStartAt = null
         val start = startIndex.coerceIn(0, videos.lastIndex)
         val order = when {
             !shuffle -> (0 until videos.size).toList()
@@ -237,6 +241,7 @@ class MusicVideoPlayer(
     /** De hele lijst leegmaken; een herstart brengt hem niet terug (Apple: "Alles wissen"). */
     fun clear() {
         settle()
+        pendingStartAt = null
         stopPlayback()
         state = MusicVideoQueueState()
         store.saveQueue(emptyList())
@@ -261,12 +266,124 @@ class MusicVideoPlayer(
         }
     }
 
+    // ---- De wachtrij tussen toestellen (Apple: `VeyraMusicVideoQueueStore`) ----
+
+    /**
+     * De wachtrij zoals een ander toestel hem ziet: alleen catalogusclips (eigen clips uit je
+     * mediabibliotheek blijven hier), de volgorde zoals hij speelt en waar deze speler staat.
+     */
+    fun sharedQueue(deviceID: String, deviceName: String): MusicVideoQueueRemote {
+        val current = state
+        // Een gesloten speler heeft geen lopende wachtrij; de bewaarde lijst telt wel, zodat sluiten de
+        // gedeelde wachtrij niet leegmaakt.
+        val source = if (current.open) current.ordered else store.restoredQueue()
+        val ordered = source.filter { MusicVideoIdentity.isMusicVideo(it.contentId) && !it.isLibrary }
+        val currentId = current.current?.id
+        val index = if (current.open) ordered.indexOfFirst { it.id == currentId && currentId != null } else -1
+        return MusicVideoQueueRemote(
+            revision = 0,
+            clips = ordered.map { video ->
+                MusicVideoQueueClip(
+                    contentID = video.contentId,
+                    title = video.title,
+                    artist = video.artist,
+                    artwork = video.artworkUrl.orEmpty(),
+                    year = video.year ?: 0,
+                )
+            },
+            index = index,
+            positionSeconds = if (current.open) current.positionSeconds else 0.0,
+            playing = current.open && current.playing,
+            deviceID = deviceID,
+            deviceName = deviceName,
+        )
+    }
+
+    /**
+     * Neemt de stand van de hub over (Apple: `VeyraMusicVideoQueueStore.adopt`). De lijst van een
+     * ander toestel vervangt de catalogusclips; speelt daar iets op een andere clip, dan volgt de
+     * speler als hij open is. Eigen clips uit je mediabibliotheek blijven achteraan staan.
+     */
+    fun adoptSharedQueue(remote: MusicVideoQueueRemote, deviceID: String) {
+        val current = state
+        val remoteClips = remote.clips.filter {
+            MusicVideoIdentity.isMusicVideo(it.contentID) && !it.contentID.startsWith("musicvideo:library:")
+        }
+        val known = current.videos.associateBy { it.contentId }
+        val fromRemote = remoteClips.map { clip ->
+            known[clip.contentID]?.copy(
+                title = clip.title.ifEmpty { known[clip.contentID]?.title.orEmpty() },
+                artist = clip.artist.ifEmpty { known[clip.contentID]?.artist.orEmpty() },
+            ) ?: MusicVideo(
+                contentId = clip.contentID,
+                trackId = MusicVideoIdentity.trackId(clip.contentID) ?: 0,
+                title = clip.title.ifEmpty { clip.contentID },
+                artist = clip.artist,
+                artworkUrl = clip.artwork.takeIf { it.isNotEmpty() },
+                year = clip.year.takeIf { it > 0 },
+                kind = null,
+                source = MusicVideoIdentity.youTubeId(clip.contentID)?.let { "youtube" },
+            )
+        }
+        val local = current.ordered.filter { video -> fromRemote.none { it.contentId == video.contentId } }
+        val videos = fromRemote + local
+        if (videos.isEmpty()) {
+            if (current.open) stopPlayback()
+            state = MusicVideoQueueState()
+            store.saveQueue(emptyList())
+            return
+        }
+        val order = videos.indices.toList()
+        val index = MusicVideoQueueRule.adoptedIndex(remote)
+        val position = if (index in videos.indices) index else 0
+        val currentId = current.current?.id
+        if (current.open && MusicVideoQueueRule.follows(remote, currentId, deviceID) && position < fromRemote.size) {
+            pendingStartAt = remote.positionSeconds.takeIf { it > 0.0 }
+            state = current.copy(
+                videos = videos,
+                order = order,
+                position = position,
+                shuffled = false,
+            ).resetForNewClip()
+            startCurrent()
+            return
+        }
+        val found = videos.indexOfFirst { it.id == currentId }
+        if (current.open && currentId != null && found < 0) {
+            // De clip die hier speelde is op het andere toestel uit de lijst gehaald.
+            stopPlayback()
+            state = current.copy(
+                videos = videos,
+                order = order,
+                position = position,
+                playable = null,
+                playableFor = null,
+                preview = false,
+                playing = false,
+                positionSeconds = 0.0,
+                durationSeconds = 0.0,
+            )
+            if (remote.playing && position < videos.size) startCurrent()
+            store.saveQueue(videos)
+            return
+        }
+        val next = current.copy(
+            videos = videos,
+            order = order,
+            position = found.takeIf { it >= 0 } ?: position,
+        )
+        if (next != current) state = next
+        if (store.restoredQueue() != videos) store.saveQueue(videos)
+    }
+
     // ---- De speler ----
 
     private fun startCurrent() {
         val current = state
         val video = current.current ?: return
         val targetId = video.id
+        val startAt = pendingStartAt ?: 0.0
+        pendingStartAt = null
         loadJob?.cancel()
         startedId = null
         state = current.resetForNewClip().copy(loading = true)
@@ -283,7 +400,7 @@ class MusicVideoPlayer(
                 startedId = targetId
                 startedAt = clock()
                 state = state.copy(loading = false, error = null, playable = playable, playableFor = targetId, preview = playable.isPreview)
-                loadIntoMpv(playable)
+                loadIntoMpv(playable, startAt)
             } else {
                 startedId = null
                 state = state.copy(loading = false, error = noSourceMessage(video), playable = null, playableFor = null, preview = false)

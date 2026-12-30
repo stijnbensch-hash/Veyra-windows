@@ -408,11 +408,29 @@ class CollectionsStore(
         save()
     }
 
-    private fun save() {
+    /**
+     * Wordt geroepen na een wijziging op dit toestel (maken, hernoemen, verplaatsen, verwijderen),
+     * zodat de Kronix-sync de wijziging kan aanbieden. Een ronde van Kronix (`replaceFromCloud`)
+     * zwijgt, anders zou wat van Kronix komt meteen teruggaan.
+     */
+    @Volatile
+    var onLocalChange: (() -> Unit)? = null
+
+    /** Vervangt alles wat van Kronix kwam, zonder het als een eigen wijziging te melden. */
+    @Synchronized
+    internal fun replaceFromCloud(items: List<VeyraCollection>) {
+        val clean = items.filter { it.id.isNotBlank() && it.name.isNotBlank() }.distinctBy { it.id }
+        collections.clear()
+        collections.addAll(clean)
+        save(notify = false)
+    }
+
+    private fun save(notify: Boolean = true) {
         runCatching {
             Files.createDirectories(file.parent)
             Files.writeString(file, json.encodeToString(collections.toList()))
         }
+        if (notify) onLocalChange?.invoke()
     }
 
     val path: Path get() = file

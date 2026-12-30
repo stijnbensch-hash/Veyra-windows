@@ -64,8 +64,13 @@ object KronixListRule {
      * De vaste sleutel van een regel in een lijst (Apple: `VeyraContentID.stableUUID`), zodat twee toestellen
      * die dezelfde titel aan dezelfde lijst toevoegen dezelfde sleutel gebruiken.
      */
-    fun stableKey(listId: String, contentId: String): String {
-        val text = "listEntry|$listId|$contentId"
+    fun stableKey(listId: String, contentId: String): String = stableId("listEntry|$listId|$contentId")
+
+    /**
+     * Een vaste UUID uit tekst (Apple: `VeyraContentID.stableUUID`), zodat twee toestellen voor dezelfde
+     * regel dezelfde sleutel maken: een lijstregel, een collectieregel of een collectie zonder UUID.
+     */
+    fun stableId(text: String): String {
         val bytes = text.toByteArray(Charsets.UTF_8)
         val high = fnv(bytes, 0xcbf29ce484222325UL.toLong())
         val low = fnv(bytes + 0x5f.toByte(), 0x84222325cbf29ce4UL.toLong())
