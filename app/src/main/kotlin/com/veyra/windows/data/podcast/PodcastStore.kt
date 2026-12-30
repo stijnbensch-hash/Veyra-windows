@@ -175,7 +175,7 @@ class PodcastStore(
     @Volatile
     var onLocalChange: (() -> Unit)? = null
 
-    private fun update(transform: (PodcastLibrary) -> PodcastLibrary, notify: Boolean = true) {
+    private fun update(notify: Boolean = true, transform: (PodcastLibrary) -> PodcastLibrary) {
         synchronized(lock) {
             val next = transform(mutable.value)
             mutable.value = next

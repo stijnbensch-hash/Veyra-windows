@@ -125,8 +125,8 @@ class KronixMusicVideoSync(
 
         rawList = HashMap()
         rawEntry = HashMap()
-        listKeyByLocalId = HashMap()
-        entryKeyByPair = HashMap()
+        listKeyByLocalId.clear()
+        entryKeyByPair.clear()
         for (row in listRows) runCatching { JSONObject(row.valueJSON) }.getOrNull()?.let { rawList[row.key.ifEmpty { row.contentID }] = it }
         for (row in entryRows) runCatching { JSONObject(row.valueJSON) }.getOrNull()?.let { rawEntry[row.key.ifEmpty { row.contentID }] = it }
 

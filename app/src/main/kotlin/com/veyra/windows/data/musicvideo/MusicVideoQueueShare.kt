@@ -38,6 +38,18 @@ data class MusicVideoQueueRemote(
 object MusicVideoQueueRule {
     enum class Verdict { IGNORE, ADOPT }
 
+    /** Gaat de rij na het einde van deze clip door? Een hele clip wel; een voorbeeld van dertig seconden niet. */
+    fun continuesAfterEnd(isPreview: Boolean): Boolean = !isPreview
+
+    /** De volgende positie in de volgorde, of null aan het einde. Geen lus. */
+    fun next(after: Int, order: List<Int>): Int? = (after + 1).takeIf { it in order.indices }
+
+    fun previous(before: Int, order: List<Int>): Int? = (before - 1).takeIf { it in order.indices }
+
+    /** De clip die op deze positie speelt. */
+    fun videoAt(position: Int, order: List<Int>, videos: List<MusicVideo>): MusicVideo? =
+        order.getOrNull(position)?.let { videos.getOrNull(it) }
+
     /** De revisie beslist, niet de klok: oud nieuws mag de wachtrij niet opnieuw zetten. */
     fun verdict(seen: Int, remote: MusicVideoQueueRemote): Verdict =
         if (remote.revision > seen) Verdict.ADOPT else Verdict.IGNORE

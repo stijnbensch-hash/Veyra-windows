@@ -321,27 +321,8 @@ object MusicVideoRequestPace {
     }
 }
 
-/**
- * De regels van de wachtrij (Apple: `VeyraMusicVideoQueueRule`), los van de speler.
- *
- * De volgorde is een lijst posities: de volgorde wordt één keer gekozen, zodat "volgende" altijd de volgende in die
- * volgorde is en niet elke keer opnieuw loot. Aan het einde stopt de lijst; een clip die je niet vroeg opnieuw begint
- * is een fout, geen functie. Hoe die volgorde tot stand komt (gewichten, wachttijd, artiesten spreiden) staat in
- * [MusicVideoShuffleRule].
- */
-object MusicVideoQueueRule {
-    /** Gaat de rij na het einde van deze clip door? Een hele clip wel; een voorbeeld van dertig seconden niet. */
-    fun continuesAfterEnd(isPreview: Boolean): Boolean = !isPreview
-
-    /** De volgende positie in de volgorde, of null aan het einde. Geen lus. */
-    fun next(after: Int, order: List<Int>): Int? = (after + 1).takeIf { it in order.indices }
-
-    fun previous(before: Int, order: List<Int>): Int? = (before - 1).takeIf { it in order.indices }
-
-    /** De clip die op deze positie speelt. */
-    fun videoAt(position: Int, order: List<Int>, videos: List<MusicVideo>): MusicVideo? =
-        order.getOrNull(position)?.let { videos.getOrNull(it) }
-}
+// De regels van de wachtrij (`MusicVideoQueueRule`) staan in `MusicVideoQueueShare.kt`, samen met de gedeelde
+// wachtrij: één definitie, anders weigert de compiler de dubbele objectnaam.
 
 /** Een eigen generator, zodat dezelfde seed dezelfde volgorde geeft en de regel zonder randombron te toetsen is. */
 internal class MusicVideoRandom(seed: Long) {
