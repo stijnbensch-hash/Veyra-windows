@@ -250,6 +250,11 @@ fun PlayerScreen(
     var prepared by remember { mutableStateOf(false) }
     var segments by remember { mutableStateOf<List<SkipSegment>>(emptyList()) }
     var loadedSubtitle by remember { mutableStateOf<LoadedSubtitle?>(null) }
+    // Verschuiven in de speler hoort bij deze titel of serie; de verschuiving uit Instellingen komt eronder (Apple: per titel).
+    var titleSubtitleDelay by remember(request.contentId) {
+        mutableStateOf(if (request.isLive) 0.0 else trackMemory?.subtitleDelay(request.contentId) ?: 0.0)
+    }
+    val subtitleDelay = settings.subtitleDelaySeconds + titleSubtitleDelay
     var onlineResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
     var searchingSubtitles by remember { mutableStateOf(false) }
@@ -908,7 +913,7 @@ fun PlayerScreen(
                         onlineResults = emptyList()
                         subtitleStatus = null
                     }
-                    active.setSubtitleDelay(settings.subtitleDelaySeconds)
+                    active.setSubtitleDelay(settings.subtitleDelaySeconds + titleSubtitleDelay)
                     active.applySubtitleAppearance(
                         settings.subtitleSize,
                         settings.subtitlePosition,
@@ -1093,12 +1098,10 @@ fun PlayerScreen(
     LaunchedEffect(state.paused) { if (!state.paused) sleepExpired = false }
 
     // Ondertitelvertraging doorgeven aan mpv zodra de instellingen veranderen.
-    LaunchedEffect(settings.subtitleDelaySeconds, controller) {
-        controller?.setSubtitleDelay(settings.subtitleDelaySeconds)
+    LaunchedEffect(subtitleDelay, controller) {
+        controller?.setSubtitleDelay(subtitleDelay)
         loadedSubtitle?.let { loaded ->
-            if (loaded.delaySeconds != settings.subtitleDelaySeconds) {
-                loadedSubtitle = loaded.copy(delaySeconds = settings.subtitleDelaySeconds)
-            }
+            if (loaded.delaySeconds != subtitleDelay) loadedSubtitle = loaded.copy(delaySeconds = subtitleDelay)
         }
     }
 
@@ -1632,7 +1635,7 @@ fun PlayerScreen(
                                 selectedId = state.selectedSubtitleId,
                                 secondaryId = state.secondarySubtitleId,
                                 loaded = loadedSubtitle,
-                                settings = settings,
+                                delaySeconds = subtitleDelay,
                                 onSelectEmbedded = { id ->
                                     subtitleMenuOpen = false
                                     subtitleSession = subtitleSession.afterUserChoice()
@@ -1671,10 +1674,14 @@ fun PlayerScreen(
                                     showSubtitleSearch = true
                                 },
                                 onDelayChange = { delta ->
-                                    val next = (settings.subtitleDelaySeconds + delta).coerceIn(-60.0, 60.0)
-                                    onSettingsChange(settings.copy(subtitleDelaySeconds = next))
+                                    val total = (subtitleDelay + delta).coerceIn(-60.0, 60.0)
+                                    titleSubtitleDelay = total - settings.subtitleDelaySeconds
+                                    if (!request.isLive) trackMemory?.rememberSubtitleDelay(request.contentId, titleSubtitleDelay)
                                 },
-                                onResetDelay = { onSettingsChange(settings.copy(subtitleDelaySeconds = 0.0)) },
+                                onResetDelay = {
+                                    titleSubtitleDelay = -settings.subtitleDelaySeconds
+                                    if (!request.isLive) trackMemory?.rememberSubtitleDelay(request.contentId, titleSubtitleDelay)
+                                },
                             )
                         }
                     }
@@ -1953,7 +1960,7 @@ fun PlayerScreen(
                             val downloaded = withContext(Dispatchers.IO) {
                                 subtitleService.download(result, active.state.value.durationSeconds.takeIf { it > 0 })
                             }
-                            active.setSubtitleDelay(settings.subtitleDelaySeconds)
+                            active.setSubtitleDelay(subtitleDelay)
                             active.addSubtitle(downloaded.absolutePath, select = true)
                             subtitleSession = subtitleSession.afterUserChoice()
                             loadedSubtitle = LoadedSubtitle(
@@ -1961,7 +1968,7 @@ fun PlayerScreen(
                                 result = result,
                                 displayName = "${result.displayName} · ${result.name}",
                                 language = result.language,
-                                delaySeconds = settings.subtitleDelaySeconds,
+                                delaySeconds = subtitleDelay,
                             )
                             if (!request.isLive) {
                                 val current = active.state.value
@@ -2595,7 +2602,7 @@ private fun SubtitleMenuContent(
     selectedId: Int?,
     secondaryId: Int?,
     loaded: LoadedSubtitle?,
-    settings: PlaybackSettings,
+    delaySeconds: Double,
     onSelectEmbedded: (Int?) -> Unit,
     onSelectSecond: (Int?) -> Unit,
     onToggleOff: () -> Unit,
@@ -2660,10 +2667,10 @@ private fun SubtitleMenuContent(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("Vertraging", color = VeyraColors.secondary, fontSize = 12.sp)
-        Text(formatDelay(settings.subtitleDelaySeconds), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(formatDelay(delaySeconds), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         MenuDelayButton("−0,5") { onDelayChange(-0.5) }
         MenuDelayButton("+0,5") { onDelayChange(0.5) }
-        if (settings.subtitleDelaySeconds != 0.0) {
+        if (abs(delaySeconds) >= 0.05) {
             MenuDelayButton("0") { onResetDelay() }
         }
     }

@@ -209,6 +209,16 @@ class TrackMemoryTest {
     }
 
     @Test
+    fun aSubtitleShiftGoesForTheSeriesAndNotForOtherTitles() {
+        val store = TrackMemoryStore(Files.createTempDirectory("veyra-delay").resolve("track-memory.json")) { 1_000L }
+        store.rememberSubtitleDelay("tmdb:tv:100:1:2", 1.5)
+        assertEquals(1.5, store.subtitleDelay("tmdb:tv:100:1:3"))
+        assertEquals(0.0, store.subtitleDelay("tmdb:movie:1"))
+        store.rememberSubtitleDelay("tmdb:tv:100:1:3", 0.0)
+        assertEquals(0.0, store.subtitleDelay("tmdb:tv:100:1:4"))
+    }
+
+    @Test
     fun seriesKeyOnlyAppliesToTmdbEpisodes() {
         assertEquals("tmdb:tv:100", TrackMemoryStore.seriesKey("tmdb:tv:100:1:2"))
         assertNull(TrackMemoryStore.seriesKey("tmdb:tv:100"))

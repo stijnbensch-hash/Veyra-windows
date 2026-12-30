@@ -66,11 +66,16 @@ data class TrackMemoryEntry(
     val updatedAt: Long = 0L,
 )
 
+/** Hoeveel seconden de kijker de ondertitel van een titel of serie verschoof (Apple: `VeyraTimingMemory`). */
+@Serializable
+data class SubtitleDelayEntry(val seconds: Double, val updatedAt: Long = 0L)
+
 @Serializable
 data class TrackMemoryData(
     val audio: Map<String, TrackMemoryEntry> = emptyMap(),
     val subtitles: Map<String, TrackMemoryEntry> = emptyMap(),
     val habit: SubtitleHabit = SubtitleHabit(),
+    val delays: Map<String, SubtitleDelayEntry> = emptyMap(),
 )
 
 /**
@@ -117,6 +122,29 @@ class TrackMemoryStore(
         return (data.subtitles[contentId] ?: seriesKey(contentId)?.let { data.subtitles[it] })?.language
     }
 
+    /** De verschuiving die de kijker zelf koos voor deze titel, of die van de serie. */
+    fun subtitleDelay(contentId: String): Double {
+        val data = load()
+        return (data.delays[contentId] ?: seriesKey(contentId)?.let { data.delays[it] })?.seconds ?: 0.0
+    }
+
+    /** Onthoudt de verschuiving, ook voor de serie; nul haalt haar bij allebei weg. */
+    fun rememberSubtitleDelay(contentId: String, seconds: Double) = update { data ->
+        val keys = listOfNotNull(contentId, seriesKey(contentId))
+        val next = if (kotlin.math.abs(seconds) < 0.05) {
+            data.delays - keys.toSet()
+        } else {
+            data.delays + keys.associateWith { SubtitleDelayEntry(seconds, now()) }
+        }
+        data.copy(
+            delays = if (next.size <= MAX_ENTRIES) {
+                next
+            } else {
+                next.entries.sortedByDescending { it.value.updatedAt }.take(MAX_ENTRIES).associate { it.key to it.value }
+            },
+        )
+    }
+
     fun habit(): SubtitleHabit = load().habit
 
     /** Aantal onthouden audiotaalkeuzes voor "Wat Veyra onthoudt" (Apple: `VeyraWatchHistory.audio.count`). */
@@ -153,7 +181,7 @@ class TrackMemoryStore(
      * `VeyraWatchHistory.audio.reset()` + `subtitles.reset()`; de aangeleerde gewoonte blijft.
      */
     fun forgetAudio() {
-        update { it.copy(audio = emptyMap(), subtitles = emptyMap()) }
+        update { it.copy(audio = emptyMap(), subtitles = emptyMap(), delays = emptyMap()) }
     }
 
     /**
