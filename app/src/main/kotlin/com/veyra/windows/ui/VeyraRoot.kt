@@ -676,6 +676,7 @@ fun VeyraRoot(
     // Instellingen > Bronverschijning > Bronformatter (Apple: `SourceFormatterStore.shared`).
     LaunchedEffect(Unit) {
         com.veyra.windows.data.sources.SourceFormatterStore.configure()
+        com.veyra.windows.data.sources.SourceBadgeStore.configure()
     }
     val openItem: (CatalogItem) -> Unit = {
         librarySeries = null

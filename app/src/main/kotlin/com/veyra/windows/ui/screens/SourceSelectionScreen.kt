@@ -81,8 +81,12 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.ui.PlaybackTarget
+import com.veyra.windows.data.sources.SourceBadgeRules
+import com.veyra.windows.data.sources.SourceBadgeStore
 import com.veyra.windows.data.sources.SourceFormatterStore
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.SourceBadgeChip
+import com.veyra.windows.ui.SourceBadgeSizes
 import com.veyra.windows.ui.VeyraButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -742,6 +746,11 @@ private fun SourceRow(
     val presentation = remember(source, itemTitle, itemYear, itemSeason, itemEpisode, footerLabel, revision) {
         SourceFormatterStore.presentation(source, itemTitle, itemYear, itemSeason, itemEpisode, footerLabel)
     }
+    val badgeRevision = SourceBadgeStore.revision
+    val sourceBadges = remember(source, presentation, badgeRevision) {
+        SourceBadgeStore.badges(SourceBadgeRules.text(source, presentation))
+    }
+    val badgeSizes = SourceBadgeSizes.forSourceRow(wide)
     val size = presentation.sizeText
     Row(
         modifier = Modifier
@@ -789,11 +798,13 @@ private fun SourceRow(
                 fontSize = if (wide) 13.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (badge != null || titleMismatch || tags.isNotEmpty()) {
+            if (badge != null || titleMismatch || tags.isNotEmpty() || sourceBadges.isNotEmpty()) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(if (wide) 9.dp else 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    sourceBadges.forEach { custom -> SourceBadgeChip(custom, badgeSizes) }
                     if (titleMismatch) {
                         SourceStatusBadge(text = "Mogelijk andere titel", tone = BadgeTone.Warning, wide = wide)
                     }

@@ -116,6 +116,10 @@ fun SourceAppearanceSettingsSection(
 
     Spacer(Modifier.height(14.dp))
 
+    SourceBadgesSettingsSection()
+
+    Spacer(Modifier.height(14.dp))
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
