@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,12 +37,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import java.awt.MouseInfo
+import java.awt.Point
 
 /**
  * De maten van de knoppenrij bovenaan het venster. De zijbalk- en terugknop houden Apple's ronde
@@ -82,7 +84,6 @@ fun VeyraChromeBar(
     // Compose geeft sleepbewegingen in fysieke beeldpunten; AWT (`window.setLocation`) rekent in
     // schermeenheden die met de systeemschaal zijn vermenigvuldigd. Delen door de dichtheid houdt
     // het venster onder de cursor op een HiDPI-scherm (125/150/200%), ook als het naar de tv gaat.
-    val density = LocalDensity.current.density
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -109,12 +110,7 @@ fun VeyraChromeBar(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .pointerInput(onMoveWindow, density) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        onMoveWindow(drag.x / density, drag.y / density)
-                    }
-                }
+                .movesWindow(onMoveWindow)
                 .pointerInput(onToggleMaximize) {
                     detectTapGestures(onDoubleTap = { onToggleMaximize() })
                 },
@@ -125,6 +121,28 @@ fun VeyraChromeBar(
             onToggleMaximize = onToggleMaximize,
             onClose = onClose,
         )
+    }
+}
+
+/**
+ * Slepen verplaatst het venster. De muis wordt op het scherm gemeten en niet in het venster: daarbinnen schuift het nulpunt
+ * mee met elke verplaatsing, en dan volgde het venster de muis maar half.
+ */
+@Composable
+internal fun Modifier.movesWindow(onMoveWindow: (Float, Float) -> Unit): Modifier {
+    val move = rememberUpdatedState(onMoveWindow)
+    return pointerInput(Unit) {
+        var last: Point? = null
+        detectDragGestures(
+            onDragStart = { last = MouseInfo.getPointerInfo()?.location },
+            onDragEnd = { last = null },
+            onDragCancel = { last = null },
+        ) { change, _ ->
+            change.consume()
+            val now = MouseInfo.getPointerInfo()?.location ?: return@detectDragGestures
+            last?.let { move.value((now.x - it.x).toFloat(), (now.y - it.y).toFloat()) }
+            last = now
+        }
     }
 }
 

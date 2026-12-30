@@ -1,5 +1,10 @@
 package com.veyra.windows
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitCancellation
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +72,8 @@ fun main(args: Array<String>) {
         LaunchedEffect(windowState.placement) {
             isFullscreen = windowState.placement == WindowPlacement.Fullscreen
         }
+        // Het kleine speelvenster ("Beeld in beeld" op de Mac): dezelfde speler, klein en altijd bovenop.
+        var floating by remember { mutableStateOf(false) }
         // Philips Hue: bij sluiten de lampen van de gekozen ruimte uit zetten als de gebruiker "Lampen aan bij openen,
         // uit bij sluiten" aanzette. Kort begrensd: het venster mag niet lang blijven hangen op een trage bridge.
         val quit: () -> Unit = {
@@ -85,12 +92,34 @@ fun main(args: Array<String>) {
             icon = painterResource("icons/veyra-icon-256.png"),
             state = windowState,
             undecorated = true,
+            alwaysOnTop = floating,
         ) {
             LaunchedEffect(Unit) {
                 VeyraAppIcon.applyToWindow(window)
                 VeyraAppIcon.applyToTaskbar()
-                // Kleinste maat van Apple's Mac-venster (`VeyraMacApp.swift`: minWidth 1000, minHeight 650).
-                window.minimumSize = java.awt.Dimension(1000, 650)
+                window.minimumSize = MAIN_WINDOW_MINIMUM
+            }
+            LaunchedEffect(floating) {
+                if (!floating) return@LaunchedEffect
+                val placement = windowState.placement
+                if (placement != WindowPlacement.Floating) {
+                    windowState.placement = WindowPlacement.Floating
+                    // Windows zet eerst de oude maat terug; pas daarna mag het venster klein worden.
+                    delay(200)
+                }
+                val size = windowState.size
+                val position = windowState.position
+                try {
+                    window.minimumSize = java.awt.Dimension(320, 180)
+                    windowState.size = DpSize(480.dp, 270.dp)
+                    windowState.position = WindowPosition(Alignment.BottomEnd)
+                    awaitCancellation()
+                } finally {
+                    windowState.size = size
+                    windowState.position = position
+                    window.minimumSize = MAIN_WINDOW_MINIMUM
+                    windowState.placement = placement
+                }
             }
             // Terug uit de achtergrond begint de hero opnieuw met alleen het beeld, zoals Apple bij
             // `didEnterBackground`/`willEnterForeground` (`VeyraHeroStageStore.reopened`): anders
@@ -110,6 +139,8 @@ fun main(args: Array<String>) {
                         window.requestFocus()
                     },
                     isFullscreen = isFullscreen,
+                    isFloating = floating,
+                    onFloatingChange = { floating = it },
                     onToggleFullscreen = {
                         windowState.placement = if (windowState.placement == WindowPlacement.Fullscreen) {
                             WindowPlacement.Floating
@@ -144,3 +175,6 @@ fun main(args: Array<String>) {
         }
     }
 }
+
+/** Kleinste maat van Apple's Mac-venster (`VeyraMacApp.swift`: minWidth 1000, minHeight 650). */
+private val MAIN_WINDOW_MINIMUM = java.awt.Dimension(1000, 650)

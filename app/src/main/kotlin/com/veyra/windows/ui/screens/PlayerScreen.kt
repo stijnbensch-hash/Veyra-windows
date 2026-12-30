@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
@@ -159,6 +160,7 @@ import com.veyra.windows.playback.mpv.SingleConnectionReader
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.movesWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -205,6 +207,10 @@ fun PlayerScreen(
     /** Staat het venster systeem-volledig scherm (op de monitor of tv waar het venster staat)? */
     isFullscreen: Boolean = false,
     onToggleFullscreen: (() -> Unit)? = null,
+    /** "Beeld in beeld": hetzelfde venster, klein en altijd bovenop. */
+    isFloating: Boolean = false,
+    onFloatingChange: (Boolean) -> Unit = {},
+    onMoveWindow: (Float, Float) -> Unit = { _, _ -> },
     trakt: TraktController? = null,
     simkl: SimklController? = null,
     kronix: KronixController? = null,
@@ -1037,6 +1043,9 @@ fun PlayerScreen(
         if (keepScreenAwake) KeepAwake.hold() else KeepAwake.release()
     }
     DisposableEffect(Unit) { onDispose { KeepAwake.release() } }
+    val fullscreenNow = rememberUpdatedState(isFullscreen)
+    // De speler gaat dicht: het venster krijgt zijn gewone maat terug.
+    DisposableEffect(Unit) { onDispose { onFloatingChange(false) } }
 
     // Apple's `IPTVChannelHealthStore`: zolang er gekeken wordt geen zendercontroles, zodat het
     // IPTV-paneel niet met een extra verbinding naast de start van de stream zit.
@@ -1220,6 +1229,7 @@ fun PlayerScreen(
                         chaptersMenuOpen -> chaptersMenuOpen = false
                         lightsMenuOpen -> lightsMenuOpen = false
                         showAttribution -> showAttribution = false
+                        isFloating -> onFloatingChange(false)
                         isFullscreen && onToggleFullscreen != null -> onToggleFullscreen()
                         else -> closePlayer()
                     }
@@ -1258,7 +1268,9 @@ fun PlayerScreen(
                         noteUserActivity()
                     }
                 }
-            },
+            }
+            // Het kleine venster heeft geen titelbalk: slepen aan het beeld verplaatst het.
+            .then(if (isFloating) Modifier.movesWindow(onMoveWindow) else Modifier),
     ) {
         // Het videobeeld, passend binnen het scherm.
         Box(
@@ -1383,7 +1395,26 @@ fun PlayerScreen(
         // Onderaan: tijdlijn en knoppen, zoals Apple's spelerbalk (`MacPlayerSurface`/`VeyraPlayerChrome`):
         // geen bovenbalk, tijdlijn met de tijd links en rechts, en de knoppen in één rij eronder op een
         // verloop dat naar zwart loopt (zodat het beeld niet verspringt als de balk wijkt).
-        if (controlsVisible || showSubtitleSearch) {
+        if (isFloating && controlsVisible) {
+            FloatingPlayerBar(
+                title = request.title,
+                playing = !state.paused && !ended,
+                onTogglePlay = togglePlay,
+                onFullscreen = onToggleFullscreen?.let { toggle ->
+                    {
+                        onFloatingChange(false)
+                        scope.launch {
+                            // Eerst krijgt het venster zijn gewone maat terug; stond het al op volledig scherm, dan is dit genoeg.
+                            delay(300)
+                            if (!fullscreenNow.value) toggle()
+                        }
+                    }
+                },
+                onReturn = { onFloatingChange(false) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        if (!isFloating && (controlsVisible || showSubtitleSearch)) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1545,6 +1576,7 @@ fun PlayerScreen(
                             }
                         }
                     }
+                    PlayerIconButton("Beeld in beeld", Icons.Default.PictureInPictureAlt) { onFloatingChange(true) }
                     if (onToggleFullscreen != null) {
                         PlayerIconButton(
                             description = if (isFullscreen) "Volledig scherm sluiten" else "Volledig scherm",
@@ -1815,7 +1847,7 @@ fun PlayerScreen(
         val nearEpisodeEnd = ended || activeSkip?.type == SkipSegmentType.Credits ||
             NextEpisode.nearEnd(state.positionSeconds, state.durationSeconds)
         val offersNext = onNextEpisode != null && request.isEpisode && nearEpisodeEnd && !nextOfferCancelled &&
-            !findingNextEpisode && failure == null
+            !findingNextEpisode && failure == null && !isFloating
         LaunchedEffect(offersNext, request.contentId) { if (offersNext) onPrepareNextEpisode?.invoke() }
         Row(
             modifier = Modifier
@@ -1824,7 +1856,7 @@ fun PlayerScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (activeSkip != null && !ended && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
+            if (activeSkip != null && !ended && !isFloating && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
                 val interaction = remember { MutableInteractionSource() }
                 val hovered by interaction.collectIsHoveredAsState()
                 Row(
@@ -2132,6 +2164,39 @@ private val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 private fun formatRate(rate: Float): String {
     val text = if (rate == rate.toInt().toFloat()) rate.toInt().toString() else rate.toString().replace('.', ',')
     return "$text×"
+}
+
+/** De smalle balk van het kleine venster: titel, pauze, volledig scherm en terug (Apple: het zwevende venster van de Mac). */
+@Composable
+private fun FloatingPlayerBar(
+    title: String,
+    playing: Boolean,
+    onTogglePlay: () -> Unit,
+    onFullscreen: (() -> Unit)?,
+    onReturn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        PlayerIconButton(if (playing) "Pauzeren" else "Play", if (playing) Icons.Default.Pause else Icons.Default.PlayArrow) { onTogglePlay() }
+        if (onFullscreen != null) PlayerIconButton("Volledig scherm", Icons.Default.Fullscreen) { onFullscreen() }
+        PlayerIconButton("Terug naar speler", Icons.Default.FullscreenExit) { onReturn() }
+    }
 }
 
 /** De klok in de balk: Apple's `.font(.system(size: 14, weight: .medium).monospacedDigit())` (tabellarische cijfers). */
