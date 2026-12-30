@@ -17,6 +17,8 @@ data class MpvTrack(
     val channels: Int? = null,
     /** Of mpv dit spoor als standaardspoor markeert (`default`). */
     val isDefault: Boolean = false,
+    /** De soort van het spoor (`codec`), bijvoorbeeld "subrip" of "hdmv_pgs_subtitle". */
+    val codec: String? = null,
 ) {
     val displayName: String
         get() {

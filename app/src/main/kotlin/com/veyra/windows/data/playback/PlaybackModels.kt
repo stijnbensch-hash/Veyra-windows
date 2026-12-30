@@ -137,6 +137,8 @@ data class PlaybackSettings(
     /** "Bitrateplafond" (Apple: `playback.maxStreamingBitrate`, standaard uit). */
     val maxStreamingBitrate: MaxBitrateOption = MaxBitrateOption.Unlimited,
     val subtitleDelaySeconds: Double = 0.0,
+    /** "Automatisch gelijkzetten" (Apple: `VeyraSubtitleAutoSync`, standaard aan). */
+    val subtitleAutoSync: Boolean = true,
     /** Weergave van tekstondertitels (Apple: `SubtitleAppearanceDefaults`): maat, plaatsing, achtergrond en schaduw. */
     val subtitleSize: SubtitleSize = SubtitleSize.Normal,
     val subtitlePosition: SubtitlePosition = SubtitlePosition.Low,

@@ -140,7 +140,7 @@ object SettingsSearch {
             listOf(
                 "Standaardtaal", "Ondertitelmodus", "Ondertiteltaal", "Slechthorenden",
                 "OpenSubtitles", "SubDL", "SubSource", "Ondertitelbronnen",
-                "Weergave", "Tekstgrootte", "Plaatsing", "Achtergrond", "Schaduw", "Synchronisatie",
+                "Weergave", "Tekstgrootte", "Plaatsing", "Achtergrond", "Schaduw", "Synchronisatie", "Automatisch gelijkzetten",
                 "10 sec vroeger", "0,1 sec vroeger", "0,1 sec later", "10 sec later", "Ondertitelweergave",
             ),
         )

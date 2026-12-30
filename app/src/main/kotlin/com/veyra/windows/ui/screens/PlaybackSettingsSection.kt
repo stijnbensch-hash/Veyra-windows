@@ -354,6 +354,19 @@ fun SubtitlesSettingsSection(
         )
 
         GroupLabel("Synchronisatie")
+        VeyraChip(
+            text = "Automatisch gelijkzetten",
+            selected = settings.subtitleAutoSync,
+            onClick = { onSettingsChange(settings.copy(subtitleAutoSync = !settings.subtitleAutoSync)) },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Veyra vergelijkt een gedownloade ondertitel met de ondertitels in het bestand zelf en zet een verschil recht. " +
+                "Alleen bij een duidelijke uitkomst, alleen voor films en series, en alles op dit toestel.",
+            color = VeyraColors.faint,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             VeyraChip(
                 text = "10 sec vroeger",

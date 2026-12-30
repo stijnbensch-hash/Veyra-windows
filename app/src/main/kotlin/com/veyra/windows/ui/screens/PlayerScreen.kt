@@ -106,6 +106,8 @@ import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.playback.StallSwitchPolicy
 import com.veyra.windows.data.playback.StallTracker
 import com.veyra.windows.playback.mpv.VideoFrameSink
+import com.veyra.windows.ui.SubtitleAutoDelayEffect
+import com.veyra.windows.ui.SubtitleAutoDelayState
 import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
@@ -128,6 +130,7 @@ import com.veyra.windows.data.playback.SubtitleHabit
 import com.veyra.windows.data.playback.SubtitleMatch
 import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.TrackDescriptor
+import com.veyra.windows.data.playback.SubtitleSyncStore
 import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -196,6 +199,8 @@ fun PlayerScreen(
     introDb: IntroDbClient,
     /** Onthouden audiotaal en ondertitel per titel en de ondertitelgewoonte (Apple: `VeyraPlaybackChoiceMemory`). */
     trackMemory: TrackMemoryStore? = null,
+    /** Welke verschuiving bij een release hoorde, voor het automatisch gelijkzetten van ondertitels. */
+    subtitleSync: SubtitleSyncStore? = null,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
     /** De knop "Volgende aflevering" komt zo in beeld: zoek de bron alvast (Apple: `NextEpisodeSourceResolver.prefetch`). */
@@ -254,7 +259,25 @@ fun PlayerScreen(
     var titleSubtitleDelay by remember(request.contentId) {
         mutableStateOf(if (request.isLive) 0.0 else trackMemory?.subtitleDelay(request.contentId) ?: 0.0)
     }
-    val subtitleDelay = settings.subtitleDelaySeconds + titleSubtitleDelay
+    val chosenSubtitleDelay = settings.subtitleDelaySeconds + titleSubtitleDelay
+    val automaticSubtitleDelay = remember { SubtitleAutoDelayState() }
+    SubtitleAutoDelayEffect(
+        automatic = automaticSubtitleDelay,
+        controller = controller,
+        loaded = loadedSubtitle,
+        enabled = settings.subtitleAutoSync && !request.isLive,
+        sourceRelease = request.releaseName,
+        manualDelay = chosenSubtitleDelay,
+        memory = subtitleSync,
+    )
+    val automaticApplies = state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleId }?.external == true
+    val subtitleDelay = chosenSubtitleDelay + if (automaticApplies) automaticSubtitleDelay.seconds else 0.0
+    // Zodra de kijker zelf schuift is het geheel zijn keuze: wat Veyra erbij zette gaat daarin op.
+    val chooseSubtitleDelay: (Double) -> Unit = { total ->
+        titleSubtitleDelay = total - settings.subtitleDelaySeconds
+        automaticSubtitleDelay.seconds = 0.0
+        if (!request.isLive) trackMemory?.rememberSubtitleDelay(request.contentId, titleSubtitleDelay)
+    }
     var onlineResults by remember { mutableStateOf<List<SubtitleResult>>(emptyList()) }
     var subtitleStatus by remember { mutableStateOf<String?>(null) }
     var searchingSubtitles by remember { mutableStateOf(false) }
@@ -1636,6 +1659,7 @@ fun PlayerScreen(
                                 secondaryId = state.secondarySubtitleId,
                                 loaded = loadedSubtitle,
                                 delaySeconds = subtitleDelay,
+                                automatic = automaticApplies && abs(automaticSubtitleDelay.seconds) >= 0.05,
                                 onSelectEmbedded = { id ->
                                     subtitleMenuOpen = false
                                     subtitleSession = subtitleSession.afterUserChoice()
@@ -1673,15 +1697,8 @@ fun PlayerScreen(
                                     subtitleMenuOpen = false
                                     showSubtitleSearch = true
                                 },
-                                onDelayChange = { delta ->
-                                    val total = (subtitleDelay + delta).coerceIn(-60.0, 60.0)
-                                    titleSubtitleDelay = total - settings.subtitleDelaySeconds
-                                    if (!request.isLive) trackMemory?.rememberSubtitleDelay(request.contentId, titleSubtitleDelay)
-                                },
-                                onResetDelay = {
-                                    titleSubtitleDelay = -settings.subtitleDelaySeconds
-                                    if (!request.isLive) trackMemory?.rememberSubtitleDelay(request.contentId, titleSubtitleDelay)
-                                },
+                                onDelayChange = { delta -> chooseSubtitleDelay((subtitleDelay + delta).coerceIn(-60.0, 60.0)) },
+                                onResetDelay = { chooseSubtitleDelay(0.0) },
                             )
                         }
                     }
@@ -2603,6 +2620,7 @@ private fun SubtitleMenuContent(
     secondaryId: Int?,
     loaded: LoadedSubtitle?,
     delaySeconds: Double,
+    automatic: Boolean,
     onSelectEmbedded: (Int?) -> Unit,
     onSelectSecond: (Int?) -> Unit,
     onToggleOff: () -> Unit,
@@ -2673,6 +2691,14 @@ private fun SubtitleMenuContent(
         if (abs(delaySeconds) >= 0.05) {
             MenuDelayButton("0") { onResetDelay() }
         }
+    }
+    if (automatic) {
+        Text(
+            text = "Automatisch gelijkgezet",
+            color = VeyraColors.cyan,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
     }
     MenuDivider()
     DropdownMenuItem(onClick = onOpenSearch) {

@@ -312,6 +312,9 @@ fun VeyraRoot(
     // Onthouden audiotaal en ondertitel per titel/serie en de ondertitelgewoonte per audiotaal
     // (Apple: `VeyraPlaybackChoiceMemory`, `VeyraAudioMemory` en `VeyraSubtitleMind`).
     val trackMemoryStore = remember { TrackMemoryStore(dataDir.resolve("track-memory.json")) }
+    val subtitleSyncStore = remember {
+        com.veyra.windows.data.playback.SubtitleSyncStore(dataDir.resolve("subtitle-sync.json"))
+    }
     val journalStore = remember {
         JournalStore(dataDir.resolve("journal.json"), profile = { profilesStore.active })
     }
@@ -1003,6 +1006,7 @@ fun VeyraRoot(
                     subtitleService = subtitleService,
                     introDb = introDb,
                     trackMemory = if (settings.useWatchMemory) trackMemoryStore else null,
+                    subtitleSync = if (settings.useWatchMemory) subtitleSyncStore else null,
                     nextEpisodeLabel = nextEpisode?.let { target ->
                         val query = target.query
                         if (query.season != null && query.episode != null) "S%02dE%02d · %s".format(query.season, query.episode, target.title)

@@ -95,46 +95,45 @@ object SubtitleFiles {
      * Het laatste tijdstip (in seconden) van een ondertitelbestand, of null als er geen tijd in staat.
      * Herkent SubRip ("00:01:02,345 --> ..."), WebVTT ("00:01:02.345 --> ...") en ASS ("Dialogue: ...,0:01:02.34,...").
      */
-    fun lastCueEnd(text: String): Double? {
-        var last = Double.NaN
-        val timeRegex = Regex("(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3}|\\d{1,2}:\\d{2}[,.]\\d{1,3})")
+    fun lastCueEnd(text: String): Double? = spans(text).maxOfOrNull { it.end }
+
+    private val clock = Regex("""(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[,.](\d{1,3})""")
+
+    /**
+     * Wanneer er tekst staat, op volgorde; regels die elkaar raken of overlappen worden één stuk. Leest SubRip, WebVTT en ASS.
+     */
+    fun spans(text: String): List<SubtitleSpan> {
+        val found = ArrayList<SubtitleSpan>()
         for (line in text.lineSequence()) {
             val trimmed = line.trim()
-            when {
-                trimmed.contains("-->") -> {
-                    val arrow = trimmed.substringAfter("-->").trim()
-                    timeRegex.find(arrow)?.let { applyTime(it.value) }?.let { last = it }
-                }
-                trimmed.startsWith("Dialogue:", ignoreCase = true) -> {
-                    // ASS: Dialogue: layer,start,end,style,... — het tweede tijdveld is het einde.
-                    val fields = trimmed.split(',')
-                    if (fields.size > 2) {
-                        val end = fields[2].trim()
-                        timeRegex.find(end)?.let { applyTime(it.value) }?.let { last = it }
-                    }
-                }
+            val times = when {
+                trimmed.contains("-->") -> trimmed.split("-->", limit = 2)
+                trimmed.startsWith("Dialogue:", ignoreCase = true) -> trimmed.split(',', limit = 4).drop(1).take(2)
+                else -> continue
+            }
+            val start = seconds(times.getOrNull(0)) ?: continue
+            val end = seconds(times.getOrNull(1)) ?: continue
+            if (end > start && end - start < 600) found += SubtitleSpan(start, end)
+            if (found.size >= MAXIMUM_CUES) break
+        }
+        val merged = ArrayList<SubtitleSpan>()
+        for (span in found.sortedBy { it.start }) {
+            val last = merged.lastOrNull()
+            if (last != null && span.start <= last.end + 0.05) {
+                merged[merged.lastIndex] = SubtitleSpan(last.start, maxOf(last.end, span.end))
+            } else {
+                merged += span
             }
         }
-        return last.takeIf { it.isFinite() }
+        return merged
     }
 
-    private fun applyTime(raw: String): Double? {
-        val normalized = raw.replace(',', '.')
-        val parts = normalized.split(':')
-        return when (parts.size) {
-            3 -> {
-                val h = parts[0].toDoubleOrNull() ?: return null
-                val m = parts[1].toDoubleOrNull() ?: return null
-                val s = parts[2].toDoubleOrNull() ?: return null
-                h * 3600 + m * 60 + s
-            }
-            2 -> {
-                val m = parts[0].toDoubleOrNull() ?: return null
-                val s = parts[1].toDoubleOrNull() ?: return null
-                m * 60 + s
-            }
-            else -> null
-        }
+    private const val MAXIMUM_CUES = 20_000
+
+    /** "00:01:02,345", "01:02.345" of "0:01:02.34"; "5" na de komma is vijf tienden. */
+    private fun seconds(raw: String?): Double? {
+        val (hours, minutes, whole, fraction) = clock.find(raw ?: return null)?.destructured ?: return null
+        return (hours.toDoubleOrNull() ?: 0.0) * 3600 + minutes.toDouble() * 60 + whole.toDouble() + "0.$fraction".toDouble()
     }
 
     /** Ruim oude geladen ondertitels uit de cachemap op, zodat die niet blijft groeien. */

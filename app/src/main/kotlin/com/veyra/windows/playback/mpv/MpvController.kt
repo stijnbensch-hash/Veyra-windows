@@ -5,6 +5,7 @@ import kotlin.math.roundToInt
 import com.veyra.windows.data.playback.SubtitleBackground
 import com.veyra.windows.data.playback.SubtitlePosition
 import com.veyra.windows.data.playback.SubtitleSize
+import com.veyra.windows.data.playback.SubtitleSpan
 
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -112,6 +113,14 @@ class MpvController private constructor(
     }
     private val eventThread: Thread
     private val renderThread: Thread
+
+    /** Het spoor dat onzichtbaar meeloopt, en wat eruit gelezen is. */
+    @Volatile
+    private var referenceSubtitleId: Int? = null
+    private val referenceLines = java.util.concurrent.ConcurrentLinkedQueue<SubtitleSpan>()
+    @Volatile
+    private var lastReferenceLine: SubtitleSpan? = null
+    private var lastReferenceRead = 0L
 
     private var lastPositionEmit = 0L
     private var lastLogError: String? = null
@@ -231,8 +240,47 @@ class MpvController private constructor(
      * tegelijk; `id == null` zet de tweede uit ("no"). De gekozen id staat in [MpvState.secondarySubtitleId].
      */
     fun selectSecondSubtitle(id: Int?) {
+        referenceSubtitleId = null
+        setFlag("secondary-sub-visibility", true)
         setProperty("secondary-sid", id?.toString() ?: "no")
         refreshTracks()
+    }
+
+    /**
+     * Leest een ondertitelspoor uit het bestand onzichtbaar mee, als maat voor een gedownloade ondertitel. Gebruikt de plek
+     * van de tweede ondertitel; kiest de kijker daar zelf iets, dan wint die. `null` stopt ermee.
+     */
+    fun followReferenceSubtitle(id: Int?) {
+        if (!running || id == referenceSubtitleId) return
+        referenceSubtitleId = id
+        lastReferenceLine = null
+        referenceLines.clear()
+        if (id == null) {
+            setProperty("secondary-sid", "no")
+            setFlag("secondary-sub-visibility", true)
+        } else {
+            setFlag("secondary-sub-visibility", false)
+            setProperty("secondary-sub-delay", "0")
+            setProperty("secondary-sid", id.toString())
+        }
+        refreshTracks()
+    }
+
+    /** De regels van het meegelezen spoor sinds de vorige keer. */
+    fun takeReferenceLines(): List<SubtitleSpan> = generateSequence { referenceLines.poll() }.toList()
+
+    /** Loopt op de gebeurtenissendraad, die mpv overleeft tot [close] hem heeft afgewacht. */
+    private fun readReferenceLine() {
+        if (referenceSubtitleId == null) return
+        val now = System.currentTimeMillis()
+        if (now - lastReferenceRead < REFERENCE_READ_MS) return
+        lastReferenceRead = now
+        val start = getDouble("secondary-sub-start")?.takeIf { it.isFinite() } ?: return
+        val end = getDouble("secondary-sub-end")?.takeIf { it.isFinite() } ?: return
+        val line = SubtitleSpan(start, end)
+        if (line == lastReferenceLine) return
+        lastReferenceLine = line
+        referenceLines.add(line)
     }
 
     /** Voegt een los ondertitelbestand toe; met `select = true` wordt het meteen de zichtbare ondertitel. */
@@ -365,6 +413,7 @@ class MpvController private constructor(
             val albumArt = getFlag("track-list/$index/albumart") ?: false
             val channels = getInt64("track-list/$index/demux-channel-count")?.toInt()?.takeIf { it > 0 }
             val isDefault = getFlag("track-list/$index/default") ?: false
+            val codec = getString("track-list/$index/codec")
             if (id > 0 && !albumArt) {
                 val track = MpvTrack(
                     id = id,
@@ -376,6 +425,7 @@ class MpvController private constructor(
                     external = external,
                     channels = channels,
                     isDefault = isDefault,
+                    codec = codec,
                 )
                 when (type) {
                     "audio" -> audio += track
@@ -385,8 +435,9 @@ class MpvController private constructor(
             index += 1
         }
         val audioId = audio.firstOrNull { it.selected }?.id
-        val subId = subs.firstOrNull { it.selected }?.id
-        val secondaryId = getInt64("secondary-sid")?.toInt()
+        // Ook de tweede ondertitel heet in de sporenlijst gekozen, en die kan er eerder in staan; `sid` is de gewone.
+        val subId = getInt64("sid")?.toInt()
+        val secondaryId = getInt64("secondary-sid")?.toInt()?.takeIf { it != referenceSubtitleId }
         _state.update {
             it.copy(
                 audioTracks = audio,
@@ -419,6 +470,7 @@ class MpvController private constructor(
 
     private fun eventLoop() {
         while (running) {
+            readReferenceLine()
             val eventPointer = mpv.mpv_wait_event(handle, 0.2) ?: continue
             val eventId = eventPointer.getInt(0)
             if (eventId == LibMpv.EVENT_NONE) continue
@@ -707,6 +759,8 @@ class MpvController private constructor(
 
     companion object {
         private const val POSITION_EMIT_MS = 100L
+        /** Vaker lezen heeft geen zin: een ondertitelregel staat er zelden korter dan een halve seconde. */
+        private const val REFERENCE_READ_MS = 200L
 
         /**
          * Maakt de speler: laadt libmpv, kiest de renderaankant (GPU met HDR-toonmapping, anders
