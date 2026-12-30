@@ -737,6 +737,9 @@ class MpvController private constructor(
             }
             val baseOptions = listOf(
                 "hwdec" to "auto-safe",
+                // Veel zenders sturen halve beelden (1080i); zonder dit staan er kammen in elke beweging. "auto" raakt alleen
+                // beeld aan dat zelf zegt dat het uit halve beelden bestaat. Een oudere mpv kent "auto" niet en slaat dit over.
+                "deinterlace" to "auto",
                 // Het geluid is de klok: het beeld volgt steeds de audiotijd.
                 "video-sync" to "audio",
                 "keep-open" to "yes",
