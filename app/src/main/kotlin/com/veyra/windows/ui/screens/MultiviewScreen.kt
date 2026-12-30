@@ -47,7 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.ChannelMatching
+import com.veyra.windows.data.iptv.IptvAccounts
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.Multiview
 import com.veyra.windows.playback.mpv.MpvController
@@ -76,9 +78,25 @@ fun MultiviewScreen(
 ) {
     val focusRequester = remember { FocusRequester() }
     val count = initial.size.coerceIn(Multiview.MIN, Multiview.MAX)
-    var state by remember { mutableStateOf(Multiview.start(count, initial, allChannels)) }
+    // Alleen de eigen keuze of favorieten; een vak dat niet gevuld kan worden blijft leeg (Apple). Vullen met
+    // willekeurige zenders opende verbindingen waar niemand om vroeg.
+    var state by remember {
+        mutableStateOf(
+            Multiview.start(count, initial, emptyList()) { channel, picked ->
+                IptvAccounts.shared.exceeded(channel.streamUrl, picked.map { it.streamUrl }) == null
+            },
+        )
+    }
     var pickForTile by remember { mutableStateOf<Int?>(null) }
     var pickerQuery by remember { mutableStateOf("") }
+    // Het maximum van de aanbieder waarop de laatste keuze strandde.
+    var refusedLimit by remember { mutableStateOf<Int?>(null) }
+
+    // Zolang er beeld loopt vraagt Veyra niets aan de aanbieders voor het bolletje in de gids.
+    DisposableEffect(Unit) {
+        ChannelHealthStore.shared.beginPlayback()
+        onDispose { ChannelHealthStore.shared.endPlayback() }
+    }
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
@@ -156,6 +174,7 @@ fun MultiviewScreen(
                                     },
                                     onPick = {
                                         pickerQuery = ""
+                                        refusedLimit = null
                                         pickForTile = index
                                     },
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -207,6 +226,10 @@ fun MultiviewScreen(
                         placeholder = "Zoek een zender",
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    refusedLimit?.let { limit ->
+                        Spacer(Modifier.height(8.dp))
+                        Text("Deze provider laat er $limit tegelijk toe.", color = VeyraColors.red, fontSize = 13.sp)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -219,9 +242,16 @@ fun MultiviewScreen(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color.White.copy(alpha = 0.04f))
                                     .clickable {
-                                        state = Multiview.set(state, index, channel)
-                                        pickForTile = null
-                                        runCatching { focusRequester.requestFocus() }
+                                        val besides = state.channels
+                                            .filterIndexed { tile, _ -> tile != index }
+                                            .mapNotNull { it?.streamUrl }
+                                        val limit = IptvAccounts.shared.exceeded(channel.streamUrl, besides)
+                                        refusedLimit = limit
+                                        if (limit == null) {
+                                            state = Multiview.set(state, index, channel)
+                                            pickForTile = null
+                                            runCatching { focusRequester.requestFocus() }
+                                        }
                                     }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,

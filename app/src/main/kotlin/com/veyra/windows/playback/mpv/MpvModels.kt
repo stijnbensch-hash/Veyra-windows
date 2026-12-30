@@ -111,6 +111,13 @@ data class MpvError(
 /** Welke foutcodes van mpv opnieuw proberen waard zijn en hoe ze in gewone taal klinken (Apple: `PlaybackRecovery`). */
 object MpvRecovery {
     /**
+     * Stopte het bestand ruim voor zijn einde? Dan viel de bron weg en is er niets uitgekeken. Zonder
+     * bekende duur (live) valt dat niet te zeggen.
+     */
+    fun endedEarly(positionSeconds: Double, durationSeconds: Double): Boolean =
+        durationSeconds > 0 && durationSeconds - positionSeconds > maxOf(30.0, durationSeconds * 0.05)
+
+    /**
      * mpv's foutcodes uit `client.h`: -2 = geen geheugen, -4 = ongeldige parameter,
      * -8 = eigenschap bestaat niet, -9 = verkeerd eigenschapsformaat, -10 = eigenschap niet beschikbaar,
      * -12 = commando mislukt, -13 = laden mislukt, -14 = audio-uitvoer mislukt, -15 = video-uitvoer mislukt,

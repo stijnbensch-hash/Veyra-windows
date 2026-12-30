@@ -1,5 +1,10 @@
 package com.veyra.windows.data.playback
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
@@ -43,6 +48,10 @@ sealed class LiveRefusal {
         return pauses.getOrNull(attempts)
     }
 
+    /** Of dit over het account gaat (bezet, geweigerd) en dus niets zegt over deze ene zender. */
+    val isAboutAccount: Boolean
+        get() = this !is Status || code in ACCOUNT_CODES
+
     /** Voor het logboek; nooit de inhoud van het antwoord, daar kan een adres in staan. */
     val text: String
         get() = when (this) {
@@ -55,6 +64,8 @@ sealed class LiveRefusal {
     companion object {
         /** Tekst boven deze maat is geen mededeling meer. */
         const val NOTICE_LIMIT: Int = 64 * 1024
+
+        private val ACCOUNT_CODES = setOf(401, 403, 429, 458, 503, 509)
 
         /**
          * Leest de weigering af aan wat de aanbieder antwoordde. `null` als het om iets anders gaat
@@ -144,6 +155,9 @@ sealed class LiveRefusal {
 /**
  * Kijkt na een mislukte start wat de aanbieder antwoordde. Een korte eigen aanvraag, zodat de
  * speler zelf niet opnieuw een decoder hoeft te starten om te zien dat er een tekst of filmpje kwam.
+ *
+ * Sluit de kijker de speler, dan breekt de aanvraag meteen af: anders hield hij de verbinding nog tot
+ * vier tellen bezet terwijl de volgende zender al startte.
  */
 object LiveRefusalProbe {
     private val client: OkHttpClient by lazy {
@@ -155,19 +169,36 @@ object LiveRefusalProbe {
             .build()
     }
 
-    fun examine(
+    suspend fun examine(
         url: String,
         headers: Map<String, String> = emptyMap(),
         http: OkHttpClient = client,
     ): LiveRefusal? {
-        val request = Request.Builder().url(url).get()
+        val request = try {
+            Request.Builder().url(url).get()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         for ((key, value) in headers) {
             if (key.isBlank() || value.isBlank()) continue
             if (key.any { it == '\r' || it == '\n' } || value.any { it == '\r' || it == '\n' }) continue
             runCatching { request.header(key, value) }
         }
+        val call = http.newCall(request.build())
+        return coroutineScope {
+            val answer = async(Dispatchers.IO) { read(call) }
+            try {
+                answer.await()
+            } catch (cancelled: CancellationException) {
+                call.cancel()
+                throw cancelled
+            }
+        }
+    }
+
+    private fun read(call: Call): LiveRefusal? {
         return try {
-            http.newCall(request.build()).execute().use { response ->
+            call.execute().use { response ->
                 if (!response.isSuccessful) return LiveRefusal.Status(response.code)
                 val body = response.body ?: return LiveRefusal.Empty
                 val output = ByteArrayOutputStream()

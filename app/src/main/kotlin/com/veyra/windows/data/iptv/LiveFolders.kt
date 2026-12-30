@@ -50,10 +50,24 @@ object Multiview {
     fun columns(count: Int): Int = if (count <= 2) count.coerceAtLeast(1) else 2
     fun rows(count: Int): Int = if (count <= 2) 1 else (count + 1) / 2
 
-    /** Vult de vakken met favorieten in volgorde, dan met andere zenders; minder zenders dan vakken laat vakken leeg. */
-    fun start(count: Int, favorites: List<IptvChannel>, others: List<IptvChannel>): State {
+    /**
+     * Vult de vakken met favorieten in volgorde, dan met andere zenders; minder zenders dan vakken laat
+     * vakken leeg. [fits] zegt of een zender nog past naast de zenders die al gekozen zijn: wat de
+     * aanbieder niet meer toelaat blijft weg, anders breekt hij een vak af dat al speelt.
+     */
+    fun start(
+        count: Int,
+        favorites: List<IptvChannel>,
+        others: List<IptvChannel>,
+        fits: (IptvChannel, List<IptvChannel>) -> Boolean = { _, _ -> true },
+    ): State {
         val n = count.coerceIn(MIN, MAX)
-        val picked = (favorites + others).distinctBy { it.id }.take(n)
+        val picked = ArrayList<IptvChannel>(n)
+        for (channel in favorites + others) {
+            if (picked.size == n) break
+            if (picked.any { it.id == channel.id } || !fits(channel, picked)) continue
+            picked += channel
+        }
         return State(List(n) { picked.getOrNull(it) }, 0)
     }
 

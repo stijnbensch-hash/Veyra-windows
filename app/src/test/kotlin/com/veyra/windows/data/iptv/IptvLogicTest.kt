@@ -382,6 +382,9 @@ class IptvLogicTest {
         val started = Multiview.start(3, favorites = listOf(a), others = listOf(a, b, c))
         assertEquals(listOf("A", "B", "C"), started.channels.map { it?.name })
         assertEquals(0, started.active)
+        // Wat de aanbieder niet meer toelaat blijft weg; het vak blijft leeg.
+        val limited = Multiview.start(3, listOf(a, b, c), emptyList()) { _, picked -> picked.size < 2 }
+        assertEquals(listOf("A", "B", null), limited.channels.map { it?.name })
         val four = Multiview.State(listOf(a, b, c, null), active = 0)
         assertEquals(1, Multiview.move(four, 1, 0))
         assertEquals(1, Multiview.move(Multiview.State(four.channels, active = 1), 1, 0))
@@ -411,6 +414,11 @@ class IptvLogicTest {
         assertEquals(LiveLoopRecovery.Action.Reconnect, recovery.action(1_000))
         assertNull(recovery.action(2_000))
         assertEquals(LiveLoopRecovery.Action.SoftReload, recovery.action(1_000 + 300_001))
+
+        val drops = LiveDropRecovery()
+        assertEquals(listOf(1_000L, 2_000L, 5_000L, null), listOf(0L, 3_000L, 6_000L, 12_000L).map(drops::pauseAt))
+        // Een minuut goed gespeeld: het tellen begint opnieuw.
+        assertEquals(1_000L, drops.pauseAt(12_000L + 60_001L))
 
         val stall = StallPauseRecovery()
         stall.noteBuffering(1_000)

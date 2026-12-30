@@ -59,6 +59,9 @@ data class IptvAccountInfo(
     val expiresAt: Long?,
     val maxConnections: Int?,
     val activeConnections: Int?,
+    /** Tijdzone en klok van het paneel (`server_info`); nodig voor het adres van terugkijken. */
+    val timeZoneId: String? = null,
+    val serverTimeMs: Long? = null,
 ) {
     val isActive: Boolean get() = status.equals("Active", ignoreCase = true)
 }
@@ -255,22 +258,22 @@ object XtreamApi {
  * `XtreamClient`, Google TV: `XtreamApi` + `XtreamVod`).
  */
 object XtreamClient {
-    suspend fun accountInfo(provider: IptvProvider): IptvAccountInfo {
-        val url = XtreamApi.apiUrl(provider) ?: throw IptvFailure("Vul een geldig portaladres in, bijvoorbeeld http://iptv.example.com:8080.")
-        val json = XtreamApi.fetchText(url)
-        val root = runCatching { JSONObject(json.trim().trimStart('\uFEFF')) }.getOrNull()
-            ?: throw IptvFailure("De portal gaf geen geldige JSON. Controleer of het adres en de poort van de portal kloppen.")
-        if (root.optBoolean("user_info", false)) throw IptvFailure("De portal weigert de inloggegevens.")
-        val info = root.optJSONObject("user_info") ?: return IptvAccountInfo("Unknown", null, null, null)
-        val status = info.optString("status", "Unknown")
-        val expires = info.opt("exp_date").let { value ->
-            if (value == null || value == JSONObject.NULL) null else value.toString().toLongOrNull()
-        }?.takeIf { it > 0 }
+    /**
+     * Wat `player_api.php` zonder `action` over het account en de klok van het paneel zegt, of `null`
+     * als het geen bruikbaar antwoord is of het paneel de inloggegevens weigert (`auth` 0).
+     */
+    fun parseAccount(json: String): IptvAccountInfo? {
+        val root = runCatching { JSONObject(json.trim().trimStart('\uFEFF')) }.getOrNull() ?: return null
+        val info = root.optJSONObject("user_info") ?: return null
+        if (info.opt("auth")?.toString() == "0") return null
+        val server = root.optJSONObject("server_info")
         return IptvAccountInfo(
-            status = status,
-            expiresAt = expires,
+            status = info.optString("status", "Unknown"),
+            expiresAt = info.opt("exp_date")?.toString()?.toLongOrNull()?.takeIf { it > 0 },
             maxConnections = info.opt("max_connections")?.toString()?.toIntOrNull()?.takeIf { it > 0 },
             activeConnections = info.opt("active_cons")?.toString()?.toIntOrNull()?.takeIf { it >= 0 },
+            timeZoneId = server?.optString("timezone")?.trim()?.takeIf { it.isNotEmpty() },
+            serverTimeMs = server?.opt("timestamp_now")?.toString()?.toLongOrNull()?.takeIf { it > 0 }?.let { it * 1_000L },
         )
     }
 

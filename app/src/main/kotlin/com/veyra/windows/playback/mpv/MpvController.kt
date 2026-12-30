@@ -84,6 +84,14 @@ class MpvController private constructor(
     @Volatile
     private var pendingStartSeconds: Double = 0.0
 
+    /** Het bestand dat via [MpvStreamBridge] speelt, en of deze libmpv dat kan. */
+    private var film: MpvStreamBridge.Film? = null
+    private val readsFilms = MpvStreamBridge.register(mpv, handle)
+
+    /** Met `keep-open` meldt mpv het einde alleen via `eof-reached`; één keer per keer uitspelen doorgeven. */
+    @Volatile
+    private var endReported = false
+
     @Volatile
     private var targetWidth: Int = 0
 
@@ -142,12 +150,24 @@ class MpvController private constructor(
         }
     }
 
-    fun load(url: String, headers: Map<String, String> = emptyMap(), startSeconds: Double = 0.0) {
+    fun load(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        startSeconds: Double = 0.0,
+        /** Een film van een aanbieder die maar één verbinding toelaat; zie [SingleConnectionReader]. */
+        oneConnection: Boolean = false,
+    ) {
         pendingStartSeconds = if (startSeconds.isFinite() && startSeconds > 0) startSeconds else 0.0
         lastErrorLog = null
+        endReported = false
         applyHeaders(headers)
         _state.update { it.copy(loaded = false, loadError = null, eofReached = false, positionSeconds = pendingStartSeconds, durationSeconds = 0.0) }
-        command("loadfile", url, "replace")
+        val previous = film
+        val next = if (oneConnection && readsFilms) MpvStreamBridge.film(url, headers) else null
+        film = next
+        command("loadfile", next?.address ?: url, "replace")
+        // Pas na de opdracht: mpv weet dan dat het vorige bestand vervangen is en meldt geen laadfout.
+        previous?.abandon()
     }
 
     private fun applyHeaders(headers: Map<String, String>) {
@@ -168,6 +188,8 @@ class MpvController private constructor(
 
     fun stop() {
         command("stop")
+        film?.abandon()
+        film = null
     }
 
     fun seekAbsolute(seconds: Double) {
@@ -489,6 +511,14 @@ class MpvController private constructor(
             "eof-reached" -> {
                 val eof = format == LibMpv.FORMAT_FLAG && valuePointer != null && valuePointer.getInt(0) != 0
                 _state.update { it.copy(eofReached = eof) }
+                // Met `keep-open` blijft het laatste beeld staan en komt er geen END_FILE: zonder deze
+                // melding begon de volgende aflevering nooit en telde een film niet als uitgekeken.
+                if (!eof) {
+                    endReported = false
+                } else if (!endReported && _state.value.loaded) {
+                    endReported = true
+                    endedListener?.invoke(MpvEndReason.Eof, null)
+                }
             }
             "time-pos" -> {
                 val position = if (format == LibMpv.FORMAT_DOUBLE && valuePointer != null) valuePointer.getDouble(0) else null
@@ -659,6 +689,8 @@ class MpvController private constructor(
         }
         running = false
         runCatching { command("quit") }
+        film?.abandon()
+        film = null
         runCatching { mpv.mpv_wakeup(handle) }
         renderSignal.release()
         runCatching { eventThread.join(1500) }
@@ -708,6 +740,8 @@ class MpvController private constructor(
                 // Het geluid is de klok: het beeld volgt steeds de audiotijd.
                 "video-sync" to "audio",
                 "keep-open" to "yes",
+                // Anders zet mpv zichzelf aan het einde op pauze, en begint ook het volgende bestand stil.
+                "keep-open-pause" to "no",
                 "idle" to "yes",
                 "config" to "no",
                 "terminal" to "no",

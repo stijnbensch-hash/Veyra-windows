@@ -117,11 +117,12 @@ internal fun HomeTvGuideSection(
 ) {
     if (rows.isEmpty()) return
     val healthStore = remember { ChannelHealthStore.shared }
-    val healthStatuses by healthStore.statuses.collectAsState()
+    val health by healthStore.snapshot.collectAsState()
     val healthKey = rows.joinToString("|") { it.channel.streamUrl }
-    // Apple's `VeyraGuideHealthDot`: de zendertegel op Home toont of de zender bereikbaar is.
+    // Apple's `VeyraGuideHealthDot`: de zendertegel op Home toont of de zender de laatste keer
+    // speelde. Alleen de aanbieder wordt gevraagd of hij antwoordt; er gaat geen zender open.
     LaunchedEffect(healthKey) {
-        rows.forEach { healthStore.refreshIfNeeded(it.channel) }
+        rows.forEach { healthStore.checkProvider(it.channel) }
     }
     Column(modifier) {
         GuideHeader(onOpenGuide = onOpenGuide)
@@ -134,7 +135,7 @@ internal fun HomeTvGuideSection(
                     onPlay = onPlay,
                     onPlayFromStart = onPlayFromStart,
                     favorite = row.channel.id in favoriteChannelIds,
-                    health = healthStatuses[row.channel.streamUrl] ?: healthStore.status(row.channel.streamUrl),
+                    health = healthStore.status(row.channel.streamUrl, now = nowMillis, from = health),
                     onToggleFavorite = onToggleFavorite,
                     onHideChannel = onHideChannel,
                     isFollowing = isFollowing,

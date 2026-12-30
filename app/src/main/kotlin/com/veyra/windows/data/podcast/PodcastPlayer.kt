@@ -7,6 +7,7 @@ import com.veyra.windows.playback.mpv.LibMpv
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvError
+import com.veyra.windows.playback.mpv.MpvRecovery
 import com.veyra.windows.playback.mpv.VideoFrame
 import com.veyra.windows.playback.mpv.VideoFrameSink
 import kotlinx.coroutines.CancellationException
@@ -152,7 +153,7 @@ class PodcastPlayer(
         val target = now ?: return
         val active = controller
         if (active == null || !active.state.value.loaded || target.error != null || active.state.value.eofReached) {
-            if (active?.state?.value?.eofReached == true) now = target.copy(position = 0, error = null)
+            if (active?.state?.value?.eofReached == true && target.error == null) now = target.copy(position = 0, error = null)
             load()
             return
         }
@@ -234,6 +235,18 @@ class PodcastPlayer(
         val current = now ?: return
         when (reason) {
             MpvEndReason.Eof -> {
+                // De verbinding viel halverwege weg: niet als beluisterd tellen, wel de plek houden.
+                val last = controller?.state?.value
+                if (last != null && MpvRecovery.endedEarly(last.positionSeconds, last.durationSeconds)) {
+                    now = current.copy(
+                        playing = false,
+                        loading = false,
+                        position = last.positionSeconds.toLong(),
+                        error = "De verbinding viel weg. Speel af om hier verder te gaan.",
+                    )
+                    save()
+                    return
+                }
                 val finished = current.copy(playing = false, loading = false, position = current.duration)
                 now = finished
                 store.setCompleted(true, finished.episode, finished.podcast.id)
@@ -274,7 +287,7 @@ class PodcastPlayer(
         } else {
             target.position
         }
-        val playing = snapshot.loaded && !snapshot.paused && !snapshot.buffering
+        val playing = snapshot.loaded && !snapshot.paused && !snapshot.buffering && !snapshot.eofReached
         val loading = target.loading && !snapshot.loaded && snapshot.loadError == null && !snapshot.eofReached
         val updated = target.copy(position = position, duration = length, playing = playing, loading = loading)
         if (updated != target) now = updated

@@ -85,6 +85,9 @@ data class PlayableSource(
 ) {
     val originLabel: String get() = group?.takeIf { it.isNotBlank() } ?: serverName
 
+    /** Van een IPTV-aanbieder: die telt elke open verbinding als een kijker, vaak met een maximum van één. */
+    val isFromIptv: Boolean get() = group == "IPTV" || serverId.startsWith("iptv-")
+
     override fun toString(): String =
         "PlayableSource(id=$id, server=$serverName, name=$name, host=${ServerAddress.hostOf(url) ?: url}, headers=<redacted>)"
 }

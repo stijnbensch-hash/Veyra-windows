@@ -540,12 +540,13 @@ object Timeshift {
             val url = m3uCatchUpUrl(channel.streamUrl, rule, programme.start, programme.end, nowMs) ?: return null
             return IptvCatchUpSource(url)
         }
-        // Handmatige tijdcorrectie (Apple: `catchUpOffsetSeconds`): extra seconden op de
-        // programmastart, begrensd binnen de uitzending.
-        val offsetMs = IptvPlayback.settings.catchUpOffsetSeconds * 1_000L
-        val start = (programme.start + offsetMs).coerceIn(programme.start, maxOf(programme.start, programme.end - 60_000L))
-        val minutes = maxOf(1, Math.ceil((programme.end - start) / 60_000.0).toInt())
-        val url = url(channel.streamUrl, start, minutes) ?: return null
+        // De klok van het paneel, of de handmatige tijdcorrectie (Apple: `IPTVProviderClock.adjustment`).
+        // Begin en einde schuiven samen op, dus de duur blijft die van de uitzending.
+        val (offsetMs, zone) = IptvAccounts.shared.adjustment(channel.streamUrl)
+        val start = programme.start + offsetMs
+        if (start + 15_000L >= nowMs) return null
+        val minutes = maxOf(1, Math.ceil((programme.end - programme.start) / 60_000.0).toInt())
+        val url = url(channel.streamUrl, start, minutes, zone) ?: return null
         return IptvCatchUpSource(url, alternates(url))
     }
 }

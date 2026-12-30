@@ -77,7 +77,9 @@ class SubtitleService(private val settings: () -> PlaybackSettings) {
         config: PlaybackSettings,
     ): List<SubtitleResult> {
         val openKey = config.openSubtitlesApiKey
-        val hash = if (openKey.isNotBlank()) movieHash(source.url, source.headers) else null
+        // De vingerafdruk leest begin en einde van het bestand naast de speler om. Bij een IPTV-aanbieder is
+        // dat een tweede kijker, dus daar zoekt Veyra alleen op titel.
+        val hash = if (openKey.isNotBlank() && !source.isFromIptv) movieHash(source.url, source.headers) else null
         val open = openSubtitlesSearch(request, language, openKey, hash)
         val outcomes = listOfNotNull(open) + listOfNotNull(
             runCatchingProvider { searchSubDl(request, language, config.subDLKey) },

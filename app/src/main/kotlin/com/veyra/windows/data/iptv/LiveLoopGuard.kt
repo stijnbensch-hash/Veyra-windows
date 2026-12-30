@@ -72,6 +72,33 @@ class LiveLoopRecovery(
 }
 
 /**
+ * Een zender die midden in het kijken wegvalt: dezelfde zender een paar keer kort na elkaar opnieuw
+ * vragen, met steeds wat meer rust. Speelt hij daarna een minuut door, dan begint het tellen opnieuw.
+ */
+class LiveDropRecovery(
+    private val pausesMs: List<Long> = listOf(1_000L, 2_000L, 5_000L),
+    private val settledMs: Long = 60_000L,
+) {
+    private var attempts = 0
+    private var lastAt: Long? = null
+
+    /** Hoe lang wachten voor de volgende poging; `null` als nog eens vragen niets meer oplevert. */
+    fun pauseAt(now: Long): Long? {
+        val last = lastAt
+        if (last != null && now - last > settledMs) attempts = 0
+        lastAt = now
+        val pause = pausesMs.getOrNull(attempts) ?: return null
+        attempts += 1
+        return pause
+    }
+
+    fun reset() {
+        attempts = 0
+        lastAt = null
+    }
+}
+
+/**
  * Een pauze kort na een netwerkhapering kan een spelerfout zijn (Apple: `StallPauseRecovery`).
  * Alleen die volgorde herstellen, één keer, na korte pauzes eerst te laten bezinken.
  */

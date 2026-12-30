@@ -513,7 +513,7 @@ class MusicVideoPlayer(
         val snapshot = active.state.value
         val duration = if (snapshot.durationSeconds > 0) snapshot.durationSeconds else current.durationSeconds
         val position = snapshot.positionSeconds.coerceAtLeast(0.0)
-        val playing = snapshot.loaded && !snapshot.paused && !snapshot.buffering
+        val playing = snapshot.loaded && !snapshot.paused && !snapshot.buffering && !snapshot.eofReached
         val loading = current.loading && !snapshot.loaded && snapshot.loadError == null && !snapshot.eofReached
         val updated = current.copy(
             positionSeconds = position,

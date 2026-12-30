@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,9 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +70,7 @@ import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvCatchUpSource
+import com.veyra.windows.data.iptv.IptvAccounts
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvChannelIndex
 import com.veyra.windows.data.iptv.IptvProgramme
@@ -186,6 +183,8 @@ fun LiveTvScreen(
         }
         val force = forceRefresh
         forceRefresh = false
+        // De klok van het paneel en het maximum aantal verbindingen, hooguit eens per uur.
+        IptvAccounts.shared.refreshStale(providers)
         loadingChannels = true
         loadingGuide = false
         channelMessages = emptyList()
@@ -303,13 +302,7 @@ fun LiveTvScreen(
     val horizontalScroll = rememberScrollState()
     val contentScroll = rememberScrollState()
     val healthStore = remember { ChannelHealthStore.shared }
-    val healthStatuses by healthStore.statuses.collectAsState()
-    val density = LocalDensity.current
-    val guideRowHeightPx = with(density) { guideRowHeight.toPx() }
-    val guideHeaderHeightPx = with(density) { guideHeaderHeight.toPx() }
-    var viewportTop by remember { mutableFloatStateOf(0f) }
-    var viewportHeight by remember { mutableFloatStateOf(0f) }
-    var guideCellTop by remember { mutableFloatStateOf(Float.NaN) }
+    val health by healthStore.snapshot.collectAsState()
 
     fun openLive(channel: IptvChannel) {
         val at = System.currentTimeMillis()
@@ -394,10 +387,6 @@ fun LiveTvScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned {
-                viewportTop = it.positionInWindow().y
-                viewportHeight = it.size.height.toFloat()
-            }
             .verticalScroll(contentScroll),
     ) {
         Column(Modifier.widthIn(max = 1500.dp).fillMaxWidth()) {
@@ -724,34 +713,16 @@ fun LiveTvScreen(
                     Spacer(Modifier.height(6.dp))
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    Column(
-                        Modifier
-                            .width(channelColumnWidth)
-                            .onGloballyPositioned { guideCellTop = it.positionInWindow().y },
-                    ) {
+                    Column(Modifier.width(channelColumnWidth)) {
                         Box(Modifier.height(guideHeaderHeight), contentAlignment = Alignment.CenterStart) {
                             Text("ZENDER", color = VeyraColors.faint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                         }
-                        // Apple's `IPTVChannelHealthStore`: alleen de zenders in de favorietenlijst
-                        // die op het scherm staan worden gecontroleerd, niet elke zender in de gids.
-                        val favoriteRange = if (
-                            selectedFilter == "fav" &&
-                            shown.isNotEmpty() &&
-                            guideCellTop.isFinite() &&
-                            viewportHeight > 0f
-                        ) {
-                            val rowsTop = guideCellTop - viewportTop + guideHeaderHeightPx
-                            val first = ((-rowsTop) / guideRowHeightPx).toInt().coerceIn(0, shown.lastIndex)
-                            val last = ((viewportHeight - rowsTop) / guideRowHeightPx).toInt().coerceIn(0, shown.lastIndex)
-                            if (last >= first) first..last else null
-                        } else {
-                            null
-                        }
-                        LaunchedEffect(selectedFilter, shown, favoriteRange) {
-                            if (selectedFilter == "fav" && favoriteRange != null) {
-                                for (index in favoriteRange) {
-                                    shown.getOrNull(index)?.let(healthStore::refreshIfNeeded)
-                                }
+                        // Apple's `IPTVChannelHealthStore`: het bolletje volgt of de zender de laatste
+                        // keer speelde. Alleen de aanbieders in deze lijst worden gevraagd of ze
+                        // antwoorden, hooguit eens per half uur; er gaat nooit een zender open.
+                        LaunchedEffect(selectedFilter, shown) {
+                            if (selectedFilter == "fav") {
+                                shown.distinctBy { it.providerId }.forEach { healthStore.checkProvider(it) }
                             }
                         }
                         shown.forEach { channel ->
@@ -760,7 +731,7 @@ fun LiveTvScreen(
                                 favorite = channel.id in favoriteSet,
                                 showHealth = selectedFilter == "fav",
                                 health = if (selectedFilter == "fav") {
-                                    healthStatuses[channel.streamUrl] ?: healthStore.status(channel.streamUrl)
+                                    healthStore.status(channel.streamUrl, now = now, from = health)
                                 } else {
                                     null
                                 },

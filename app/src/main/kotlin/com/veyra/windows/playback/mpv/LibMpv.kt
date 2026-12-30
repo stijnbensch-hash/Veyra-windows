@@ -46,6 +46,29 @@ interface LibMpv : Library {
     fun mpv_render_context_report_swap(context: Pointer)
     fun mpv_render_context_free(context: Pointer)
 
+    /** `include/mpv/stream_cb.h`: mpv leest adressen met dit protocol via onze eigen functies. */
+    fun mpv_stream_cb_add_ro(ctx: Pointer, protocol: String, userData: Pointer?, openFn: StreamOpenCallback): Int
+
+    interface StreamOpenCallback : Callback {
+        fun invoke(userData: Pointer?, uri: Pointer?, info: Pointer?): Int
+    }
+
+    interface StreamReadCallback : Callback {
+        fun invoke(cookie: Pointer?, buffer: Pointer?, count: Long): Long
+    }
+
+    interface StreamSeekCallback : Callback {
+        fun invoke(cookie: Pointer?, offset: Long): Long
+    }
+
+    interface StreamSizeCallback : Callback {
+        fun invoke(cookie: Pointer?): Long
+    }
+
+    interface StreamCloseCallback : Callback {
+        fun invoke(cookie: Pointer?)
+    }
+
     interface UpdateCallback : Callback {
         /** `callbackData` is de `void *` die bij het zetten van de callback is meegegeven; die mag null zijn. */
         fun invoke(callbackData: Pointer?)

@@ -2,6 +2,9 @@ package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.IptvPlayback
+import com.veyra.windows.data.iptv.LiveDropRecovery
+import com.veyra.windows.data.iptv.LiveLoopDetector
+import com.veyra.windows.data.iptv.LiveLoopRecovery
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -145,7 +148,9 @@ import com.veyra.windows.playback.mpv.MpvEndReason
 import com.veyra.windows.playback.mpv.MpvState
 import com.veyra.windows.playback.mpv.MpvTrack
 import com.veyra.windows.playback.mpv.MpvController
+import com.veyra.windows.playback.mpv.MpvRecovery
 import com.veyra.windows.playback.mpv.PlaybackVolume
+import com.veyra.windows.playback.mpv.SingleConnectionReader
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
@@ -251,6 +256,36 @@ fun PlayerScreen(
     val triedLiveUrls = remember { HashSet<String>() }
     // Hoe vaak dezelfde zender al opnieuw gevraagd is na een weigering (Apple: `LiveRefusal.pause`).
     val liveRetryAttempts = remember { HashMap<String, Int>() }
+    // Een zender zelf, tegenover een uitzending die je terugkijkt: die heeft een begin en een einde.
+    val isChannel = request.isLive && !request.contentId.startsWith("live-catchup")
+    val sourceUrl = rememberUpdatedState(request.source.url)
+    // De plek waarop de verbinding is losgelaten (lang gepauzeerd, of geen antwoord op "Kijk je nog?").
+    // Zolang dit gevuld is staat er niets open bij de bron; afspelen laadt hem hier opnieuw.
+    var parkedAt by remember { mutableStateOf<Double?>(null) }
+    val liveDrops = remember(request.contentId) { LiveDropRecovery() }
+    val liveLoops = remember(request.contentId) { LiveLoopRecovery() }
+    // Hoe vaak een film of aflevering te vroeg stopte, en waar.
+    var earlyEnds by remember(request.contentId) { mutableIntStateOf(0) }
+    var earlyEndAt by remember(request.contentId) { mutableStateOf(0.0) }
+    val loadSource: (Double) -> Unit = { at ->
+        val source = request.source
+        parkedAt = null
+        errorText = null
+        ended = false
+        reachedEof = false
+        prepared = false
+        controller?.load(
+            source.url,
+            source.headers,
+            if (isChannel) 0.0 else at,
+            // Een film van een IPTV-aanbieder: springen mag daar nooit twee verbindingen tegelijk geven.
+            oneConnection = source.isFromIptv && !isChannel && SingleConnectionReader.suits(source.url),
+        )
+    }
+    // Voor het bolletje in de gids: of deze zender hier echt speelde.
+    val noteChannel: (Boolean) -> Unit = { works ->
+        if (isChannel) ChannelHealthStore.shared.note(request.source.url, works, keep = trackMemory != null)
+    }
     val attemptLiveFallback: (String) -> Unit = { message ->
         val resolver = findLiveFallback
         if (fallbackInProgress) {
@@ -259,31 +294,29 @@ fun PlayerScreen(
             errorText = message
         } else {
             fallbackInProgress = true
+            val failedUrl = request.source.url
+            val neverPlayed = !prepared
             scope.launch(Dispatchers.Main) {
+                // De speler laat los voordat Veyra zelf gaat kijken wat er mis is.
+                controller?.stop()
                 // Een paneel dat nog geen plek vrij heeft, antwoordt soms met een foutstatus, een
                 // lege verbinding, een tekst of een kort filmpje. Eerst even opnieuw vragen voordat
                 // er naar een andere aanbieder wordt gesprongen (Apple: `HLSLiveSession.start`).
-                val refusal = withContext(Dispatchers.IO) {
-                    runCatching {
-                        LiveRefusalProbe.examine(request.source.url, request.source.headers)
-                    }.getOrNull()
-                }
+                val refusal = LiveRefusalProbe.examine(request.source.url, request.source.headers)
                 val attempts = liveRetryAttempts[request.source.url] ?: 0
                 val pause = refusal?.pauseAfterAttempts(attempts)
                 if (refusal != null && pause != null) {
                     liveRetryAttempts[request.source.url] = attempts + 1
                     delay(pause)
-                    errorText = null
-                    ended = false
-                    reachedEof = false
-                    prepared = false
-                    controller?.load(request.source.url, request.source.headers, 0.0)
                     fallbackInProgress = false
+                    if (parkedAt == null && sourceUrl.value == failedUrl) loadSource(0.0)
                 } else if (resolver == null || request.source.url in triedLiveUrls) {
+                    if (neverPlayed && refusal?.isAboutAccount != true) noteChannel(false)
                     errorText = message
                     fallbackInProgress = false
                 } else {
                     triedLiveUrls += request.source.url
+                    if (neverPlayed && refusal?.isAboutAccount != true) noteChannel(false)
                     val tried = triedLiveUrls.toSet()
                     val next = withContext(Dispatchers.IO) {
                         runCatching { resolver(request, tried) }.getOrNull()
@@ -297,6 +330,19 @@ fun PlayerScreen(
                         prepared = false
                     }
                 }
+            }
+        }
+    }
+    // Dezelfde zender opnieuw openen: eerst dicht, dan even rust, dan pas weer open.
+    val reopenChannel: (Long) -> Unit = { pause ->
+        if (!fallbackInProgress) {
+            fallbackInProgress = true
+            val url = request.source.url
+            scope.launch(Dispatchers.Main) {
+                controller?.stop()
+                delay(pause)
+                fallbackInProgress = false
+                if (parkedAt == null && sourceUrl.value == url) loadSource(0.0)
             }
         }
     }
@@ -447,6 +493,30 @@ fun PlayerScreen(
         }
     }
 
+    // Laat de verbinding met de bron los en onthoudt de plek; [togglePlay] gaat daar verder.
+    val releaseConnection: () -> Unit = {
+        val active = controller
+        if (active != null && parkedAt == null) {
+            saveProgress()
+            parkedAt = active.state.value.positionSeconds
+            active.stop()
+        }
+    }
+    val togglePlay: () -> Unit = {
+        val parked = parkedAt
+        when {
+            parked != null -> {
+                loadSource(parked)
+                controller?.play()
+            }
+            ended && countdown == null -> {
+                loadSource(0.0)
+                controller?.play()
+            }
+            else -> controller?.togglePause()
+        }
+    }
+
     val closePlayer: () -> Unit = {
         val snapshot = controller?.state?.value
         scrobbler?.finish(
@@ -486,7 +556,9 @@ fun PlayerScreen(
                 StillWatchingRule.Action.Prompt -> stillWatchingPrompt = true
                 StillWatchingRule.Action.Stop -> {
                     stillWatchingPrompt = false
-                    controller?.pause()
+                    // Pauzeren alleen hield de verbinding open, en bij een IPTV-aanbieder bleef er dan
+                    // een kijker staan die er niet is.
+                    releaseConnection()
                     // Apple's `stopForInactivity`: de speler blijft staan met de melding, zodat de
                     // kijker nog kan sluiten of opnieuw proberen in plaats van plots buiten beeld.
                     errorText = "Afspelen gestopt: geen reactie op \"Kijk je nog?\"."
@@ -618,6 +690,49 @@ fun PlayerScreen(
         }
     }
 
+    // Een gepauzeerde IPTV-bron houdt zijn verbinding vast en telt bij de aanbieder als kijker (Apple:
+    // `pauseReleaseAfter`). Na een kwartier laat Veyra los; afspelen gaat op dezelfde plek verder.
+    LaunchedEffect(state.paused, state.loaded, request.source.url) {
+        if (!state.paused || !state.loaded || !request.source.isFromIptv) return@LaunchedEffect
+        delay(PAUSE_RELEASE_MS)
+        releaseConnection()
+    }
+
+    // Een zender die hetzelfde fragment blijft herhalen geeft geen fout en geen haper; alleen de
+    // speelpositie verraadt het (Apple: `LiveLoopGuard`). En wat hier echt speelt, kleurt het bolletje
+    // in de gids.
+    LaunchedEffect(controller, request.contentId, request.source.url) {
+        val active = controller ?: return@LaunchedEffect
+        if (!isChannel) return@LaunchedEffect
+        val detector = LiveLoopDetector()
+        var playingSince = 0L
+        var noted = false
+        while (true) {
+            delay(2_000)
+            val now = System.currentTimeMillis()
+            val snapshot = active.state.value
+            if (!snapshot.loaded || snapshot.paused || snapshot.buffering || snapshot.eofReached || fallbackInProgress) {
+                detector.reset()
+                playingSince = 0L
+                continue
+            }
+            if (playingSince == 0L) playingSince = now
+            if (!noted && now - playingSince >= 8_000L) {
+                noted = true
+                noteChannel(true)
+            }
+            if (detector.observe(snapshot.positionSeconds, now, playingSince)) {
+                detector.reset()
+                playingSince = 0L
+                if (liveLoops.action(now) != null) {
+                    reopenChannel(1_000L)
+                } else {
+                    attemptLiveFallback("Deze zender blijft op hetzelfde beeld staan.")
+                }
+            }
+        }
+    }
+
     // De melding over een bronwissel verdwijnt na tien seconden (Apple: `postSwitched`).
     LaunchedEffect(switchedNotice) {
         val notice = switchedNotice ?: return@LaunchedEffect
@@ -734,6 +849,39 @@ fun PlayerScreen(
             scope.launch(Dispatchers.Main) {
                 when (reason) {
                     MpvEndReason.Eof -> {
+                        val last = active.state.value
+                        // Een zender heeft geen einde: de aanbieder brak hem af.
+                        if (isChannel) {
+                            if (parkedAt == null && !fallbackInProgress) {
+                                val pause = liveDrops.pauseAt(System.currentTimeMillis())
+                                if (pause != null) reopenChannel(pause) else attemptLiveFallback("Deze zender valt steeds weg.")
+                            }
+                            return@launch
+                        }
+                        // De bron viel weg halverwege: verder op dezelfde plek, en zeker niet als uitgekeken tellen.
+                        if (!request.isLive && MpvRecovery.endedEarly(last.positionSeconds, last.durationSeconds)) {
+                            if (last.positionSeconds - earlyEndAt > 120.0) earlyEnds = 0
+                            earlyEndAt = last.positionSeconds
+                            earlyEnds += 1
+                            val url = request.source.url
+                            if (earlyEnds <= 2) {
+                                delay(1_000L * earlyEnds)
+                                if (parkedAt == null && sourceUrl.value == url) loadSource(last.positionSeconds)
+                            } else {
+                                val other = StallSwitchPolicy.alternative(
+                                    sources = request.alternatives,
+                                    currentId = request.source.id,
+                                    currentSizeBytes = request.source.sizeBytes,
+                                )
+                                if (other != null && onSwitchSource?.invoke(other, last.positionSeconds) == true) {
+                                    switchedNotice = "Viel weg: verder met ${StallSwitchPolicy.label(other)}"
+                                } else {
+                                    measurementRecorder?.noteEnd("error")
+                                    errorText = "De bron viel weg voor het einde. Probeer het opnieuw of kies een andere bron."
+                                }
+                            }
+                            return@launch
+                        }
                         measurementRecorder?.noteEnd("eof")
                         reachedEof = true
                         if (!request.isLive) {
@@ -789,7 +937,8 @@ fun PlayerScreen(
         }
         // Teletekstpagina uit Instellingen > Live TV (Apple: `teletextPageOverride`, W1478).
         active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
-        active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
+        loadSource(if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
+        active.play()
         active.setVolume(settings.volume)
         audioMenuOpen = false
         subtitleMenuOpen = false
@@ -935,7 +1084,7 @@ fun PlayerScreen(
             noteUserActivity()
             when (event.key) {
                 Key.Spacebar -> {
-                    controller?.togglePause()
+                    togglePlay()
                     lastInteraction += 1
                     controlsVisible = true
                     true
@@ -1061,7 +1210,7 @@ fun PlayerScreen(
                     }
                 }
             }
-            if (state.buffering && currentFrame != null && !state.paused) {
+            if ((state.buffering || fallbackInProgress) && currentFrame != null && !state.paused) {
                 CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(46.dp))
             }
             if (countdown != null) {
@@ -1107,7 +1256,8 @@ fun PlayerScreen(
         }
 
         // Laadfouten en meldingen van de speler.
-        val failure = startupError ?: (errorText ?: state.loadError)
+        // Zolang er nog een poging loopt is er geen fout om te tonen.
+        val failure = startupError ?: (errorText ?: state.loadError.takeUnless { fallbackInProgress })
         if (failure != null) {
             Column(
                 modifier = Modifier
@@ -1127,9 +1277,11 @@ fun PlayerScreen(
                     VeyraButton("Opnieuw proberen", {
                         val active = controller
                         if (active != null) {
-                            errorText = null
+                            noteUserActivity()
                             active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
-                            active.load(request.source.url, request.source.headers, if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
+                            // Verder waar het stopte, niet opnieuw vanaf het begin van deze kijkbeurt.
+                            loadSource(parkedAt ?: state.positionSeconds.takeIf { it > 1.0 } ?: (request.startAt ?: resumeAt))
+                            active.play()
                         }
                     })
                     VeyraButton("Sluiten", closePlayer)
@@ -1237,15 +1389,10 @@ fun PlayerScreen(
                     Spacer(Modifier.weight(1f))
 
                     PlayerIconButton(
-                        description = if (state.paused || ended) "Afspelen" else "Pauzeren",
-                        icon = if (state.paused || ended) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        description = if (state.paused || ended || parkedAt != null) "Afspelen" else "Pauzeren",
+                        icon = if (state.paused || ended || parkedAt != null) Icons.Default.PlayArrow else Icons.Default.Pause,
                     ) {
-                        if (ended && countdown == null) {
-                            controller?.load(request.source.url, request.source.headers, 0.0)
-                            ended = false
-                        } else {
-                            controller?.togglePause()
-                        }
+                        togglePlay()
                         lastInteraction += 1
                         controlsVisible = true
                     }
@@ -1509,7 +1656,7 @@ fun PlayerScreen(
                                     sleepMenuOpen = false
                                     sleepExpired = false
                                     sleepChoice = choice
-                                    controller?.play()
+                                    if (parkedAt != null) togglePlay() else controller?.play()
                                 }) {
                                     Text(
                                         text = if (choice == sleepChoice) "✓  ${choice.label}" else choice.label,
@@ -1789,6 +1936,9 @@ private suspend fun applyInitialTracks(
 }
 
 /** De maten en het menu van Apple's spelerbalk (`MacPlayerSurface`). */
+/** Zo lang mag een gepauzeerde IPTV-bron zijn verbinding vasthouden (Apple: `pauseReleaseAfter`). */
+private const val PAUSE_RELEASE_MS = 15 * 60_000L
+
 private val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
 private fun formatRate(rate: Float): String {
