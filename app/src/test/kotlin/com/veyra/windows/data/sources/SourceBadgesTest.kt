@@ -8,14 +8,26 @@ import kotlin.test.assertTrue
 
 class SourceBadgesTest {
     @Test
-    fun voorinstellingenBevattenAlle22FrBadgesStijlen() {
-        val presets = SourceBadgePresets.frBadges
-        assertEquals(22, presets.size)
-        assertEquals(4, presets.count { it.animated })
-        assertEquals(presets.size, presets.map { it.address }.distinct().size)
-        assertTrue(presets.take(4).all { it.animated })
-        assertTrue(SourceBadgePresets.frBadges.any { it.name == "Midnight Teal" })
-        assertTrue(SourceBadgePresets.frBadges.any { it.name == "Typewriter Icon" })
+    fun eenEerderGekozenFrPakketGaatWegBijHetLezen() {
+        val path = Files.createTempDirectory("veyra-badges-weg").resolve("source-badges.json")
+        val badge = """{"id": "a", "name": "4K", "pattern": "(?i)4k", "isEnabled": true}"""
+        Files.writeString(
+            path,
+            """
+                {
+                  "mode": "pack:22222222-2222-2222-2222-222222222222",
+                  "packs": [
+                    {"id": "22222222-2222-2222-2222-222222222222", "name": "Glass",
+                     "address": "https://raw.githubusercontent.com/iemand/FR-Badges/main/badges.json", "badges": [$badge]},
+                    {"id": "33333333-3333-3333-3333-333333333333", "name": "Eigen pakket",
+                     "address": "https://voorbeeld.app/badges.json", "badges": [$badge]}
+                  ]
+                }
+            """.trimIndent(),
+        )
+        SourceBadgeStore.configure(path)
+        assertEquals(SourceBadgeMode.BuiltIn, SourceBadgeStore.state.mode)
+        assertEquals(listOf("Eigen pakket"), SourceBadgeStore.state.packs.map { it.name })
     }
 
     @Test
@@ -29,16 +41,16 @@ class SourceBadgesTest {
     }
 
     @Test
-    fun geanimeerdeWebpBadgeWordtGelezen() {
+    fun badgeMetAfbeeldingWordtGelezen() {
         val json = """
             {
-              "name": "FR Test",
+              "name": "Testpakket",
               "filters": [
                 {
-                  "id": "4k-animated",
+                  "id": "4k-beeld",
                   "name": "4K",
                   "pattern": "(?i)\\b4k\\b",
-                  "imageURL": "https://raw.githubusercontent.com/farizmohd70/FR-Badges/main/webp/4k.webp",
+                  "imageURL": "https://voorbeeld.app/4k.webp",
                   "tagColor": "#112233",
                   "borderColor": "#445566",
                   "textColor": "#FFFFFF",
@@ -48,7 +60,7 @@ class SourceBadgesTest {
             }
         """.trimIndent()
         val wire = SourceBadgeCodec.decode(json)
-        assertEquals("FR Test", wire.name)
+        assertEquals("Testpakket", wire.name)
         val badge = wire.badges.single()
         assertEquals("4K", badge.name)
         assertTrue(badge.imageUrl!!.endsWith(".webp"))

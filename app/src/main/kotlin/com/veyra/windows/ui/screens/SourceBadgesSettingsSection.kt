@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,8 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.sources.BUILT_IN_SOURCE_BADGES
 import com.veyra.windows.data.sources.SourceBadgeMode
-import com.veyra.windows.data.sources.SourceBadgePreset
-import com.veyra.windows.data.sources.SourceBadgePresets
 import com.veyra.windows.data.sources.SourceBadgeStore
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
@@ -42,8 +39,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Instellingen > Bronverschijning > Badges (Apple: het badge-deel van `SourceAppearanceView`,
- * Google TV: `SourceBadgesScreen`): geen badges, Veyra's eigen set, een pakket van een eigen URL
- * of een van de 22 FR-Badges-stijlen. De vier geanimeerde stijlen spelen als bewegende WebP-badges.
+ * Google TV: `SourceBadgesScreen`): geen badges, Veyra's eigen set of een pakket van een eigen URL.
  */
 @Composable
 fun SourceBadgesSettingsSection() {
@@ -59,21 +55,6 @@ fun SourceBadgesSettingsSection() {
         ?.let { mode -> state.packs.firstOrNull { it.id == mode.id } }
 
     LaunchedEffect(Unit) { runCatching { SourceBadgeStore.fetchMissing() } }
-
-    fun choosePreset(preset: SourceBadgePreset) {
-        if (loading) return
-        loading = true
-        error = null
-        notice = null
-        scope.launch {
-            try {
-                val failure = SourceBadgeStore.choosePreset(preset)
-                if (failure != null) error = failure else notice = "Badgestijl “${preset.name}” is actief."
-            } finally {
-                loading = false
-            }
-        }
-    }
 
     fun addAddress() {
         if (address.isBlank() || loading) return
@@ -106,7 +87,7 @@ fun SourceBadgesSettingsSection() {
     ) {
         Text("Badges", style = MaterialTheme.typography.h4, color = Color.White)
         Text(
-            text = "Badges verschijnen naast elke bron in Selecteer bron, op basis van trefwoorden in de bronnaam en de gegevens die je server meestuurt. FR-Badges is een open bron van badgepakketten (MIT); de vier geanimeerde stijlen spelen als bewegende WebP-badges.",
+            text = "Badges verschijnen naast elke bron in Selecteer bron, op basis van trefwoorden in de bronnaam en de gegevens die je server meestuurt.",
             style = MaterialTheme.typography.body2,
             color = VeyraColors.secondary,
         )
@@ -152,30 +133,6 @@ fun SourceBadgesSettingsSection() {
                         destructive = true,
                     )
                 }
-            }
-        }
-
-        Text(
-            text = "FR-BADGES",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        SourceBadgePresets.frBadges.chunked(2).forEach { pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                pair.forEach { preset ->
-                    val pack = state.packs.firstOrNull { it.address == preset.address }
-                    BadgeChoiceRow(
-                        title = preset.name,
-                        subtitle = if (preset.animated) "FR-Badges · geanimeerd" else "FR-Badges",
-                        selected = pack != null && state.mode == SourceBadgeMode.Pack(pack.id),
-                        modifier = Modifier.weight(1f),
-                    ) { choosePreset(preset) }
-                }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
 

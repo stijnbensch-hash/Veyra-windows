@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * Eén badge op een bronrij (Apple: `SourceBadge`, Google TV: `SourceBadge`). [pattern] is een
  * reguliere expressie met inline vlaggen zoals `(?i)` en `(?-i:TS)`; Kotlin's JVM-regex begrijpt die.
  * [tagColor], [borderColor] en [textColor] zijn `#RRGGBB` of `#AARRGGBB`; [imageUrl] wijst naar een
- * badge-afbeelding (bij FR-Badges een PNG of een geanimeerde WebP).
+ * badge-afbeelding.
  */
 data class SourceBadge(
     val id: String,
@@ -209,48 +209,15 @@ object SourceBadgeCodec {
     private fun text(o: JSONObject, key: String): String? =
         (o.opt(key) as? String)?.takeIf { it.isNotBlank() }
 
+    /** De FR-Badges-stijlen zijn op verzoek weggehaald (30 december 2026); een eerder gekozen pakket gaat ook weg. */
+    fun isWithdrawn(address: String): Boolean = address.contains("/FR-Badges/", ignoreCase = true)
+
     /** Zonder eigen naam heet een pakket naar zijn bestand, of anders naar zijn host (Apple: `derivedName`). */
     fun derivedName(address: String): String {
         val url = address.toHttpUrlOrNull() ?: return "Badgepakket"
         val stem = url.pathSegments.lastOrNull { it.isNotBlank() }?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
         return stem ?: url.host.ifBlank { "Badgepakket" }
     }
-}
-
-/** Een vooraf ingevulde badge-stijl uit FR-Badges (MIT). De vier geanimeerde stijlen gebruiken geanimeerde WebP. */
-data class SourceBadgePreset(val id: String, val name: String, val address: String, val animated: Boolean)
-
-object SourceBadgePresets {
-    private const val BASE = "https://raw.githubusercontent.com/farizmohd70/FR-Badges/main/"
-
-    private fun preset(id: String, name: String, file: String, animated: Boolean = false) =
-        SourceBadgePreset("fr-$id", name, BASE + file, animated)
-
-    /** Alle 22 stijlen van FR-Badges, de vier geanimeerde vooraan (Apple: `SourceBadgePresets.frBadges`). */
-    val frBadges: List<SourceBadgePreset> = listOf(
-        preset("midnight-teal", "Midnight Teal", "badges-midnight-teal.json", true),
-        preset("shimmer", "Shimmer", "badges-shimmer.json", true),
-        preset("typewriter", "Typewriter", "badges-typewriter.json", true),
-        preset("typewriter-icon", "Typewriter Icon", "badges-typewriter-icon.json", true),
-        preset("glass", "Glass", "badges.json"),
-        preset("glass-vibrant", "Glass Vibrant", "badges-glass-vibrant.json"),
-        preset("frost", "Frost", "badges-frost.json"),
-        preset("black-white", "Black & White", "badges-black-white.json"),
-        preset("white-black", "White & Black", "badges-white-black.json"),
-        preset("solid", "Solid", "badges-solid.json"),
-        preset("minimal", "Minimal", "badges-minimal.json"),
-        preset("pastel", "Pastel", "badges-pastel.json"),
-        preset("light", "Light", "badges-light.json"),
-        preset("icon-dark", "Icon Dark", "badges-icon-dark.json"),
-        preset("icon-light", "Icon Light", "badges-icon-light.json"),
-        preset("split", "Split", "badges-split.json"),
-        preset("text-white", "Text White", "badges-text-white.json"),
-        preset("text-black", "Text Black", "badges-text-black.json"),
-        preset("neon", "Neon", "badges-neon.json"),
-        preset("neon-icon", "Neon Icon", "badges-neon-icon.json"),
-        preset("glow-bar", "Glow Bar", "badges-glow-bar.json"),
-        preset("pixel", "Pixel", "badges-pixel.json"),
-    )
 }
 
 /**
@@ -311,16 +278,23 @@ object SourceBadgeStore {
             val rawMode = root.opt("mode") as? String
             val array = root.optJSONArray("packs") ?: JSONArray()
             val packs = ArrayList<SourceBadgePack>()
+            val withdrawn = HashSet<String>()
             for (index in 0 until minOf(array.length(), 200)) {
                 val o = array.optJSONObject(index) ?: continue
                 val id = o.opt("id") as? String
                 if (id == null || !VALID_ID.matches(id)) continue
                 val name = (o.opt("name") as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: "Badgepakket"
                 val address = ((o.opt("address") as? String) ?: (o.opt("url") as? String)).orEmpty()
+                if (SourceBadgeCodec.isWithdrawn(address)) {
+                    withdrawn.add(id)
+                    continue
+                }
                 val badges = SourceBadgeCodec.decodeBadges(o.optJSONArray("badges"))
                 packs.add(SourceBadgePack(id, name, address, badges))
             }
-            SourceBadgeState(SourceBadgeMode.decode(rawMode), packs)
+            val mode = SourceBadgeMode.decode(rawMode)
+            val gone = mode is SourceBadgeMode.Pack && mode.id in withdrawn
+            SourceBadgeState(if (gone) SourceBadgeMode.BuiltIn else mode, packs)
         }.getOrDefault(SourceBadgeState())
     }
 
@@ -401,12 +375,13 @@ object SourceBadgeStore {
     /**
      * Haalt een pakket van een URL en zet het aan als het het eerste pakket is of als er nu geen
      * badges aan staan. Dezelfde URL bijwerken vervangt het bestaande pakket. Geeft de foutmelding
-     * terug, of null als het gelukt is (Apple: `addPack(fromURLString:name:)`).
+     * terug, of null als het gelukt is (Apple: `addPack(fromURLString:)`).
      */
-    suspend fun addPack(rawAddress: String, suggestedName: String? = null): String? {
+    suspend fun addPack(rawAddress: String): String? {
         val address = rawAddress.trim()
         val parsed = address.toHttpUrlOrNull()
         if (parsed == null || (parsed.scheme != "http" && parsed.scheme != "https")) return "Dit is geen geldige URL."
+        if (SourceBadgeCodec.isWithdrawn(address)) return "Dit pakket wordt niet ondersteund."
         val wire = try {
             fetch(address)
         } catch (cancelled: CancellationException) {
@@ -420,7 +395,6 @@ object SourceBadgeStore {
         val before = state
         val id = before.packs.firstOrNull { it.address == address }?.id ?: UUID.randomUUID().toString()
         val name = wire.name?.trim()?.takeIf { it.isNotEmpty() }
-            ?: suggestedName?.trim()?.takeIf { it.isNotEmpty() }
             ?: SourceBadgeCodec.derivedName(address)
         val pack = SourceBadgePack(id, name, address, wire.badges)
         val packs = if (before.packs.any { it.id == id }) {
@@ -432,22 +406,6 @@ object SourceBadgeStore {
         val next = before.copy(mode = mode, packs = packs)
         if (!persist(next)) return "Kon het pakket niet bewaren."
         publish(next)
-        return null
-    }
-
-    /**
-     * Kiest een vooraf ingevulde FR-Badges-stijl: haalt hem op als hij nog ontbreekt en maakt hem
-     * actief. Geeft de foutmelding terug, of null als het gelukt is.
-     */
-    suspend fun choosePreset(preset: SourceBadgePreset): String? {
-        val existing = state.packs.firstOrNull { it.address == preset.address }
-        if (existing != null && existing.badges.isNotEmpty()) {
-            setMode(SourceBadgeMode.Pack(existing.id))
-            return null
-        }
-        val error = addPack(preset.address, preset.name)
-        if (error != null) return error
-        state.packs.firstOrNull { it.address == preset.address }?.let { setMode(SourceBadgeMode.Pack(it.id)) }
         return null
     }
 
