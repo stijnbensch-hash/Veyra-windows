@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.diagnostics.SportMeasurementCenter
 import com.veyra.windows.theme.VeyraColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -28,11 +29,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 
 /** Eén melding bovenin beeld bij een wedstrijd van een favoriet team (Apple: `VeyraGoalAlertCenter.Toast`). */
-data class GoalAlert(val id: Long, val title: String, val subtitle: String)
+data class GoalAlert(val id: Long, val title: String, val subtitle: String, val matchId: String = "", val goal: Boolean = false)
 
 /** De zuivere regel die uit twee opeenvolgende scorestanden een melding maakt. */
 object GoalAlertDetector {
-    data class Draft(val title: String, val subtitle: String)
+    /** [scored] is hoeveel de favoriet sinds de vorige ronde scoorde; nul bij een begin, einde of aftrapmelding. */
+    data class Draft(val title: String, val subtitle: String, val scored: Int = 0)
 
     fun scoreLine(match: SportsMatch, home: Int, away: Int, hideScores: Boolean): String =
         if (hideScores) "${match.home.name} – ${match.away.name}"
@@ -111,7 +113,7 @@ object GoalAlertDetector {
                 if (delta >= 6) "Touchdown voor ${team.name}" else "Field goal voor ${team.name}"
             SportCategory.Basketball -> "Score voor ${team.name}"
         }
-        return Draft(title, scoreLine(match, home, away, hideScores))
+        return Draft(title, scoreLine(match, home, away, hideScores), scored = delta)
     }
 }
 
@@ -129,12 +131,21 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
     private val lastScores = HashMap<String, Pair<Int, Int>>()
     private val shownKickoffs = HashSet<String>()
 
+    /** Wat in dezelfde ronde gebeurde en nog niet in beeld kwam; elke melding krijgt haar eigen beurt. */
+    private val waiting = ArrayDeque<GoalAlert>()
+
     fun dismiss(id: Long) {
-        if (alert?.id == id) alert = null
+        if (alert?.id == id) alert = waiting.removeFirstOrNull()
     }
 
-    private fun show(draft: GoalAlertDetector.Draft) {
-        alert = GoalAlert(nextId++, draft.title, draft.subtitle)
+    private fun show(match: SportsMatch, draft: GoalAlertDetector.Draft) {
+        val next = GoalAlert(nextId++, draft.title, draft.subtitle, match.id, goal = draft.scored > 0)
+        if (alert == null) {
+            alert = next
+        } else {
+            waiting += next
+            while (waiting.size > 5) waiting.removeFirst()
+        }
     }
 
     suspend fun run(
@@ -188,12 +199,17 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
         }
         val matches = SportsLogic.visibleFixtures(results.filterNotNull().flatten())
             .filter { it.home.id in favoriteIds || it.away.id in favoriteIds }
-        var latest: GoalAlertDetector.Draft? = null
         for (match in matches) {
             if (startAlerts) {
+                if (bannerAlerts && match.phase == SportsMatch.Phase.Scheduled) {
+                    SportMeasurementCenter.reminderPlanned(match.id, match.date, leadMinutes.coerceIn(1, 120) * 60_000L)
+                }
                 GoalAlertDetector.kickoff(match, favoriteIds, now, leadMinutes, shownKickoffs)?.let { draft ->
                     shownKickoffs += match.id
-                    latest = draft
+                    if (bannerAlerts) {
+                        show(match, draft)
+                        SportMeasurementCenter.reminderShown(match.id)
+                    }
                 }
             }
             val phase = lastPhases[match.id]
@@ -204,11 +220,15 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
             GoalAlertDetector.detect(
                 match, favoriteIds, phase, score, state.hideScores,
                 startAlerts = startAlerts, endAlerts = endAlerts,
-            )?.let { latest = it }
+            )?.let { draft ->
+                if (bannerAlerts) {
+                    if (draft.scored > 0) SportMeasurementCenter.goalDetected(match, draft.scored)
+                    show(match, draft)
+                }
+            }
             lastPhases[match.id] = match.phase
             if (current != null) lastScores[match.id] = current
         }
-        if (bannerAlerts) latest?.let(::show)
     }
 }
 
@@ -217,6 +237,7 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
 fun GoalAlertOverlay(center: GoalAlertCenter) {
     val current = center.alert ?: return
     LaunchedEffect(current.id) {
+        if (current.goal) SportMeasurementCenter.goalShown(current.matchId)
         delay(6_000)
         center.dismiss(current.id)
     }

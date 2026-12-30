@@ -170,7 +170,7 @@ fun PrivacyPolicyContent() {
             )
             LegalParagraph(
                 "Met Kronix gekoppeld horen daar ook bij: hoe lang zoeken en openen duurden, hoe vaak het afspelen " +
-                    "stilviel, het soort bron en een vast woord voor wat er misging, en, tenzij je dat uitzet, de regels " +
+                    "stilviel, het soort bron, een vast woord voor wat er misging, of sportmeldingen op tijd kwamen en, tenzij je dat uitzet, de regels " +
                     "uit het foutenlogboek. Nooit een titel, streamadres, bronnaam of sleutel. Zet je het uit, dan wist " +
                     "Veyra wat nog wachtte en meldt dit toestel zich af.",
             )

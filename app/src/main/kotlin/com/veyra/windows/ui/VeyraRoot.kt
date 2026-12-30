@@ -44,6 +44,7 @@ import com.veyra.windows.data.diagnostics.AppHealthWatcher
 import com.veyra.windows.data.diagnostics.LiveFallbackKind
 import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
+import com.veyra.windows.data.diagnostics.SportMeasurementCenter
 import com.veyra.windows.data.diagnostics.TechnicalEventCenter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
@@ -814,12 +815,14 @@ fun VeyraRoot(
         }
     }
     LaunchedEffect(windowVisible) { appHealthWatcher.active = windowVisible }
-    // Hoe zenders openen en hoe afspelen en zoeken gaan, onder dezelfde schakelaar; versturen kan alleen met een Kronix-koppeling.
+    // Hoe zenders openen, hoe sportmeldingen aankomen en hoe afspelen en zoeken gaan, onder dezelfde schakelaar; versturen kan alleen met een Kronix-koppeling.
     LaunchedEffect(settings.measurementSharing) {
         LiveMeasurementCenter.configure(dataDir.resolve("live-metingen.json"), settings.measurementSharing)
+        SportMeasurementCenter.configure(dataDir.resolve("sport-metingen.json"), settings.measurementSharing)
         while (settings.measurementSharing) {
             if (kronixController.linked) {
                 LiveMeasurementCenter.submitIfDue { path, body, platform -> kronixController.pushMetrics(path, body, platform) }
+                SportMeasurementCenter.submitIfDue { path, body, platform -> kronixController.pushMetrics(path, body, platform) }
             }
             delay(5 * 60_000L)
         }

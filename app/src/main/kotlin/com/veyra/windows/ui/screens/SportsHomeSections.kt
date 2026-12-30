@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.veyra.windows.data.diagnostics.SportMeasurementCenter
 import com.veyra.windows.data.sports.SportsFormat
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsStore
@@ -260,6 +262,7 @@ fun SportsMatchCard(
     store: SportsStore,
     onOpen: () -> Unit,
 ) {
+    LaunchedEffect(match.id) { SportMeasurementCenter.noteCard(match) }
     val zone = remember { ZoneId.systemDefault() }
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
