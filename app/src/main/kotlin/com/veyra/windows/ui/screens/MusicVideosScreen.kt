@@ -364,7 +364,6 @@ private fun DiscoverTab(
             items(popular, key = { "pop-${it.id}" }) { video ->
                 VideoCard(
                     video = video,
-                    favorite = store.isFavorite(video),
                     held = held,
                     plays = state.plays[video.contentId] ?: 0,
                     onClick = { player.play(popular, popular.indexOf(video)) },
@@ -395,7 +394,6 @@ private fun DiscoverTab(
             items(own, key = { "own-${it.id}" }) { video ->
                 VideoCard(
                     video = video,
-                    favorite = store.isFavorite(video),
                     held = held,
                     plays = state.plays[video.contentId] ?: 0,
                     onClick = { player.play(own, own.indexOf(video)) },
@@ -456,17 +454,7 @@ private fun actionsFor(
 ): List<Pair<String, () -> Unit>> = buildList {
     add("Speel nu" to { player.playOne(video) })
     add("In de wachtrij" to { player.append(video) })
-    if (store.isFavorite(video)) {
-        add("Uit favorieten" to { store.toggleFavorite(video) })
-    } else if (video.isCatalog) {
-        add("Favoriet maken" to { store.toggleFavorite(video) })
-    }
     if (video.isCatalog) {
-        if (store.isInLibrary(video)) {
-            add("Uit de bibliotheek" to { store.toggleInLibrary(video) })
-        } else {
-            add("In de bibliotheek" to { store.toggleInLibrary(video) })
-        }
         add("Toevoegen aan lijst…" to { onAddToList(video) })
     }
     if (video.artist.isNotBlank()) add("Artiest openen" to onOpenArtist)
@@ -476,14 +464,13 @@ private fun actionsFor(
 @Composable
 private fun VideoCard(
     video: MusicVideo,
-    favorite: Boolean,
     held: List<MusicVideoSearchSectionRule.Held>,
     plays: Int,
     onClick: () -> Unit,
     actions: List<Pair<String, () -> Unit>>,
 ) {
     var menuOpen by remember(video.id) { mutableStateOf(false) }
-    val mark = MusicVideoFavorites.mark(favorite, plays)
+    val mark = MusicVideoFavorites.mark(false, plays)
     val place = MusicVideoSearchSectionRule.membership(video.contentId, held)
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
@@ -560,14 +547,6 @@ private fun VideoCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            if (favorite) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = "Favoriet",
-                    tint = VeyraColors.cyan,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(16.dp),
-                )
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -875,8 +854,7 @@ private fun ListDetail(
                     val index = sorted.indexOf(video)
                     VideoCard(
                         video = video,
-                        favorite = store.isFavorite(video),
-                        held = held,
+                            held = held,
                         plays = state.plays[video.contentId] ?: 0,
                         onClick = { player.play(sorted, index) },
                         actions = actionsFor(
@@ -1018,8 +996,7 @@ private fun SearchTab(
                             items(videos, key = { "sec-$key-${it.id}" }) { video ->
                                 VideoCard(
                                     video = video,
-                                    favorite = store.isFavorite(video),
-                                    held = held,
+                                                    held = held,
                                     plays = state.plays[video.contentId] ?: 0,
                                     onClick = { player.play(results, results.indexOf(video)) },
                                     actions = actionsFor(
@@ -1122,8 +1099,7 @@ private fun ArtistDetail(
                 items(videos, key = { it.id }) { video ->
                     VideoCard(
                         video = video,
-                        favorite = store.isFavorite(video),
-                        held = held,
+                            held = held,
                         plays = state.plays[video.contentId] ?: 0,
                         onClick = { player.play(videos, videos.indexOf(video)) },
                         actions = actionsFor(

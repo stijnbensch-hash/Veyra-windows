@@ -52,10 +52,9 @@ private data class MusicVideoStorage(
  * `MusicVideoStore`).
  *
  * De clips zelf worden niet bewaard, behalve de wachtrij: een streamadres verloopt en hoort niet in de voorkeuren.
- * De lijsten (Bibliotheek, Favorieten en je eigen lijsten) staan in `musicvideos.json`, net als de wachtrij, wat de
- * slimme shuffle leerde en de uitgekeken beurten. Er is nog geen Kronix-koppeling op Windows, dus de lijsten leven op
- * deze pc; de vorm van een lijst (`kind` = `musicvideo`) is dezelfde als bij Apple en Google TV, zodat een latere
- * koppeling ze zonder ombouw kan overnemen.
+ * Je eigen muziekvideolijsten komen uit Kronix (en staan als cache in `musicvideos.json`, net als de wachtrij en wat de
+ * slimme shuffle leerde). De vaste lijsten Bibliotheek en Favorieten horen er niet bij: die sleutels worden overgeslagen
+ * en niet meer aangemaakt of getoond. De vorm van een lijst (`kind` = `musicvideo`) is dezelfde als bij Apple en Google TV.
  */
 class MusicVideoStore(
     val path: Path = AppPaths.dataDir().resolve("musicvideos.json"),
@@ -91,6 +90,7 @@ class MusicVideoStore(
     private fun clean(raw: MusicVideoStorage): MusicVideoStorage {
         val lists = raw.lists
             .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+            .filter { it.id != MusicVideoListRule.LIBRARY_KEY && it.id != MusicVideoListRule.FAVORITES_KEY }
             .distinctBy { it.id }
             .map { list ->
                 list.copy(entries = list.entries.distinctBy { it.contentId }.sortedBy { it.position })
@@ -139,18 +139,12 @@ class MusicVideoStore(
     }
 
     /**
-     * De lijsten zoals het scherm ze toont: Bibliotheek en Favorieten staan er altijd (ook als ze nog leeg zijn), en
-     * daarna je eigen lijsten in de volgorde waarin je ze maakte.
+     * De lijsten zoals het scherm ze toont: alleen de lijsten die de kijker zelf maakte, in de volgorde waarin hij
+     * ze maakte. De oude vaste Bibliotheek en Favorieten bestaan niet meer en blijven ook verborgen als een oud
+     * `musicvideos.json` ze nog bevat.
      */
-    private fun visibleLists(lists: List<MusicVideoList>): List<MusicVideoList> {
-        val library = lists.firstOrNull { it.id == MusicVideoListRule.LIBRARY_KEY }
-            ?: MusicVideoList(MusicVideoListRule.LIBRARY_KEY, "Bibliotheek", MusicVideoListRule.KIND)
-        val favorites = lists.firstOrNull { it.id == MusicVideoListRule.FAVORITES_KEY }
-            ?: MusicVideoList(MusicVideoListRule.FAVORITES_KEY, "Favorieten", MusicVideoListRule.KIND)
-        return listOf(library, favorites) + lists.filter {
-            it.id != MusicVideoListRule.LIBRARY_KEY && it.id != MusicVideoListRule.FAVORITES_KEY
-        }
-    }
+    private fun visibleLists(lists: List<MusicVideoList>): List<MusicVideoList> =
+        lists.filter { it.id != MusicVideoListRule.LIBRARY_KEY && it.id != MusicVideoListRule.FAVORITES_KEY }
 
     // ---- Catalogus en eigen bibliotheek ----
 
@@ -275,7 +269,7 @@ class MusicVideoStore(
 
     /** Vervangt alle lijsten door wat van Kronix kwam, zonder het als eigen wijziging te melden. */
     internal fun replaceListsFromCloud(lists: List<MusicVideoList>) {
-        updateStorage { it.copy(lists = lists) }
+        updateStorage { it.copy(lists = visibleLists(lists)) }
         publish()
     }
 
@@ -288,7 +282,7 @@ class MusicVideoStore(
     fun list(id: String): MusicVideoList? = mutable.value.lists.firstOrNull { it.id == id }
 
     fun listSources(lists: List<MusicVideoList> = mutable.value.lists): List<MusicVideoAddRule.Source> =
-        lists.map { MusicVideoAddRule.Source(it.id, it.name, it.kind, it.contentIds) }
+        visibleLists(lists).map { MusicVideoAddRule.Source(it.id, it.name, it.kind, it.contentIds) }
 
     fun createList(name: String): MusicVideoList {
         val clean = name.trim().take(60).ifEmpty { "Nieuwe lijst" }
@@ -305,7 +299,6 @@ class MusicVideoStore(
     }
 
     fun renameList(id: String, name: String) {
-        if (id == MusicVideoListRule.LIBRARY_KEY || id == MusicVideoListRule.FAVORITES_KEY) return
         val clean = name.trim().take(60)
         if (clean.isEmpty()) return
         updateStorage { storage ->
@@ -316,7 +309,6 @@ class MusicVideoStore(
     }
 
     fun deleteList(id: String) {
-        if (id == MusicVideoListRule.LIBRARY_KEY || id == MusicVideoListRule.FAVORITES_KEY) return
         updateStorage { storage -> storage.copy(lists = storage.lists.filterNot { it.id == id }) }
         publish()
         notifyListsChanged()
@@ -373,32 +365,6 @@ class MusicVideoStore(
             ?: MusicVideoAddRule.listNamed(clean, listSources(visibleLists(storage.lists)))
         val list = existing?.let { found -> mutable.value.lists.firstOrNull { it.id == found.id } } ?: createList(clean)
         return addToList(video, list.id)
-    }
-
-    fun isInLibrary(video: MusicVideo): Boolean =
-        mutable.value.list(MusicVideoListRule.LIBRARY_KEY)?.entries?.any { it.contentId == video.contentId } == true
-
-    fun isFavorite(video: MusicVideo): Boolean =
-        mutable.value.list(MusicVideoListRule.FAVORITES_KEY)?.entries?.any { it.contentId == video.contentId } == true
-
-    /** Een clip in de bibliotheek zetten of eruit halen (Apple: `toggleInLibrary`, W684). */
-    fun toggleInLibrary(video: MusicVideo) {
-        if (!MusicVideoAddRule.canAdd(video.contentId)) return
-        if (isInLibrary(video)) {
-            removeFromList(video.contentId, MusicVideoListRule.LIBRARY_KEY)
-        } else {
-            addToList(video, MusicVideoListRule.LIBRARY_KEY)
-        }
-    }
-
-    /** Een clip in Favorieten zetten of eruit halen. */
-    fun toggleFavorite(video: MusicVideo) {
-        if (!MusicVideoAddRule.canAdd(video.contentId)) return
-        if (isFavorite(video)) {
-            removeFromList(video.contentId, MusicVideoListRule.FAVORITES_KEY)
-        } else {
-            addToList(video, MusicVideoListRule.FAVORITES_KEY)
-        }
     }
 
     // ---- Wachtrij, smaak en kijkbeurten ----

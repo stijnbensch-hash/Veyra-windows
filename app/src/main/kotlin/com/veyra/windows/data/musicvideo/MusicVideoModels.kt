@@ -504,29 +504,25 @@ object MusicVideoAddRule {
     /** Eén lijst zoals het paneel hem nodig heeft: de sleutel, de naam, de soort en wat erin staat. */
     data class Source(val id: String, val name: String, val kind: String?, val contentIDs: List<String>)
 
-    /** Eén regel in het paneel: de bibliotheek of een eigen lijst. */
-    data class Target(val id: String, val name: String, val count: Int, val included: Boolean, val isLibrary: Boolean)
+    /** Eén regel in het paneel: een eigen lijst. */
+    data class Target(val id: String, val name: String, val count: Int, val included: Boolean, val isLibrary: Boolean = false)
 
     /** Kan deze clip in een lijst? Alleen een clip met de identiteit die de lijst kent. */
     fun canAdd(contentId: String): Boolean = MusicVideoIdentity.isMusicVideo(contentId)
 
-    /** De keuzes voor dit paneel: eerst de bibliotheek, daarna de cliplijsten in de volgorde van de aanroeper. */
+    /** De keuzes voor dit paneel: alleen de eigen cliplijsten, in de volgorde van de aanroeper. */
     fun targets(sources: List<Source>, clip: String): List<Target> {
-        var library: Target? = null
         val lists = ArrayList<Target>()
         for (source in sources) {
-            val included = source.contentIDs.contains(clip)
-            if (source.id == MusicVideoBadgeRule.LIBRARY_KEY) {
-                library = Target(source.id, source.name, source.contentIDs.size, included, true)
-                continue
-            }
+            // De oude vaste Bibliotheek en Favorieten zijn geen lijsten meer.
+            if (source.id == MusicVideoListRule.LIBRARY_KEY || source.id == MusicVideoListRule.FAVORITES_KEY) continue
             // Alleen een lijst die zelf bij Muziekvideo's hoort. Een lijst zonder soort en zonder regels is onbeslist en
             // hoort hier niet: dan zou elke lege film- of serielijst als clipbestemming opduiken.
             if (!MusicVideoListRule.isMusicVideoList(source.kind, source.contentIDs)) continue
+            val included = source.contentIDs.contains(clip)
             lists += Target(source.id, source.name, source.contentIDs.size, included, false)
         }
-        val first = library ?: Target(MusicVideoBadgeRule.LIBRARY_KEY, "Bibliotheek", 0, false, true)
-        return listOf(first) + lists
+        return lists
     }
 
     /**
@@ -625,13 +621,8 @@ data class MusicVideoList(
     }
 
     companion object {
-        /** De volgorde van de kaarten: Bibliotheek eerst, Favorieten ernaast, daarna de rest in hun eigen volgorde. */
-        fun ordered(lists: List<MusicVideoList>): List<MusicVideoList> = lists.sortedBy {
-            when {
-                it.id == MusicVideoListRule.LIBRARY_KEY -> 0
-                it.id == MusicVideoListRule.FAVORITES_KEY -> 1
-                else -> 2
-            }
-        }
+        /** De volgorde van de kaarten: alleen eigen lijsten, in hun eigen volgorde. */
+        fun ordered(lists: List<MusicVideoList>): List<MusicVideoList> =
+            lists.filter { it.id != MusicVideoListRule.LIBRARY_KEY && it.id != MusicVideoListRule.FAVORITES_KEY }
     }
 }

@@ -173,15 +173,14 @@ class MusicVideoModelsTest {
             MusicVideoAddRule.Source("films", "Films", "titles", listOf("tmdb:movie:3")),
             MusicVideoAddRule.Source("leeg", "Leeg", null, emptyList()),
         )
-        val targets = MusicVideoAddRule.targets(sources, "musicvideo:itunes:1")
-        assertEquals(listOf("Bibliotheek", "Roadtrip"), targets.map { it.name })
-        assertTrue(targets.first().isLibrary)
+        val targets = MusicVideoAddRule.targets(sources, "musicvideo:itunes:2")
+        assertEquals(listOf("Roadtrip"), targets.map { it.name })
+        assertFalse(targets.first().isLibrary)
         assertTrue(targets.first().included)
-        assertFalse(targets.last().included)
         assertEquals("local:road", MusicVideoAddRule.listNamed("  roadtrip ", sources)?.id)
         assertNull(MusicVideoAddRule.listNamed("Films", sources))
         assertNull(MusicVideoAddRule.listNamed(" ", sources))
-        assertEquals("Bibliotheek", MusicVideoAddRule.targets(emptyList(), "musicvideo:itunes:1").first().name)
+        assertTrue(MusicVideoAddRule.targets(emptyList(), "musicvideo:itunes:1").isEmpty())
     }
 
     @Test
@@ -237,7 +236,7 @@ class MusicVideoModelsTest {
             MusicVideoList("local:1", "Avond"),
         )
         assertEquals(
-            listOf("Bibliotheek", "Favorieten", "Zomer", "Avond"),
+            listOf("Zomer", "Avond"),
             MusicVideoList.ordered(lists).map { it.name },
         )
         val list = MusicVideoList(

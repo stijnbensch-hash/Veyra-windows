@@ -54,29 +54,24 @@ class MusicVideoStoreTest {
         )
 
     @Test
-    fun vasteLijstenBestaanEnCliptsKomenInDeJuisteLijst() {
+    fun geenVasteBibliotheekOfFavorietenMaarAlleenEigenLijsten() {
         val path = tempFile()
         val store = MusicVideoStore(path = path, catalog = FakeCatalog())
-        assertEquals(listOf("Bibliotheek", "Favorieten"), store.state.value.lists.map { it.name })
+        assertTrue(store.state.value.lists.isEmpty(), "muziekvideo's hebben geen Bibliotheek of Favorieten")
 
         val video = clip(1)
-        store.toggleInLibrary(video)
-        assertTrue(store.isInLibrary(video))
-        assertEquals(listOf(video.contentId), store.list(MusicVideoListRule.LIBRARY_KEY)?.contentIds)
-        assertEquals(0, store.list(MusicVideoListRule.LIBRARY_KEY)?.entries?.first()?.position)
+        val list = store.createList("Roadtrip")
+        assertTrue(store.addToList(video, list.id))
+        assertEquals(listOf("Roadtrip"), store.state.value.lists.map { it.name })
 
-        store.toggleFavorite(video)
-        assertTrue(store.isFavorite(video))
-        assertTrue(store.isInLibrary(video))
+        // Een oude lijst met de vaste sleutel telt niet meer en komt niet in het toevoegpaneel.
+        assertNull(store.list(MusicVideoListRule.LIBRARY_KEY))
+        assertNull(store.list(MusicVideoListRule.FAVORITES_KEY))
+        assertEquals(listOf("Roadtrip"), store.listSources().map { it.name })
 
-        store.toggleInLibrary(video)
-        assertFalse(store.isInLibrary(video))
-        assertTrue(store.isFavorite(video))
-
-        // Herladen van schijf: de lijst en de inhoud blijven.
         val again = MusicVideoStore(path = path, catalog = FakeCatalog())
-        assertTrue(again.isFavorite(video))
-        assertFalse(again.isInLibrary(video))
+        assertEquals(listOf("Roadtrip"), again.state.value.lists.map { it.name })
+        assertEquals(listOf(video.contentId), again.list(list.id)?.contentIds)
     }
 
     @Test
@@ -105,17 +100,12 @@ class MusicVideoStoreTest {
 
         store.renameList(list.id, "Zomer")
         assertEquals("Zomer", store.list(list.id)?.name)
-        store.renameList(MusicVideoListRule.FAVORITES_KEY, "Mag niet")
-        assertEquals("Favorieten", store.list(MusicVideoListRule.FAVORITES_KEY)?.name)
-
         store.removeFromList(video.contentId, list.id)
         assertEquals(listOf(third.contentId), store.list(list.id)?.contentIds)
 
         now = 2_000L
         store.deleteList(list.id)
         assertNull(store.list(list.id))
-        store.deleteList(MusicVideoListRule.LIBRARY_KEY)
-        assertNotNull(store.list(MusicVideoListRule.LIBRARY_KEY))
     }
 
     @Test

@@ -24,8 +24,8 @@ import java.nio.file.Path
  * Elke lijst is een `list` met `kind = musicvideo` en elke clip een `listEntry` met `listKey`,
  * positie en de velden die een clip op een ander toestel leesbaar maken: titel, uitvoerder, jaar,
  * soort en de hoes (alleen van de beeldhost van de catalogus, anders weigert de server hem).
- * Bibliotheek en Favorieten zijn gewone lijsten met vaste sleutels (`musicvideo:library`,
- * `musicvideo:favorites`), net als bij Apple.
+ * De oude vaste sleutels `musicvideo:library` (Bibliotheek) en `musicvideo:favorites`
+ * (Favorieten) bestaan niet meer: ze worden niet getoond en niet geüpload of overgenomen.
  *
  * Schrijven: een wijziging op dit toestel gaat via de wachtrij van de controller. Lezen: elke
  * ronde haalt de lijsten op, behalve zolang er nog lijstwijzigingen wachten. Een lijst die al
@@ -66,7 +66,7 @@ class KronixMusicVideoSync(
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
 
-    /** Welke sleutel bij Kronix hoort bij een lijst-id op deze pc (bijv. Favorieten onder een andere sleutel). */
+    /** Welke sleutel bij Kronix hoort bij een lijst-id op deze pc. */
     private val listKeyByLocalId = HashMap<String, String>()
     private val entryKeyByPair = HashMap<String, String>()
     private var listSnapshot = HashMap<String, ListSig>()
@@ -136,7 +136,7 @@ class KronixMusicVideoSync(
         val usedIds = HashSet<String>()
         for (row in listRows) {
             val key = row.key.ifEmpty { row.contentID }
-            if (key.isEmpty()) continue
+            if (key.isEmpty() || key in RETIRED_KEYS) continue
             val value = runCatching { JSONObject(row.valueJSON) }.getOrDefault(JSONObject())
             val kind = value.optString("kind", "")
             val rows = entriesByList[key].orEmpty()
@@ -144,14 +144,10 @@ class KronixMusicVideoSync(
                 (kind.isEmpty() && rows.isNotEmpty() && rows.all { MusicVideoIdentity.isMusicVideo(it.contentID) })
             if (!isMusicVideo) continue
             val name = value.optString("name", "").trim().ifEmpty { row.title.ifEmpty { "Lijst" } }.take(60)
+            if (key in usedIds) continue
+            val localId = key
             remoteKeys += key
             remoteNames += name.lowercase()
-            val localId = when {
-                key == MusicVideoListRule.LIBRARY_KEY -> MusicVideoListRule.LIBRARY_KEY
-                key == MusicVideoListRule.FAVORITES_KEY || name.equals("Favorieten", ignoreCase = true) -> MusicVideoListRule.FAVORITES_KEY
-                name.equals("Bibliotheek", ignoreCase = true) -> MusicVideoListRule.LIBRARY_KEY
-                else -> key
-            }.let { candidate -> if (candidate in usedIds) key else candidate }
             usedIds += localId
             listKeyByLocalId[localId] = key
             val known = existing[localId]
@@ -189,8 +185,8 @@ class KronixMusicVideoSync(
         if (keepLocal.isNotEmpty()) {
             val remoteIDs = list.mapTo(HashSet()) { it.id }
             for (local in keepLocal) {
+                if (local.id in RETIRED_KEYS) continue
                 if (local.id in remoteIDs || local.name.trim().lowercase() in remoteNames) continue
-                if (local.id in DEFAULT_KEYS && local.entries.isEmpty()) continue
                 list.add(local)
             }
         }
@@ -216,7 +212,7 @@ class KronixMusicVideoSync(
         val remoteKeys = listSnapshot.keys
         val remoteNames = listSnapshot.values.mapTo(HashSet()) { it.name.lowercase() }
         val missing = localBefore.filter { list ->
-            if (list.id in DEFAULT_KEYS && list.entries.isEmpty()) return@filter false
+            if (list.id in RETIRED_KEYS) return@filter false
             val key = listKeyByLocalId[list.id] ?: listKeyFor(list.id)
             key !in remoteKeys && list.name.trim().lowercase() !in remoteNames
         }
@@ -342,10 +338,8 @@ class KronixMusicVideoSync(
         val entrySigs = HashMap<String, EntrySig>()
         var order = 0.0
         for (list in lists) {
-            val isDefault = list.id == MusicVideoListRule.LIBRARY_KEY || list.id == MusicVideoListRule.FAVORITES_KEY
             val key = listKeyByLocalId[list.id] ?: listKeyFor(list.id)
-            // Een lege Bibliotheek of Favorieten die Kronix nog niet kent hoeft daar niet te verschijnen.
-            if (isDefault && list.entries.isEmpty() && key !in listSnapshot && key !in rawList) continue
+            if (list.id in RETIRED_KEYS || key in RETIRED_KEYS) continue
             listKeyByLocalId[list.id] = key
             val name = list.name.trim().take(60).ifEmpty { "Lijst" }
             listSigs[key] = ListSig(name = name, order = order, kind = MusicVideoListRule.KIND)
@@ -394,7 +388,7 @@ class KronixMusicVideoSync(
     }
 
     companion object {
-        private val DEFAULT_KEYS = setOf(MusicVideoListRule.LIBRARY_KEY, MusicVideoListRule.FAVORITES_KEY)
+        private val RETIRED_KEYS = setOf(MusicVideoListRule.LIBRARY_KEY, MusicVideoListRule.FAVORITES_KEY)
 
         /** De beeldhost die een muziekvideoregel mag dragen (zelfde regel als de server). */
         private val CLIP_ARTWORK = Regex("^https://[a-z0-9][a-z0-9.-]*\\.(mzstatic|ytimg)\\.com/[A-Za-z0-9._/-]{1,300}$")
