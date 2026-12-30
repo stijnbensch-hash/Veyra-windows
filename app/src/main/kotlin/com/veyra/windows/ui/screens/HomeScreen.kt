@@ -1420,18 +1420,19 @@ fun HomeScreen(
     // opent de bronzoeker voor die titel.
     val iptvStateValue = iptvStore?.state
     val iptvProviders = iptvStateValue?.providers.orEmpty()
-    val iptvHidden = iptvStateValue?.hiddenCategories.orEmpty().toSet()
-    val iptvKey = remember(iptvProviders, iptvHidden) {
+    val iptvHiddenFilms = iptvStateValue?.hiddenFilmCategories.orEmpty().toSet()
+    val iptvHiddenSeries = iptvStateValue?.hiddenSeriesCategories.orEmpty().toSet()
+    val iptvKey = remember(iptvProviders, iptvHiddenFilms, iptvHiddenSeries) {
         iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
-            "#" + iptvHidden.sorted().joinToString(",")
+            "#" + iptvHiddenFilms.sorted().joinToString(",") + "#" + iptvHiddenSeries.sorted().joinToString(",")
     }
     var iptvRecentFilms by remember { mutableStateOf<List<IptvFilm>>(emptyList()) }
     var iptvRecentSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
     // "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRow`): alleen de series uit de
     // seriecategorieën die je onder Home > Veyra Now koos, uit de afgelopen twee weken.
-    val iptvChosenKey = remember(iptvProviders, iptvHidden, chosenIptvSeriesCategories) {
+    val iptvChosenKey = remember(iptvProviders, iptvHiddenSeries, chosenIptvSeriesCategories) {
         iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
-            "#" + iptvHidden.sorted().joinToString(",") +
+            "#" + iptvHiddenSeries.sorted().joinToString(",") +
             "#" + chosenIptvSeriesCategories.orEmpty().sorted().joinToString(",")
     }
     var iptvChosenSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
@@ -1442,8 +1443,8 @@ fun HomeScreen(
             iptvRecentSeries = emptyList()
             return@LaunchedEffect
         }
-        val films = runCatching { IptvVodSourceProvider.recentFilms(xtream, iptvHidden) }.getOrDefault(emptyList())
-        val series = runCatching { IptvVodSourceProvider.recentSeries(xtream, iptvHidden) }.getOrDefault(emptyList())
+        val films = runCatching { IptvVodSourceProvider.recentFilms(xtream, iptvHiddenFilms) }.getOrDefault(emptyList())
+        val series = runCatching { IptvVodSourceProvider.recentSeries(xtream, iptvHiddenSeries) }.getOrDefault(emptyList())
         iptvRecentFilms = films
         iptvRecentSeries = series
     }
@@ -1454,7 +1455,7 @@ fun HomeScreen(
             emptyList()
         } else {
             runCatching {
-                IptvVodSourceProvider.newSeriesInChosenCategories(xtream, chosen, iptvHidden)
+                IptvVodSourceProvider.newSeriesInChosenCategories(xtream, chosen, iptvHiddenSeries)
             }.getOrDefault(emptyList())
         }
     }

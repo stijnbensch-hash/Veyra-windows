@@ -28,6 +28,7 @@ import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.iptv.IptvVodKind
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.iptv.M3uParser
 import com.veyra.windows.data.iptv.XtreamAddress
@@ -72,6 +73,8 @@ fun IptvSettingsSection(
     // adres de favorieten, mappen en verborgen categorieën niet kwijtraakt (Apple's
     // `IPTVProviderSettingsCopy.carry`).
     var editingId by remember { mutableStateOf<String?>(null) }
+    // "VOD beheren" of "Series beheren" van één aanbieder.
+    var managing by remember { mutableStateOf<Pair<IptvProvider, IptvVodKind>?>(null) }
 
     fun draft(): IptvProvider? {
         val cleanName = name.trim()
@@ -349,6 +352,13 @@ fun IptvSettingsSection(
                                 VeyraButton(text = "Verwijderen", onClick = { confirmRemove = provider.id })
                             }
                         }
+                        if (provider.kind == IptvSourceType.Xtream) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VeyraButton(text = "VOD beheren", prominent = false, onClick = { managing = provider to IptvVodKind.Films })
+                                VeyraButton(text = "Series beheren", prominent = false, onClick = { managing = provider to IptvVodKind.Series })
+                            }
+                        }
                         status?.let { (text, ok) ->
                             Spacer(Modifier.height(6.dp))
                             Text(text, color = if (ok) VeyraColors.green else VeyraColors.red, fontSize = 12.sp)
@@ -371,6 +381,9 @@ fun IptvSettingsSection(
             }
         }
     }
+    managing?.let { (provider, vodKind) ->
+        IptvCategoryDialog(store = store, provider = provider, kind = vodKind, onDismiss = { managing = null })
+    }
 }
 
 /**
@@ -385,7 +398,7 @@ fun IptvSeriesCategorySettings(
     onChosenChange: (List<String>) -> Unit,
 ) {
     val providers = store.state.providers
-    val hidden = store.state.hiddenCategories.toSet()
+    val hidden = store.state.hiddenSeriesCategories.toSet()
     var categories by remember { mutableStateOf<List<IptvVodSourceProvider.IptvSeriesCategoryChoice>>(emptyList()) }
     val providersKey = remember(providers, hidden) {
         providers.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +

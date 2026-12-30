@@ -35,7 +35,18 @@ data class IptvPersistedState(
     val channelLogos: Map<String, String> = emptyMap(),
     val lastChannelId: String? = null,
     val multiviewChannelIds: List<String> = emptyList(),
-)
+    /** Verborgen film- en seriecategorieën ("provider:categorie"); los van de zenders, want de nummers kunnen gelijk zijn. */
+    val hiddenFilmCategories: List<String> = emptyList(),
+    val hiddenSeriesCategories: List<String> = emptyList(),
+) {
+    fun hiddenCategories(kind: IptvVodKind): List<String> = when (kind) {
+        IptvVodKind.Films -> hiddenFilmCategories
+        IptvVodKind.Series -> hiddenSeriesCategories
+    }
+}
+
+/** De twee videotheken van een Xtream-aanbieder. */
+enum class IptvVodKind { Films, Series }
 
 /** Zuivere regels voor een koperende IPTV-aanbieder (Apple: `IPTVProviderSettingsCopy`). */
 object IptvProviderCopy {
@@ -79,6 +90,8 @@ object IptvProviderCopy {
             else -> null
         }
         fun mapped(list: List<String>): List<String> = list + list.mapNotNull { mapId(it) }
+        fun mappedCategories(keys: List<String>): List<String> =
+            keys + keys.filter { it.startsWith("$sourceId:") }.map { "$newId:${it.removePrefix("$sourceId:")}" }
         fun mappedMap(source: Map<String, String>): Map<String, String> {
             val copied = source.mapNotNull { (key, value) -> mapId(key)?.let { it to value } }.toMap()
             return source + copied
@@ -93,9 +106,9 @@ object IptvProviderCopy {
             recentChannelIds = mapped(current.recentChannelIds).distinct().take(IptvStore.MAX_RECENT),
             multiviewChannelIds = mapped(current.multiviewChannelIds).distinct().take(IptvStore.MAX_MULTIVIEW),
             folders = (current.folders + copiedFolders).take(LiveFolders.MAX_FOLDERS),
-            hiddenCategories = current.hiddenCategories +
-                current.hiddenCategories.filter { it.startsWith("$sourceId:") }
-                    .map { "$newId:${it.removePrefix("$sourceId:")}" },
+            hiddenCategories = mappedCategories(current.hiddenCategories),
+            hiddenFilmCategories = mappedCategories(current.hiddenFilmCategories),
+            hiddenSeriesCategories = mappedCategories(current.hiddenSeriesCategories),
             hiddenChannelIds = mapped(current.hiddenChannelIds),
             channelNames = mappedMap(current.channelNames),
             channelLogos = mappedMap(current.channelLogos),
@@ -236,6 +249,8 @@ class IptvStore(
                 folder.copy(channelIds = folder.channelIds.filterNot { it.isChannelOf(id) })
             },
             hiddenCategories = current.hiddenCategories.filterNot { it.startsWith("$id:") },
+            hiddenFilmCategories = current.hiddenFilmCategories.filterNot { it.startsWith("$id:") },
+            hiddenSeriesCategories = current.hiddenSeriesCategories.filterNot { it.startsWith("$id:") },
             hiddenChannelIds = current.hiddenChannelIds.filterNot { it.isChannelOf(id) },
             channelNames = current.channelNames.filterKeys { !it.isChannelOf(id) },
             channelLogos = current.channelLogos.filterKeys { !it.isChannelOf(id) },
@@ -381,6 +396,18 @@ class IptvStore(
             val next = if (key in current.hiddenCategories) current.hiddenCategories - key
             else current.hiddenCategories + key
             current.copy(hiddenCategories = next)
+        }
+    }
+
+    fun setCategoriesHidden(kind: IptvVodKind, providerId: String, categoryIds: List<String>, hidden: Boolean) {
+        val keys = categoryIds.map { "$providerId:$it" }
+        update { current ->
+            val before = current.hiddenCategories(kind)
+            val next = if (hidden) (before + keys).distinct() else before - keys.toSet()
+            when (kind) {
+                IptvVodKind.Films -> current.copy(hiddenFilmCategories = next)
+                IptvVodKind.Series -> current.copy(hiddenSeriesCategories = next)
+            }
         }
     }
 
