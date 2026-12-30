@@ -55,8 +55,6 @@ object HomeLogic {
     const val TASTE_LIMIT = 18
     /** Hoeveel titels "Binnenkort" op Home toont. */
     const val UPCOMING_LIMIT = 20
-    /** Hoeveel collecties de rij "Collecties" op Home toont. */
-    const val COLLECTION_LIMIT = 12
     /** Hoeveel titels de rij "Kijklijst" op Home toont (Apple: `VeyraWatchlistSection.limit`). */
     const val WATCHLIST_LIMIT = 20
 

@@ -269,13 +269,6 @@ private data class HomeCollectionCard(
     val items: List<CollectionItem> = emptyList(),
 )
 
-/** Eén kaart in "Verder met je collecties": hoeveel titels je al zag en welke titel de volgende is. */
-private data class ContinueCollectionCardData(
-    val card: HomeCollectionCard,
-    val watchedCount: Int,
-    val nextTitle: String?,
-)
-
 /**
  * Een plank op Home, met de titels al aangevuld via TMDB: een gekozen MDBList-lijst (id is het
  * lijstnummer, zoals in de bestaande Home-indeling `shelf:<nummer>`) of een eigen plank of map
@@ -1170,7 +1163,6 @@ fun HomeScreen(
                 val visibleCollections = collections?.all().orEmpty()
                     .filterNot { privacy?.isCollectionHidden(it.id) == true }
                     .sortedByDescending { it.updatedAt }
-                    .take(HomeLogic.COLLECTION_LIMIT)
                 val collectionCards = visibleCollections.map { collection ->
                     async {
                         val first = collection.orderedItems.firstOrNull { (it.tmdbId ?: 0) > 0 }
@@ -1411,40 +1403,6 @@ fun HomeScreen(
         }
     }
 
-    // "Podcasts: verder luisteren" (Apple: `BentoTile.podcasts`): afleveringen waarin je nog
-    // bezig bent, uit `podcasts.json` van dit toestel; de kaart speelt de aflevering in de
-    // podcastspeler (dezelfde als op de Podcasts-pagina).
-    val podcastLibrary = podcasts?.state?.collectAsState()?.value
-    val podcastContinue = remember(podcastLibrary) {
-        val library = podcastLibrary ?: return@remember emptyList<Pair<Podcast, PodcastProgress>>()
-        library.continueListening.take(8).mapNotNull { progress ->
-            library.podcast(progress.feedId)?.let { podcast -> podcast to progress }
-        }
-    }
-    // "Podcasts: nieuwe afleveringen" (Apple: `BentoTile.podcastsNieuw`, `VeyraPodcastsHomeRow(showsNew:)`):
-    // wat de laatste twee weken bij je podcasts verscheen en je nog niet beluisterde. De feeds worden
-    // bijgewerkt zoals Apple's `startRefreshNew`, zonder instellen: één keer per ronde, de winkel
-    // onthoudt hoe lang dat geleden is.
-    LaunchedEffect(podcasts, podcastLibrary?.podcasts?.size) {
-        if (podcasts != null && !podcastLibrary?.podcasts.isNullOrEmpty()) {
-            runCatching { podcasts.refreshNew() }
-        }
-    }
-    val podcastNew = remember(podcastLibrary) {
-        val library = podcastLibrary ?: return@remember emptyList<Pair<Podcast, PodcastProgress>>()
-        library.fresh.take(12).mapNotNull { entry ->
-            val podcast = library.podcast(entry.feedId) ?: return@mapNotNull null
-            val progress = library.progress(entry.feedId, entry.episode.id) ?: PodcastProgress(
-                feedId = entry.feedId,
-                episode = entry.episode,
-                position = 0,
-                duration = entry.episode.duration ?: 0,
-                completed = false,
-                updatedAt = entry.episode.published ?: System.currentTimeMillis(),
-            )
-            podcast to progress
-        }
-    }
     // "IPTV films" en "IPTV series" (Apple: `BentoTile.iptvFilms` / `.iptvSeries`,
     // `VeyraIPTVNewSource`): de nieuw toegevoegde films en series van de ingeschakelde
     // Xtream-providers, de laatst toegevoegde eerst, zonder verborgen categorieën. Een tik
@@ -1580,8 +1538,6 @@ fun HomeScreen(
             chosenIptvSeriesCategories = chosenIptvSeriesCategories,
             watchMemory = watchMemory,
             version = version,
-            podcastContinue = podcastContinue,
-            podcastNew = podcastNew,
             podcasts = podcasts,
             onPlayPodcast = onPlayPodcast,
             iptvFilms = iptvRecentFilms,
@@ -2383,69 +2339,6 @@ private fun HomeContent(
                 }
             }
         }
-        // "Podcasts: verder luisteren" (Apple: `BentoTile.podcasts`): afleveringen waar je
-        // middenin zit, met de voortgang onder het beeld; een tik speelt verder.
-        HomeRow.Podcasts -> if (podcastContinue.isNotEmpty()) {
-            block("podcasts") {
-                HomeSection(
-                    // Podsrijen zijn een Windows-toevoeging op Home; wel de kop van de Now-pagina.
-                    title = "Podcasts: verder luisteren",
-                    count = podcastContinue.size,
-                    onAction = { onNavigate(VeyraDestination.Podcasts) },
-                ) {
-                    HomeRail {
-                        itemsIndexed(
-                            items = podcastContinue,
-                            key = { index, (podcast, progress) -> "podcast:${podcast.id}:${progress.episode.id}:$index" },
-                        ) { _, (podcast, progress) ->
-                            // Apple's `VeyraPodcastsHomeRow.card`: vierkant artwork (150), cyaan
-                            // voortgangsbalk, afleveringstitel (14 semibold) en podcastnaam (12,
-                            // secundair) -- geen glazen tekstbalk en geen "nog X min" in de ondertitel.
-                            PodcastCardMenu(podcasts, podcast, progress) {
-                                PodcastHomeCard(
-                                    episodeTitle = progress.episode.title,
-                                    podcastTitle = podcast.title,
-                                    artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                    progress = progress.fraction,
-                                    isVideo = progress.episode.isVideo,
-                                    onClick = { onPlayPodcast(podcast, progress) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // "Podcasts: nieuwe afleveringen" (Apple: `BentoTile.podcastsNieuw`): de nieuwste
-        // afleveringen van je podcasts van de laatste twee weken, met de voortgang als je al
-        // begonnen was; een tik start de aflevering in de podcastspeler.
-        HomeRow.PodcastsNew -> if (podcastNew.isNotEmpty()) {
-            block("podcastsNew") {
-                HomeSection(
-                    title = "Podcasts: nieuwe afleveringen",
-                    count = podcastNew.size,
-                    onAction = { onNavigate(VeyraDestination.Podcasts) },
-                ) {
-                    HomeRail {
-                        itemsIndexed(
-                            items = podcastNew,
-                            key = { index, (podcast, progress) -> "podcast-new:${podcast.id}:${progress.episode.id}:$index" },
-                        ) { _, (podcast, progress) ->
-                            PodcastCardMenu(podcasts, podcast, progress) {
-                                PodcastHomeCard(
-                                    episodeTitle = progress.episode.title,
-                                    podcastTitle = podcast.title,
-                                    artworkUrl = progress.episode.artworkUrl ?: podcast.artworkUrl,
-                                    progress = progress.fraction,
-                                    isVideo = progress.episode.isVideo,
-                                    onClick = { onPlayPodcast(podcast, progress) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
         HomeRow.Upcoming -> if (showUpcoming && visibleUpcoming.isNotEmpty()) {
             // Apple's Now-groep `home-upcoming` (`VeyraHomeGroups.swift`): hoogstens twintig
             // kaarten, en de teller in de kop is het aantal dat getoond wordt.
@@ -3079,36 +2972,6 @@ private fun HomeContent(
                                 subtitle = HomeLogic.collectionCount(card.count),
                                 onClick = { onOpenCollection(card.id) },
                             )
-                        }
-                    }
-                }
-            }
-        }
-        // "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection`): een collectie
-        // waarin je al minstens één titel zag en nog minstens één titel mist, met hoeveel je er
-        // van zag, de voortgangsbalk en de volgende titel die je nog moet zien.
-        HomeRow.ContinueCollections -> {
-            val candidates = state.collections.mapNotNull { card ->
-                val items = card.items
-                if (items.isEmpty()) return@mapNotNull null
-                val watchedCount = items.count { it.toCatalogItem().watchedState(watchedKeys) == WatchedState.Watched }
-                if (watchedCount <= 0 || watchedCount >= items.size) return@mapNotNull null
-                val next = items.firstOrNull { it.toCatalogItem().watchedState(watchedKeys) != WatchedState.Watched }
-                ContinueCollectionCardData(card, watchedCount, next?.title)
-            }
-            if (candidates.isNotEmpty()) {
-                block("continueCollections") {
-                    HomeSection(title = "Verder met je collecties", count = candidates.size) {
-                        HomeRail {
-                            itemsIndexed(
-                                items = candidates,
-                                key = { index, data -> "continue-collection:${data.card.id}:$index" },
-                            ) { _, data ->
-                                ContinueCollectionCard(
-                                    data = data,
-                                    onClick = { onOpenCollection(data.card.id) },
-                                )
-                            }
                         }
                     }
                 }
@@ -4778,116 +4641,6 @@ private fun continueDurationText(totalMinutes: Int): String {
     if (minutes < 60) return "$minutes min"
     val rest = minutes % 60
     return if (rest == 0) "${minutes / 60}u" else "${minutes / 60}u ${rest}min"
-}
-
-/**
- * De kaart van "Verder met je collecties" (Apple: `VeyraContinueCollectionsSection.card`): het
- * collectiebeeld met donker verloop, de collectienaam in kapitalen, "x / y bekeken" in cyaan, de
- * voortgangsbalk en de volgende titel. Een tik opent de collectie.
- */
-@Composable
-private fun ContinueCollectionCard(
-    data: ContinueCollectionCardData,
-    onClick: () -> Unit,
-) {
-    val card = data.card
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    // Apple's `VeyraContinueCollectionsSection` (Mac, regular): 280 breed, padding 18, naam 19 bold
-    // in kapitalen, "x / y bekeken" 15 semibold in cyaan, balk van 6, "Volgende: ..." 15 secundair,
-    // onderlinge afstand 8, hoek 16, dun kader VeyraFrame.resting (3 en tint onder de muis).
-    val cardShape = RoundedCornerShape(16.dp)
-    val tint = rememberPosterTint(card.artUrl)
-    val fraction = if (card.count > 0) data.watchedCount.toFloat() / card.count else 0f
-    Box(
-        modifier = Modifier
-            .width(280.dp)
-            .hoverable(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .clip(cardShape)
-            .background(VeyraColors.surface.copy(alpha = 0.4f)),
-    ) {
-        if (!card.artUrl.isNullOrBlank()) {
-            RemoteImage(
-                url = card.artUrl,
-                contentDescription = card.name,
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop,
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        // Apple: startPoint .bottom (zwart 90%) naar .top (zwart 15%).
-                        Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.15f),
-                            0.5f to Color.Black.copy(alpha = 0.55f),
-                            1f to Color.Black.copy(alpha = 0.90f),
-                        ),
-                    ),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = card.name.uppercase(),
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${data.watchedCount} / ${card.count} bekeken",
-                color = VeyraColors.cyan,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.15f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(VeyraColors.cyan),
-                )
-            }
-            data.nextTitle?.takeIf { it.isNotBlank() }?.let { next ->
-                Text(
-                    text = "Volgende: $next",
-                    color = VeyraColors.secondary,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .border(
-                    width = if (hovered) 3.dp else 1.5.dp,
-                    brush = if (hovered) {
-                        tint?.let { Brush.horizontalGradient(listOf(it, Color.White.copy(alpha = 0.85f), it)) }
-                            ?: VeyraFrame.active
-                    } else {
-                        VeyraFrame.resting
-                    },
-                    shape = cardShape,
-                ),
-        )
-    }
 }
 
 /** Een IPTV-film of -serie als cataloguskaart voor [PosterCard] (zonder TMDB-id blijft de kaart anoniem). */
