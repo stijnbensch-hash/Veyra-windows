@@ -42,7 +42,9 @@ import com.veyra.windows.data.diagnostics.AppHealth
 import com.veyra.windows.data.diagnostics.AppHealthLog
 import com.veyra.windows.data.diagnostics.AppHealthWatcher
 import com.veyra.windows.data.diagnostics.LiveFallbackKind
+import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
+import com.veyra.windows.data.diagnostics.TechnicalEventCenter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -812,11 +814,23 @@ fun VeyraRoot(
         }
     }
     LaunchedEffect(windowVisible) { appHealthWatcher.active = windowVisible }
-    // Hoe zenders openen, onder dezelfde schakelaar; versturen kan alleen met een Kronix-koppeling.
+    // Hoe zenders openen en hoe afspelen en zoeken gaan, onder dezelfde schakelaar; versturen kan alleen met een Kronix-koppeling.
     LaunchedEffect(settings.measurementSharing) {
         LiveMeasurementCenter.configure(dataDir.resolve("live-metingen.json"), settings.measurementSharing)
         while (settings.measurementSharing) {
-            if (kronixController.linked) LiveMeasurementCenter.submitIfDue(kronixController::pushMetrics)
+            if (kronixController.linked) {
+                LiveMeasurementCenter.submitIfDue { path, body, platform -> kronixController.pushMetrics(path, body, platform) }
+            }
+            delay(5 * 60_000L)
+        }
+    }
+    // Ook met de schakelaar uit blijft deze ronde lopen: het afmelden bij Kronix wordt herhaald tot het aankomt.
+    LaunchedEffect(settings.measurementSharing) {
+        TechnicalEventCenter.configure(dataDir.resolve("technische-gebeurtenissen.json"), settings.measurementSharing, AppInfo.VERSION)
+        while (true) {
+            if (kronixController.linked) {
+                TechnicalEventCenter.submitIfDue { path, body, platform, method -> kronixController.pushMetrics(path, body, platform, method) }
+            }
             delay(5 * 60_000L)
         }
     }

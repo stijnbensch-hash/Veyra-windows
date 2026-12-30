@@ -76,10 +76,11 @@ interface KronixApi {
     suspend fun changes(after: Long?, limit: Int = 200, wait: Int = 0): KronixChangePage
 
     /**
-     * Stuurt metingen (appgezondheid, live-tv) als ruwe JSON naar [path] onder het adres van Kronix. Geeft het ruwe
-     * antwoord terug zodat de aanroeper 401/422/429 zelf kan afhandelen; `null` betekent: geen account.
+     * Stuurt metingen (appgezondheid, live-tv, afspelen en zoeken) als ruwe JSON naar [path] onder het adres van Kronix. Geeft het
+     * ruwe antwoord terug zodat de aanroeper 401/422/429 zelf kan afhandelen; `null` betekent: geen account. [method] is `DELETE`
+     * bij het afmelden van dit toestel.
      */
-    suspend fun pushMetrics(path: String, body: String, platform: String): KronixHealthReply? = null
+    suspend fun pushMetrics(path: String, body: String, platform: String, method: String = "POST"): KronixHealthReply? = null
 }
 
 /**
@@ -483,18 +484,18 @@ class KronixClient(
      * tokenvernieuwing als de rest: bij een 401 één keer vernieuwen en opnieuw proberen. Een netwerkfout
      * geeft status 0 terug; de wachtrij in `AppHealthWatcher` probeert het de volgende minuut opnieuw.
      */
-    override suspend fun pushMetrics(path: String, body: String, platform: String): KronixHealthReply? {
+    override suspend fun pushMetrics(path: String, body: String, platform: String, method: String): KronixHealthReply? {
         if (!isAuthenticated) return null
         var current = validTokens()
-        var reply = sendMetrics(path, body, platform, current.accessToken)
+        var reply = sendMetrics(path, body, platform, method, current.accessToken)
         if (reply.status == 401) {
             current = refresh(force = true, staleAccess = current.accessToken)
-            reply = sendMetrics(path, body, platform, current.accessToken)
+            reply = sendMetrics(path, body, platform, method, current.accessToken)
         }
         return reply
     }
 
-    private suspend fun sendMetrics(path: String, body: String, platform: String, bearer: String): KronixHealthReply =
+    private suspend fun sendMetrics(path: String, body: String, platform: String, method: String, bearer: String): KronixHealthReply =
         withContext(Dispatchers.IO) {
             val builder = Request.Builder()
                 .url("$baseURL/$path")
@@ -502,7 +503,7 @@ class KronixClient(
                 .header("Authorization", "Bearer $bearer")
                 .header("X-Veyra-Platform", platform)
                 .header("X-Veyra-App", AppInfo.VERSION)
-                .post(body.toRequestBody("application/json".toMediaType()))
+                .method(method, body.toRequestBody("application/json".toMediaType()))
             device.headers().forEach { (name, value) -> builder.header(name, value) }
             try {
                 clientFor(20).newCall(builder.build()).execute().use { response ->

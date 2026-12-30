@@ -162,6 +162,19 @@ fun PrivacyPolicyContent() {
                     "persoonlijke feeds blijven op dit toestel.",
             )
         }
+        LegalCard("Metingen delen") {
+            LegalParagraph(
+                "Dit staat aan tot je het uitzet bij Instellingen, Data. Veyra stuurt dan elke minuut cijfers over de app " +
+                    "zelf: starttijd, haperingen, weggevallen beelden en geheugen, met de versie van Veyra en Windows. " +
+                    "Zonder Kronix-koppeling gaat dat zonder account.",
+            )
+            LegalParagraph(
+                "Met Kronix gekoppeld horen daar ook bij: hoe lang zoeken en openen duurden, hoe vaak het afspelen " +
+                    "stilviel, het soort bron en een vast woord voor wat er misging, en, tenzij je dat uitzet, de regels " +
+                    "uit het foutenlogboek. Nooit een titel, streamadres, bronnaam of sleutel. Zet je het uit, dan wist " +
+                    "Veyra wat nog wachtte en meldt dit toestel zich af.",
+            )
+        }
         LegalCard("Delen met vrienden") {
             LegalParagraph(
                 "Delen met vrienden via Kronix is vrijwillig. Je kijkactiviteit is alleen zichtbaar als je " +

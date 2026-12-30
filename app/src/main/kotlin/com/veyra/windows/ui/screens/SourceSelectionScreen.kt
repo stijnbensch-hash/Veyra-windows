@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.diagnostics.TechnicalEventCenter
 import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
@@ -186,6 +187,11 @@ fun SourceSelectionScreen(
         retryForce = false
         loading = true
         error = null
+        val measured = TechnicalEventCenter.beginSearch()
+        val arrived = {
+            val found = (directSources + result?.sources.orEmpty() + iptvSources).distinctBy { it.id }
+            measured?.arrived(found.size, found.count { !FormatFilterRules.hiddenBy(it, formatFilters) })
+        }
         try {
             val direct = target.libraryItem?.let { item ->
                 val account = accounts.firstOrNull { it.id == item.serverId && it.enabled }
@@ -202,6 +208,7 @@ fun SourceSelectionScreen(
                 }
             }.orEmpty()
             directSources = direct
+            arrived()
             iptvSources = if (iptvXtream.isEmpty()) emptyList() else try {
                 IptvVodSourceProvider.lookup(iptvXtream, target.query, force = force)
             } catch (cancelled: CancellationException) {
@@ -209,14 +216,18 @@ fun SourceSelectionScreen(
             } catch (_: Exception) {
                 emptyList()
             }
+            arrived()
             result = resolver.lookup(accounts, target.query, force = force)
+            arrived()
         } catch (cancelled: CancellationException) {
+            measured?.finish(cancelled = true)
             throw cancelled
         } catch (failure: Exception) {
             error = failure.message ?: "Zoeken naar bronnen lukte niet."
         } finally {
             loading = false
             hasLoaded = true
+            measured?.finish()
         }
     }
 

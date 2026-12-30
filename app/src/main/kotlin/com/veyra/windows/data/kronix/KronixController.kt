@@ -1305,8 +1305,8 @@ class KronixController(
     }
 
     /** Stuurt metingen via dezelfde Kronix-client en tokenvernieuwing als de rest. */
-    suspend fun pushMetrics(path: String, body: String, platform: String): KronixHealthReply? =
-        withContext(Dispatchers.IO) { api.pushMetrics(path, body, platform) }
+    suspend fun pushMetrics(path: String, body: String, platform: String, method: String = "POST"): KronixHealthReply? =
+        withContext(Dispatchers.IO) { api.pushMetrics(path, body, platform, method) }
 
     /** Stopt de achtergrondtaken van deze controller (bij het sluiten van de app of in tests). */
     fun close() {

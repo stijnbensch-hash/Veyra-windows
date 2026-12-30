@@ -134,6 +134,10 @@ import com.veyra.windows.data.playback.SubtitleSyncStore
 import com.veyra.windows.data.diagnostics.AppHealthLog
 import com.veyra.windows.data.diagnostics.LiveFallbackKind
 import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
+import com.veyra.windows.data.diagnostics.PlaybackEventMeter
+import com.veyra.windows.data.diagnostics.PlaybackRestart
+import com.veyra.windows.data.diagnostics.TechnicalEventCenter
+import com.veyra.windows.data.diagnostics.TechnicalEventContract
 import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -333,8 +337,16 @@ fun PlayerScreen(
     // Hoe vaak een film of aflevering te vroeg stopte, en waar.
     var earlyEnds by remember(request.contentId) { mutableIntStateOf(0) }
     var earlyEndAt by remember(request.contentId) { mutableStateOf(0.0) }
+    // Wat Cortex over deze bron hoort (Apple: `VeyraPlaybackMeter`): één meting per bron, `null` als er niet gedeeld wordt.
+    var playbackEvents by remember { mutableStateOf<PlaybackEventMeter?>(null) }
     val loadSource: (Double) -> Unit = { at ->
         val source = request.source
+        val restart = when {
+            errorText != null -> PlaybackRestart.Unknown
+            // Losgelaten na een lange pauze, of nog eens vanaf het begin: dat vroeg de kijker zelf.
+            parkedAt != null || reachedEof -> PlaybackRestart.ByDesign
+            else -> PlaybackRestart.Unexpected
+        }
         parkedAt = null
         errorText = null
         ended = false
@@ -347,6 +359,7 @@ fun PlayerScreen(
             // Een film van een IPTV-aanbieder: springen mag daar nooit twee verbindingen tegelijk geven.
             oneConnection = source.isFromIptv && !isChannel && SingleConnectionReader.suits(source.url),
         )
+        playbackEvents?.opened(restart)
     }
     // Voor het bolletje in de gids: of deze zender hier echt speelde.
     val noteChannel: (Boolean) -> Unit = { works ->
@@ -384,11 +397,13 @@ fun PlayerScreen(
                     fallbackInProgress = false
                     if (parkedAt == null && sourceUrl.value == failedUrl) loadSource(0.0)
                 } else if (resolver == null || request.source.url in triedLiveUrls) {
+                    playbackEvents?.failed(refusal?.errorClass ?: "unknown")
                     if (neverPlayed && refusal?.isAboutAccount != true) noteChannel(false)
                     errorText = message
                     fallbackInProgress = false
                 } else {
                     triedLiveUrls += request.source.url
+                    playbackEvents?.failed(refusal?.errorClass ?: "unknown")
                     if (neverPlayed && refusal?.isAboutAccount != true) noteChannel(false)
                     val tried = triedLiveUrls.toSet()
                     val next = withContext(Dispatchers.IO) {
@@ -722,6 +737,8 @@ fun PlayerScreen(
                 measurementRecorder = null
             }
             LiveMeasurementCenter.finish()
+            playbackEvents?.finish()
+            playbackEvents = null
             VeyraLights.endPlayback()
             lightSource.detach()
             leavePlayback.value(created?.state?.value)
@@ -755,6 +772,16 @@ fun PlayerScreen(
             state = snapshot
             if (movingOn || openedContentId != request.contentId) return@collect
             measurementRecorder?.onSnapshot(snapshot.loaded, snapshot.buffering, snapshot.positionSeconds, snapshot.durationSeconds)
+            playbackEvents?.observed(
+                loaded = snapshot.loaded,
+                pictureShown = snapshot.pictureShown,
+                paused = snapshot.paused,
+                buffering = snapshot.buffering,
+                ended = snapshot.eofReached,
+                failed = snapshot.loadError != null,
+                // Wachten vlak na een sprong is zoeken en geen hapering.
+                seeking = System.currentTimeMillis() - lastSeekAt < 10_000L,
+            )
             if (!request.isLive && !outcomeRecorded && snapshot.loaded) {
                 outcomeRecorded = true
                 val elapsed = ((System.currentTimeMillis() - loadStartedAt) / 1000.0).coerceAtLeast(0.0)
@@ -804,12 +831,14 @@ fun PlayerScreen(
                 isBuffering = buffering,
             )
             if (stalled) {
+                playbackEvents?.stalled()
                 val alternative = StallSwitchPolicy.alternative(
                     sources = request.alternatives,
                     currentId = request.source.id,
                     currentSizeBytes = request.source.sizeBytes,
                 )
                 if (alternative != null && onSwitchSource?.invoke(alternative, snapshot.positionSeconds) == true) {
+                    playbackEvents?.failed("timeout")
                     switchedNotice = "Haperde: verder met ${StallSwitchPolicy.label(alternative)}"
                 }
             }
@@ -852,6 +881,7 @@ fun PlayerScreen(
                 detector.reset()
                 playingSince = 0L
                 LiveMeasurementCenter.repeated()
+                playbackEvents?.stalled()
                 if (liveLoops.action(now) != null) {
                     reopenChannel(1_000L)
                 } else {
@@ -881,6 +911,16 @@ fun PlayerScreen(
         }
         loadStartedAt = System.currentTimeMillis()
         LiveMeasurementCenter.playRequested()
+        playbackEvents?.finish()
+        playbackEvents = TechnicalEventCenter.beginPlayback(
+            isLive = request.isLive,
+            sourceKind = TechnicalEventContract.sourceKind(
+                isLive = request.isLive,
+                isIptv = request.source.isFromIptv,
+                group = request.source.filterGroup,
+                hasServer = request.source.serverId.isNotBlank(),
+            ),
+        )
         lastSeekAt = 0L
         switchedNotice = null
         measurementRecorder = com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder(
@@ -1002,6 +1042,7 @@ fun PlayerScreen(
                                     currentId = request.source.id,
                                     currentSizeBytes = request.source.sizeBytes,
                                 )
+                                playbackEvents?.failed("network")
                                 if (other != null && onSwitchSource?.invoke(other, last.positionSeconds) == true) {
                                     switchedNotice = "Viel weg: verder met ${StallSwitchPolicy.label(other)}"
                                 } else {
@@ -1029,6 +1070,8 @@ fun PlayerScreen(
                     }
                     MpvEndReason.Error -> {
                         measurementRecorder?.noteEnd("error")
+                        // Bij een zender kijkt Veyra zelf nog wat er mis is; dan komt de oorzaak daarvandaan.
+                        if (!request.isLive) playbackEvents?.failed(TechnicalEventContract.mpvErrorClass(error?.code ?: 0, error?.raw))
                         val snapshot = active.state.value
                         scrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
                         simklScrobbler?.failed(snapshot.positionSeconds, snapshot.durationSeconds)
@@ -1044,6 +1087,7 @@ fun PlayerScreen(
                 AppHealthLog.error("${if (request.isLive) "live" else "film of serie"}: speler meldt fout ${mpvError.code}", "player")
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
                     measurementRecorder?.noteEnd("error")
+                    if (!request.isLive) playbackEvents?.failed(TechnicalEventContract.mpvErrorClass(mpvError.code, mpvError.raw))
                     attemptLiveFallback(mpvError.message)
                     if (!request.isLive && !outcomeRecorded) {
                         outcomeRecorded = true

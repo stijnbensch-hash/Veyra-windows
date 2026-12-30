@@ -186,8 +186,9 @@ data class AppSettings(
     /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */
     val technicalMeasurements: Boolean = false,
     /**
-     * "Metingen delen met Veyra": stuurt elke minuut hoe de app zelf loopt naar Cortex. Op Windows standaard aan (keuze van Stijn,
-     * 30 december 2026). Los van [technicalMeasurements]: die afspeelmetingen blijven op deze pc.
+     * "Metingen delen met Veyra": stuurt elke minuut hoe de app zelf loopt naar Cortex en, met Kronix gekoppeld, hoe snel zoeken en
+     * afspelen gaan. Op Windows standaard aan (keuze van Stijn, 30 december 2026). Los van [technicalMeasurements]: de lijst die de
+     * kijker zelf kan bekijken blijft op deze pc.
      */
     val measurementSharing: Boolean = true,
     /** "Logregels meesturen" (Apple: `VeyraTechnicalEvents.logSharingKey`, standaard aan zodra er gedeeld wordt). */

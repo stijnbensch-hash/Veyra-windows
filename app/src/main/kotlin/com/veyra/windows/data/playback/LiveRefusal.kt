@@ -63,6 +63,16 @@ sealed class LiveRefusal {
         else -> "provider_throttled"
     }
 
+    /** Hetzelfde in de foutklassen van het gebeurtenissencontract. */
+    val errorClass: String
+        get() = when {
+            this !is Status -> "http_upstream"
+            code == 401 || code == 403 -> "http_auth"
+            // Bezet: het account mag niet meer kijkers tegelijk.
+            code in ACCOUNT_CODES -> "http_rate_limited"
+            else -> "http_upstream"
+        }
+
     /** Voor het logboek; nooit de inhoud van het antwoord, daar kan een adres in staan. */
     val text: String
         get() = when (this) {

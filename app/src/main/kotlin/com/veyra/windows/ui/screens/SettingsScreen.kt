@@ -1873,7 +1873,7 @@ fun SettingsScreen(
 
                     SettingsPage.Kronix -> {
                         Card("Kronix-koppeling") {
-                            KronixSettingsSection(controller = kronix)
+                            KronixSettingsSection(controller = kronix, measurementSharing = settings.measurementSharing)
                         }
                     }
 
@@ -2100,7 +2100,7 @@ fun SettingsScreen(
                         // afspeelbeurt alleen getallen vastlegt, en een venster "Metingen bekijken".
                         Card("Technische metingen") {
                             Text(
-                                text = "Legt per afspeelbeurt getallen vast: tijd tot het eerste beeld, hoeveel seconden je keek, hoe vaak er gebufferd werd en hoe de beurt eindigde. Alleen getallen en vaste woorden, nooit een titel of bronnaam; deze metingen blijven op deze pc.",
+                                text = "Legt per afspeelbeurt getallen vast: tijd tot het eerste beeld, hoeveel seconden je keek, hoe vaak er gebufferd werd en hoe de beurt eindigde. Alleen getallen en vaste woorden, nooit een titel of bronnaam; deze lijst blijft op deze pc.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -2166,7 +2166,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(14.dp))
                         Card("Metingen delen met Veyra") {
                             Text(
-                                text = "Stuurt elke minuut hoe de app zelf loopt: starttijd, haperingen, weggevallen beelden en geheugen. Daarmee is te zien wat er beter moet. Nooit een titel, bron of adres. Met Kronix gekoppeld gaan ook mee hoe snel zenders openen en, tenzij je dat uitzet, de regels uit het foutenlogboek; zonder Kronix alleen de cijfers, zonder account. Je kunt dit altijd weer uitzetten; wat nog wachtte wordt dan gewist.",
+                                text = "Stuurt elke minuut hoe de app zelf loopt: starttijd, haperingen, weggevallen beelden en geheugen. Daarmee is te zien wat er beter moet. Nooit een titel, bron of adres. Met Kronix gekoppeld gaan ook mee hoe snel zoeken, afspelen en zenders openen gaan, wat voor soort bron het was en wat er misging, en, tenzij je dat uitzet, de regels uit het foutenlogboek; zonder Kronix alleen de cijfers, zonder account. Je kunt dit altijd weer uitzetten; wat nog wachtte wordt dan gewist.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

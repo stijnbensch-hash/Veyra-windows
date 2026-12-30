@@ -54,7 +54,7 @@ private fun openExternal(url: String) {
  * Windows Credential Manager en gaan nooit mee in een back-up of logregel.
  */
 @Composable
-fun KronixSettingsSection(controller: KronixController) {
+fun KronixSettingsSection(controller: KronixController, measurementSharing: Boolean = false) {
     val scope = rememberCoroutineScope()
     val linked = controller.linked
     val pending = controller.pendingOutbox
@@ -99,6 +99,15 @@ fun KronixSettingsSection(controller: KronixController) {
                     color = VeyraColors.secondary,
                     fontSize = 12.sp,
                 )
+                // Koppelen is ook het moment waarop dit toestel zich aanmeldt om metingen te delen; dat hoort hier te staan.
+                if (measurementSharing) {
+                    Text(
+                        text = "Na het koppelen deelt Veyra ook hoe snel zoeken en afspelen gaan en wat er misging. Nooit een titel, " +
+                            "bron of adres. Uitzetten kan bij Instellingen, Data, bij Metingen delen met Veyra.",
+                        color = VeyraColors.faint,
+                        fontSize = 12.sp,
+                    )
+                }
                 VeyraButton(
                     text = if (controller.busy) "Code aanvragen…" else "Koppel met Kronix",
                     enabled = !controller.busy,
