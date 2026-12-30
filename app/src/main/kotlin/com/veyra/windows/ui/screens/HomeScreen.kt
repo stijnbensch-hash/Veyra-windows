@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -114,7 +115,6 @@ import com.veyra.windows.data.home.TasteSeeds
 import com.veyra.windows.data.home.TasteSignals
 import com.veyra.windows.data.home.HeroCurtain
 import com.veyra.windows.data.home.HeroCurtainStage
-import com.veyra.windows.data.home.shadeOpacity
 import com.veyra.windows.data.home.UserActivity
 import com.veyra.windows.data.home.HomeBackdrop
 import com.veyra.windows.data.home.HomeLayout
@@ -210,7 +210,8 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.VeyraHomeHeroBackdrop
+import com.veyra.windows.ui.VeyraHeroStage
+import com.veyra.windows.ui.VeyraHeroStageState
 import com.veyra.windows.ui.rememberRemoteBitmap
 import com.veyra.windows.ui.veyraCinematicHeroVignette
 import com.veyra.windows.ui.veyraHeroBackdropBlend
@@ -2115,8 +2116,15 @@ private fun HomeContent(
         val heroHeight = minOf(780.dp, maxOf(440.dp, maxHeight * 0.72f))
         // "Kaartgrootte" (Apple: `VeyraNowCardSize`): breedte en tekst van de brede kaarten.
         val cardScale = homeCardSize.scale
+        // Het heldenbeeld hangt vast achter de pagina en de rijen schuiven eroverheen (Apple: `VeyraHeroStage`).
+        // De kaartvorm houdt haar beeld binnen de kaart.
+        val homeList = rememberLazyListState()
+        val heroStage = remember(homeList) { VeyraHeroStageState(homeList) }
+        val showsHeroStage = showHeroOnHome && visibleSpotlight.isNotEmpty() && !heroStyle.isCard
+        if (showsHeroStage) VeyraHeroStage(heroStage, heroHeight)
         CompositionLocalProvider(LocalHomeCardScale provides cardScale) {
         LazyColumn(
+            state = homeList,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 60.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -2132,6 +2140,7 @@ private fun HomeContent(
                     mdbList = mdbList,
                     height = heroHeight,
                     style = heroStyle,
+                    stageState = if (showsHeroStage) heroStage else null,
                     playerOpen = playerOpen,
                     // Apple's hero-menu (`heroMenu`): "Interessant" en "Niet interessant", geen "Vandaag niet".
                     onInterested = onRestoreNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item)) } },
@@ -3365,6 +3374,8 @@ private fun HomeHero(
     mdbList: MdbListController? = null,
     height: Dp = 600.dp,
     style: HeroStyle = HeroStyle.Fullscreen,
+    /** De vaste achtergrond achter de pagina; `null` bij de kaartvorm. */
+    stageState: VeyraHeroStageState? = null,
     /** Staat de speler open? Dan draait de hero-carrousel niet door achter de speler (W1477). */
     playerOpen: Boolean = false,
     /** Rechtsklik op de hero: "Interessant" / "Niet interessant" (Apple: hero-menu op "Bekijken"). */
@@ -3416,6 +3427,9 @@ private fun HomeHero(
     LaunchedEffect(items, safeIndex) {
         current?.let { onSlideShown?.invoke(it) }
     }
+    val stagePicture = current?.let { TmdbImages.hd(it.backdropUrl()) }
+    LaunchedEffect(stageState, stagePicture) { stageState?.url = stagePicture }
+    LaunchedEffect(stageState, stage) { stageState?.curtain = stage }
     val dismissCallback = onDismiss
     val interestedCallback = onInterested
     NowDismissMenu(
@@ -3445,8 +3459,8 @@ private fun HomeHero(
                     mdbList = mdbList,
                     heroHeight = height,
                     fadesIntoPage = !style.isCard,
-                    textVisible = stage == HeroCurtainStage.Open,
-                    shadeOpacity = stage.shadeOpacity,
+                    curtain = stage,
+                    stageState = stageState,
                 )
             }
             if (items.size > 1 && style.rotates) {
@@ -3517,12 +3531,12 @@ private fun HeroSlide(
     heroHeight: Dp = 600.dp,
     /** Now-pagina op Mac/Windows: het beeld loopt onder de hero door en vloeit daar weg (Apple: `fadesIntoPage`). */
     fadesIntoPage: Boolean = true,
-    /** Rust de hero (Apple's `VeyraHeroCurtain.resting`): alleen het logo blijft staan. */
-    textVisible: Boolean = true,
-    /** Sterkte van de tekstscrims onder de hero (Apple's `VeyraHeroStageShade.poolOpacity`). */
-    shadeOpacity: Float = 1f,
+    /** Wat er van de tekst te zien is: alles, alleen het logo, of alleen het beeld. */
+    curtain: HeroCurtainStage = HeroCurtainStage.Open,
+    stageState: VeyraHeroStageState? = null,
 ) {
     val item = spot.item
+    val textVisible = curtain == HeroCurtainStage.Open
     // Apple's `heroRatings(for:)`: de scores uit MDBList waar een sleutel is, anders de TMDB-score;
     // dezelfde rij als in de catalogus-hero en op de titelpagina (`MetadataRatingsView`, hooguit vijf).
     var scores by remember(item.key) { mutableStateOf<MdbScores?>(null) }
@@ -3539,18 +3553,8 @@ private fun HeroSlide(
                 onClick = onOpen,
             ),
     ) {
-        if (fadesIntoPage) {
-            // Apple's `plainTextOnImageSlide`: het beeld steekt onder de hero uit en dooft daar weg
-            // in de pagina (heroOverflowMask + sideMask + heroTextScrim), zodat de rijen eronder op
-            // het artwork staan in plaats van op een lege plaat.
-            VeyraHomeHeroBackdrop(
-                url = TmdbImages.hd(item.backdropUrl()),
-                contentDescription = item.title,
-                heroHeight = heroHeight,
-                shadeOpacity = shadeOpacity,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        // Schermvullend hangt het beeld achter de pagina (`VeyraHeroStage`); alleen de kaart tekent het zelf.
+        if (!fadesIntoPage) {
             // Kaartvorm: het beeld blijft binnen de kaart en dooft daarin weg.
             RemoteImage(
                 url = TmdbImages.hd(item.backdropUrl()),
@@ -3599,6 +3603,8 @@ private fun HeroSlide(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
+                // De tekst vervaagt terwijl de pagina scrolt (Apple: `VeyraHeroScrollFade`).
+                .graphicsLayer { alpha = stageState?.textOpacity(heroHeight.toPx()) ?: 1f }
                 // Apple's `heroTextBottom`: 12 op de Mac, zodat het logo vlak boven de eerste rij staat.
                 .padding(start = HomePagePadding, end = HomePagePadding, bottom = 12.dp)
                 .widthIn(max = 760.dp),
@@ -3729,11 +3735,20 @@ private fun HeroSlide(
             // Apple's `restingReason` (commit 9ebfaf09, 27 december 2026): anders hing ze bovenin
             // los in het beeld of verdween ze met de rest van de tekst.
             val restingReasonAlpha by animateFloatAsState(
-                if (!textVisible) 1f else 0f,
+                if (curtain == HeroCurtainStage.Resting) 1f else 0f,
                 tween(400),
                 label = "hero-resting-reason",
             )
-            Box(contentAlignment = Alignment.BottomStart) {
+            // Net na een wissel is er alleen beeld, ook zonder logo.
+            val logoAlpha by animateFloatAsState(
+                if (curtain == HeroCurtainStage.Picture) 0f else 1f,
+                tween(600),
+                label = "hero-logo",
+            )
+            Box(
+                contentAlignment = Alignment.BottomStart,
+                modifier = Modifier.graphicsLayer { alpha = logoAlpha },
+            ) {
                 if (logoBitmap != null) {
                     Image(
                         bitmap = logoBitmap,
