@@ -558,8 +558,8 @@ class TraktController(
         if (!linked) return emptyList()
         return withContext(Dispatchers.IO) {
             runCatching {
-                val access = access() ?: return@runCatching emptyList()
-                client().lists(access)
+                val access = access() ?: return@runCatching emptyList<TraktList>()
+                TraktLibrary(client()).lists(access)
             }.getOrDefault(emptyList())
         }
     }
