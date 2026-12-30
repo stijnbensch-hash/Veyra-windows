@@ -132,6 +132,8 @@ import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.TrackDescriptor
 import com.veyra.windows.data.playback.SubtitleSyncStore
 import com.veyra.windows.data.diagnostics.AppHealthLog
+import com.veyra.windows.data.diagnostics.LiveFallbackKind
+import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
 import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -350,6 +352,11 @@ fun PlayerScreen(
     val noteChannel: (Boolean) -> Unit = { works ->
         if (isChannel) ChannelHealthStore.shared.note(request.source.url, works, keep = trackMemory != null)
     }
+    // De tijd tot beeld telt vanaf de keuze van de zender, dus met het opzetten van de speler erbij.
+    val isArchive = request.source.id.startsWith("live-catchup-")
+    LaunchedEffect(request.contentId) {
+        if (request.isLive) LiveMeasurementCenter.begin(request.contentId, isArchive) else LiveMeasurementCenter.finish()
+    }
     val attemptLiveFallback: (String) -> Unit = { message ->
         val resolver = findLiveFallback
         if (fallbackInProgress) {
@@ -367,10 +374,12 @@ fun PlayerScreen(
                 // lege verbinding, een tekst of een kort filmpje. Eerst even opnieuw vragen voordat
                 // er naar een andere aanbieder wordt gesprongen (Apple: `HLSLiveSession.start`).
                 val refusal = LiveRefusalProbe.examine(request.source.url, request.source.headers)
+                LiveMeasurementCenter.failed(refusal?.outcomeWord(isArchive) ?: "unknown")
                 val attempts = liveRetryAttempts[request.source.url] ?: 0
                 val pause = refusal?.pauseAfterAttempts(attempts)
                 if (refusal != null && pause != null) {
                     liveRetryAttempts[request.source.url] = attempts + 1
+                    LiveMeasurementCenter.fallback(LiveFallbackKind.SameChannel)
                     delay(pause)
                     fallbackInProgress = false
                     if (parkedAt == null && sourceUrl.value == failedUrl) loadSource(0.0)
@@ -712,6 +721,7 @@ fun PlayerScreen(
                 onMeasurement?.invoke(recorder.finish())
                 measurementRecorder = null
             }
+            LiveMeasurementCenter.finish()
             VeyraLights.endPlayback()
             lightSource.detach()
             leavePlayback.value(created?.state?.value)
@@ -741,6 +751,7 @@ fun PlayerScreen(
     LaunchedEffect(controller, request.contentId) {
         val active = controller ?: return@LaunchedEffect
         active.state.collect { snapshot ->
+            if (request.isLive && snapshot.pictureShown && !state.pictureShown) LiveMeasurementCenter.firstFrame()
             state = snapshot
             if (movingOn || openedContentId != request.contentId) return@collect
             measurementRecorder?.onSnapshot(snapshot.loaded, snapshot.buffering, snapshot.positionSeconds, snapshot.durationSeconds)
@@ -840,6 +851,7 @@ fun PlayerScreen(
             if (detector.observe(snapshot.positionSeconds, now, playingSince)) {
                 detector.reset()
                 playingSince = 0L
+                LiveMeasurementCenter.repeated()
                 if (liveLoops.action(now) != null) {
                     reopenChannel(1_000L)
                 } else {
@@ -868,6 +880,7 @@ fun PlayerScreen(
             onMeasurement?.invoke(previous.finish())
         }
         loadStartedAt = System.currentTimeMillis()
+        LiveMeasurementCenter.playRequested()
         lastSeekAt = 0L
         switchedNotice = null
         measurementRecorder = com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder(

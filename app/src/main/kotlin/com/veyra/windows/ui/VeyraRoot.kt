@@ -38,8 +38,11 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.home.UserActivity
+import com.veyra.windows.data.diagnostics.AppHealth
 import com.veyra.windows.data.diagnostics.AppHealthLog
 import com.veyra.windows.data.diagnostics.AppHealthWatcher
+import com.veyra.windows.data.diagnostics.LiveFallbackKind
+import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -428,7 +431,7 @@ fun VeyraRoot(
     val appHealthWatcher = remember {
         AppHealthWatcher(
             isLinked = { kronixController.linked },
-            pushAuthenticated = { body, platform -> kronixController.pushAppHealth(body, platform) },
+            pushAuthenticated = { body, platform -> kronixController.pushMetrics(AppHealth.path, body, platform) },
         )
     }
     val surpriseShownStore = remember {
@@ -809,6 +812,14 @@ fun VeyraRoot(
         }
     }
     LaunchedEffect(windowVisible) { appHealthWatcher.active = windowVisible }
+    // Hoe zenders openen, onder dezelfde schakelaar; versturen kan alleen met een Kronix-koppeling.
+    LaunchedEffect(settings.measurementSharing) {
+        LiveMeasurementCenter.configure(dataDir.resolve("live-metingen.json"), settings.measurementSharing)
+        while (settings.measurementSharing) {
+            if (kronixController.linked) LiveMeasurementCenter.submitIfDue(kronixController::pushMetrics)
+            delay(5 * 60_000L)
+        }
+    }
     LaunchedEffect(settings.measurementLogLines) { appHealthWatcher.sharesLogLines = settings.measurementLogLines }
     DisposableEffect(appHealthWatcher) {
         AppHealthLog.sink = { level, area, text -> appHealthWatcher.write(level, area, text) }
@@ -1119,7 +1130,13 @@ fun VeyraRoot(
                             )
                         }
                         // Intussen doorgezapt: dan is er niets meer te vervangen.
-                        next?.takeIf { playing?.contentId == failed.contentId }?.also { playing = it }
+                        next?.takeIf { playing?.contentId == failed.contentId }?.also {
+                            LiveMeasurementCenter.fallback(
+                                if (it.source.serverId == failed.source.serverId) LiveFallbackKind.BackupHost else LiveFallbackKind.OtherProvider,
+                                nextContentId = it.contentId,
+                            )
+                            playing = it
+                        }
                     },
                     onFinishedWatching = { completed ->
                         // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een

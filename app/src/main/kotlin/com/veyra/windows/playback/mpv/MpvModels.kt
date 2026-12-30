@@ -83,6 +83,8 @@ object PlaybackVolume {
 /** De momentopname van de speler die het scherm toont. */
 data class MpvState(
     val loaded: Boolean = false,
+    /** Er staat echt beeld; [loaded] is al waar zodra mpv het bestand heeft geopend. */
+    val pictureShown: Boolean = false,
     val paused: Boolean = false,
     val buffering: Boolean = false,
     val positionSeconds: Double = 0.0,

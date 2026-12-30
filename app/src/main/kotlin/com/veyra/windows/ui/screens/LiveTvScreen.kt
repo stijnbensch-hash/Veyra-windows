@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
 import com.veyra.windows.data.iptv.LiveChannelOrder
 import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.iptv.IptvGuideTheme
@@ -210,8 +211,10 @@ fun LiveTvScreen(
                 val favoriteIds = store.state.favoriteChannelIds
                 val recentIds = store.state.recentChannelIds
                 val priority = channelPriorityKeys(rawChannels, favoriteIds, recentIds)
+                LiveMeasurementCenter.guideRequested()
                 val load = withContext(Dispatchers.IO) { repository.guide(providers, rawChannels, force = force, now = at, priority = priority) }
                 guide = load.programmes
+                LiveMeasurementCenter.guideShown(rawChannels.size, rawChannels.count { guide[it.id]?.isNotEmpty() == true })
                 guideMessages = load.messages
             } catch (failure: Exception) {
                 guide = emptyMap()

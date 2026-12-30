@@ -52,6 +52,17 @@ sealed class LiveRefusal {
     val isAboutAccount: Boolean
         get() = this !is Status || code in ACCOUNT_CODES
 
+    /** Hetzelfde in het woord dat de hub voor zo'n uitkomst gebruikt (`livesource.Outcome`), voor de metingen. */
+    fun outcomeWord(archive: Boolean): String = when {
+        this is Status && code in setOf(404, 410) -> if (archive) "archive_missing" else "channel_missing"
+        this is Status && code == 401 -> "provider_auth"
+        archive -> "archive_refused"
+        this is Status && code == 403 -> "provider_auth"
+        this is Status && code in 500..599 && code !in ACCOUNT_CODES -> "provider_unreachable"
+        this is Status && code !in ACCOUNT_CODES -> "unknown"
+        else -> "provider_throttled"
+    }
+
     /** Voor het logboek; nooit de inhoud van het antwoord, daar kan een adres in staan. */
     val text: String
         get() = when (this) {

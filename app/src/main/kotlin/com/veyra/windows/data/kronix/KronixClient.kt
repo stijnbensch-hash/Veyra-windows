@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Het ruwe antwoord op een appgezondheidsinzending (status, lichaam en eventuele `Retry-After`). */
+/** Het ruwe antwoord op een inzending met metingen (status, lichaam en eventuele `Retry-After`). */
 data class KronixHealthReply(
     val status: Int,
     val body: String = "",
@@ -76,11 +76,10 @@ interface KronixApi {
     suspend fun changes(after: Long?, limit: Int = 200, wait: Int = 0): KronixChangePage
 
     /**
-     * Stuurt één minuut appgezondheid (`app-health/3`) naar Kronix. Geeft het ruwe antwoord terug zodat de
-     * aanroeper 401/422/429 zelf kan afhandelen; `null` betekent: deze namaak-API of deze build heeft geen
-     * account/route.
+     * Stuurt metingen (appgezondheid, live-tv) als ruwe JSON naar [path] onder het adres van Kronix. Geeft het ruwe
+     * antwoord terug zodat de aanroeper 401/422/429 zelf kan afhandelen; `null` betekent: geen account.
      */
-    suspend fun pushAppHealth(body: String, platform: String): KronixHealthReply? = null
+    suspend fun pushMetrics(path: String, body: String, platform: String): KronixHealthReply? = null
 }
 
 /**
@@ -480,25 +479,25 @@ class KronixClient(
         authorized(path, "POST", body, timeoutSeconds).text
 
     /**
-     * Appgezondheid gaat als ruwe JSON het netwerk op (geen content-id-vervanging) en heeft dezelfde
+     * Metingen gaan als ruwe JSON het netwerk op (geen content-id-vervanging) en heeft dezelfde
      * tokenvernieuwing als de rest: bij een 401 één keer vernieuwen en opnieuw proberen. Een netwerkfout
      * geeft status 0 terug; de wachtrij in `AppHealthWatcher` probeert het de volgende minuut opnieuw.
      */
-    override suspend fun pushAppHealth(body: String, platform: String): KronixHealthReply? {
+    override suspend fun pushMetrics(path: String, body: String, platform: String): KronixHealthReply? {
         if (!isAuthenticated) return null
         var current = validTokens()
-        var reply = sendHealth(body, platform, current.accessToken)
+        var reply = sendMetrics(path, body, platform, current.accessToken)
         if (reply.status == 401) {
             current = refresh(force = true, staleAccess = current.accessToken)
-            reply = sendHealth(body, platform, current.accessToken)
+            reply = sendMetrics(path, body, platform, current.accessToken)
         }
         return reply
     }
 
-    private suspend fun sendHealth(body: String, platform: String, bearer: String): KronixHealthReply =
+    private suspend fun sendMetrics(path: String, body: String, platform: String, bearer: String): KronixHealthReply =
         withContext(Dispatchers.IO) {
             val builder = Request.Builder()
-                .url(baseURL + "/v1/ai/app/health")
+                .url("$baseURL/$path")
                 .header("Accept", "application/json")
                 .header("Authorization", "Bearer $bearer")
                 .header("X-Veyra-Platform", platform)

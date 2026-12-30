@@ -2166,7 +2166,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(14.dp))
                         Card("Metingen delen met Veyra") {
                             Text(
-                                text = "Stuurt elke minuut hoe de app zelf loopt: starttijd, haperingen, weggevallen beelden en geheugen. Daarmee is te zien wat er beter moet. Nooit een titel, bron of adres. Met Kronix gekoppeld gaan ook de regels uit het foutenlogboek mee, tenzij je dat uitzet; zonder Kronix alleen de cijfers, zonder account. Je kunt dit altijd weer uitzetten; wat nog wachtte wordt dan gewist.",
+                                text = "Stuurt elke minuut hoe de app zelf loopt: starttijd, haperingen, weggevallen beelden en geheugen. Daarmee is te zien wat er beter moet. Nooit een titel, bron of adres. Met Kronix gekoppeld gaan ook mee hoe snel zenders openen en, tenzij je dat uitzet, de regels uit het foutenlogboek; zonder Kronix alleen de cijfers, zonder account. Je kunt dit altijd weer uitzetten; wat nog wachtte wordt dan gewist.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )

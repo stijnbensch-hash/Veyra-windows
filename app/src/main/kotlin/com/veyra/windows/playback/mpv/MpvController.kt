@@ -170,7 +170,7 @@ class MpvController private constructor(
         lastErrorLog = null
         endReported = false
         applyHeaders(headers)
-        _state.update { it.copy(loaded = false, loadError = null, eofReached = false, positionSeconds = pendingStartSeconds, durationSeconds = 0.0) }
+        _state.update { it.copy(loaded = false, pictureShown = false, loadError = null, eofReached = false, positionSeconds = pendingStartSeconds, durationSeconds = 0.0) }
         val previous = film
         val next = if (oneConnection && readsFilms) MpvStreamBridge.film(url, headers) else null
         film = next
@@ -485,7 +485,7 @@ class MpvController private constructor(
                 LibMpv.EVENT_END_FILE -> if (data != null) handleEndFile(data)
                 LibMpv.EVENT_PROPERTY_CHANGE -> if (data != null) handleProperty(data)
                 LibMpv.EVENT_PLAYBACK_RESTART -> {
-                    _state.update { it.copy(loaded = true) }
+                    _state.update { it.copy(loaded = true, pictureShown = true) }
                 }
             }
             if (errorCode != 0 && eventId != LibMpv.EVENT_SHUTDOWN && eventId != LibMpv.EVENT_END_FILE) {
@@ -544,7 +544,7 @@ class MpvController private constructor(
         } else {
             null
         }
-        _state.update { it.copy(loaded = false, eofReached = reason == MpvEndReason.Eof, loadError = error?.message) }
+        _state.update { it.copy(loaded = false, pictureShown = false, eofReached = reason == MpvEndReason.Eof, loadError = error?.message) }
         if (error != null) errorListener?.invoke(error)
         endedListener?.invoke(reason, error)
     }
