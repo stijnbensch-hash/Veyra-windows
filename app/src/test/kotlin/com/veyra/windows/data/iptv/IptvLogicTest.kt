@@ -495,6 +495,33 @@ class IptvLogicTest {
     }
 
     @Test
+    fun deGidsKomtHeelTerugVanSchijf() {
+        val before = IptvGuideCache.directory
+        val dir = Files.createTempDirectory("veyra-iptv-gidscache")
+        IptvGuideCache.directory = dir
+        try {
+            val provider = IptvProvider.xtream("Portal", "http://iptv.example.com:8080", "user", "pass")
+            val news = listOf(IptvProgramme("npo1.nl", "Nieuws\nvan nu", start = 1_000, end = 2_000, season = 1, episode = 2))
+            val film = listOf(IptvProgramme("npo2.nl", "Film", start = 1_000, end = 9_000, summary = "Ünder \"dak\""))
+            val guide = IptvRepository.ProviderGuide(
+                byChannel = mapOf("c1" to news, "c2" to film),
+                byKey = mapOf("npo1.nl" to news, "npo1" to news, "npo2.nl" to film),
+            )
+            assertTrue(IptvGuideCache.write(provider, guide, now = 5_000))
+            val stored = assertNotNull(IptvGuideCache.read(provider))
+            assertEquals(5_000, stored.savedAt)
+            assertEquals(guide, stored.guide)
+            // Een ander wachtwoord is een andere aanbieder; na verwijderen is de gids weg.
+            assertNull(IptvGuideCache.read(provider.copy(password = "nieuw")))
+            IptvGuideCache.delete(provider.id)
+            assertNull(IptvGuideCache.read(provider))
+        } finally {
+            IptvGuideCache.directory = before
+            Files.deleteIfExists(dir)
+        }
+    }
+
+    @Test
     fun iptvStoreBewaartProvidersFavorietenMappenEnMultiview() {
         val dir = Files.createTempDirectory("veyra-iptv-store")
         val path = dir.resolve("iptv.json")

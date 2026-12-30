@@ -221,6 +221,17 @@ fun LiveTvScreen(
         }
     }
 
+    // Er kwam op de achtergrond een nieuwe gids binnen: stil vervangen, zonder laadbeeld.
+    val guideVersion by repository.guideVersion.collectAsState()
+    LaunchedEffect(guideVersion) {
+        if (guideVersion == 0 || rawChannels.isEmpty() || loadingGuide || loadingChannels) return@LaunchedEffect
+        val load = withContext(Dispatchers.IO) { repository.guide(providers, rawChannels) }
+        if (load.programmes.isNotEmpty()) {
+            guide = load.programmes
+            guideMessages = load.messages
+        }
+    }
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<SelectedProgramme?>(null) }

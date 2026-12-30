@@ -235,7 +235,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -1209,6 +1211,7 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         while (true) {
+            val seenGuide = repository.guideVersion.value
             val providers = PrivacyFilter.visibleProviders(store.state.providers.filter { it.enabled }, privacy)
             if (providers.isEmpty()) {
                 newOnChannels = emptyList()
@@ -1259,7 +1262,8 @@ fun HomeScreen(
                     // Een netwerkstoring zegt niets: laat staan wat er al stond (Apple laat de bewaarde lijst ook staan).
                 }
             }
-            delay(5 * 60_000L)
+            // Vijf minuten, of eerder als er een nieuwe gids binnen is.
+            withTimeoutOrNull(5 * 60_000L) { repository.guideVersion.first { it != seenGuide } }
         }
     }
 
@@ -1284,6 +1288,7 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         while (true) {
+            val seenGuide = repository.guideVersion.value
             val providers = PrivacyFilter.visibleProviders(store.state.providers.filter { it.enabled }, privacy)
             if (providers.isEmpty()) {
                 guideRows = emptyList()
@@ -1299,7 +1304,9 @@ fun HomeScreen(
                     if (wanted.isEmpty()) {
                         guideRows = emptyList()
                     } else {
-                        val priority = wanted.flatMapTo(LinkedHashSet()) { channel ->
+                        // De favorieten horen bij de voorrang: deze vraag is vaak de eerste, en een grote gids
+                        // past niet helemaal.
+                        val priority = (wanted + channels.filter { it.id in favoriteChannels }).flatMapTo(LinkedHashSet()) { channel ->
                             buildSet {
                                 channel.tvgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let { add(it) }
                                 addAll(IptvRepository.channelGuideKeys(channel))
@@ -1318,7 +1325,8 @@ fun HomeScreen(
                     // Een netwerkstoring zegt niets: laat staan wat er al stond.
                 }
             }
-            delay(5 * 60_000L)
+            // Vijf minuten, of eerder als er een nieuwe gids binnen is.
+            withTimeoutOrNull(5 * 60_000L) { repository.guideVersion.first { it != seenGuide } }
         }
     }
 

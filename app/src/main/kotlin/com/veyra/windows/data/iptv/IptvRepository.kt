@@ -3,10 +3,17 @@ package com.veyra.windows.data.iptv
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.servers.ServerHttp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -59,7 +66,19 @@ class IptvRepository(
     private val guideCache = HashMap<String, Pair<Long, ProviderGuide>>()
     /** Wanneer de gids per provider vanzelf weer gevraagd mag worden (Apple's `guidePace`). */
     private val guidePace = HashMap<String, GuideDownloadPace>()
+    /** De downloads die lopen, en de zenders die voorrang krijgen als een gids te groot is. */
+    private val guideDownloads = HashMap<String, Deferred<ProviderGuide>>()
+    private val guidePriority = HashSet<String>()
+    private val guideRestored = HashSet<String>()
+    /** Loopt per aanbieder op zodra hij wijzigt of verdwijnt, zodat een oude download niets meer bewaart. */
+    private val guideGenerations = HashMap<String, Int>()
     private val guideLock = Any()
+    // Los van het scherm dat erom vroeg: weggaan breekt een gids van twee minuten niet halverwege af.
+    private val guideScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _guideVersion = MutableStateFlow(0)
+
+    /** Telt op zodra er een nieuwe gids binnen is; schermen lezen hem dan opnieuw. */
+    val guideVersion: StateFlow<Int> = _guideVersion.asStateFlow()
 
     /**
      * De zenderlijst van één provider; [force] haalt hem opnieuw op, ook als de kop nog geldig is.
@@ -297,6 +316,11 @@ class IptvRepository(
         return GuideLoad(combined, messages.toList(), now)
     }
 
+    /**
+     * De gids van één aanbieder. Wat er al is, uit het geheugen of van schijf, staat er meteen; een nieuwe
+     * gids komt er op de achtergrond achteraan en meldt zich via [guideVersion] ("eerst vanuit de cache,
+     * daarna direct bijwerken"). Alleen zonder gids, of bij "Vernieuwen", wacht de vraag op de aanbieder.
+     */
     private suspend fun providerGuide(
         provider: IptvProvider,
         channels: List<IptvChannel>,
@@ -304,24 +328,74 @@ class IptvRepository(
         now: Long,
         priority: Set<String>,
     ): ProviderGuide {
-        synchronized(guideLock) {
+        restoreGuide(provider)
+        // Altijd voor alle zenders van de aanbieder: Home vraagt er vier, en dan kende Live tv daarna uren
+        // alleen de gids van die vier.
+        val all = channelCache[provider.id]?.channels?.takeIf { it.isNotEmpty() } ?: channels
+        val (known, download) = synchronized(guideLock) {
+            guidePriority += priority
             val cached = guideCache[provider.id]
-            if (!force) {
-                if (cached != null && now - cached.first < IptvPlayback.guideTtlMs) return cached.second
-                val pace = guidePace.getOrPut(provider.id) { guidePaceStore.stored(provider.id) }
-                val hasGuide = cached?.second?.byChannel?.isNotEmpty() == true
-                if (!pace.mayStart(hasGuide, now)) {
-                    // Een eerdere gids blijft bruikbaar; zonder gids meldt de aanroeper dat de
-                    // gids niet bereikbaar is (Apple: `guideMessage = guideUnreachableMessage`).
-                    if (cached != null && hasGuide) return cached.second
-                    throw IptvFailure(GUIDE_UNREACHABLE)
-                }
-            }
-            // Een expliciete "Vernieuwen" slaat de wachtregel over maar begint wel een nieuwe ronde.
+            if (!force && cached != null && now - cached.first < IptvPlayback.guideTtlMs) return cached.second
+            val known = cached?.second?.takeIf { it.byChannel.isNotEmpty() }
+            // Eén download per aanbieder: wie er tegelijk om vraagt wacht op dezelfde.
+            guideDownloads[provider.id]?.let { return@synchronized known to it }
             val pace = guidePace.getOrPut(provider.id) { guidePaceStore.stored(provider.id) }
+            // Een expliciete "Vernieuwen" slaat de wachtregel over maar begint wel een nieuwe ronde.
+            if (!force && !pace.mayStart(known != null, now)) {
+                // Een eerdere gids blijft bruikbaar; zonder gids meldt de aanroeper dat de gids niet
+                // bereikbaar is (Apple: `guideMessage = guideUnreachableMessage`).
+                if (known != null) return known
+                throw IptvFailure(GUIDE_UNREACHABLE)
+            }
             pace.started(now)
             guidePaceStore.save(provider.id, pace)
+            val generation = guideGenerations[provider.id] ?: 0
+            val wanted = guidePriority.toSet()
+            val started = guideScope.async {
+                try {
+                    downloadProviderGuide(provider, all, force, now, wanted, generation)
+                } finally {
+                    synchronized(guideLock) { if (isCurrent(provider, generation)) guideDownloads.remove(provider.id) }
+                }
+            }
+            guideDownloads[provider.id] = started
+            known to started
         }
+        if (known != null && !force) return known
+        return download.await()
+    }
+
+    /** Onder het slot. */
+    private fun isCurrent(provider: IptvProvider, generation: Int): Boolean =
+        (guideGenerations[provider.id] ?: 0) == generation
+
+    /** Onder het slot: wat er voor deze aanbieder nog loopt hoort bij de oude gegevens. */
+    private fun abandonGuide(providerId: String) {
+        guideGenerations[providerId] = (guideGenerations[providerId] ?: 0) + 1
+        guideDownloads.remove(providerId)
+        guideRestored.remove(providerId)
+        guideCache.remove(providerId)
+    }
+
+    /** Eén keer per aanbieder de bewaarde gids van schijf halen. */
+    private suspend fun restoreGuide(provider: IptvProvider) {
+        synchronized(guideLock) {
+            if (guideCache[provider.id] != null || !guideRestored.add(provider.id)) return
+        }
+        val stored = withContext(Dispatchers.IO) { IptvGuideCache.read(provider) } ?: return
+        synchronized(guideLock) {
+            if (guideCache[provider.id] == null) guideCache[provider.id] = stored.savedAt to stored.guide
+        }
+    }
+
+    private suspend fun downloadProviderGuide(
+        provider: IptvProvider,
+        channels: List<IptvChannel>,
+        force: Boolean,
+        now: Long,
+        priority: Set<String>,
+        generation: Int,
+    ): ProviderGuide {
         val result = try {
             if (force) recheckProviderHosts(provider)
             buildProviderGuide(provider, channels, now, priority, ignoreRest = false)
@@ -341,12 +415,16 @@ class IptvRepository(
             throw failure
         }
         synchronized(guideLock) {
+            // Intussen gewijzigd of verwijderd: deze gids hoort bij de oude gegevens.
+            if (!isCurrent(provider, generation)) return result
             guidePace[provider.id]?.let { pace ->
                 pace.loaded(now)
                 guidePaceStore.save(provider.id, pace)
             }
             guideCache[provider.id] = now to result
         }
+        IptvGuideCache.write(provider, result, now)
+        _guideVersion.update { it + 1 }
         return result
     }
 
@@ -508,8 +586,9 @@ class IptvRepository(
         channelCache.remove(providerId)
         IptvLiveCatalogCache.delete(providerId)
         playlistGuideUrl.remove(providerId)
+        IptvGuideCache.delete(providerId)
         synchronized(guideLock) {
-            guideCache.remove(providerId)
+            abandonGuide(providerId)
             guidePace.remove(providerId)
             guidePaceStore.forget(providerId)
         }
@@ -519,8 +598,9 @@ class IptvRepository(
         channelCache.clear()
         IptvLiveCatalogCache.clear()
         playlistGuideUrl.clear()
+        IptvGuideCache.clear()
         synchronized(guideLock) {
-            guideCache.clear()
+            (guideCache.keys + guideDownloads.keys + guideRestored).toList().forEach(::abandonGuide)
             guidePace.clear()
             guidePaceStore.forgetAll()
         }
@@ -538,6 +618,9 @@ class IptvRepository(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .callTimeout(150, TimeUnit.SECONDS)
+            // Veel panelen sturen door naar een andere server of naar https; Apple volgt dat ook.
+            .followRedirects(true)
+            .followSslRedirects(true)
             .build()
 
         /** Alle sleutels waaronder een gids deze zender kan noemen: tvg-id en de genormaliseerde naam. */

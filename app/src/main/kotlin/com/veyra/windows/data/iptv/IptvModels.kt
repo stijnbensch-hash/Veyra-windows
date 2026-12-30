@@ -43,6 +43,7 @@ data class IptvChannel(
 data class IptvCategory(val id: String, val name: String)
 
 /** Eén uitzending uit XMLTV (Apple: `VeyraEPGProgramme`). */
+@Serializable
 data class IptvProgramme(
     val channelId: String,
     val title: String,

@@ -84,6 +84,9 @@ object XtreamApi {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .callTimeout(120, TimeUnit.SECONDS)
+            // Veel panelen sturen door naar een andere server of naar https; Apple volgt dat ook.
+            .followRedirects(true)
+            .followSslRedirects(true)
             .build()
     }
 
