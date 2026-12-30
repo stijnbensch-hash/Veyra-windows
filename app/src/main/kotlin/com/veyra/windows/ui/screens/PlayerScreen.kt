@@ -131,6 +131,7 @@ import com.veyra.windows.data.playback.SubtitleMatch
 import com.veyra.windows.data.playback.SubtitleSessionState
 import com.veyra.windows.data.playback.TrackDescriptor
 import com.veyra.windows.data.playback.SubtitleSyncStore
+import com.veyra.windows.data.diagnostics.AppHealthLog
 import com.veyra.windows.data.playback.TrackMemoryStore
 import com.veyra.windows.data.playback.SubtitleResult
 import com.veyra.windows.data.playback.SubtitleService
@@ -1027,6 +1028,7 @@ fun PlayerScreen(
         }
         active.errorListener = { mpvError ->
             scope.launch(Dispatchers.Main) {
+                AppHealthLog.error("${if (request.isLive) "live" else "film of serie"}: speler meldt fout ${mpvError.code}", "player")
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
                     measurementRecorder?.noteEnd("error")
                     attemptLiveFallback(mpvError.message)

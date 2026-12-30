@@ -162,7 +162,8 @@ compose.desktop {
             // `nl-NL`-datums en maandnamen (o.a. de datum op Home) komen uit `jdk.localedata`.
             // Zonder deze module bevat het jlink-image alleen Engelse localegegevens en valt
             // `Locale.forLanguageTag("nl-NL")` terug op Engelse weekdagen en maanden.
-            modules("jdk.localedata")
+            // jdk.management: starttijd en geheugen van het proces voor de appgezondheid.
+            modules("jdk.localedata", "jdk.management")
             packageName = "Veyra"
             // Gelijk aan AppInfo.VERSION (VersionBuildConfig) in de app; het buildnummer komt per push mee.
             packageVersion = veyraVersion

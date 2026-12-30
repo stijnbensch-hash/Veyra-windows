@@ -1,5 +1,6 @@
 package com.veyra.windows.data.kronix
 
+import com.veyra.windows.data.AppInfo
 import com.veyra.windows.data.personal.WatchEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +13,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+/** Het ruwe antwoord op een appgezondheidsinzending (status, lichaam en eventuele `Retry-After`). */
+data class KronixHealthReply(
+    val status: Int,
+    val body: String = "",
+    val retryAfterSeconds: Long? = null,
+)
 
 /** Waar de tokens van deze koppeling bewaard worden (Apple: `KronixKeychain`, Google TV: `KronixTokenStorage`). */
 interface KronixTokenStorage {
@@ -66,6 +74,13 @@ interface KronixApi {
 
     /** De live feed: wat er na `after` veranderde. `after == null` vraagt de huidige kop zonder wijzigingen. */
     suspend fun changes(after: Long?, limit: Int = 200, wait: Int = 0): KronixChangePage
+
+    /**
+     * Stuurt één minuut appgezondheid (`app-health/3`) naar Kronix. Geeft het ruwe antwoord terug zodat de
+     * aanroeper 401/422/429 zelf kan afhandelen; `null` betekent: deze namaak-API of deze build heeft geen
+     * account/route.
+     */
+    suspend fun pushAppHealth(body: String, platform: String): KronixHealthReply? = null
 }
 
 /**
@@ -463,6 +478,45 @@ class KronixClient(
 
     private suspend fun postText(path: String, body: JSONObject, timeoutSeconds: Long = 20): String =
         authorized(path, "POST", body, timeoutSeconds).text
+
+    /**
+     * Appgezondheid gaat als ruwe JSON het netwerk op (geen content-id-vervanging) en heeft dezelfde
+     * tokenvernieuwing als de rest: bij een 401 één keer vernieuwen en opnieuw proberen. Een netwerkfout
+     * geeft status 0 terug; de wachtrij in `AppHealthWatcher` probeert het de volgende minuut opnieuw.
+     */
+    override suspend fun pushAppHealth(body: String, platform: String): KronixHealthReply? {
+        if (!isAuthenticated) return null
+        var current = validTokens()
+        var reply = sendHealth(body, platform, current.accessToken)
+        if (reply.status == 401) {
+            current = refresh(force = true, staleAccess = current.accessToken)
+            reply = sendHealth(body, platform, current.accessToken)
+        }
+        return reply
+    }
+
+    private suspend fun sendHealth(body: String, platform: String, bearer: String): KronixHealthReply =
+        withContext(Dispatchers.IO) {
+            val builder = Request.Builder()
+                .url(baseURL + "/v1/ai/app/health")
+                .header("Accept", "application/json")
+                .header("Authorization", "Bearer $bearer")
+                .header("X-Veyra-Platform", platform)
+                .header("X-Veyra-App", AppInfo.VERSION)
+                .post(body.toRequestBody("application/json".toMediaType()))
+            device.headers().forEach { (name, value) -> builder.header(name, value) }
+            try {
+                clientFor(20).newCall(builder.build()).execute().use { response ->
+                    KronixHealthReply(
+                        status = response.code,
+                        body = response.body?.string().orEmpty(),
+                        retryAfterSeconds = response.header("Retry-After")?.toLongOrNull(),
+                    )
+                }
+            } catch (_: IOException) {
+                KronixHealthReply(0, "", null)
+            }
+        }
 
     /** Een verzoek met token. Bij `401` één keer vernieuwen en opnieuw proberen. */
     private suspend fun authorized(path: String, method: String, body: JSONObject?, timeoutSeconds: Long): Reply {

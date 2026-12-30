@@ -1304,6 +1304,10 @@ class KronixController(
         }
     }
 
+    /** Stuurt één minuut appgezondheid via dezelfde Kronix-client en tokenvernieuwing als de rest. */
+    suspend fun pushAppHealth(body: String, platform: String): KronixHealthReply? =
+        withContext(Dispatchers.IO) { api.pushAppHealth(body, platform) }
+
     /** Stopt de achtergrondtaken van deze controller (bij het sluiten van de app of in tests). */
     fun close() {
         scope.cancel()

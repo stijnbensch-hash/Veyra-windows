@@ -186,6 +186,13 @@ data class AppSettings(
     /** "Technische afspeelmetingen bijhouden" (Apple: `VeyraTechnicalEvents.optInKey`, standaard uit): legt per afspeelbeurt getallen vast op dit apparaat. */
     val technicalMeasurements: Boolean = false,
     /**
+     * "Metingen delen met Veyra": stuurt elke minuut hoe de app zelf loopt naar Cortex. Op Windows standaard aan (keuze van Stijn,
+     * 30 december 2026). Los van [technicalMeasurements]: die afspeelmetingen blijven op deze pc.
+     */
+    val measurementSharing: Boolean = true,
+    /** "Logregels meesturen" (Apple: `VeyraTechnicalEvents.logSharingKey`, standaard aan zodra er gedeeld wordt). */
+    val measurementLogLines: Boolean = true,
+    /**
      * "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRule.chosenKey`): de IPTV-seriecategorieën
      * waarvan je nieuwe toegevoegde series op Home wilt zien, als `providerId:categoryId`.
      */

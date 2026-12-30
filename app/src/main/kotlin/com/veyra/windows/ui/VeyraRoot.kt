@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.home.UserActivity
+import com.veyra.windows.data.diagnostics.AppHealthLog
+import com.veyra.windows.data.diagnostics.AppHealthWatcher
 import com.veyra.windows.data.CatalogItem
 import com.veyra.windows.data.ask.SurpriseShownStore
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -193,7 +196,23 @@ import com.veyra.windows.ui.screens.WatchlistScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+
+/** Zoveel beelden per meetbeurt: op 60 Hz één seconde. */
+private const val FRAMES_PER_RUN = 60
+
+/** Eén regel per afspeelbeurt in het logboek, zonder titel of bron. */
+private fun logPlayback(measurement: com.veyra.windows.data.diagnostics.PlaybackMeasurement) {
+    val picture = measurement.firstFrameMs?.let { "beeld na $it ms" } ?: "geen beeld"
+    val waits = if (measurement.rebufferCount > 0) ", ${measurement.rebufferCount} keer wachten, samen ${measurement.rebufferMs} ms" else ""
+    val text = "${measurement.kindLabel}: $picture, ${measurement.watchedSeconds.toInt()} s gekeken$waits, einde ${measurement.endReason}"
+    if (measurement.firstFrameMs == null || measurement.rebufferCount > 0 || measurement.endReason == "error") {
+        AppHealthLog.warn(text, "player")
+    } else {
+        AppHealthLog.info(text, "player")
+    }
+}
 
 /** Wat Multiview opent: de hele zenderlijst om in te wisselen en de vakken die al gevuld zijn. */
 private data class MultiviewLaunch(val all: List<IptvChannel>, val initial: List<IptvChannel>)
@@ -266,6 +285,8 @@ fun VeyraRoot(
     onMinimizeWindow: () -> Unit = {},
     onToggleMaximizeWindow: () -> Unit = {},
     windowMaximized: Boolean = false,
+    /** Of het venster te zien is; een geminimaliseerd venster tekent niet en telt dus niet mee in de metingen. */
+    windowVisible: Boolean = true,
     onQuitApplication: () -> Unit = {},
     onHomeReady: () -> Unit = {},
 ) {
@@ -402,6 +423,14 @@ fun VeyraRoot(
     val coWatchStore = remember { com.veyra.windows.data.home.CoWatchStore() }
     // Technische afspeelmetingen (Apple: `VeyraTechnicalEventBuffer`): alleen getallen, alleen lokaal.
     val technicalMeasurementStore = remember { com.veyra.windows.data.diagnostics.TechnicalMeasurementStore(dataDir.resolve("measurements.json")) }
+    // Appgezondheid (Apple: `VeyraAppHealthWatcher`, F23-T07): per minuut starttijd, hangs, frames,
+    // geheugen en het logboek naar Cortex, zolang `settings.measurementSharing` aan staat.
+    val appHealthWatcher = remember {
+        AppHealthWatcher(
+            isLinked = { kronixController.linked },
+            pushAuthenticated = { body, platform -> kronixController.pushAppHealth(body, platform) },
+        )
+    }
     val surpriseShownStore = remember {
         SurpriseShownStore(dataDir.resolve("surprise-shown.json"), profile = { profilesStore.active })
     }
@@ -763,6 +792,31 @@ fun VeyraRoot(
     }
 
     val privacyLocked = privacyGate.isLocked
+    // Appgezondheid volgt de schakelaar "Metingen delen met Veyra": aan betekent meten en per minuut één
+    // rij naar Cortex (via Kronix als dit toestel gekoppeld is, anders via de openbare cijfersroute).
+    LaunchedEffect(settings.measurementSharing) {
+        if (!settings.measurementSharing) {
+            appHealthWatcher.stop()
+            return@LaunchedEffect
+        }
+        appHealthWatcher.start()
+        while (true) {
+            delay(5_000)
+            if (!appHealthWatcher.active) continue
+            val stamps = ArrayList<Long>(FRAMES_PER_RUN)
+            withTimeoutOrNull(2_000) { repeat(FRAMES_PER_RUN) { withFrameNanos { stamps += it } } }
+            appHealthWatcher.noteFrames(stamps)
+        }
+    }
+    LaunchedEffect(windowVisible) { appHealthWatcher.active = windowVisible }
+    LaunchedEffect(settings.measurementLogLines) { appHealthWatcher.sharesLogLines = settings.measurementLogLines }
+    DisposableEffect(appHealthWatcher) {
+        AppHealthLog.sink = { level, area, text -> appHealthWatcher.write(level, area, text) }
+        onDispose {
+            AppHealthLog.sink = null
+            appHealthWatcher.stop()
+        }
+    }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     LaunchedEffect(Unit) {
         if (updateController.autoCheck) runCatching { updateController.check(manual = false) }
@@ -1031,6 +1085,7 @@ fun VeyraRoot(
                     kronix = kronixController,
                     onMeasurement = { measurement ->
                         if (settings.technicalMeasurements) technicalMeasurementStore.record(measurement)
+                        logPlayback(measurement)
                     },
                     onSwitchSource = { alternative, position ->
                         val current = playing

@@ -162,6 +162,7 @@ fun main(args: Array<String>) {
                         }
                     },
                     windowMaximized = windowState.placement == WindowPlacement.Maximized,
+                    windowVisible = !windowState.isMinimized,
                     onQuitApplication = quit,
                     onHomeReady = { homeReady = true },
                 )

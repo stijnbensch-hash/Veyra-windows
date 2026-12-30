@@ -2100,7 +2100,7 @@ fun SettingsScreen(
                         // afspeelbeurt alleen getallen vastlegt, en een venster "Metingen bekijken".
                         Card("Technische metingen") {
                             Text(
-                                text = "Legt per afspeelbeurt getallen vast: tijd tot het eerste beeld, hoeveel seconden je keek, hoe vaak er gebufferd werd en hoe de beurt eindigde. Alleen getallen en vaste woorden, nooit een titel of bronnaam; alles blijft op deze pc en wordt niet verstuurd.",
+                                text = "Legt per afspeelbeurt getallen vast: tijd tot het eerste beeld, hoeveel seconden je keek, hoe vaak er gebufferd werd en hoe de beurt eindigde. Alleen getallen en vaste woorden, nooit een titel of bronnaam; deze metingen blijven op deze pc.",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,
                             )
@@ -2160,6 +2160,29 @@ fun SettingsScreen(
                                         )
                                         Spacer(Modifier.height(2.dp))
                                     }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card("Metingen delen met Veyra") {
+                            Text(
+                                text = "Stuurt elke minuut hoe de app zelf loopt: starttijd, haperingen, weggevallen beelden en geheugen. Daarmee is te zien wat er beter moet. Nooit een titel, bron of adres. Met Kronix gekoppeld gaan ook de regels uit het foutenlogboek mee, tenzij je dat uitzet; zonder Kronix alleen de cijfers, zonder account. Je kunt dit altijd weer uitzetten; wat nog wachtte wordt dan gewist.",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                VeyraChip(
+                                    text = "Metingen delen",
+                                    selected = settings.measurementSharing,
+                                    onClick = { onSave(settings.copy(measurementSharing = !settings.measurementSharing)) },
+                                )
+                                if (settings.measurementSharing) {
+                                    VeyraChip(
+                                        text = "Logregels meesturen",
+                                        selected = settings.measurementLogLines,
+                                        onClick = { onSave(settings.copy(measurementLogLines = !settings.measurementLogLines)) },
+                                    )
                                 }
                             }
                         }
