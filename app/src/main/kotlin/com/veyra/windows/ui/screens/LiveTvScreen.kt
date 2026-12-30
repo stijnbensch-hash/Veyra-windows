@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.LiveChannelOrder
 import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.iptv.IptvGuideTheme
 import com.veyra.windows.data.iptv.IptvChannelOverrides
@@ -240,6 +241,7 @@ fun LiveTvScreen(
     LaunchedEffect(privacyLocked, privacyState) { selected = null }
     var windowOffset by remember { mutableIntStateOf(0) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var showFavoriteOrder by remember { mutableStateOf(false) }
     var showChannelManager by remember { mutableStateOf(false) }
     // Apple's `displayMode`: "Kanalen" (platte lijst) of "Gids" (programmaraster), met de
     // wisselknop in de werkbalkrij (`modeToggleButton`).
@@ -264,7 +266,13 @@ fun LiveTvScreen(
 
     val visibleChannels = remember(channels, selectedFilter, searchQuery, persisted.favoriteChannelIds, persisted.recentChannelIds, persisted.folders, hiddenSet, hiddenChannelSet, selectedFolderChannelIds) {
         val query = searchQuery.trim().lowercase(Locale.ROOT)
-        channels.filter { channel ->
+        // Favorieten in de volgorde van de kijker, recente zenders met de laatste vooraan (Apple: `favoriteRows`).
+        val pool = when (selectedFilter) {
+            "fav" -> LiveChannelOrder.arranged(channels, persisted.favoriteChannelIds)
+            "recent" -> LiveChannelOrder.arranged(channels, persisted.recentChannelIds)
+            else -> channels
+        }
+        pool.filter { channel ->
             if (channel.id in hiddenChannelSet) return@filter false
             if (categoryKey(channel) in hiddenSet) return@filter false
             val matchesQuery = query.isEmpty() ||
@@ -274,8 +282,7 @@ fun LiveTvScreen(
             if (!matchesQuery) return@filter false
             when {
                 selectedFilter == "all" -> true
-                selectedFilter == "fav" -> channel.id in persisted.favoriteChannelIds
-                selectedFilter == "recent" -> channel.id in persisted.recentChannelIds
+                selectedFilter == "fav" || selectedFilter == "recent" -> true
                 selectedFilter.startsWith("group:") -> channel.group == selectedFilter.removePrefix("group:")
                 selectedFilter.startsWith(LiveFolders.CATEGORY_PREFIX) -> channel.id in selectedFolderChannelIds
                 else -> true
@@ -561,6 +568,10 @@ fun LiveTvScreen(
                             )
                         }
                     }
+                    if (persisted.favoriteChannelIds.size > 1) {
+                        Spacer(Modifier.height(12.dp))
+                        VeyraButton(text = "Volgorde favorieten aanpassen", prominent = false, onClick = { showFavoriteOrder = true })
+                    }
                     if (groups.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         Text("Verberg categorieën die je niet wilt zien", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -798,6 +809,9 @@ fun LiveTvScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (showFavoriteOrder) {
+        FavoriteOrderDialog(store = store, channels = channels, onDismiss = { showFavoriteOrder = false })
     }
     if (showChannelManager) {
         LiveChannelManagerDialog(
