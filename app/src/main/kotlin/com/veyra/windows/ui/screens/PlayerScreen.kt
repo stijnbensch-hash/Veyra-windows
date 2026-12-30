@@ -106,6 +106,7 @@ import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.personal.WatchHistoryStore
 import com.veyra.windows.data.playback.IntroDbClient
+import com.veyra.windows.data.playback.NextEpisode
 import com.veyra.windows.data.playback.LiveRefusalProbe
 import com.veyra.windows.data.playback.LoadedSubtitle
 import com.veyra.windows.data.playback.PlaybackLanguages
@@ -192,6 +193,10 @@ fun PlayerScreen(
     trackMemory: TrackMemoryStore? = null,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
+    /** De knop "Volgende aflevering" komt zo in beeld: zoek de bron alvast (Apple: `NextEpisodeSourceResolver.prefetch`). */
+    onPrepareNextEpisode: (() -> Unit)? = null,
+    /** Er is doorgeklikt en de bron van de volgende aflevering wordt nog gezocht. */
+    findingNextEpisode: Boolean = false,
     /** Een zender terug (-1) of verder (1) in de lijst waaruit gestart is; `null` als er niets te kiezen valt. */
     onChangeChannel: ((Int) -> Unit)? = null,
     /** Staat het venster systeem-volledig scherm (op de monitor of tv waar het venster staat)? */
@@ -251,6 +256,11 @@ fun PlayerScreen(
     var draggedFraction by remember { mutableStateOf<Float?>(null) }
     var countdown by remember { mutableStateOf<Int?>(null) }
     var ended by remember { mutableStateOf(false) }
+    // De titel die in mpv geladen is. Bij een volgende aflevering loopt de aanvraag even voor op de speler; tot de nieuwe
+    // geladen is, horen plek en duur nog bij de vorige.
+    var openedContentId by remember { mutableStateOf<String?>(null) }
+    // De kijker gaat door naar de volgende aflevering; deze is afgerond en krijgt geen kijkplek meer.
+    var movingOn by remember(request.contentId) { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var showAttribution by remember { mutableStateOf(false) }
     // Bij een mislukte live-zender zoeken we eenmalig een andere weg naar dezelfde zender. De
@@ -493,7 +503,7 @@ fun PlayerScreen(
     }
 
     fun saveProgress() {
-        if (request.isLive) return
+        if (request.isLive || movingOn) return
         val current = controller?.state?.value ?: return
         if (current.loaded && current.durationSeconds > 0) {
             progressStore.record(request, current.positionSeconds, current.durationSeconds)
@@ -513,6 +523,7 @@ fun PlayerScreen(
     val togglePlay: () -> Unit = {
         val parked = parkedAt
         when {
+            findingNextEpisode -> Unit
             parked != null -> {
                 loadSource(parked)
                 controller?.play()
@@ -537,7 +548,7 @@ fun PlayerScreen(
             time = snapshot?.positionSeconds ?: 0.0,
             duration = snapshot?.durationSeconds ?: 0.0,
         )
-        snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
+        if (!movingOn) snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
         saveProgress()
         kronix?.onWatchStopped()
         val loaded = snapshot?.loaded == true && (snapshot.durationSeconds > 0 || reachedEof)
@@ -545,6 +556,50 @@ fun PlayerScreen(
             (reachedEof || ResumeRule.isFinished(snapshot.positionSeconds, snapshot.durationSeconds))
         onFinishedWatching(completed)
         onClose()
+    }
+
+    // "Volgende aflevering" (Apple: `showNextEpisodeOverlay`): vanaf de laatste 5%, tijdens de aftiteling en na het einde.
+    var nextOfferCancelled by remember(request.contentId) { mutableStateOf(false) }
+    val goToNextEpisode: () -> Unit = {
+        if (!findingNextEpisode && onNextEpisode != null) {
+            countdown = null
+            val active = controller
+            // Wie doorklikt voor het einde heeft de aflevering gezien (Apple: `stopForDisappear(markWatched: true)`).
+            if (!reachedEof && active != null) {
+                val snapshot = active.state.value
+                movingOn = true
+                scrobbler?.ended(snapshot.durationSeconds, snapshot.durationSeconds)
+                simklScrobbler?.ended(snapshot.durationSeconds, snapshot.durationSeconds)
+                publishKronixPosition(snapshot.durationSeconds, snapshot.durationSeconds)
+                progressStore.markFinished(request)
+                historyEventId?.let { historyStore.update(it, snapshot.durationSeconds, snapshot.durationSeconds, completed = true) }
+                kronix?.onWatchStopped()
+                reachedEof = true
+                ended = true
+                // De oude bron gaat dicht voordat de volgende opengaat.
+                active.stop()
+            }
+            onNextEpisode()
+        }
+    }
+    // Het einde van een aflevering (Apple: `VeyraEpisodeCompletion`): aftellen, meteen door, of terug naar de afleveringen
+    // als er niets volgt, als automatisch doorspelen uit staat, na "Annuleren" of als de slaaptimer afliep.
+    val onEpisodeEnded: () -> Unit = {
+        val advances = onNextEpisode != null && settings.autoNext && !nextOfferCancelled &&
+            !sleepExpired && sleepChoice != SleepChoice.EndOfEpisode
+        when {
+            findingNextEpisode -> Unit
+            !advances -> closePlayer()
+            settings.nextEpisodeCountdown -> countdown = settings.countdown
+            else -> goToNextEpisode()
+        }
+    }
+    // De luisteraar op de speler wordt één keer gezet en moet toch de stand van nu zien.
+    val episodeEnded = rememberUpdatedState(onEpisodeEnded)
+    val cancelNextEpisode: () -> Unit = {
+        nextOfferCancelled = true
+        countdown = null
+        if (ended) closePlayer()
     }
 
     // "Kijk je nog?": na vier uur zonder handeling vraagt de speler of er nog gekeken wordt; na
@@ -576,6 +631,26 @@ fun PlayerScreen(
         }
     }
 
+    // Ook als de speler niet via de sluitknop weggaat, telt het kijkmoment mee en gaat er een `stop` naar Trakt. Altijd voor
+    // de titel van nu: de speler kan intussen bij een volgende aflevering zijn.
+    val onLeave: (MpvState?) -> Unit = { snapshot ->
+        if (!movingOn) {
+            scrobbler?.finish(
+                samplePosition = snapshot != null,
+                time = snapshot?.positionSeconds ?: 0.0,
+                duration = snapshot?.durationSeconds ?: 0.0,
+            )
+            simklScrobbler?.finish(
+                samplePosition = snapshot != null,
+                time = snapshot?.positionSeconds ?: 0.0,
+                duration = snapshot?.durationSeconds ?: 0.0,
+            )
+            snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
+        }
+        kronix?.onWatchStopped()
+    }
+    val leavePlayback = rememberUpdatedState(onLeave)
+
     // Speler maken en bij het verlaten weer sluiten.
     DisposableEffect(Unit) {
         val created = MpvController.create { message -> startupError = message }
@@ -593,21 +668,7 @@ fun PlayerScreen(
             }
             VeyraLights.endPlayback()
             lightSource.detach()
-            // Ook als de speler niet via de sluitknop weggaat (volgende aflevering), telt het
-            // kijkmoment mee en gaat er een `stop` naar Trakt.
-            val snapshot = created?.state?.value
-            scrobbler?.finish(
-                samplePosition = snapshot != null,
-                time = snapshot?.positionSeconds ?: 0.0,
-                duration = snapshot?.durationSeconds ?: 0.0,
-            )
-            simklScrobbler?.finish(
-                samplePosition = snapshot != null,
-                time = snapshot?.positionSeconds ?: 0.0,
-                duration = snapshot?.durationSeconds ?: 0.0,
-            )
-            snapshot?.let { publishKronixPosition(it.positionSeconds, it.durationSeconds) }
-            kronix?.onWatchStopped()
+            leavePlayback.value(created?.state?.value)
             created?.frameListener = null
             created?.rawFrameListener = null
             frames.clear()
@@ -631,10 +692,11 @@ fun PlayerScreen(
     }
 
     // Toestand volgen en af en toe de voortgang bewaren.
-    LaunchedEffect(controller) {
+    LaunchedEffect(controller, request.contentId) {
         val active = controller ?: return@LaunchedEffect
         active.state.collect { snapshot ->
             state = snapshot
+            if (movingOn || openedContentId != request.contentId) return@collect
             measurementRecorder?.onSnapshot(snapshot.loaded, snapshot.buffering, snapshot.positionSeconds, snapshot.durationSeconds)
             if (!request.isLive && !outcomeRecorded && snapshot.loaded) {
                 outcomeRecorded = true
@@ -904,14 +966,7 @@ fun PlayerScreen(
                             kronix?.onWatchStopped()
                         }
                         ended = true
-                        // De slaaptimer blokkeert de volgende aflevering (Apple: `blocksAutoNext`).
-                        if (onNextEpisode != null && nextEpisodeLabel != null && settings.autoNext &&
-                            !sleepExpired && sleepChoice != SleepChoice.EndOfEpisode
-                        ) {
-                            // "Aftelling voor volgende aflevering" uit: dan meteen de volgende,
-                            // zonder aftelklok (Apple: `autoPlayNextCountdownEnabled`).
-                            if (settings.nextEpisodeCountdown) countdown = settings.countdown else onNextEpisode?.invoke()
-                        }
+                        if (request.isEpisode) episodeEnded.value()
                     }
                     MpvEndReason.Error -> {
                         measurementRecorder?.noteEnd("error")
@@ -937,6 +992,8 @@ fun PlayerScreen(
                 }
             }
         }
+        // Een volgende aflevering begint met haar eigen laadscherm, niet met het laatste beeld van de vorige.
+        if (!request.isLive && openedContentId != null && openedContentId != request.contentId) frames.clear()
         // Een bronwissel houdt dezelfde kijkbeurt: geen tweede regel in de kijkgeschiedenis.
         if (request.isLive) {
             historyEventId = null
@@ -952,6 +1009,7 @@ fun PlayerScreen(
             delay(ZAP_SETTLE_MS)
         }
         loadSource(if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
+        openedContentId = request.contentId
         active.play()
         active.setVolume(settings.volume)
         audioMenuOpen = false
@@ -980,8 +1038,7 @@ fun PlayerScreen(
     LaunchedEffect(countdown, ended, nextEpisodeLabel) {
         val current = countdown ?: return@LaunchedEffect
         if (current <= 0) {
-            countdown = null
-            onNextEpisode?.invoke()
+            goToNextEpisode()
         } else {
             delay(1_000)
             countdown = current - 1
@@ -1252,27 +1309,11 @@ fun PlayerScreen(
             if ((state.buffering || fallbackInProgress) && currentFrame != null && !state.paused) {
                 CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(46.dp))
             }
-            if (countdown != null) {
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .veyraCard(radius = 20.dp)
-                        .padding(horizontal = 26.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("Volgende aflevering", color = VeyraColors.cyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(nextEpisodeLabel ?: "", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Start over ${countdown ?: 0} s", color = VeyraColors.secondary, fontSize = 13.sp)
+            if (findingNextEpisode) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(46.dp))
                     Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        VeyraButton("Nu starten", {
-                            countdown = null
-                            onNextEpisode?.invoke()
-                        })
-                        VeyraButton("Annuleren", { countdown = null })
-                    }
+                    Text("Volgende aflevering zoeken…", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1713,11 +1754,23 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Meer: geen "Volgende aflevering" meer (Apple toont die knop alleen bij het einde
-                    // van de aflevering, in de aftelling hierboven); wel de LGPL-melding van libmpv.
+                    // Meer: "Volgende aflevering" (Apple's Mac-balk) en de LGPL-melding van libmpv.
                     Box {
                         PlayerIconButton("Meer", Icons.Default.MoreVert, active = moreMenuOpen) { moreMenuOpen = true }
                         DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                            if (onNextEpisode != null && request.isEpisode) {
+                                DropdownMenuItem(enabled = !findingNextEpisode, onClick = {
+                                    moreMenuOpen = false
+                                    goToNextEpisode()
+                                }) {
+                                    Column {
+                                        Text("Volgende aflevering", color = Color.White, fontSize = 14.sp)
+                                        nextEpisodeLabel?.let {
+                                            Text(it, color = VeyraColors.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
                             DropdownMenuItem(onClick = {
                                 moreMenuOpen = false
                                 showAttribution = true
@@ -1729,37 +1782,78 @@ fun PlayerScreen(
 
                     PlayerIconButton("Sluiten", Icons.Default.Close) { closePlayer() }
                 }
+            }
+        }
 
-                if (activeSkip != null && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
-                    val interaction = remember { MutableInteractionSource() }
-                    val hovered by interaction.collectIsHoveredAsState()
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(if (hovered) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(9.dp))
-                            .border(1.5.dp, VeyraColors.cyan.copy(alpha = 0.90f), RoundedCornerShape(9.dp))
-                            .hoverable(interaction)
-                            .clickable(interactionSource = interaction, indication = null) {
-                                val end = activeSkip.endSeconds
-                                if (end != null && end.isFinite()) {
-                                    seekTo(end + 0.2)
-                                } else if (activeSkip.type == SkipSegmentType.Credits) {
-                                    val duration = controller?.state?.value?.durationSeconds ?: 0.0
-                                    if (duration > 0) seekTo(duration - 0.5)
-                                }
+        // Overslaan en "Volgende aflevering" staan rechtsonder, ook als de balk weg is, en mogen samen in beeld (Apple:
+        // `activeSkipSegment` en `nextEpisodeOverlayButton`).
+        val nearEpisodeEnd = ended || activeSkip?.type == SkipSegmentType.Credits ||
+            NextEpisode.nearEnd(state.positionSeconds, state.durationSeconds)
+        val offersNext = onNextEpisode != null && request.isEpisode && nearEpisodeEnd && !nextOfferCancelled &&
+            !findingNextEpisode && failure == null
+        LaunchedEffect(offersNext, request.contentId) { if (offersNext) onPrepareNextEpisode?.invoke() }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 24.dp, bottom = if (controlsVisible) 132.dp else 40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (activeSkip != null && !ended && !SkipSegmentLogic.shouldAutoSkip(activeSkip, settings)) {
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(if (hovered) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f), RoundedCornerShape(9.dp))
+                        .border(1.5.dp, VeyraColors.cyan.copy(alpha = 0.90f), RoundedCornerShape(9.dp))
+                        .hoverable(interaction)
+                        .clickable(interactionSource = interaction, indication = null) {
+                            val end = activeSkip.endSeconds
+                            if (end != null && end.isFinite()) {
+                                seekTo(end + 0.2)
+                            } else if (activeSkip.type == SkipSegmentType.Credits) {
+                                val duration = controller?.state?.value?.durationSeconds ?: 0.0
+                                if (duration > 0) seekTo(duration - 0.5)
                             }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(activeSkip.type.skipLabel, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(activeSkip.type.skipLabel, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (offersNext) {
+                if (countdown != null) {
+                    PlayerIconButton("Aftellen stoppen", Icons.Default.Close) { cancelNextEpisode() }
+                }
+                val interaction = remember { MutableInteractionSource() }
+                val hovered by interaction.collectIsHoveredAsState()
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Color.Black.copy(alpha = if (hovered) 0.72f else 0.58f), RoundedCornerShape(percent = 50))
+                        .border(1.5.dp, VeyraColors.cyan.copy(alpha = if (hovered) 1f else 0.7f), RoundedCornerShape(percent = 50))
+                        .hoverable(interaction)
+                        .clickable(interactionSource = interaction, indication = null) { goToNextEpisode() }
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = countdown?.let { "Volgende aflevering over ${it}s" } ?: "Volgende aflevering",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }

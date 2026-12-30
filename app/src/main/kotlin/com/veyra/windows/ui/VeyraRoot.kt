@@ -1,5 +1,6 @@
 package com.veyra.windows.ui
 
+import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -102,6 +103,7 @@ import com.veyra.windows.data.personal.JournalStore
 import com.veyra.windows.data.playback.AfterWatchRule
 import com.veyra.windows.data.playback.AfterWatchStore
 import com.veyra.windows.data.playback.IntroDbClient
+import com.veyra.windows.data.playback.NextEpisode
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.playback.PlaybackSettings
 import com.veyra.windows.data.playback.PlaybackSettingsStore
@@ -118,7 +120,9 @@ import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.servers.SourceReliabilityStore
 import com.veyra.windows.data.servers.FormatFilters
 import com.veyra.windows.data.servers.FormatFiltersStore
+import com.veyra.windows.data.servers.FormatFilterRules
 import com.veyra.windows.data.servers.LibraryItem
+import com.veyra.windows.data.servers.LibraryService
 import com.veyra.windows.data.servers.MediaServerAccount
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.ShelfSourceIndex
@@ -186,9 +190,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
-/** De afleveringen van de serie waar de kijker nu in zit, voor "volgende aflevering" na het einde. */
-private data class SeriesContext(val series: LibraryItem, val episodes: List<LibraryItem>)
-
 /** Wat Multiview opent: de hele zenderlijst om in te wisselen en de vakken die al gevuld zijn. */
 private data class MultiviewLaunch(val all: List<IptvChannel>, val initial: List<IptvChannel>)
 
@@ -246,17 +247,6 @@ private fun buildSportsHighlightRequest(highlight: SportsHighlight, match: Sport
         backdropUrl = highlight.thumbnailUrl,
         contentId = "local:sports:${highlight.id}",
     )
-}
-
-/** De eerstvolgende aflevering na [current] in de lijst van de serie, gesorteerd op seizoen en aflevering. */
-private fun nextEpisodeAfter(context: SeriesContext?, current: PlaybackRequest): LibraryItem? {
-    if (context == null || !current.isEpisode) return null
-    val sorted = context.episodes
-        .filter { it.season != null && it.episode != null }
-        .sortedWith(compareBy<LibraryItem>({ it.season }, { it.episode }))
-    val index = sorted.indexOfFirst { it.season == current.season && it.episode == current.episode }
-    if (index < 0) return null
-    return sorted.getOrNull(index + 1)
 }
 
 @Composable
@@ -498,6 +488,7 @@ fun VeyraRoot(
     var formatFilters by remember { mutableStateOf(filterStore.load()) }
     var playbackSettings by remember { mutableStateOf(playbackSettingsStore.load()) }
     val rootScope = rememberCoroutineScope()
+    val nextEpisodeHandoff = remember { NextEpisodeHandoff(rootScope) }
     var afterWatch by remember { mutableStateOf<AfterWatchSuggestion?>(null) }
     // "Vergelijkbaar" en "Ander beeld" vanuit het kaartmenu op Home (Apple: `VeyraTitleMenuItems`):
     // dezelfde vensters als op het detailscherm, nu ook rechtstreeks vanaf een kaart.
@@ -945,8 +936,32 @@ fun VeyraRoot(
                     },
                 )
             } else if (activeRequest != null) {
-                val nextEpisode = nextEpisodeAfter(seriesContext, activeRequest)
-                val nextLabel = nextEpisode?.displayTitle
+                var nextEpisode by remember(activeRequest.contentId) { mutableStateOf<PlaybackTarget?>(null) }
+                LaunchedEffect(activeRequest.contentId, client) {
+                    nextEpisode = followingEpisode(activeRequest, seriesContext, client)
+                }
+                // De volgende aflevering met dezelfde bron als nu (Apple: `NextEpisodeSourceResolver`); `null` als die er niet is.
+                val findNextEpisode: suspend () -> PlaybackRequest? = {
+                    nextEpisode?.let { target ->
+                        val all = if (activeRequest.source.isFromIptv) {
+                            IptvVodSourceProvider.lookup(
+                                PrivacyFilter.visibleProviders(iptvStore.state.providers, privacyGate),
+                                target.query,
+                            )
+                        } else {
+                            val visible = PrivacyFilter.visibleAccounts(accounts, privacyGate)
+                            val own = target.libraryItem?.let { item ->
+                                visible.firstOrNull { it.id == item.serverId && it.enabled }
+                                    ?.let { account -> LibraryService.sources(account, item) }
+                            }.orEmpty()
+                            // Alle servers tegelijk, zoals de bronkeuze: komt die er toch, dan ligt haar antwoord al klaar.
+                            own.ifEmpty { sourceResolver.lookup(visible, target.query, keepingAnswer = true).sources }
+                        }
+                        val found = all.filterNot { FormatFilterRules.hiddenBy(it, formatFilters) }
+                        NextEpisode.pickSource(activeRequest.source, found, target.query, playbackSettings.sourceTitleCheck)
+                            ?.let { source -> buildPlaybackRequest(target, source).copy(alternatives = found) }
+                    }
+                }
                 PlayerScreen(
                     request = activeRequest,
                     settings = playbackSettings,
@@ -956,7 +971,13 @@ fun VeyraRoot(
                     subtitleService = subtitleService,
                     introDb = introDb,
                     trackMemory = if (settings.useWatchMemory) trackMemoryStore else null,
-                    nextEpisodeLabel = nextLabel,
+                    nextEpisodeLabel = nextEpisode?.let { target ->
+                        val query = target.query
+                        if (query.season != null && query.episode != null) "S%02dE%02d · %s".format(query.season, query.episode, target.title)
+                        else target.title
+                    },
+                    onPrepareNextEpisode = { nextEpisodeHandoff.prepare(activeRequest, findNextEpisode) },
+                    findingNextEpisode = nextEpisodeHandoff.finding,
                     isFullscreen = isFullscreen,
                     onToggleFullscreen = onToggleFullscreen,
                     trakt = traktController,
@@ -1038,17 +1059,18 @@ fun VeyraRoot(
                             }
                         }
                     },
-                    onNextEpisode = if (nextEpisode != null && seriesContext != null) {
+                    onNextEpisode = nextEpisode?.let { target ->
                         {
-                            val context = seriesContext
-                            if (context != null) {
-                                personalChanged()
-                                playing = null
-                                selection = PlaybackTarget.libraryEpisode(context.series, nextEpisode)
+                            nextEpisodeHandoff.advance(activeRequest, findNextEpisode) { next ->
+                                // Intussen gesloten of iets anders gestart: dan valt er niets meer te openen.
+                                if (playing?.contentId == activeRequest.contentId) {
+                                    personalChanged()
+                                    playing = next
+                                    // Zonder dezelfde bron kiest de kijker zelf.
+                                    if (next == null) selection = target
+                                }
                             }
                         }
-                    } else {
-                        null
                     },
                     onChangeChannel = liveZap?.let { zap ->
                         LiveZapList.channelId(activeRequest.contentId)?.let { channelId ->
@@ -1056,6 +1078,7 @@ fun VeyraRoot(
                         }
                     },
                     onClose = {
+                        nextEpisodeHandoff.cancel()
                         playing = null
                         // Terug uit de speler sluit ook "Selecteer bron", zodat de titel- of
                         // afleveringspagina eronder direct in beeld komt (Apple: `returnToOrigin`).
@@ -1334,7 +1357,10 @@ fun VeyraRoot(
                                 account = selectedSeries.second,
                                 onBack = { librarySeries = null },
                                 onEpisode = { series, episode ->
-                                    seriesContext = SeriesContext(series, emptyList())
+                                    // De afleveringen die al geladen zijn blijven; daaruit komt "Volgende aflevering".
+                                    seriesContext = seriesContext
+                                        ?.takeIf { it.series.id == series.id && it.series.serverId == series.serverId }
+                                        ?: SeriesContext(series, emptyList())
                                     selection = PlaybackTarget.libraryEpisode(series, episode)
                                 },
                                 onEpisodes = { episodes ->
