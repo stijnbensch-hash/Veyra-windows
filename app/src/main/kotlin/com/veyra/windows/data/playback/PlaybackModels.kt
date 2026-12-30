@@ -156,8 +156,19 @@ data class PlaybackSettings(
     /** Geluidsvorming in het Audiomenu (Apple: `VeyraSoundShapingSettings`). */
     val nightMode: Boolean = false,
     val dialogueLift: Boolean = false,
-    val downmixStereo: Boolean = false,
+    /**
+     * Meerkanaalsgeluid naar stereo (Apple: "Meerkanaals naar stereo"). Op Windows standaard aan:
+     * zonder downmix verdwijnt bij 5.1-bronnen het middenkanaal (de stemmen) op een stereo-uitvoer
+     * en blijft alleen achtergrondgeluid over. De kijker kan het in het Audiomenu uitzetten.
+     */
+    val downmixStereo: Boolean = true,
     val downmixLtRt: Boolean = false,
+    /**
+     * Is de eenmalige overstap naar stereo-als-standaard al toegepast? Oudere bestanden hebben
+     * `downmixStereo: false` als standaardwaarde opgeslagen; die zetten we één keer op aan, waarna
+     * een eigen keuze (weer uit) bewaard blijft.
+     */
+    val stereoDefaultApplied: Boolean = false,
 ) {
     val countdown: Int get() = if (countdownSeconds in COUNTDOWNS) countdownSeconds else 10
 
@@ -208,12 +219,19 @@ class PlaybackSettingsStore(
             }
             return legacy
         }
-        val loaded = parsed.copy(
+        val withSecrets = parsed.copy(
             openSubtitlesApiKey = secret(SecretKeys.OPEN_SUBTITLES, parsed.openSubtitlesApiKey),
             subDLKey = secret(SecretKeys.SUBDL, parsed.subDLKey),
             subSourceKey = secret(SecretKeys.SUBSOURCE, parsed.subSourceKey),
             introDbApiKey = secret(SecretKeys.INTRODB, parsed.introDbApiKey),
         )
+        val loaded = if (withSecrets.stereoDefaultApplied) {
+            withSecrets
+        } else {
+            // Oude installatie: één keer stereo als standaard zetten. Daarna telt de keuze van de kijker.
+            migrated = true
+            withSecrets.copy(downmixStereo = true, stereoDefaultApplied = true)
+        }
         if (migrated) runCatching { writeFile(loaded) }
         return loaded
     }

@@ -211,24 +211,24 @@ class PlaybackLogicTest {
         // Onbekend of niet in het bestand: de bron bepaalt het zelf.
         assertNull(PlaybackLanguages.audioTrackIndex(tracks, settings, originalLanguage = null))
         assertNull(PlaybackLanguages.audioTrackIndex(tracks, settings, originalLanguage = "ja"))
-        // Commentaar gaat niet voor, en zonder meerkanaalsvoorkeur wint stereo.
+        // Commentaar gaat niet voor, en standaard (meerkanaals naar stereo) wint het stereospoor.
         val english = listOf(
             TrackDescriptor("eng", title = "Audio Description"),
             TrackDescriptor("eng", channels = 6),
             TrackDescriptor("eng", channels = 2, isDefault = true),
         )
         assertEquals(
-            1,
+            2,
             PlaybackLanguages.audioTrackIndex(
                 english,
                 settings.copy(audioLanguage = PlaybackLanguage.English),
             ),
         )
         assertEquals(
-            2,
+            1,
             PlaybackLanguages.audioTrackIndex(
                 english,
-                settings.copy(audioLanguage = PlaybackLanguage.English, downmixStereo = true),
+                settings.copy(audioLanguage = PlaybackLanguage.English, downmixStereo = false),
             ),
         )
     }

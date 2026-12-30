@@ -81,6 +81,8 @@ class MpvController private constructor(
     /** De laatst gezette audiovertraging en filterketen, zodat een gelijke stand mpv niet opnieuw initialiseert. */
     private var appliedAudioDelay = 0.0
     private var appliedAudioFilters = ""
+    /** De startoptie is `stereo`; `setAudioChannels(false)` zet `auto-safe` en dat onthouden we hier. */
+    private var appliedAudioChannels = "stereo"
 
     @Volatile
     private var pendingStartSeconds: Double = 0.0
@@ -335,6 +337,19 @@ class MpvController private constructor(
         if (af == appliedAudioFilters) return
         appliedAudioFilters = af
         setProperty("af", af)
+    }
+
+    /**
+     * Zet de uitvoer van mpv op stereo (`true`, de standaard) of laat mpv zelf kiezen (`false`,
+     * `auto-safe`). Standaard stereo zodat een meerkanaalsbron het middenkanaal meeneemt op een
+     * stereo-apparaat; zonder downmix blijven de stemmen weg. Alleen bij een echte wijziging zetten,
+     * anders start mpv de audioketen opnieuw.
+     */
+    fun setAudioChannels(stereo: Boolean) {
+        val value = if (stereo) "stereo" else "auto-safe"
+        if (value == appliedAudioChannels) return
+        appliedAudioChannels = value
+        setProperty("audio-channels", value)
     }
 
     /** Het aantal kanalen van de gekozen audiotrack, of `null` als mpv het (nog) niet weet. */
@@ -808,6 +823,9 @@ class MpvController private constructor(
                 "osd-level" to "0",
                 "ytdl" to "no",
                 "audio-client-name" to "Veyra",
+                // Standaard stereo (zie [setAudioChannels]): op Windows speelt een meerkanaalsbron anders
+                // op een stereo-apparaat zonder stemmen (het middenkanaal valt weg).
+                "audio-channels" to "stereo",
                 "title" to "Veyra",
                 "cache" to "yes",
                 "demuxer-max-bytes" to "200MiB",

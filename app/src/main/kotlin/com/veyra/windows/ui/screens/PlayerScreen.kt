@@ -1213,6 +1213,7 @@ fun PlayerScreen(
         val active = controller ?: return@LaunchedEffect
         if (!state.loaded) return@LaunchedEffect
         active.setAudioDelay(settings.audioDelayMs / 1000.0)
+        active.setAudioChannels(settings.downmixStereo)
         active.setAudioFilters(
             AudioShaping.af(
                 channels = active.audioChannelCount(),
