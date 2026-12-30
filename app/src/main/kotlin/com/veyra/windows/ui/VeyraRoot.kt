@@ -67,6 +67,8 @@ import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.musicvideo.MusicVideoPlayer
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.mdblist.MdbListStore
+import com.veyra.windows.data.shelves.ShelvesController
+import com.veyra.windows.data.shelves.UserShelfStore
 import com.veyra.windows.data.simkl.SimklController
 import com.veyra.windows.data.simkl.SimklStore
 import com.veyra.windows.data.notify.DesktopNotifier
@@ -324,6 +326,8 @@ fun VeyraRoot(
     val simklController = remember { SimklController(simklStore) }
     val mdbListStore = remember { MdbListStore(dataDir.resolve("mdblist.json")) }
     val mdbListController = remember { MdbListController(mdbListStore) }
+    // Eigen planken en mappen (Apple: `UserShelfStore`, Google TV: `UserShelfStore`), in `shelves.json`.
+    val shelvesController = remember { ShelvesController(UserShelfStore(dataDir.resolve("shelves.json"))) }
     val artworkStore = remember {
         ArtworkOverrideStore(dataDir.resolve("artwork-overrides.json")).also { ArtworkOverrides.store = it }
     }
@@ -1500,6 +1504,8 @@ fun VeyraRoot(
                                     streamingStore = streamingStore,
                                     streamingLogosWhite = settings.streamingLogosWhite,
                                     mdbList = mdbListController,
+                                    shelvesController = shelvesController,
+                                    traktController = traktController,
                                     traktConnected = traktController.linked,
                                     musicVideos = musicVideoStore,
                                     onOpenMusic = { destination = VeyraDestination.Music },
@@ -1901,6 +1907,7 @@ fun VeyraRoot(
                                     progressStore = progressStore,
                                     hiddenTitles = hiddenTitlesStore,
                                     homeLayoutStore = homeLayoutStore,
+                                    shelvesController = shelvesController,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess

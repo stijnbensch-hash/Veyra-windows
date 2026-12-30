@@ -153,6 +153,11 @@ import com.veyra.windows.data.trakt.TraktCalendarEntry
 import com.veyra.windows.data.trakt.TraktTitle
 import com.veyra.windows.data.mdblist.MdbListController
 import com.veyra.windows.data.mdblist.MdbScores
+import com.veyra.windows.data.shelves.ShelfFetcher
+import com.veyra.windows.data.shelves.ShelfSource
+import com.veyra.windows.data.shelves.ShelvesController
+import com.veyra.windows.data.shelves.UserShelf
+import com.veyra.windows.data.trakt.TraktController
 import com.veyra.windows.data.musicvideo.MusicVideoStore
 import com.veyra.windows.data.personal.AgeSuitability
 import com.veyra.windows.data.personal.ExposureKeys
@@ -263,8 +268,18 @@ private data class ContinueCollectionCardData(
     val nextTitle: String?,
 )
 
-/** Een gekozen MDBList-lijst als plank op Home, met de titels al aangevuld via TMDB. */
-private data class HomeShelf(val id: Int, val name: String, val items: List<CatalogItem>)
+/**
+ * Een plank op Home, met de titels al aangevuld via TMDB: een gekozen MDBList-lijst (id is het
+ * lijstnummer, zoals in de bestaande Home-indeling `shelf:<nummer>`) of een eigen plank of map
+ * uit `shelves.json` (id is de UUID; mappen leveren hun bladen apart als planken).
+ */
+private data class HomeShelf(
+    val id: String,
+    val name: String,
+    val items: List<CatalogItem>,
+    val sourceLabel: String = "MDBList",
+    val userShelf: UserShelf? = null,
+)
 
 /**
  * Eén kaart in "Nieuw op je zenders" / "Nieuw afgelopen 2 weken" (Apple: `VeyraNewProgramme` in
@@ -441,6 +456,9 @@ fun HomeScreen(
     /** "Logo's in wit tonen" (Apple: `VeyraStreamingLogoStyle.whiteKey`) voor de streaminglogo's. */
     streamingLogosWhite: Boolean = false,
     mdbList: MdbListController? = null,
+    /** Eigen planken en mappen (`shelves.json`), met TMDB-ontdekking, Trakt en de plankenbibliotheek. */
+    shelvesController: ShelvesController? = null,
+    traktController: TraktController? = null,
     musicVideos: MusicVideoStore? = null,
     onOpenMusic: () -> Unit = {},
     social: KronixSocialController? = null,
@@ -581,25 +599,44 @@ fun HomeScreen(
     // de titels krijgen poster en omschrijving uit TMDB, want MDBList levert zelf geen posters.
     val mdbReady = mdbList?.takeIf { it.hasKey }
     val mdbLists = mdbList?.lists.orEmpty()
-    var shelves by remember(client, mdbList) { mutableStateOf<List<HomeShelf>>(emptyList()) }
-    LaunchedEffect(client, mdbReady, mdbLists) {
-        val controller = mdbReady
-        if (controller == null) {
-            shelves = emptyList()
-            return@LaunchedEffect
-        }
+    val userShelves = shelvesController?.shelves.orEmpty()
+    var shelves by remember(client, mdbList, shelvesController) { mutableStateOf<List<HomeShelf>>(emptyList()) }
+    LaunchedEffect(client, mdbReady, mdbLists, userShelves, version, traktController) {
+        val custom = userShelves.flatMap { it.leaves }
+        // Een MDBList-lijst die al als eigen plank is toegevoegd, staat niet ook nog eens als
+        // losse MDBList-plank op Home.
+        val claimedMdb = custom.mapNotNull { (it.source as? ShelfSource.Mdb)?.listId }.toSet()
+        val mdbShelves = mdbReady?.lists.orEmpty().filter { it.id !in claimedMdb }
         shelves = try {
             coroutineScope {
-                controller.lists.map { list ->
+                val mdbJobs = mdbShelves.map { list ->
                     async {
+                        val controller = mdbReady ?: return@async null
                         val entries = runCatching { controller.items(list.id) }.getOrDefault(emptyList())
                         val items = entries.take(12).mapNotNull { entry ->
                             val base = entry.toCatalogItem() ?: return@mapNotNull null
                             client.details(base.kind, base.id) ?: base
                         }
-                        HomeShelf(list.id, list.name, items)
+                        HomeShelf(list.id.toString(), list.name, items, "MDBList")
                     }
-                }.awaitAll().filter { it.items.isNotEmpty() }
+                }
+                val customJobs = custom.map { shelf ->
+                    async {
+                        val items = ShelfFetcher.items(
+                            shelf = shelf,
+                            tmdb = client,
+                            trakt = traktController,
+                            mdbList = mdbList,
+                            collections = collections,
+                        ).let { list ->
+                            val image = shelf.image?.takeIf { it.isNotBlank() }
+                            if (image == null) list else list.map { it.copy(posterUrlOverride = image) }
+                        }
+                        if (items.isEmpty()) null
+                        else HomeShelf(shelf.id, shelf.title, items, shelf.source.label.substringBefore(" · "), shelf)
+                    }
+                }
+                (mdbJobs + customJobs).awaitAll().filterNotNull().filter { it.items.isNotEmpty() }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -2183,7 +2220,7 @@ private fun HomeContent(
                     // Apple's `VeyraBentoShelf`: een geplankt kader met de gekleurde titellijn, de bron
                     // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
                     // van een plank is `posters`, niet `wide`).
-                    BentoShelfPanel(title = shelf.name, subtitle = "MDBList") {
+                    BentoShelfPanel(title = shelf.name, subtitle = shelf.sourceLabel) {
                         itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
                             val (queueLabel, queueAction) = queueMenuAction(item)

@@ -11,6 +11,7 @@ import java.util.Locale
 enum class SettingsPage(val title: String) {
     Kronix("Kronix"),
     Home("Home"),
+    Shelves("Eigen planken"),
     General("Algemeen"),
     Metadata("Metadata"),
     Playback("Afspelen"),
@@ -80,6 +81,14 @@ object SettingsSearch {
                 "Streamingdiensten", "Streamingdiensten op Home", "Diensten in jouw regio toevoegen",
                 "Standaardlijst herstellen", "Land", "Eigen logo", "Logo", "Volgorde", "Verwijderen",
                 "Logo's in wit tonen", "Witte logo's",
+            ),
+        )
+        page(
+            SettingsPage.Shelves,
+            listOf(
+                "Eigen planken", "Planken", "Mappen", "Map", "Nieuwe plank", "Plank toevoegen",
+                "Veyra-bibliotheek", "Plankenbibliotheek", "TMDB-ontdekking", "TMDB-filmreeks",
+                "Trakt-lijst", "Openbare Trakt-lijst", "MDBList-lijst", "Collectie", "Eigen afbeelding",
             ),
         )
         page(

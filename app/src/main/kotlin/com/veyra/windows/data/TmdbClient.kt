@@ -14,6 +14,7 @@ import com.veyra.windows.data.poster.PosterEnrichmentRules
 import com.veyra.windows.data.search.SearchPeople
 import com.veyra.windows.data.search.SearchCommand
 import com.veyra.windows.data.search.SearchRanking
+import com.veyra.windows.data.shelves.TmdbDiscoverQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -1088,6 +1089,50 @@ class TmdbClient(
     suspend fun discover(kind: MediaKind, params: Map<String, String>, page: Int = 1): List<CatalogItem> {
         val path = if (kind == MediaKind.Movie) "discover/movie" else "discover/tv"
         return requestPage(path, params + ("page" to page.toString())).mapNotNull { it.toItem(kind) }.languageFiltered()
+    }
+
+    /**
+     * Een eigen plank uit de plankenbibliotheek: `/3/discover` met de filters van [query], over
+     * [query]'s aantal pagina's (Apple: `TMDBClient.discoverShelf(kind:query:)`, Google TV:
+     * `TmdbClient.discoverShelf`). Faalt een latere pagina, dan blijven de eerdere titels staan.
+     */
+    suspend fun discoverShelf(kind: String, query: TmdbDiscoverQuery): List<CatalogItem> {
+        val series = kind == "Series"
+        val media = if (series) MediaKind.Series else MediaKind.Movie
+        val params = buildMap {
+            if (query.sortBy.isNotBlank()) put("sort_by", query.sortBy)
+            query.voteCountGte?.let { put("vote_count.gte", it.toString()) }
+            query.voteAverageGte?.let { put("vote_average.gte", it.toString()) }
+            query.originalLanguage?.takeIf { it.isNotBlank() }?.let { put("with_original_language", it) }
+            query.genres?.takeIf { it.isNotEmpty() }?.let { put("with_genres", it.joinToString("|")) }
+            query.excludeGenres?.takeIf { it.isNotEmpty() }?.let { put("without_genres", it.joinToString("|")) }
+            query.companies?.takeIf { it.isNotEmpty() }?.let { put("with_companies", it.joinToString("|")) }
+            if (!series) query.crew?.takeIf { it.isNotEmpty() }?.let { put("with_crew", it.joinToString("|")) }
+            query.networks?.takeIf { it.isNotEmpty() }?.let { put("with_networks", it.joinToString("|")) }
+            query.keywords?.takeIf { it.isNotEmpty() }?.let { put("with_keywords", it.joinToString("|")) }
+            query.watchProviderIDs?.takeIf { it.isNotEmpty() }?.let { put("with_watch_providers", it.joinToString("|")) }
+            query.watchRegion?.takeIf { it.isNotBlank() }?.let { put("watch_region", it) }
+            val fromKey = if (series) "first_air_date.gte" else "primary_release_date.gte"
+            val toKey = if (series) "first_air_date.lte" else "primary_release_date.lte"
+            query.yearFrom?.let { put(fromKey, "$it-01-01") }
+            query.yearTo?.let { put(toKey, "$it-12-31") }
+        }
+        val pages = (query.pages ?: 2).coerceIn(1, 5)
+        val collected = mutableListOf<CatalogItem>()
+        val seen = mutableSetOf<String>()
+        for (page in 1..pages) {
+            val items = try {
+                discover(media, params, page)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                break
+            }
+            val fresh = items.filter { seen.add("${it.kind}:${it.id}") }
+            collected += fresh
+            if (items.isEmpty()) break
+        }
+        return collected
     }
 
     /**

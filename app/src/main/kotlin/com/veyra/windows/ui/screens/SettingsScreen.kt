@@ -9,6 +9,7 @@ import com.veyra.windows.data.HeroSource
 import com.veyra.windows.data.HeroSourceDefaults
 import com.veyra.windows.data.TimeFormatStyle
 import com.veyra.windows.data.settings.VeyraClock
+import com.veyra.windows.data.shelves.ShelvesController
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -212,6 +213,8 @@ fun SettingsScreen(
     hiddenTitles: HiddenTitlesStore? = null,
     /** De Home-indeling (Apple: `VeyraHomeLayoutStore`), aangepast onder Home > Indeling. */
     homeLayoutStore: HomeLayoutStore? = null,
+    /** Eigen planken en mappen (`shelves.json`), beheerd onder "Eigen planken". */
+    shelvesController: ShelvesController? = null,
     onQuitApplication: () -> Unit = {},
     /** "Testmelding sturen" onder Meldingen (Apple: `VeyraNowReminders.sendTestNotification`). */
     onTestNotification: (() -> Unit)? = null,
@@ -929,6 +932,28 @@ fun SettingsScreen(
                         )
                     }
 
+                    SettingsPage.Shelves -> {
+                        val controller = shelvesController
+                        if (controller == null) {
+                            Card("Eigen planken") {
+                                Text(
+                                    "De plankenbibliotheek is niet beschikbaar in deze weergave.",
+                                    style = MaterialTheme.typography.body2,
+                                    color = VeyraColors.secondary,
+                                )
+                            }
+                        } else {
+                            ShelvesSettingsSection(
+                                controller = controller,
+                                trakt = trakt,
+                                mdbList = mdbList,
+                                collectionsStore = collectionsStore,
+                                client = client,
+                                onPersonalChange = onPersonalChange,
+                            )
+                        }
+                    }
+
                     SettingsPage.Home -> {
                         // Apple's `VeyraHomeLayoutSettingsView` (Instellingen > Home > Indeling):
                         // presets, de rijen in volgorde met Aan/Uit en pijlen, ongedaan maken en
@@ -947,9 +972,13 @@ fun SettingsScreen(
                         // raken. Een plank die nog geen plek had, krijgt die direct onder "Eigen planken";
                         // een plank die niet meer bestaat verdwijnt uit de volgorde (`adoptRows`/`pruneShelves`).
                         val shelfLists = mdbList.lists
-                        val shelfKeys = remember(shelfLists) { shelfLists.map { HomeLayout.shelfEntry(it.id) } }
-                        val shelfNames = remember(shelfLists) {
-                            shelfLists.associate { HomeLayout.shelfEntry(it.id) to it.name }
+                        val userLeaves = shelvesController?.shelves.orEmpty().flatMap { it.leaves }
+                        val shelfKeys = remember(shelfLists, userLeaves) {
+                            shelfLists.map { HomeLayout.shelfEntry(it.id) } + userLeaves.map { HomeLayout.shelfEntry(it.id) }
+                        }
+                        val shelfNames = remember(shelfLists, userLeaves) {
+                            shelfLists.associate { HomeLayout.shelfEntry(it.id) to it.name } +
+                                userLeaves.associate { HomeLayout.shelfEntry(it.id) to it.title }
                         }
                         LaunchedEffect(shelfKeys, homeLayoutStore) {
                             val migrated = layout.adoptShelves(shelfKeys).pruneShelves(shelfKeys)
@@ -2487,6 +2516,7 @@ private fun SettingsRoot(
                 }
                 SettingsSection("Weergave") {
                     SettingsPageCard(SettingsPage.Home, onClick = { onOpen(SettingsPage.Home) })
+                    SettingsPageCard(SettingsPage.Shelves, onClick = { onOpen(SettingsPage.Shelves) })
                     SettingsPageCard(SettingsPage.General, onClick = { onOpen(SettingsPage.General) })
                     SettingsPageCard(SettingsPage.Metadata, onClick = { onOpen(SettingsPage.Metadata) })
                 }
@@ -2851,6 +2881,7 @@ private fun SettingsDetailHeader(page: SettingsPage, onBack: () -> Unit) {
 private fun settingsSubtitle(page: SettingsPage): String = when (page) {
     SettingsPage.Kronix -> "Kijkgeschiedenis, verder kijken, kijklijst en vrienden"
     SettingsPage.Home -> "Planken op het hoofdmenu"
+    SettingsPage.Shelves -> "Eigen planken en mappen, en de Veyra-bibliotheek"
     SettingsPage.General -> "Startscherm, sport en kaartweergave"
     SettingsPage.Metadata -> "Ratings op film- en seriepagina's"
     SettingsPage.Playback -> "Bronkeuze, taal en oversla-segmenten"
@@ -2875,6 +2906,7 @@ private fun settingsSubtitle(page: SettingsPage): String = when (page) {
 private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
     SettingsPage.Kronix -> Icons.Filled.Sync
     SettingsPage.Home -> Icons.Filled.Home
+    SettingsPage.Shelves -> Icons.Filled.Category
     SettingsPage.General -> Icons.Filled.Tune
     SettingsPage.Metadata -> Icons.AutoMirrored.Filled.StarHalf
     SettingsPage.Playback -> Icons.Filled.PlayCircleOutline

@@ -145,11 +145,15 @@ data class HomeLayout(
         /** De sleutel waaronder een eigen plank (MDBList-lijst) in de volgorde staat (Apple: `shelf:<uuid>`). */
         const val SHELF_PREFIX = "shelf:"
 
-        fun shelfEntry(id: Int): String = SHELF_PREFIX + id
+        /** Een eigen plank of map (`shelf:<id>`): op Windows een MDBList-nummer of een UUID. */
+        fun shelfEntry(id: String): String = SHELF_PREFIX + id
+
+        fun shelfEntry(id: Int): String = shelfEntry(id.toString())
 
         fun isShelfEntry(key: String): Boolean = key.startsWith(SHELF_PREFIX)
 
-        fun shelfId(key: String): Int? = key.removePrefix(SHELF_PREFIX).takeIf { isShelfEntry(key) }?.toIntOrNull()
+        fun shelfId(key: String): String? =
+            key.removePrefix(SHELF_PREFIX).takeIf { isShelfEntry(key) && it.isNotEmpty() }
 
         /**
          * Alle bekende sleutels, zonder onbekende en zonder dubbels, aangevuld met nieuwe rijen op hun

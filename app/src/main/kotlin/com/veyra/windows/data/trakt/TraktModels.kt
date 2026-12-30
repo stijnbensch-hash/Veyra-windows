@@ -247,6 +247,22 @@ object TraktPublicParse {
     }
 }
 
+/** Een openbare Trakt-lijst als eigen plank: naam en of hij echt openbaar is (Google TV: `TraktPublicShelf`). */
+object TraktPublicShelf {
+    data class Info(val name: String, val isPublic: Boolean)
+
+    /** Los lijst-id of een trakt.tv-link ("…/lists/1234") naar de cijfers die Trakt begrijpt; null als er geen zijn. */
+    fun listId(raw: String): String? =
+        Regex("""(?:^|/)(?:lists/)?(\d{1,12})(?:[/?#]|$)""").find(raw.trim())?.groupValues?.get(1)
+
+    fun info(raw: String): Info? = runCatching {
+        val o = JSONObject(raw)
+        val name = o.optString("name").trim().takeIf { it.isNotEmpty() } ?: return null
+        val privacy = o.optString("privacy")
+        Info(name, privacy.isEmpty() || privacy.equals("public", ignoreCase = true))
+    }.getOrNull()
+}
+
 /** Leest Trakt-antwoorden: kijklijst, geschiedenis, beoordelingen, afspeelpunten en lijsten. */
 object TraktParse {
     private fun ids(o: JSONObject?): Long? = o?.optJSONObject("ids")?.optLong("tmdb")?.takeIf { it > 0 }

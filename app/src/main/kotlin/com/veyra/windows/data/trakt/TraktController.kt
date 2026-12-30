@@ -553,6 +553,35 @@ class TraktController(
         return withContext(Dispatchers.IO) { runCatching { discovery().items(list) }.getOrDefault(emptyList()) }
     }
 
+    /** De eigen lijsten van de gekoppelde Trakt-account, voor de plankkiezer. */
+    suspend fun personalListsNow(): List<TraktList> {
+        if (!linked) return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val access = access() ?: return@runCatching emptyList()
+                client().lists(access)
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /** Naam en openbaarheid van een openbare Trakt-lijst, voor een eigen plank. */
+    suspend fun publicListInfoNow(listId: String): TraktPublicShelf.Info? {
+        if (!store.credentials().configured) return null
+        return withContext(Dispatchers.IO) {
+            runCatching { TraktPublicShelf.info(client().publicRequest("lists/$listId?extended=full")) }.getOrNull()
+        }
+    }
+
+    /** De titels van een openbare Trakt-lijst, voor een eigen plank. */
+    suspend fun publicListTitlesNow(listId: String): List<TraktTitle> {
+        if (!store.credentials().configured) return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                TraktParse.listItems(client().publicRequest("lists/$listId/items/movie,show?limit=100&extended=full"))
+            }.getOrDefault(emptyList())
+        }
+    }
+
     /**
      * Geeft een hart, kijklijst-keuze of cijfer van de titelpagina door aan Trakt, als de koppeling
      * er is. Lukt doorgeven niet, dan blijft de eigen keuze op deze pc staan en komt er een melding.
