@@ -81,6 +81,7 @@ import com.veyra.windows.data.privacy.PrivacyGate
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.iptv.LiveFolders
+import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.iptv.Multiview
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.servers.PlayableSource
@@ -136,7 +137,7 @@ private fun categoryKey(channel: IptvChannel): String? = IptvChannelOverrides.ca
 fun LiveTvScreen(
     store: IptvStore,
     repository: IptvRepository,
-    onPlayLive: (PlaybackRequest, onFinished: (Long) -> Unit) -> Unit,
+    onPlayLive: (PlaybackRequest, zap: LiveZapList?, onFinished: (Long) -> Unit) -> Unit,
     onOpenMultiview: (all: List<IptvChannel>, selected: List<IptvChannel>) -> Unit,
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
@@ -315,7 +316,9 @@ fun LiveTvScreen(
     val healthStore = remember { ChannelHealthStore.shared }
     val health by healthStore.snapshot.collectAsState()
 
-    fun openLive(channel: IptvChannel) {
+    // Vanuit de speler gaat de kijker verder door de lijst waaruit de zender gestart is (Apple: `changeLiveChannel`).
+    fun openLive(channel: IptvChannel, zapList: LiveZapList? = null) {
+        val zap = zapList ?: LiveZapList(visibleChannels) { next, list -> openLive(next, list) }
         val at = System.currentTimeMillis()
         val joinedAt = at
         val current = GuideLogic.nowNext(guide[channel.id].orEmpty(), at).now
@@ -341,7 +344,7 @@ fun LiveTvScreen(
             epgProgrammes = guide[channel.id].orEmpty(),
         )
         store.rememberChannel(channel.id)
-        onPlayLive(request) { watchedSeconds ->
+        onPlayLive(request, zap) { watchedSeconds ->
             if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
                 store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
             }
@@ -369,7 +372,7 @@ fun LiveTvScreen(
             isLive = true,
         )
         store.rememberChannel(channel.id)
-        onPlayLive(request) { watchedSeconds ->
+        onPlayLive(request, null) { watchedSeconds ->
             if (LiveCatchUp.countsAsWatched(programme, watchedSeconds)) {
                 store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, programme))
             }

@@ -58,6 +58,7 @@ import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.LiveArchiveFallback
 import com.veyra.windows.data.iptv.LiveChannelFallback
+import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixHomeRails
@@ -546,6 +547,21 @@ fun VeyraRoot(
     var multiview by remember { mutableStateOf<MultiviewLaunch?>(null) }
     var liveOnFinished by remember { mutableStateOf<((Long) -> Unit)?>(null) }
     var liveStartedAt by remember { mutableStateOf<Long?>(null) }
+    // De lijst waaruit de zender gestart is, voor "Vorige zender" en "Volgende zender" in de speler.
+    var liveZap by remember { mutableStateOf<LiveZapList?>(null) }
+
+    // Sluit de vorige zender af (telt de uitzending als gezien als er lang genoeg gekeken is) en begint de volgende.
+    fun finishLive() {
+        val finished = liveOnFinished
+        val started = liveStartedAt
+        liveOnFinished = null
+        liveStartedAt = null
+        liveZap = null
+        if (finished != null && started != null) {
+            val watched = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
+            runCatching { finished(watched) }
+        }
+    }
     val musicVideoStore = remember { MusicVideoStore(dataDir.resolve("musicvideos.json")) }
     val musicVideoPlayer = remember {
         MusicVideoPlayer(
@@ -922,6 +938,7 @@ fun VeyraRoot(
                     onClose = {
                         liveOnFinished = null
                         liveStartedAt = null
+                        liveZap = null
                         playing = null
                         if (selection != null) selection = null
                         personalChanged()
@@ -979,7 +996,8 @@ fun VeyraRoot(
                                 persisted = iptvStore.state,
                             )
                         }
-                        next?.also { playing = it }
+                        // Intussen doorgezapt: dan is er niets meer te vervangen.
+                        next?.takeIf { playing?.contentId == failed.contentId }?.also { playing = it }
                     },
                     onFinishedWatching = { completed ->
                         // "Vergelijkbaar tonen na het kijken" (Apple: `VeyraSimilarAfterWatch`): na een
@@ -1032,19 +1050,17 @@ fun VeyraRoot(
                     } else {
                         null
                     },
+                    onChangeChannel = liveZap?.let { zap ->
+                        LiveZapList.channelId(activeRequest.contentId)?.let { channelId ->
+                            { offset: Int -> zap.step(channelId, offset) }
+                        }
+                    },
                     onClose = {
-                        val finished = liveOnFinished
-                        val started = liveStartedAt
-                        liveOnFinished = null
-                        liveStartedAt = null
                         playing = null
                         // Terug uit de speler sluit ook "Selecteer bron", zodat de titel- of
                         // afleveringspagina eronder direct in beeld komt (Apple: `returnToOrigin`).
                         if (selection != null) selection = null
-                        if (finished != null && started != null) {
-                            val watched = ((System.currentTimeMillis() - started) / 1000).coerceAtLeast(0)
-                            runCatching { finished(watched) }
-                        }
+                        finishLive()
                         personalChanged()
                     },
                 )
@@ -1544,9 +1560,11 @@ fun VeyraRoot(
                                     onPlayPodcast = { podcast, progress -> podcastPlayer.play(progress.episode, podcast) },
                                     onOpenIptvFilm = { film -> selection = PlaybackTarget.iptvFilm(film) },
                                     onOpenIptvSeries = { show -> selection = PlaybackTarget.iptvSeries(show) },
-                                    onPlayLive = { request, onFinished ->
+                                    onPlayLive = { request, zap, onFinished ->
+                                        finishLive()
                                         liveOnFinished = onFinished
                                         liveStartedAt = System.currentTimeMillis()
+                                        liveZap = zap
                                         playing = request
                                     },
                                     onReady = onHomeReady,
@@ -1716,9 +1734,11 @@ fun VeyraRoot(
                                     LiveTvScreen(
                                         store = iptvStore,
                                         repository = iptvRepository,
-                                        onPlayLive = { request, onFinished ->
+                                        onPlayLive = { request, zap, onFinished ->
+                                            finishLive()
                                             liveOnFinished = onFinished
                                             liveStartedAt = System.currentTimeMillis()
+                                            liveZap = zap
                                             playing = request
                                         },
                                         onOpenMultiview = { all, chosen ->

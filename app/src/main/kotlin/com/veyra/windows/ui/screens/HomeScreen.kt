@@ -144,6 +144,7 @@ import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.LiveEpisodeWatch
+import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.kronix.KronixCalendarRow
 import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixHomeRule
@@ -542,7 +543,7 @@ fun HomeScreen(
     /** "IPTV films" en "IPTV series" op Home (Apple: `BentoTile.iptvFilms` / `.iptvSeries`). */
     onOpenIptvFilm: (IptvFilm) -> Unit = {},
     onOpenIptvSeries: (IptvSeries) -> Unit = {},
-    onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
+    onPlayLive: ((PlaybackRequest, LiveZapList?, (Long) -> Unit) -> Unit)? = null,
     onReady: () -> Unit = {},
     /** Trakt gekoppeld (Apple: `TraktStore.shared.isConnected`), voor de leer-melding op een nieuwe Home. */
     traktConnected: Boolean = false,
@@ -1689,7 +1690,7 @@ private fun HomeContent(
     iptvChosenSeries: List<IptvSeries> = emptyList(),
     onOpenIptvFilm: (IptvFilm) -> Unit = {},
     onOpenIptvSeries: (IptvSeries) -> Unit = {},
-    onPlayLive: ((PlaybackRequest, (Long) -> Unit) -> Unit)? = null,
+    onPlayLive: ((PlaybackRequest, LiveZapList?, (Long) -> Unit) -> Unit)? = null,
     providers: List<StreamingProvider> = emptyList(),
     streamingLogosWhite: Boolean = false,
     onOpenStreaming: (StreamingProvider) -> Unit = {},
@@ -1806,6 +1807,7 @@ private fun HomeContent(
         programme: IptvProgramme?,
         programmes: List<IptvProgramme>,
         fromStart: Boolean = false,
+        zapList: LiveZapList? = null,
     ) {
         val store = iptvStore ?: return
         val play = onPlayLive ?: return
@@ -1837,7 +1839,7 @@ private fun HomeContent(
                 isLive = true,
             )
             store.rememberChannel(channel.id)
-            play(request) { watchedSeconds ->
+            play(request, null) { watchedSeconds ->
                 if (LiveCatchUp.countsAsWatched(programme, watchedSeconds)) {
                     store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, programme))
                 }
@@ -1869,7 +1871,13 @@ private fun HomeContent(
             epgProgrammes = programmes,
         )
         store.rememberChannel(channel.id)
-        play(request) { watchedSeconds ->
+        // "Vorige zender" en "Volgende zender" in de speler lopen door de gids van Home (Apple: `favoritesGuide`).
+        val zap = zapList ?: LiveZapList(guideRows.map { it.channel }) { next, list ->
+            playProgramme(
+                next, null, guideRows.firstOrNull { it.channel.id == next.id }?.programmes.orEmpty(), zapList = list,
+            )
+        }
+        play(request, zap) { watchedSeconds ->
             if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
                 store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
             }

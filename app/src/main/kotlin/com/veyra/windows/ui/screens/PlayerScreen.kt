@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
@@ -155,6 +156,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.VeyraButton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -190,6 +192,8 @@ fun PlayerScreen(
     trackMemory: TrackMemoryStore? = null,
     nextEpisodeLabel: String?,
     onNextEpisode: (() -> Unit)?,
+    /** Een zender terug (-1) of verder (1) in de lijst waaruit gestart is; `null` als er niets te kiezen valt. */
+    onChangeChannel: ((Int) -> Unit)? = null,
     /** Staat het venster systeem-volledig scherm (op de monitor of tv waar het venster staat)? */
     isFullscreen: Boolean = false,
     onToggleFullscreen: (() -> Unit)? = null,
@@ -254,6 +258,10 @@ fun PlayerScreen(
     // eindeloos heen en weer springen (Apple's `VeyraLiveFallbackTrail`).
     var fallbackInProgress by remember { mutableStateOf(false) }
     val triedLiveUrls = remember { HashSet<String>() }
+    // Het lopende herstel van een zender; wie doorzapt wacht daar niet meer op.
+    var recoveryJob by remember { mutableStateOf<Job?>(null) }
+    // Net naar een andere zender gegaan: pas openen als de kijker even stilhoudt.
+    var zapped by remember { mutableStateOf(false) }
     // Hoe vaak dezelfde zender al opnieuw gevraagd is na een weigering (Apple: `LiveRefusal.pause`).
     val liveRetryAttempts = remember { HashMap<String, Int>() }
     // Een zender zelf, tegenover een uitzending die je terugkijkt: die heeft een begin en een einde.
@@ -296,7 +304,7 @@ fun PlayerScreen(
             fallbackInProgress = true
             val failedUrl = request.source.url
             val neverPlayed = !prepared
-            scope.launch(Dispatchers.Main) {
+            recoveryJob = scope.launch(Dispatchers.Main) {
                 // De speler laat los voordat Veyra zelf gaat kijken wat er mis is.
                 controller?.stop()
                 // Een paneel dat nog geen plek vrij heeft, antwoordt soms met een foutstatus, een
@@ -338,7 +346,7 @@ fun PlayerScreen(
         if (!fallbackInProgress) {
             fallbackInProgress = true
             val url = request.source.url
-            scope.launch(Dispatchers.Main) {
+            recoveryJob = scope.launch(Dispatchers.Main) {
                 controller?.stop()
                 delay(pause)
                 fallbackInProgress = false
@@ -937,6 +945,12 @@ fun PlayerScreen(
         }
         // Teletekstpagina uit Instellingen > Live TV (Apple: `teletextPageOverride`, W1478).
         active.setTeletextPage(if (request.isLive) IptvPlayback.settings.teletextPageOverride else null)
+        // Snel doorzappen opent alleen de zender waar de kijker stopt; elke zender ertussen zou bij de
+        // aanbieder als een aparte verbinding tellen. Een volgende druk breekt deze wachttijd af.
+        if (zapped) {
+            zapped = false
+            delay(ZAP_SETTLE_MS)
+        }
         loadSource(if (request.isLive) 0.0 else (request.startAt ?: resumeAt))
         active.play()
         active.setVolume(settings.volume)
@@ -1075,6 +1089,21 @@ fun PlayerScreen(
     // Windows' eigen apps doen. Vooraf (`onPreviewKeyEvent`) zodat de toetsen ook werken als een
     // knop in de balk focus heeft; tijdens het online ondertitelvenster blijven de letters en
     // pijlen van het tekstveld werken.
+    val canZap = isChannel && onChangeChannel != null
+    // "Vorige zender" en "Volgende zender" (Apple: `changeLiveChannel`). Eerst laat de speler de huidige zender los,
+    // zodat er bij de aanbieder nooit twee verbindingen naast elkaar staan.
+    val changeChannel: (Int) -> Unit = { offset ->
+        recoveryJob?.cancel()
+        recoveryJob = null
+        fallbackInProgress = false
+        triedLiveUrls.clear()
+        liveRetryAttempts.clear()
+        zapped = true
+        lastInteraction += 1
+        controlsVisible = true
+        controller?.stop()
+        onChangeChannel?.invoke(offset)
+    }
     val onKey: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { event ->
         if (event.type != KeyEventType.KeyDown) {
             false
@@ -1089,13 +1118,23 @@ fun PlayerScreen(
                     controlsVisible = true
                     true
                 }
+                // Bij een zender wisselen links en rechts van zender, bij al het andere spoelen ze (Apple:
+                // `onMoveCommand` in `PlayerSubtitleControls`). Terugkijken is een opname en spoelt dus.
                 Key.DirectionLeft -> {
-                    seekBy(-10.0)
+                    if (!canZap) seekBy(-10.0) else if (!menuOpen) changeChannel(-1)
                     true
                 }
                 Key.DirectionRight -> {
-                    seekBy(10.0)
+                    if (!canZap) seekBy(10.0) else if (!menuOpen) changeChannel(1)
                     true
+                }
+                Key.PageDown -> {
+                    if (canZap && !menuOpen) changeChannel(-1)
+                    canZap
+                }
+                Key.PageUp -> {
+                    if (canZap && !menuOpen) changeChannel(1)
+                    canZap
                 }
                 Key.DirectionUp -> {
                     adjustVolume(5)
@@ -1388,6 +1427,9 @@ fun PlayerScreen(
                     }
                     Spacer(Modifier.weight(1f))
 
+                    if (canZap) {
+                        PlayerIconButton("Vorige zender", Icons.Default.SkipPrevious) { changeChannel(-1) }
+                    }
                     PlayerIconButton(
                         description = if (state.paused || ended || parkedAt != null) "Afspelen" else "Pauzeren",
                         icon = if (state.paused || ended || parkedAt != null) Icons.Default.PlayArrow else Icons.Default.Pause,
@@ -1395,6 +1437,9 @@ fun PlayerScreen(
                         togglePlay()
                         lastInteraction += 1
                         controlsVisible = true
+                    }
+                    if (canZap) {
+                        PlayerIconButton("Volgende zender", Icons.Default.SkipNext) { changeChannel(1) }
                     }
                     // ±10 s: verborgen bij een livezender zonder tijdsvenster (Apple: `if !isLive || stepsLive`),
                     // uitgeschakeld als er niets te zoeken valt (Apple: `.disabled(!macCanSeek && !stepsLive)`).
@@ -1938,6 +1983,9 @@ private suspend fun applyInitialTracks(
 /** De maten en het menu van Apple's spelerbalk (`MacPlayerSurface`). */
 /** Zo lang mag een gepauzeerde IPTV-bron zijn verbinding vasthouden (Apple: `pauseReleaseAfter`). */
 private const val PAUSE_RELEASE_MS = 15 * 60_000L
+
+/** Hoe lang de kijker moet stilhouden voordat een doorgezapte zender echt opengaat. */
+private const val ZAP_SETTLE_MS = 300L
 
 private val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
 
