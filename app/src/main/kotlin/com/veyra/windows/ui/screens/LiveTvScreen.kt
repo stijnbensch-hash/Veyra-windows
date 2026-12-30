@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.iptv.IptvGuideTheme
 import com.veyra.windows.data.iptv.IptvChannelOverrides
 import com.veyra.windows.data.iptv.IptvPlayback
@@ -322,27 +323,7 @@ fun LiveTvScreen(
         val at = System.currentTimeMillis()
         val joinedAt = at
         val current = GuideLogic.nowNext(guide[channel.id].orEmpty(), at).now
-        val title = channelTitle(channel)
-        val source = PlayableSource(
-            id = "live-${channel.id}",
-            serverId = "iptv-${channel.providerId}",
-            serverName = channel.providerName,
-            name = title,
-            description = listOfNotNull(channel.group, "Live").joinToString(" · "),
-            url = channel.streamUrl,
-            releaseName = current?.title ?: title,
-            group = "IPTV",
-        )
-        val request = PlaybackRequest(
-            source = source,
-            title = current?.title ?: title,
-            subtitle = listOfNotNull(title, current?.let { "${timeText(it.start)}–${timeText(it.end)}" }).joinToString(" · "),
-            queryTitle = title,
-            posterUrl = current?.iconUrl ?: channel.logoUrl,
-            contentId = "live:${channel.id}",
-            isLive = true,
-            epgProgrammes = guide[channel.id].orEmpty(),
-        )
+        val request = liveChannelRequest(channel.copy(name = channelTitle(channel)), guide[channel.id].orEmpty(), at)
         store.rememberChannel(channel.id)
         onPlayLive(request, zap) { watchedSeconds ->
             if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {

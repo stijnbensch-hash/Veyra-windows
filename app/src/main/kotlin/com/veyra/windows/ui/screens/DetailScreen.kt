@@ -801,7 +801,7 @@ private fun CastRowSection(cast: List<CastPerson>, onOpenPerson: ((CastPerson) -
 }
 
 @Composable
-private fun CastPortrait(person: CastPerson) {
+internal fun CastPortrait(person: CastPerson) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier

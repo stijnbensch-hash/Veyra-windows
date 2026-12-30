@@ -1,10 +1,13 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.iptv.LiveDropRecovery
 import com.veyra.windows.data.iptv.LiveLoopDetector
 import com.veyra.windows.data.iptv.LiveLoopRecovery
+import com.veyra.windows.data.mdblist.MdbListController
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -220,6 +223,12 @@ fun PlayerScreen(
     onFinishedWatching: (completed: Boolean) -> Unit = {},
     /** Eén technische afspeelmeting bij het sluiten van deze kijkbeurt (Apple: `VeyraTechnicalEvents`). */
     onMeasurement: ((com.veyra.windows.data.diagnostics.PlaybackMeasurement) -> Unit)? = null,
+    /** Voor "Info" in het menu "Meer" (Apple: `VeyraLensSheet`): beschrijving, cast en cijfers van de titel. */
+    infoClient: TmdbClient? = null,
+    mdbList: MdbListController? = null,
+    /** "Gids van favoriete zenders" bij een film of aflevering (Apple: `VeyraFavoriteGuideSheet`). */
+    loadFavoriteGuide: (suspend () -> List<HomeGuideRow>)? = null,
+    onPickFavorite: (HomeGuideRow, List<HomeGuideRow>) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     var reachedEof by remember { mutableStateOf(false) }
@@ -244,6 +253,8 @@ fun PlayerScreen(
     var audioMenuOpen by remember { mutableStateOf(false) }
     var subtitleMenuOpen by remember { mutableStateOf(false) }
     var showSubtitleSearch by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
+    var showFavoriteGuide by remember { mutableStateOf(false) }
     // Zet de kijker de ondertitel uit, dan blijft hij de hele sessie uit, ook bij een automatisch
     // gestarte volgende aflevering of een herlaadbeurt (Apple, 25 december 2026).
     var subtitleSession by remember { mutableStateOf(SubtitleSessionState()) }
@@ -1758,6 +1769,20 @@ fun PlayerScreen(
                     Box {
                         PlayerIconButton("Meer", Icons.Default.MoreVert, active = moreMenuOpen) { moreMenuOpen = true }
                         DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                            DropdownMenuItem(onClick = {
+                                moreMenuOpen = false
+                                showInfo = true
+                            }) {
+                                Text("Info", color = Color.White, fontSize = 14.sp)
+                            }
+                            if (!request.isLive && loadFavoriteGuide != null) {
+                                DropdownMenuItem(onClick = {
+                                    moreMenuOpen = false
+                                    showFavoriteGuide = true
+                                }) {
+                                    Text("Gids van favoriete zenders", color = Color.White, fontSize = 14.sp)
+                                }
+                            }
                             if (onNextEpisode != null && request.isEpisode) {
                                 DropdownMenuItem(enabled = !findingNextEpisode, onClick = {
                                     moreMenuOpen = false
@@ -1923,6 +1948,27 @@ fun PlayerScreen(
                     }
                 },
                 onDismiss = { noteUserActivity(); showSubtitleSearch = false },
+            )
+        }
+
+        if (showInfo) {
+            PlayerInfoDialog(request, infoClient, mdbList, onActivity = noteUserActivity, onDismiss = { showInfo = false })
+        }
+        val favoriteGuide = loadFavoriteGuide
+        if (showFavoriteGuide && favoriteGuide != null) {
+            FavoriteGuideDialog(
+                load = favoriteGuide,
+                onActivity = noteUserActivity,
+                onPick = { row, rows ->
+                    showFavoriteGuide = false
+                    // De titel netjes afsluiten en de bron loslaten voordat de zender opengaat.
+                    saveProgress()
+                    leavePlayback.value(controller?.state?.value)
+                    movingOn = true
+                    controller?.stop()
+                    onPickFavorite(row, rows)
+                },
+                onDismiss = { showFavoriteGuide = false },
             )
         }
 
@@ -2101,7 +2147,7 @@ private val epgClockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getD
  * `TimelineView(.periodic(from: .now, by: 15))`.
  */
 @Composable
-private fun LiveEpgTimeline(programmes: List<IptvProgramme>) {
+internal fun LiveEpgTimeline(programmes: List<IptvProgramme>) {
     var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {

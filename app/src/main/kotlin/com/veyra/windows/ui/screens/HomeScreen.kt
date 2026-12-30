@@ -1,5 +1,6 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.iptv.IptvChannelOverrides
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.poster.PosterEnrichmentStore
@@ -1848,28 +1849,7 @@ private fun HomeContent(
         }
         val joinedAt = at
         val current = GuideLogic.nowNext(programmes, at).now
-        val request = PlaybackRequest(
-            source = PlayableSource(
-                id = "live-${channel.id}",
-                serverId = "iptv-${channel.providerId}",
-                serverName = channel.providerName,
-                name = name,
-                description = listOfNotNull(channel.group, "Live").joinToString(" · "),
-                url = channel.streamUrl,
-                releaseName = current?.title ?: name,
-                group = "IPTV",
-            ),
-            title = current?.title ?: name,
-            subtitle = listOfNotNull(
-                name,
-                current?.let { "${clockOf(it.start)}–${clockOf(it.end)}" },
-            ).joinToString(" · "),
-            queryTitle = name,
-            posterUrl = current?.iconUrl ?: channel.logoUrl,
-            contentId = "live:${channel.id}",
-            isLive = true,
-            epgProgrammes = programmes,
-        )
+        val request = liveChannelRequest(channel, programmes, at)
         store.rememberChannel(channel.id)
         // "Vorige zender" en "Volgende zender" in de speler lopen door de gids van Home (Apple: `favoritesGuide`).
         val zap = zapList ?: LiveZapList(guideRows.map { it.channel }) { next, list ->

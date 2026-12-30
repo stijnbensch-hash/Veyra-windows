@@ -54,13 +54,18 @@ import com.veyra.windows.data.settings.MetadataRatingIconCatalog
 import com.veyra.windows.data.settings.RatingVisibility
 import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.home.StreamingStore
+import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLayoutStore
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
+import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.LiveArchiveFallback
+import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.iptv.LiveChannelFallback
 import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.iptv.favoriteGuideRows
+import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.kronix.KronixController
 import com.veyra.windows.data.kronix.KronixHomeRails
 import com.veyra.windows.data.kronix.KronixHomeRule
@@ -553,6 +558,23 @@ fun VeyraRoot(
             runCatching { finished(watched) }
         }
     }
+    // Een favoriete zender uit de speler van een film of aflevering; vorige en volgende lopen door dezelfde lijst.
+    fun openFavorite(row: HomeGuideRow, rows: List<HomeGuideRow>, zapList: LiveZapList? = null) {
+        finishLive()
+        val current = GuideLogic.nowNext(row.programmes, System.currentTimeMillis()).now
+        val joinedAt = System.currentTimeMillis()
+        liveOnFinished = { watched ->
+            if (current != null && LiveEpisodeWatch.watchedEnoughLive(watched, joinedAt, current)) {
+                iptvStore.markAiringWatched(LiveEpisodeWatch.airingKey(row.channel.id, current))
+            }
+        }
+        liveStartedAt = joinedAt
+        liveZap = zapList ?: LiveZapList(rows.map { it.channel }) { next, list ->
+            rows.firstOrNull { it.channel.id == next.id }?.let { openFavorite(it, rows, list) }
+        }
+        iptvStore.rememberChannel(row.channel.id)
+        playing = liveChannelRequest(row.channel, row.programmes, joinedAt)
+    }
     val musicVideoStore = remember { MusicVideoStore(dataDir.resolve("musicvideos.json")) }
     val musicVideoPlayer = remember {
         MusicVideoPlayer(
@@ -975,6 +997,13 @@ fun VeyraRoot(
                         val query = target.query
                         if (query.season != null && query.episode != null) "S%02dE%02d · %s".format(query.season, query.episode, target.title)
                         else target.title
+                    },
+                    infoClient = client,
+                    mdbList = mdbListController,
+                    loadFavoriteGuide = { favoriteGuideRows(iptvStore, iptvRepository, privacyGate) },
+                    onPickFavorite = { row, rows ->
+                        nextEpisodeHandoff.cancel()
+                        openFavorite(row, rows)
                     },
                     onPrepareNextEpisode = { nextEpisodeHandoff.prepare(activeRequest, findNextEpisode) },
                     findingNextEpisode = nextEpisodeHandoff.finding,
