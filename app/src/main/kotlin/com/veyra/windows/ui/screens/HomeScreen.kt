@@ -179,6 +179,9 @@ import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowQueueStore
 import com.veyra.windows.data.personal.NowRemindersStore
 import com.veyra.windows.data.personal.SavedTitlesStore
+import com.veyra.windows.data.personal.TitleFeedback
+import com.veyra.windows.data.personal.TitleFeedbackStore
+import com.veyra.windows.data.personal.TitleJudgement
 import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.personal.TitleRatingsStore
 import com.veyra.windows.data.personal.WatchHistoryStore
@@ -400,6 +403,8 @@ private sealed interface HomeLoad {
         val taste: List<CatalogItem> = emptyList(),
         val tasteTitle: String = "",
         val tasteSubtitle: String = "",
+        /** "Waarom zie ik dit?" per titel van "Aanbevolen voor jou". */
+        val recommendedReasons: Map<String, String> = emptyMap(),
         /** Het zaadje van de smaakrij; "Alles bekijken" opent daarvan de vergelijkbaar-pagina. */
         val tasteSeed: CatalogItem? = null,
     ) : HomeLoad
@@ -524,6 +529,9 @@ fun HomeScreen(
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     /** "Interessant" (Apple: `VeyraTasteProfile.recordInterest(true)`): haalt een titel uit de weggetik-lijst. */
     onRestoreNow: ((id: String) -> Unit)? = null,
+    /** Alle oordelen uit het kaartmenu op een voorstel; ze stellen de volgorde van de volgende voorstellen bij. */
+    onJudge: ((CatalogItem, TitleJudgement) -> Unit)? = null,
+    titleFeedback: TitleFeedbackStore? = null,
     /** "Vergelijkbaar" in het kaartmenu (Apple: `VeyraTitleMenuItems`): opent het venster met soortgelijke titels. */
     onOpenSimilar: ((CatalogItem) -> Unit)? = null,
     /** "Ander beeld" in het kaartmenu (Apple: `VeyraTitleMenuItems`): kies een andere achtergrond of poster. */
@@ -762,7 +770,11 @@ fun HomeScreen(
                 coWatch = coWatch,
                 traktRatings = traktRatings,
             )
-            val tasteAversion = GenreAversion.fromSignals(tasteSignals)
+            // Wat je in het kaartmenu van eerdere voorstellen vond (Apple: `VeyraNowBrain.feedbackBias`).
+            val judged = titleFeedback?.load() ?: TitleFeedback()
+            val tasteAversion = judged.aversion(GenreAversion.fromSignals(tasteSignals))
+            fun judgedPenalty(item: CatalogItem): Double =
+                judged.penalty(TitleFeedback.key(item), TasteRailRule.genreSlugs(item))
             // Een kinderprofiel houdt te oude titels uit alles wat hieronder als voorstel komt
             // (Apple: `VeyraAgeSuitability` in Voor jou, de smaakrij, de hero en Verras me).
             val suitability = profiles?.let { AgeSuitability.current(it) }
@@ -860,7 +872,7 @@ fun HomeScreen(
                         tasteBySeed.flatten().distinctBy { it.key },
                         LocalDateTime.now(),
                         bedtimeMinutes,
-                        penalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
+                        penalty = { item -> (exposure?.penalty(ExposureKeys.of(item)) ?: 0.0) + judgedPenalty(item) },
                     ),
                     limit = HomeLogic.RECOMMENDED_LIMIT,
                 )
@@ -881,6 +893,14 @@ fun HomeScreen(
                     regional = regionalPicks,
                     limit = HomeLogic.RECOMMENDED_LIMIT,
                 ).mapNotNull { byKey[it] }
+                val recommendedReasons = buildMap<String, String> {
+                    seeds.zip(tasteBySeed).forEach { (seed, pool) ->
+                        if (!isSeedHidden(seed) && seed.title.isNotBlank()) {
+                            pool.forEach { putIfAbsent(it.key, NowLogic.becauseLabel(seed.title)) }
+                        }
+                    }
+                    regionalItems.forEach { putIfAbsent(it.key, "Nieuw uit je eigen land, en goed beoordeeld") }
+                }
                 val derived = airingTasks.awaitAll().filterNotNull()
 
                 // "Meer zoals <titel>" (Apple: `moreLikeSeed` in `VeyraHomeGroups.swift`): de laatst
@@ -923,9 +943,17 @@ fun HomeScreen(
                         tasteSeedCounts[item.key] = (tasteSeedCounts[item.key] ?: 0) + 1
                     }
                 }
-                val tasteWeightedGenres = NowLogic.genreWeights(
+                val listedGenres = NowLogic.genreWeights(
                     favoriteList, watchList, ratingMap, TasteChoices.genres,
                 )
+                val tasteWeightedGenres = if (judged.genres.isEmpty()) {
+                    listedGenres
+                } else {
+                    judged.adjusted(listedGenres.toMap()).entries
+                        .filter { it.value > 0.0 }
+                        .sortedByDescending { it.value }
+                        .map { it.key to it.value }
+                }
                 val tasteProfileGenres = tasteWeightedGenres.map { it.first }.take(2)
                 // Wat je op dit moment van de week kijkt (Apple's `VeyraDaypartTaste`): een
                 // dagdeel past de genres die je daar vaker of juist nooit kiest tot ±15% aan.
@@ -945,7 +973,9 @@ fun HomeScreen(
                 val tasteExcluded = HashSet<String>()
                 tasteRatings.forEach { (key, value) -> if (value <= 4) tasteExcluded.add(key) }
                 for (item in tastePool + regionalItems) {
-                    if (NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, NowDismissals.id(item), stamp)) {
+                    if (judged.isRejected(TitleFeedback.key(item)) ||
+                        NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, NowDismissals.id(item), stamp)
+                    ) {
                         tasteExcluded.add(TasteRailRule.graphKey(item))
                     }
                 }
@@ -956,7 +986,7 @@ fun HomeScreen(
                         weights = daypartTasteWeights,
                         region = tasteRegion,
                         seedCounts = tasteSeedCounts,
-                        exposurePenalty = { item -> exposure?.penalty(ExposureKeys.of(item)) ?: 0.0 },
+                        exposurePenalty = { item -> (exposure?.penalty(ExposureKeys.of(item)) ?: 0.0) + judgedPenalty(item) },
                         graphRanks = tasteGraph,
                         limit = HomeLogic.TASTE_LIMIT,
                         excluding = tasteExcluded,
@@ -1182,6 +1212,7 @@ fun HomeScreen(
                     taste = taste,
                     tasteTitle = tasteTitle,
                     tasteSubtitle = tasteSubtitle,
+                    recommendedReasons = recommendedReasons,
                     tasteSeed = tasteSeedItem,
                 )
             }
@@ -1540,6 +1571,7 @@ fun HomeScreen(
             nowSnoozedUntil = nowSnoozedUntil,
             onDismissNow = onDismissNow,
             onRestoreNow = onRestoreNow,
+            onJudge = onJudge,
             onOpenSimilar = onOpenSimilar,
             onOpenArtwork = onOpenArtwork,
             onPersonalChange = onPersonalChange,
@@ -1649,6 +1681,7 @@ private fun HomeContent(
     nowSnoozedUntil: Map<String, Long> = emptyMap(),
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     onRestoreNow: ((id: String) -> Unit)? = null,
+    onJudge: ((CatalogItem, TitleJudgement) -> Unit)? = null,
     onOpenSimilar: ((CatalogItem) -> Unit)? = null,
     onOpenArtwork: ((CatalogItem) -> Unit)? = null,
     onPersonalChange: () -> Unit = {},
@@ -2006,6 +2039,15 @@ private fun HomeContent(
     }
     fun interestedFor(id: String): (() -> Unit)? =
         onRestoreNow?.let { callback -> { callback(id) } }
+    // De oordelen op een voorstel tellen ook mee in de volgorde (Apple: `recordInterest` en `giveFeedback`).
+    fun judgedInterest(item: CatalogItem): (() -> Unit)? = interestedFor(NowDismissals.id(item))?.let { restore ->
+        { onJudge?.invoke(item, TitleJudgement.Interested); restore() }
+    }
+    fun judgedDismiss(item: CatalogItem, dismiss: (() -> Unit)?): (() -> Unit)? = dismiss?.let { hide ->
+        { onJudge?.invoke(item, TitleJudgement.NotInterested); hide() }
+    }
+    fun feedbackFor(item: CatalogItem): ((TitleJudgement) -> Unit)? =
+        onJudge?.let { judge -> { judgement -> judge(item, judgement) } }
     val queuedIds = remember(queue) { queue.map { it.id }.toSet() }
     // Apple's `VeyraTitleMenuItems`: "Zet in mijn rij"/"Haal uit mijn rij" en "Volg deze film/serie"/
     // "Niet meer volgen", op dezelfde kaarten als de oordelen.
@@ -2134,6 +2176,7 @@ private fun HomeContent(
                     // Apple's hero-menu (`heroMenu`): "Interessant" en "Niet interessant", geen "Vandaag niet".
                     onInterested = onRestoreNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item)) } },
                     onDismiss = onDismissNow?.let { callback -> { item: CatalogItem -> callback(NowDismissals.id(item), false) } },
+                    onJudge = onJudge,
                     liveMatchChips = if (showLiveMatchChips) {
                         {
                             HomeLiveMatchChips(
@@ -2232,8 +2275,8 @@ private fun HomeContent(
                             val (queueLabel, queueAction) = queueMenuAction(item)
                             val (followLabel, followAction) = followMenuAction(item)
                             HomeCardMenu(
-                                onInterested = interestedFor(NowDismissals.id(item)),
-                                onDismiss = dismiss,
+                                onInterested = judgedInterest(item),
+                                onDismiss = judgedDismiss(item, dismiss),
                                 onSnooze = snooze,
                                 onQueue = queueAction,
                                 queueLabel = queueLabel,
@@ -2601,8 +2644,10 @@ private fun HomeContent(
                             val (queueLabel, queueAction) = queueMenuAction(item)
                             val (followLabel, followAction) = followMenuAction(item)
                             HomeCardMenu(
-                                onInterested = interestedFor(NowDismissals.id(item)),
-                                onDismiss = dismiss,
+                                onInterested = judgedInterest(item),
+                                onDismiss = judgedDismiss(item, dismiss),
+                                why = state.recommendedReasons[item.key],
+                                onFeedback = feedbackFor(item),
                                 onSnooze = snooze,
                                 onQueue = queueAction,
                                 queueLabel = queueLabel,
@@ -2637,8 +2682,10 @@ private fun HomeContent(
                             val (queueLabel, queueAction) = queueMenuAction(item)
                             val (followLabel, followAction) = followMenuAction(item)
                             HomeCardMenu(
-                                onInterested = interestedFor(NowDismissals.id(item)),
-                                onDismiss = dismiss,
+                                onInterested = judgedInterest(item),
+                                onDismiss = judgedDismiss(item, dismiss),
+                                why = "Lijkt op ${state.moreLikeTitle}, dat je pas keek",
+                                onFeedback = feedbackFor(item),
                                 onSnooze = snooze,
                                 onQueue = queueAction,
                                 queueLabel = queueLabel,
@@ -2684,8 +2731,10 @@ private fun HomeContent(
                             val (queueLabel, queueAction) = queueMenuAction(item)
                             val (followLabel, followAction) = followMenuAction(item)
                             HomeCardMenu(
-                                onInterested = interestedFor(NowDismissals.id(item)),
-                                onDismiss = dismiss,
+                                onInterested = judgedInterest(item),
+                                onDismiss = judgedDismiss(item, dismiss),
+                                why = listOf(state.tasteTitle, state.tasteSubtitle).filter { it.isNotBlank() }.joinToString(" · "),
+                                onFeedback = feedbackFor(item),
                                 onSnooze = snooze,
                                 onQueue = queueAction,
                                 queueLabel = queueLabel,
@@ -3370,6 +3419,8 @@ private fun HomeHero(
     /** Rechtsklik op de hero: "Interessant" / "Niet interessant" (Apple: hero-menu op "Bekijken"). */
     onInterested: ((CatalogItem) -> Unit)? = null,
     onDismiss: ((CatalogItem) -> Unit)? = null,
+    /** "Meer zoals dit" / "Minder zoals dit" en het gewicht achter de andere twee oordelen. */
+    onJudge: ((CatalogItem, TitleJudgement) -> Unit)? = null,
     /** De livebalkjes van je favoriete wedstrijden rechts boven op het beeld (Apple: `VeyraHomeLiveMatchCard`). */
     liveMatchChips: (@Composable () -> Unit)? = null,
 ) {
@@ -3422,9 +3473,19 @@ private fun HomeHero(
     val dismissCallback = onDismiss
     val interestedCallback = onInterested
     NowDismissMenu(
-        onDismiss = if (dismissCallback != null && current != null) ({ dismissCallback(current) }) else null,
+        onDismiss = if (dismissCallback != null && current != null) {
+            { onJudge?.invoke(current, TitleJudgement.NotInterested); dismissCallback(current) }
+        } else {
+            null
+        },
         onSnooze = null,
-        onInterested = if (interestedCallback != null && current != null) ({ interestedCallback(current) }) else null,
+        onInterested = if (interestedCallback != null && current != null) {
+            { onJudge?.invoke(current, TitleJudgement.Interested); interestedCallback(current) }
+        } else {
+            null
+        },
+        why = items.getOrNull(safeIndex)?.reason,
+        onFeedback = if (onJudge != null && current != null) ({ onJudge(current, it) }) else null,
     ) {
         Box(
             modifier = Modifier

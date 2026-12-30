@@ -47,6 +47,7 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeLogic
 import com.veyra.windows.data.home.SeasonMark
 import com.veyra.windows.data.kronix.KronixHomeRails
+import com.veyra.windows.data.personal.TitleJudgement
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.NowDismissals
 import com.veyra.windows.data.personal.NowLogic
@@ -139,6 +140,8 @@ fun VeyraNowScreen(
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)? = null,
     /** "Interessant": haalt een titel weer uit de weggetik-lijst. */
     onRestoreNow: ((id: String) -> Unit)? = null,
+    /** Alle oordelen uit het kaartmenu op een voorstel; ze stellen de volgorde van de volgende voorstellen bij. */
+    onJudge: ((com.veyra.windows.data.CatalogItem, TitleJudgement) -> Unit)? = null,
     /** "Volg deze film/serie" (Apple: `VeyraWatchMemory`); null als volgen uit staat. */
     watchMemory: WatchMemoryStore? = null,
     /** "Vergelijkbaar" in het kaartmenu (Apple: `VeyraTitleMenuItems`). */
@@ -446,6 +449,7 @@ fun VeyraNowScreen(
                 nowSnoozedUntil = nowSnoozedUntil,
                 onDismissNow = onDismissNow,
                 onRestoreNow = onRestoreNow,
+                onJudge = onJudge,
                 queueIds = queueIds,
                 watchMemory = watchMemory,
                 privacy = privacy,
@@ -559,6 +563,7 @@ private fun NowContent(
     nowSnoozedUntil: Map<String, Long>,
     onDismissNow: ((id: String, snooze: Boolean) -> Unit)?,
     onRestoreNow: ((id: String) -> Unit)?,
+    onJudge: ((com.veyra.windows.data.CatalogItem, TitleJudgement) -> Unit)?,
     queueIds: Set<String>,
     watchMemory: WatchMemoryStore?,
     privacy: PrivacyGate?,
@@ -787,8 +792,10 @@ private fun NowContent(
                                 "Maak priv\u00E9"
                             }
                             HomeCardMenu(
-                                onInterested = onRestoreNow?.let { cb -> { cb(id) } },
-                                onDismiss = onDismissNow?.let { cb -> { cb(id, false) } },
+                                onInterested = onRestoreNow?.let { cb -> { onJudge?.invoke(item, TitleJudgement.Interested); cb(id) } },
+                                onDismiss = onDismissNow?.let { cb -> { onJudge?.invoke(item, TitleJudgement.NotInterested); cb(id, false) } },
+                                why = reason,
+                                onFeedback = onJudge?.let { judge -> { judgement -> judge(item, judgement) } },
                                 onSnooze = onDismissNow?.let { cb -> { cb(id, true) } },
                                 onQueue = { onToggleQueue(item) },
                                 queueLabel = if (queued) "Haal uit mijn rij" else "Zet in mijn rij",

@@ -2,7 +2,43 @@ package com.veyra.windows.ui
 
 import androidx.compose.foundation.ContextMenuArea
 import androidx.compose.foundation.ContextMenuItem
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.veyra.windows.data.personal.TitleJudgement
+import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.theme.veyraCard
+
+/** "Waarom zie ik dit?" (Apple: de melding achter een lange druk op een kaart of op de hero). */
+@Composable
+private fun WhyDialog(text: String, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).veyraCard(radius = 20.dp).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Waarom zie ik dit?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(text, color = VeyraColors.secondary, fontSize = 14.sp)
+            VeyraButton(text = "OK", onClick = onDismiss)
+        }
+    }
+}
 
 /**
  * Rechtsklikmenu op een aanbevelingskaart (Apple: lang indrukken op de kaart in de rail of het
@@ -15,17 +51,29 @@ fun NowDismissMenu(
     onDismiss: (() -> Unit)?,
     onSnooze: (() -> Unit)?,
     onInterested: (() -> Unit)? = null,
+    /** "Waarom zie ik dit?": de reden, of `null` als er niets te vertellen is. */
+    why: String? = null,
+    /** "Meer zoals dit" en "Minder zoals dit" (Apple: `VeyraNowBrain.giveFeedback`). */
+    onFeedback: ((TitleJudgement) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    var showsWhy by remember { mutableStateOf(false) }
+    if (showsWhy && !why.isNullOrBlank()) WhyDialog(why) { showsWhy = false }
     ContextMenuArea(
         items = {
             buildList {
+                if (!why.isNullOrBlank()) add(ContextMenuItem("Waarom zie ik dit?") { showsWhy = true })
                 onInterested?.let { add(ContextMenuItem("Interessant", it)) }
+                onFeedback?.let {
+                    add(ContextMenuItem("Meer zoals dit") { it(TitleJudgement.More) })
+                    add(ContextMenuItem("Minder zoals dit") { it(TitleJudgement.Less) })
+                }
                 onDismiss?.let { add(ContextMenuItem("Niet interessant", it)) }
                 onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
             }
         },
-        enabled = onInterested != null || onDismiss != null || onSnooze != null,
+        enabled = !why.isNullOrBlank() || onFeedback != null ||
+            onInterested != null || onDismiss != null || onSnooze != null,
     ) {
         content()
     }
@@ -92,8 +140,14 @@ fun HomeCardMenu(
     removeLabel: String = "Haal uit mijn rij",
     /** "Rij bewerken…" (Apple: `VeyraRowEditButton` in `VeyraRowEditor.swift`), op de kaarten van Home. */
     onEditRow: (() -> Unit)? = null,
+    /** "Waarom zie ik dit?": de reden, of `null` als er niets te vertellen is. */
+    why: String? = null,
+    /** "Meer zoals dit" en "Minder zoals dit" (Apple: `VeyraNowBrain.giveFeedback`). */
+    onFeedback: ((TitleJudgement) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    var showsWhy by remember { mutableStateOf(false) }
+    if (showsWhy && !why.isNullOrBlank()) WhyDialog(why) { showsWhy = false }
     ContextMenuArea(
         items = {
             buildList {
@@ -108,7 +162,12 @@ fun HomeCardMenu(
                 if (deleteFirst) onDelete?.let { add(ContextMenuItem(deleteLabel, it)) }
                 // Apple's `VeyraTitleMenuItems`: eerst de oordelen, dan Vergelijkbaar en Ander beeld,
                 // daarna de rij- en volgacties, "Weer tonen" en pas dan de privékiezer.
+                if (!why.isNullOrBlank()) add(ContextMenuItem("Waarom zie ik dit?") { showsWhy = true })
                 onInterested?.let { add(ContextMenuItem("Interessant", it)) }
+                onFeedback?.let {
+                    add(ContextMenuItem("Meer zoals dit") { it(TitleJudgement.More) })
+                    add(ContextMenuItem("Minder zoals dit") { it(TitleJudgement.Less) })
+                }
                 onDismiss?.let { add(ContextMenuItem("Niet interessant", it)) }
                 onSnooze?.let { add(ContextMenuItem("Vandaag niet tonen", it)) }
                 onSimilar?.let { add(ContextMenuItem("Vergelijkbaar", it)) }
@@ -133,7 +192,7 @@ fun HomeCardMenu(
             onDismiss != null || onSnooze != null || onQueue != null || onFollow != null ||
             onSimilar != null || onArtwork != null || onUnhide != null || onPrivacy != null ||
             onWatchlist != null || onDelete != null || onResetProgress != null || onWatched != null ||
-            onShowAll != null || onEditRow != null,
+            onShowAll != null || onEditRow != null || !why.isNullOrBlank() || onFeedback != null,
     ) {
         content()
     }

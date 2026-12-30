@@ -405,6 +405,13 @@ fun VeyraRoot(
     val surpriseTasteStore = remember {
         SurpriseTasteStore(dataDir.resolve("surprise-taste.json"), profile = { profilesStore.active })
     }
+    // Oordelen uit het kaartmenu ("Meer zoals dit", "Niet interessant"), per kijkprofiel.
+    val titleFeedbackStore = remember {
+        com.veyra.windows.data.personal.TitleFeedbackStore(
+            dataDir.resolve("title-feedback.json"),
+            profile = { profilesStore.active },
+        )
+    }
     val backupManager = remember {
         PersonalBackupManager(
             favorites = favoritesStore,
@@ -1238,6 +1245,15 @@ fun VeyraRoot(
                             val updated = settings.copy(nowDismissedIds = dismissed, nowSnoozedUntil = snoozed)
                             if (runCatching { settingsStore.save(updated) }.isSuccess) settings = updated
                         }
+                        val judgeTitle: (CatalogItem, com.veyra.windows.data.personal.TitleJudgement) -> Unit = { item, judgement ->
+                            val next = titleFeedbackStore.record(item, judgement)
+                            // Vaker "Minder zoals dit" op dezelfde titel telt als weggetikt (Apple: `isTitleDismissed`).
+                            if (judgement == com.veyra.windows.data.personal.TitleJudgement.Less &&
+                                next.isRejected(com.veyra.windows.data.personal.TitleFeedback.key(item))
+                            ) {
+                                dismissNowSetting(NowDismissals.id(item), false)
+                            }
+                        }
                         // De titelacties van Apple's `VeyraTitleMenuItems` en `traktMarkWatchedMenu` op
                         // kaarten in rasters (Favorieten, Kijklijst): dezelfde acties als Home en Veyra Now,
                         // zodat het kaartmenu op elke lijst hetzelfde doet.
@@ -1330,8 +1346,14 @@ fun VeyraRoot(
                             }
                         }
                         val cardMenuForLists = CardTitleMenu(
-                            onInterested = { item -> restoreNowSetting(NowDismissals.id(item)) },
-                            onNotInterested = { item -> dismissNowSetting(NowDismissals.id(item), false) },
+                            onInterested = { item ->
+                                judgeTitle(item, com.veyra.windows.data.personal.TitleJudgement.Interested)
+                                restoreNowSetting(NowDismissals.id(item))
+                            },
+                            onNotInterested = { item ->
+                                judgeTitle(item, com.veyra.windows.data.personal.TitleJudgement.NotInterested)
+                                dismissNowSetting(NowDismissals.id(item), false)
+                            },
                             onToggleQueue = cardMenuToggleQueue,
                             queueLabel = cardMenuQueueLabel,
                             onToggleFollow = cardMenuToggleFollow,
@@ -1463,6 +1485,14 @@ fun VeyraRoot(
                                 // Home gebruikt (`VeyraNowSettings.dismissedIDs`), dus "Niet interessant" in
                                 // het titelmenu haalt de titel ook van Home en "Interessant" zet hem terug.
                                 onTasteJudgement = { item, interested ->
+                                    titleFeedbackStore.record(
+                                        item,
+                                        if (interested) {
+                                            com.veyra.windows.data.personal.TitleJudgement.Interested
+                                        } else {
+                                            com.veyra.windows.data.personal.TitleJudgement.NotInterested
+                                        },
+                                    )
                                     val id = NowDismissals.id(item)
                                     val updated = if (interested) {
                                         val (dismissed, snoozed) = NowDismissals.restore(
@@ -1545,6 +1575,8 @@ fun VeyraRoot(
                                     // "Niet interessant" / "Vandaag niet" en "Interessant" (zie hierboven).
                                     onDismissNow = dismissNowSetting,
                                     onRestoreNow = restoreNowSetting,
+                                    onJudge = judgeTitle,
+                                    titleFeedback = titleFeedbackStore,
                                     onOpenSimilar = { item -> cardSimilarLoading = item },
                                     onOpenArtwork = { item -> cardArtworkOptions = null; cardArtwork = item },
                                     onPersonalChange = personalChanged,
@@ -1664,6 +1696,7 @@ fun VeyraRoot(
                                     nowSnoozedUntil = settings.nowSnoozedUntil,
                                     onDismissNow = dismissNowSetting,
                                     onRestoreNow = restoreNowSetting,
+                                    onJudge = judgeTitle,
                                     // Dezelfde kaartmenu-acties als op Home (Apple: `VeyraTitleMenuItems`):
                                     // volgen (als de instelling aan staat), "Vergelijkbaar" en "Ander beeld".
                                     watchMemory = if (settings.useWatchMemory) watchMemoryStore else null,
@@ -1991,6 +2024,10 @@ fun VeyraRoot(
                                     shelvesController = shelvesController,
                                     onQuitApplication = onQuitApplication,
                                     onSave = { updated: AppSettings ->
+                                        // "Weggetikte items terugzetten" wist ook de oordelen erachter (Apple: `clearDismissedTitles`).
+                                        if (settings.nowDismissedIds.isNotEmpty() && updated.nowDismissedIds.isEmpty()) {
+                                            titleFeedbackStore.clear()
+                                        }
                                         val ok = runCatching { settingsStore.save(updated) }.isSuccess
                                         if (ok) settings = updated
                                         ok
