@@ -119,10 +119,14 @@ private fun TimedSportCard(
             teamLogos = match.home to match.away,
             title = match.rankedTitle,
             subtitle = item.detail,
-            // In "Jouw teams" staat de kop al boven de rij: daar geen losse cyaan "SPORT"-tag
-            // boven de kaarten. In de tijdvakken ("Nu", "Later vandaag", "Zojuist") blijft het
-            // label staan, want daar zegt het waar de kaart bij hoort.
-            captionTag = if (item.group == NowTimedGroup.Teams) null else item.label,
+            // In "Jouw teams" zegt de rijtitel al dat het sport is: daar alleen wat er na de punt
+            // komt ("LIVE", "STRAKS", "EINDSTAND"), en anders niets (Apple: `VeyraRibbonItem.cardLabel`,
+            // 31 december 2026, `e855b3e5`). In de tijdvakken blijft het hele label staan.
+            captionTag = if (item.group == NowTimedGroup.Teams) {
+                item.label.substringAfter(" · ", "").takeIf { it.isNotBlank() }
+            } else {
+                item.label
+            },
             captionTagLive = item.live,
             captionTrailing = if (item.live) null else NowTimedLogic.timeText(item.time, now),
             reason = item.reason,
