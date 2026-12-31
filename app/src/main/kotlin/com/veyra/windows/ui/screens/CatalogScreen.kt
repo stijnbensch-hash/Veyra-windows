@@ -126,6 +126,9 @@ private sealed interface CatalogLoad {
     data class Failed(val message: String) : CatalogLoad
 }
 
+/** Zoveel titels staan er op Films en Series zonder te scrollen. */
+private const val CATALOG_FIRST_LOAD = 120
+
 /**
  * Films of Series, zoals Apple's MoviesView/SeriesView: bovenaan de wisselende hero ("UITGELICHT",
  * clearlogo, jaar, omschrijving en "Meer informatie"), daaronder de kop met filtersamenvatting en
@@ -203,10 +206,15 @@ fun CatalogScreen(
         val current = state as? CatalogLoad.Ready
         if (current != null && !current.loadingMore && current.page < current.totalPages) {
             state = current.copy(loadingMore = true, moreFailed = null)
+            val askedFilter = filter
+            val askedAttempt = attempt
+            // Koos je intussen een ander filter, dan hoort dit antwoord niet meer bij de lijst.
+            fun stillAsked() = filter == askedFilter && attempt == askedAttempt && state is CatalogLoad.Ready
             scope.launch {
                 try {
-                    val query = CatalogFeed.query(kind, filter, client.region)
+                    val query = CatalogFeed.query(kind, askedFilter, client.region)
                     val next = client.catalogPage(kind, query.path, query.params, current.page + 1)
+                    if (!stillAsked()) return@launch
                     val latest = state as? CatalogLoad.Ready ?: current
                     state = latest.copy(
                         items = (latest.items + next.items).distinctBy { it.key },
@@ -217,6 +225,7 @@ fun CatalogScreen(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
+                    if (!stillAsked()) return@launch
                     val latest = state as? CatalogLoad.Ready ?: current
                     state = latest.copy(
                         loadingMore = false,
@@ -225,6 +234,13 @@ fun CatalogScreen(
                 }
             }
         }
+    }
+
+    // De eerste twintig titels staan er meteen; de rest komt er vanzelf onder tot het er 120 zijn (Apple:
+    // `VeyraCatalogFeed.firstLoad`). Lukt een pagina niet, dan blijft "Meer laden" staan.
+    LaunchedEffect(state) {
+        val current = state as? CatalogLoad.Ready ?: return@LaunchedEffect
+        if (current.items.size < CATALOG_FIRST_LOAD && current.moreFailed == null) loadMore()
     }
 
     val visibleHero = PrivacyFilter.visibleCatalog(heroPool, privacy)
