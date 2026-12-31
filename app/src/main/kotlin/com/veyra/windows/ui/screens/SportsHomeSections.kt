@@ -343,8 +343,8 @@ fun SportsMatchCard(
                 letterSpacing = 0.8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
+            // De naam van de bowl gaat voor; het stadion krijgt de ruimte die overblijft (Apple: `layoutPriority`).
             val venue = match.venue?.takeIf { it.isNotBlank() }
             if (venue != null) {
                 Text(
@@ -354,6 +354,8 @@ fun SportsMatchCard(
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
