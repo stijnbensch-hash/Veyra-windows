@@ -206,8 +206,8 @@ class MusicVideoCatalog(
             .build()
 
         /**
-         * Eén rij omzetten. Dezelfde velden als Apple's rij; `artworkUrl100` wordt de 600-versie, want Apple serveert
-         * elke maat uit hetzelfde bestand.
+         * Eén rij omzetten. Dezelfde velden als Apple's rij; `artworkUrl100` wordt de grootste maat (5000x5000), want
+         * Apple serveert elke maat uit hetzelfde bestand en geeft de eigen upload (tot 4000 px) voor die maat.
          */
         fun video(row: JSONObject): MusicVideo? {
             val kind = row.optString("kind")
@@ -302,7 +302,7 @@ class MusicVideoCatalog(
             val url = httpsUrl(raw) ?: return null
             val host = runCatching { URI(url).host?.lowercase(Locale.ROOT) }.getOrNull() ?: return null
             if (host != "mzstatic.com" && !host.endsWith(".mzstatic.com")) return null
-            return url.replace(Regex("/\\d+x\\d+"), "/600x600")
+            return url.replace(Regex("/\\d+x\\d+"), "/5000x5000")
         }
 
         fun httpsUrl(raw: String?): String? {

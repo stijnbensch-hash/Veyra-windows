@@ -54,7 +54,7 @@ class MusicVideoCatalogTest {
         assertEquals("Metal", video?.genre)
         assertEquals(1991, video?.year)
         assertEquals(281.0, video?.durationSeconds)
-        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/x/600x600bb.jpg", video?.artworkUrl)
+        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/x/5000x5000bb.jpg", video?.artworkUrl)
         assertEquals("https://video-ssl.itunes.apple.com/one.m4v", video?.previewUrl)
         assertEquals("4:41", video?.durationText)
         assertEquals("Metallica · 1991", video?.subtitle)
@@ -92,7 +92,7 @@ class MusicVideoCatalogTest {
         assertEquals("Katy Perry", video.artist)
         assertEquals("Pop", video.genre)
         assertEquals(2010, video.year)
-        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg", video.artworkUrl)
+        assertEquals("https://is1-ssl.mzstatic.com/image/thumb/a/5000x5000bb.jpg", video.artworkUrl)
         assertNull(video.previewUrl)
         assertEquals("https://music.apple.com/us/music-video/firework/719616133?uo=2", video.storeUrl)
 
