@@ -104,6 +104,8 @@ import com.veyra.windows.data.artwork.ArtworkOverrideStore
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TextlessArtworkStore
+import com.veyra.windows.data.artwork.TitledPosterStore
+import com.veyra.windows.data.kronix.KronixConfiguration
 import com.veyra.windows.data.personal.HiddenTitlesStore
 import com.veyra.windows.data.personal.WatchMemoryStore
 import com.veyra.windows.data.personal.NowDismissals
@@ -720,6 +722,11 @@ fun VeyraRoot(
             poster = { kind, id -> client.textlessPosterPath(kind, id) },
             backdrop = { kind, id -> client.textlessBackdropPath(kind, id) },
         )
+    }
+    // Posters met titellogo (Apple: `VeyraTitledPoster`): alleen als Kronix gekoppeld is; de kaarten
+    // lezen `TitledPosterStore.active` in de compositie en wisselen mee met de koppeling.
+    LaunchedEffect(kronixController.linked) {
+        TitledPosterStore.configure(active = kronixController.linked, baseURL = KronixConfiguration.baseURL)
     }
     // Instellingen > Algemeen > Weergave: releasejaar, titels onder posters en resterende
     // afleveringen (Apple: `GeneralSettingsDefaults`).
