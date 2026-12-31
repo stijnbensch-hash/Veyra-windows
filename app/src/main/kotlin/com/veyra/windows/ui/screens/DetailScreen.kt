@@ -1474,30 +1474,33 @@ private fun SeriesEpisodesSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OrderingSelector(groups = orderingGroups, selectedId = selectedOrderingId, onSelect = onSelectOrdering)
-        // Seizoenkaarten: poster 126×189, naam, "gezien/totaal" en een voortgangsbalk.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            available.forEach { entry ->
-                val episodes = seasonEpisodes[entry.number]
-                val watched = if (episodes != null) {
-                    episodes.count { episode -> progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true }
-                } else {
-                    0
+        // Seizoenkaarten: poster 126×189, naam, "gezien/totaal" en een voortgangsbalk. Minder
+        // seizoenen dan de paginabreedte: de rij staat gecentreerd (Apple: W1593); meer dan er
+        // passen schuift zoals voorheen en de kaarten houden hun maat.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                available.forEach { entry ->
+                    val episodes = seasonEpisodes[entry.number]
+                    val watched = if (episodes != null) {
+                        episodes.count { episode -> progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true }
+                    } else {
+                        0
+                    }
+                    val total = if (episodes != null) episodes.count { !isUnreleased(it.airDate) } else entry.episodeCount
+                    SeasonCard(
+                        season = entry,
+                        watched = if (episodes != null) watched else watchedFromHistory(progressStore, item.id, entry.number),
+                        total = total,
+                        selected = entry.number == season.number,
+                        onClick = { onSelectSeason(entry.number) },
+                    )
                 }
-                val total = if (episodes != null) episodes.count { !isUnreleased(it.airDate) } else entry.episodeCount
-                SeasonCard(
-                    season = entry,
-                    watched = if (episodes != null) watched else watchedFromHistory(progressStore, item.id, entry.number),
-                    total = total,
-                    selected = entry.number == season.number,
-                    onClick = { onSelectSeason(entry.number) },
-                )
             }
         }
 
@@ -1710,28 +1713,29 @@ private fun OrderedEpisodesSection(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OrderingSelector(groups = orderingGroups, selectedId = selectedOrderingId, onSelect = onSelectOrdering)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            seasons.forEach { entry ->
-                val episodes = layout.first { it.number == entry.number }.episodes
-                val airedHere = episodes.filter { !isUnreleased(it.airDate) }
-                val watchedHere = airedHere.count { episode ->
-                    progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                seasons.forEach { entry ->
+                    val episodes = layout.first { it.number == entry.number }.episodes
+                    val airedHere = episodes.filter { !isUnreleased(it.airDate) }
+                    val watchedHere = airedHere.count { episode ->
+                        progressEntry(progressStore, item.id, episode.season, episode.number)?.finished == true
+                    }
+                    SeasonCard(
+                        season = entry,
+                        watched = watchedHere,
+                        total = airedHere.size,
+                        selected = entry.number == selected.number,
+                        onClick = { selectedOrder = entry.number },
+                        title = entry.name,
+                    )
                 }
-                SeasonCard(
-                    season = entry,
-                    watched = watchedHere,
-                    total = airedHere.size,
-                    selected = entry.number == selected.number,
-                    onClick = { selectedOrder = entry.number },
-                    title = entry.name,
-                )
             }
         }
         Row(
