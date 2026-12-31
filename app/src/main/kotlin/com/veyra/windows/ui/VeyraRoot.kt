@@ -628,8 +628,16 @@ fun VeyraRoot(
         val current = GuideLogic.nowNext(row.programmes, System.currentTimeMillis()).now
         val joinedAt = System.currentTimeMillis()
         liveOnFinished = { watched ->
-            if (current != null && LiveEpisodeWatch.watchedEnoughLive(watched, joinedAt, current)) {
-                iptvStore.markAiringWatched(LiveEpisodeWatch.airingKey(row.channel.id, current))
+            if (current != null) {
+                iptvStore.recordSeenBroadcast(
+                    current,
+                    watched,
+                    persist = settings.useWatchMemory,
+                    privateTitle = privacyGate.isTitleMarked(current.title),
+                )
+                if (LiveEpisodeWatch.watchedEnoughLive(watched, joinedAt, current)) {
+                    iptvStore.markAiringWatched(LiveEpisodeWatch.airingKey(row.channel.id, current))
+                }
             }
         }
         liveStartedAt = joinedAt
@@ -1991,6 +1999,7 @@ fun VeyraRoot(
                                         onOpenSettings = openSettings,
                                         privacy = privacyGate,
                                         client = client,
+                                        persistSeenBroadcasts = settings.useWatchMemory,
                                     )
                                 }
                                 VeyraDestination.Podcasts -> PodcastsScreen(

@@ -4,6 +4,8 @@ import com.veyra.windows.data.iptv.GuideLogic
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.LiveCatchUp
+import com.veyra.windows.data.iptv.SeenBroadcast
+import com.veyra.windows.data.iptv.SeenBroadcastRule
 import com.veyra.windows.data.sports.SportsMatch
 import java.time.Instant
 import java.time.ZoneId
@@ -257,6 +259,9 @@ object NowTimedLogic {
         followedTitles: Set<String>,
         now: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        seenBroadcasts: List<SeenBroadcast> = emptyList(),
+        watchedEpisodes: Set<String> = emptySet(),
+        tmdbIdForKey: (String) -> Long? = { null },
     ): List<TimedProgrammeItem> {
         if (rows.isEmpty()) return emptyList()
         val items = ArrayList<TimedProgrammeItem>()
@@ -348,6 +353,18 @@ object NowTimedLogic {
                 if (key !in followedTitles) continue
                 if (programme.end > now || programme.end <= now - MISSED_WINDOW_MS) continue
                 if (LiveCatchUp.source(row.channel, programme, now) == null) continue
+                // Wat je zag is niet gemist: live gekeken, teruggekeken, of de aflevering staat al als bekeken.
+                if (SeenBroadcastRule.isSeen(
+                        entries = seenBroadcasts,
+                        title = programme.title,
+                        start = programme.start,
+                        season = programme.season,
+                        episode = programme.episode,
+                        subtitle = programme.subtitle.takeIf { it.isNotBlank() },
+                        tmdbId = tmdbIdForKey(key),
+                        watchedEpisodes = watchedEpisodes,
+                    )
+                ) continue
                 val existing = missedBest[key]
                 if (existing == null || programme.start > existing.second.start) {
                     missedBest[key] = row to programme

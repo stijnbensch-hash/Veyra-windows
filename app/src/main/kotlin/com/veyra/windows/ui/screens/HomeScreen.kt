@@ -1539,6 +1539,7 @@ fun HomeScreen(
             reminders = reminders,
             chosenIptvSeriesCategories = chosenIptvSeriesCategories,
             watchMemory = watchMemory,
+            history = history,
             version = version,
             podcasts = podcasts,
             onPlayPodcast = onPlayPodcast,
@@ -1648,6 +1649,8 @@ private fun HomeContent(
     reminders: NowRemindersStore? = null,
     chosenIptvSeriesCategories: List<String> = emptyList(),
     watchMemory: WatchMemoryStore? = null,
+    /** Kijkgeschiedenis: afleveringen die al als bekeken staan tellen niet als gemist (Apple: W1594). */
+    history: WatchHistoryStore? = null,
     version: Int = 0,
     showContinueWatching: Boolean = true,
     continueWatchingLimit: Int = 20,
@@ -1833,6 +1836,12 @@ private fun HomeContent(
             )
             store.rememberChannel(channel.id)
             play(request, null) { watchedSeconds ->
+                store.recordSeenBroadcast(
+                    programme,
+                    watchedSeconds,
+                    persist = watchMemory != null,
+                    privateTitle = privacy?.isTitleMarked(programme.title) == true,
+                )
                 if (LiveCatchUp.countsAsWatched(programme, watchedSeconds)) {
                     store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, programme))
                 }
@@ -1850,8 +1859,16 @@ private fun HomeContent(
             )
         }
         play(request, zap) { watchedSeconds ->
-            if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
-                store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
+            if (current != null) {
+                store.recordSeenBroadcast(
+                    current,
+                    watchedSeconds,
+                    persist = watchMemory != null,
+                    privateTitle = privacy?.isTitleMarked(current.title) == true,
+                )
+                if (LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
+                    store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
+                }
             }
         }
     }
@@ -1962,9 +1979,38 @@ private fun HomeContent(
                 .filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, it.dismissalKey, dismissNow) }
         }
     }
-    val timedTv = remember(guideRows, followedShowTitles, nowMillis, nowDismissedIds, nowSnoozedUntil, dismissNow) {
-        NowTimedLogic.programmeItems(guideRows, followedShowTitles, nowMillis)
-            .filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, it.dismissalKey, dismissNow) }
+    // "Wat je zag is niet gemist" (Apple: W1594): de uitzendingen die je lang genoeg keek, en de
+    // aflevering die al als bekeken staat, slaan GEMIST over.
+    val seenBroadcastEntries = iptvStore?.seenBroadcasts().orEmpty()
+    val watchedEpisodes = remember(history, version) { history?.watchedKeys().orEmpty() }
+    val followedTmdbIds = remember(watchMemory, version) {
+        buildMap {
+            for (entry in watchMemory?.all().orEmpty()) {
+                val id = entry.tmdbId?.takeIf { it > 0 } ?: continue
+                put(entry.key, id)
+                put(GuideLogic.followKey(entry.title), id)
+            }
+        }
+    }
+    val timedTv = remember(
+        guideRows,
+        followedShowTitles,
+        nowMillis,
+        nowDismissedIds,
+        nowSnoozedUntil,
+        dismissNow,
+        seenBroadcastEntries,
+        watchedEpisodes,
+        followedTmdbIds,
+    ) {
+        NowTimedLogic.programmeItems(
+            guideRows,
+            followedShowTitles,
+            nowMillis,
+            seenBroadcasts = seenBroadcastEntries,
+            watchedEpisodes = watchedEpisodes,
+            tmdbIdForKey = { key -> followedTmdbIds[key] },
+        ).filterNot { NowDismissals.isHidden(nowDismissedIds, nowSnoozedUntil, it.dismissalKey, dismissNow) }
     }
     val visibleSpotlight = NowDismissals.visible(
         state.spotlight, nowDismissedIds, nowSnoozedUntil, { NowDismissals.id(it.item) }, dismissNow,

@@ -243,8 +243,8 @@ data class AppSettings(
     val hideScoreSpoilers: Boolean = false,
     /** "Zender kiezen bij tik" (Apple: `general.chooseChannelOnTap`, standaard aan): bij sport eerst de zenderkeuze tonen. */
     val chooseChannelOnTap: Boolean = true,
-    /** "Melding vóór het begin" in minuten (Apple: `reminderLeadMinutes`, 5/10/15/30, standaard 10). */
-    val reminderLeadMinutes: Int = 10,
+    /** "Melding vóór het begin" in minuten (Apple: `reminderLeadMinutes`, 5/10/15/30, standaard 5 sinds 31 december 2026). */
+    val reminderLeadMinutes: Int = 5,
     /** "Melden bij de aftrap van een wedstrijd van jouw team" (Apple: `matchStartAlerts`, standaard aan). */
     val matchStartAlerts: Boolean = true,
     /** "Melden bij de uitslag van een wedstrijd van jouw team" (Apple: `matchEndAlerts`, standaard aan). */

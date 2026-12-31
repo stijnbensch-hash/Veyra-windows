@@ -152,6 +152,8 @@ fun LiveTvScreen(
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
     client: TmdbClient? = null,
+    /** Met het kijkgeheugen uit blijven geziene uitzendingen alleen in het geheugen (Apple: `VeyraSeenBroadcasts`). */
+    persistSeenBroadcasts: Boolean = true,
 ) {
     val persisted = store.state
     val privacyLocked = privacy?.isLocked
@@ -344,8 +346,16 @@ fun LiveTvScreen(
         val request = liveChannelRequest(channel.copy(name = channelTitle(channel)), guide[channel.id].orEmpty(), at)
         store.rememberChannel(channel.id)
         onPlayLive(request, zap) { watchedSeconds ->
-            if (current != null && LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
-                store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
+            if (current != null) {
+                store.recordSeenBroadcast(
+                    current,
+                    watchedSeconds,
+                    persist = persistSeenBroadcasts,
+                    privateTitle = privacy?.isTitleMarked(current.title) == true,
+                )
+                if (LiveEpisodeWatch.watchedEnoughLive(watchedSeconds, joinedAt, current)) {
+                    store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, current))
+                }
             }
         }
     }
@@ -372,6 +382,12 @@ fun LiveTvScreen(
         )
         store.rememberChannel(channel.id)
         onPlayLive(request, null) { watchedSeconds ->
+            store.recordSeenBroadcast(
+                programme,
+                watchedSeconds,
+                persist = persistSeenBroadcasts,
+                privateTitle = privacy?.isTitleMarked(programme.title) == true,
+            )
             if (LiveCatchUp.countsAsWatched(programme, watchedSeconds)) {
                 store.markAiringWatched(LiveEpisodeWatch.airingKey(channel.id, programme))
             }

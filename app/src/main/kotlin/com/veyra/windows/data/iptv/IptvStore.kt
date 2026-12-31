@@ -38,6 +38,8 @@ data class IptvPersistedState(
     /** Verborgen film- en seriecategorieën ("provider:categorie"); los van de zenders, want de nummers kunnen gelijk zijn. */
     val hiddenFilmCategories: List<String> = emptyList(),
     val hiddenSeriesCategories: List<String> = emptyList(),
+    /** Live-uitzendingen die je lang genoeg zag (Apple: `VeyraSeenBroadcasts`), zodat GEMIST ze overslaat. */
+    val seenBroadcasts: List<SeenBroadcast> = emptyList(),
 ) {
     fun hiddenCategories(kind: IptvVodKind): List<String> = when (kind) {
         IptvVodKind.Films -> hiddenFilmCategories
@@ -133,6 +135,9 @@ class IptvStore(
 
     private val lock = Any()
 
+    /** Geziene uitzendingen als het kijkgeheugen uit staat: dan komt er niets op de pc te staan. */
+    private var sessionSeen: List<SeenBroadcast> = emptyList()
+
     var state: IptvPersistedState by mutableStateOf(load())
         private set
 
@@ -164,6 +169,7 @@ class IptvStore(
                     channelNames = parsed.channelNames.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() },
                     channelLogos = parsed.channelLogos.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() },
                     followedTitles = parsed.followedTitles.distinct(),
+                    seenBroadcasts = SeenBroadcastRule.merged(listOf(parsed.seenBroadcasts), System.currentTimeMillis()),
                 )
             }
         }.getOrElse { IptvPersistedState() }
@@ -387,6 +393,50 @@ class IptvStore(
     }
 
     fun isAiringWatched(key: String): Boolean = key in state.watchedAirings
+
+    /** De uitzendingen die je zag, uit het geheugen en (met kijkgeheugen aan) van schijf. */
+    fun seenBroadcasts(now: Long = System.currentTimeMillis()): List<SeenBroadcast> =
+        SeenBroadcastRule.merged(listOf(sessionSeen, state.seenBroadcasts), now)
+
+    /**
+     * Legt vast dat je deze uitzending zag (Apple: `VeyraSeenBroadcasts.record`). Met [persist]
+     * uit blijft het alleen in het geheugen; een privé-titel komt er nooit in.
+     */
+    fun recordSeenBroadcast(
+        programme: IptvProgramme,
+        watchedSeconds: Long,
+        persist: Boolean,
+        privateTitle: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        if (privateTitle) return
+        if (!SeenBroadcastRule.counts(watchedSeconds, programme.end - programme.start)) return
+        val key = SeenBroadcastRule.key(programme.title)
+        if (key.isEmpty()) return
+        val entry = SeenBroadcast(
+            key = key,
+            start = programme.start,
+            end = programme.end,
+            season = programme.season,
+            episode = programme.episode,
+            subtitle = programme.subtitle.takeIf { it.isNotBlank() },
+        )
+        if (!persist) {
+            sessionSeen = SeenBroadcastRule.merged(listOf(listOf(entry), sessionSeen), now)
+            return
+        }
+        update { current ->
+            current.copy(seenBroadcasts = SeenBroadcastRule.merged(listOf(listOf(entry), current.seenBroadcasts), now))
+        }
+    }
+
+    /** Hoort bij "kijkgeheugen wissen" (Apple: `VeyraSeenBroadcasts.clear`). */
+    fun clearSeenBroadcasts() {
+        sessionSeen = emptyList()
+        update { current ->
+            if (current.seenBroadcasts.isEmpty()) current else current.copy(seenBroadcasts = emptyList())
+        }
+    }
 
     // Verborgen categorieën
 

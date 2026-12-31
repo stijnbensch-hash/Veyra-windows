@@ -150,7 +150,7 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
 
     suspend fun run(
         store: SportsStore,
-        leadMinutes: () -> Int = { 10 },
+        leadMinutes: () -> Int = { 5 },
         startAlerts: () -> Boolean = { true },
         endAlerts: () -> Boolean = { true },
         bannerAlerts: () -> Boolean = { true },

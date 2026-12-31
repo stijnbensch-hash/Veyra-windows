@@ -1294,6 +1294,7 @@ fun SettingsScreen(
                                     prominent = false,
                                     onClick = {
                                         watchMemory?.clear()
+                                        iptvStore.clearSeenBroadcasts()
                                         memoryRevision += 1
                                         onPersonalChange()
                                     },
@@ -2201,6 +2202,7 @@ fun SettingsScreen(
                             history = historyStore,
                             reminders = remindersStore,
                             watchMemory = watchMemory,
+                            iptvStore = iptvStore,
                             nowQueue = nowQueue,
                             pairwise = pairwiseStore,
                             exposure = exposureStore,

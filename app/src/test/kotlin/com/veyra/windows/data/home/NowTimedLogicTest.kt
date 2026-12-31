@@ -213,6 +213,28 @@ class NowTimedLogicTest {
     }
 
     @Test
+    fun seenBroadcastIsNotReportedAsMissed() {
+        val c1 = channel("1", "Nederland 1")
+        val start = ms(2026, 12, 28, 20, 0)
+        val missed = programme("1", "Gemiste Serie", start, start + 60 * minute)
+        val rows = listOf(HomeGuideRow(c1, listOf(missed)))
+        val followed = setOf(com.veyra.windows.data.iptv.GuideLogic.followKey("Gemiste Serie"))
+        val seen = com.veyra.windows.data.iptv.SeenBroadcast(
+            key = com.veyra.windows.data.iptv.SeenBroadcastRule.key("Gemiste Serie"),
+            start = start,
+            end = start + 60 * minute,
+        )
+        val items = NowTimedLogic.programmeItems(
+            rows,
+            followed,
+            now,
+            zone,
+            seenBroadcasts = listOf(seen),
+        )
+        assertTrue(items.none { it.kind == TimedProgrammeKind.Missed })
+    }
+
+    @Test
     fun timeTextFollowsApple() {
         assertEquals("20:00", NowTimedLogic.timeText(ms(2026, 12, 29, 20, 0), now, zone))
         assertEquals("Vandaag", NowTimedLogic.timeText(ms(2026, 12, 29, 0, 0), now, zone))

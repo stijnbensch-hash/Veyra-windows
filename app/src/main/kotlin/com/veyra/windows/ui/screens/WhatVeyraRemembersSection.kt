@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.home.CoWatchMatrix
 import com.veyra.windows.data.home.CoWatchStore
 import com.veyra.windows.data.home.RailLedger
+import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.personal.CollectionsStore
 import com.veyra.windows.data.personal.ExposureStore
 import com.veyra.windows.data.personal.ProfileKind
@@ -62,6 +63,8 @@ fun WhatVeyraRemembersSection(
     history: WatchHistoryStore,
     reminders: NowRemindersStore?,
     watchMemory: WatchMemoryStore?,
+    /** Live tv: "Vergeet kijkgeheugen" wist ook de geziene uitzendingen (Apple: `VeyraSeenBroadcasts.clear`). */
+    iptvStore: IptvStore? = null,
     nowQueue: NowQueueStore?,
     /** De keuzes uit "Leer Veyra kennen met zes keuzes" (Apple: `VeyraPairwiseTasteStore`). */
     pairwise: PairwiseTasteStore? = null,
@@ -526,6 +529,7 @@ fun WhatVeyraRemembersSection(
                 text = "Het kijkgeheugen wissen? Veyra Now moet dan vanaf het begin weer leren wat je volgt en leuk vindt.",
                 onYes = {
                     watchMemory?.clear()
+                    iptvStore?.clearSeenBroadcasts()
                     confirm = null
                     message = "Het kijkgeheugen is gewist."
                     onPersonalChange()
