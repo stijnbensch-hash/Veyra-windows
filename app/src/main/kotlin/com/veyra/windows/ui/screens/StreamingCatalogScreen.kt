@@ -60,7 +60,8 @@ import com.veyra.windows.ui.CardTitleMenuHost
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.VeyraBackButton
+import com.veyra.windows.ui.LocalVeyraHeader
+import com.veyra.windows.ui.PictureUnderHeader
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.VeyraLoading
@@ -144,13 +145,16 @@ fun StreamingCatalogScreen(
         }
     }
 
+    // Het beeld van de dienst loopt door onder de kop, waar ook de terugknop staat.
+    PictureUnderHeader(heroPool.isNotEmpty())
+    val headerInset = LocalVeyraHeader.current.inset
     Box(Modifier.fillMaxSize()) {
         if (heroPool.isNotEmpty()) {
             val safeHero = heroIndex.coerceIn(0, heroPool.lastIndex)
             Crossfade(
                 targetState = safeHero,
                 animationSpec = tween(900),
-                modifier = Modifier.fillMaxWidth().height(STREAMING_HERO_HEIGHT),
+                modifier = Modifier.fillMaxWidth().height(STREAMING_HERO_HEIGHT + headerInset),
             ) { shown ->
                 val spot = heroPool[shown.coerceIn(0, heroPool.lastIndex)]
                 Box(Modifier.fillMaxSize()) {
@@ -177,7 +181,7 @@ fun StreamingCatalogScreen(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 192.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp + headerInset, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(26.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
@@ -188,7 +192,6 @@ fun StreamingCatalogScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        VeyraBackButton(onClick = onBack)
                         Box(
                             modifier = Modifier
                                 .size(48.dp)

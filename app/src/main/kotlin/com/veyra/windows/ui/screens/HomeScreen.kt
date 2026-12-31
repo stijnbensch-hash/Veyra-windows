@@ -215,6 +215,8 @@ import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.PosterCardWidth
 import com.veyra.windows.ui.PosterTintGlow
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.LocalVeyraHeader
+import com.veyra.windows.ui.PictureUnderHeader
 import com.veyra.windows.ui.VeyraHeroStage
 import com.veyra.windows.ui.VeyraHeroStageState
 import com.veyra.windows.ui.rememberRemoteBitmap
@@ -2109,6 +2111,7 @@ private fun HomeContent(
         val heroStage = remember(homeList) { VeyraHeroStageState(homeList) }
         val showsHeroStage = showHeroOnHome && visibleSpotlight.isNotEmpty() && !heroStyle.isCard
         if (showsHeroStage) VeyraHeroStage(heroStage, heroHeight)
+        PictureUnderHeader(showsHeroStage)
         CompositionLocalProvider(LocalHomeCardScale provides cardScale) {
         LazyColumn(
             state = homeList,
@@ -3390,7 +3393,12 @@ private fun HomeHero(
             }
             // De klok rechtsboven op het beeld (Apple: `heroHeader` → `header(cards:)` met dezelfde
             // 56 punten rechts vrij voor de sluitknop als in de gewone kop).
-            Box(modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = HomePagePadding + 56.dp)) {
+            val headerInset = LocalVeyraHeader.current.inset
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 18.dp + headerInset, end = HomePagePadding + 56.dp),
+            ) {
                 ClockPill(now = now)
             }
             // De livebalkjes rechts onder de klok, weg van de titel en de knoppen van de hero
@@ -3399,7 +3407,7 @@ private fun HomeHero(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 90.dp, end = HomePagePadding + 56.dp),
+                        .padding(top = 90.dp + headerInset, end = HomePagePadding + 56.dp),
                 ) {
                     liveMatchChips()
                 }

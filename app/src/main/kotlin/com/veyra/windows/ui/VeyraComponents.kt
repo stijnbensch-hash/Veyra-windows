@@ -755,13 +755,9 @@ fun VeyraBackButton(
         modifier = modifier
             .size(36.dp)
             .hoverable(interaction)
-            .clip(shape)
-            .background(VeyraFrame.fill, shape)
-            .border(
-                1.5.dp,
-                if (hovered || focused) VeyraFrame.active else VeyraFrame.resting,
-                shape,
-            )
+            // Van glas, zoals de knop in de kop (Apple: `BackButtonCircle`).
+            .headerGlass(shape)
+            .background(Color.White.copy(alpha = if (hovered || focused) 0.14f else 0f), shape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

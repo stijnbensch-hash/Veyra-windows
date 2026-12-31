@@ -99,6 +99,8 @@ import com.veyra.windows.ui.MetadataRatingsRow
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.LocalVeyraHeader
+import com.veyra.windows.ui.PictureUnderHeader
 import com.veyra.windows.ui.veyraHeroBackdropBlend
 import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraButton
@@ -276,6 +278,8 @@ fun CatalogScreen(
 
         is CatalogLoad.Ready -> {
             val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
+            // Het hero-beeld loopt door onder de kop van het venster.
+            PictureUnderHeader(visibleHero.isNotEmpty())
             // Rastermaat van Apple's `VeyraPosterMetrics` (regulier: poster 192, kolomafstand 26,
             // rijafstand 22) en dezelfde 16 langs de randen als Apple's catalogus.
             LazyVerticalGrid(
@@ -656,7 +660,7 @@ private fun CatalogHero(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(CATALOG_HERO_HEIGHT)
+            .height(CATALOG_HERO_HEIGHT + LocalVeyraHeader.current.inset)
             .background(VeyraColors.background)
             .hoverable(interaction),
     ) {
@@ -712,7 +716,7 @@ private fun HeroBackdrop(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .requiredHeight(CATALOG_HERO_HEIGHT + CATALOG_HERO_BLEED)
+                .requiredHeight(CATALOG_HERO_HEIGHT + LocalVeyraHeader.current.inset + CATALOG_HERO_BLEED)
                 .align(Alignment.TopCenter)
                 .veyraHeroBackdropBlend(),
         ) {

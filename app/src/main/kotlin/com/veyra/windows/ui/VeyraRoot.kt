@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.veyra.windows.data.AppPaths
 import com.veyra.windows.data.AppSettings
 import com.veyra.windows.data.home.UserActivity
@@ -983,9 +986,9 @@ fun VeyraRoot(
     var sidebarVisible by remember { mutableStateOf(true) }
     // De terugknop in de knoppenrij verschijnt zodra er iets te sluiten valt: een subscherm, een
     // collectie, een detail of een andere bestemming dan Home (Apple: `MacChromeBar.backButton`).
-    val canGoBack = selection != null || librarySeries != null || detail != null ||
-        openOfficialCollection != null || openPerson != null || openStreamingProvider != null || openCollectionId != null ||
-        destination != VeyraDestination.Home
+    val canGoBackFromPage = selection != null || librarySeries != null || detail != null ||
+        openOfficialCollection != null || openPerson != null || openStreamingProvider != null || openCollectionId != null
+    val canGoBack = canGoBackFromPage || destination != VeyraDestination.Home
 
     VeyraTheme(fontScale = settings.textSize.scale) {
         Box(
@@ -1270,8 +1273,25 @@ fun VeyraRoot(
                     backgroundGlow = settings.backgroundGlow,
                     eveningLight = settings.eveningLight,
                 )
-                Column(Modifier.fillMaxSize()) {
+                val header = remember { VeyraHeaderState() }
+                val pageTitle = when {
+                    selection != null -> ""
+                    librarySeries != null -> librarySeries?.first?.name.orEmpty()
+                    openStreamingProvider != null -> openStreamingProvider?.name.orEmpty()
+                    openOfficialCollection != null -> openOfficialCollection?.second.orEmpty()
+                    openPerson != null -> openPerson?.second.orEmpty()
+                    detail != null -> detail?.title.orEmpty()
+                    openCollectionId != null -> VeyraDestination.Collections.title
+                    else -> destination.title
+                }
+                CompositionLocalProvider(LocalVeyraHeader provides header) {
+                Box(Modifier.fillMaxSize()) {
+                    // De kop ligt over de pagina heen; een beeld bovenaan loopt eronder door (Apple: `panelLayout`).
                     VeyraChromeBar(
+                        modifier = Modifier.align(Alignment.TopStart).zIndex(1f),
+                        title = pageTitle,
+                        onSearch = if (destination == VeyraDestination.Search && !canGoBackFromPage) null
+                        else ({ goTo(VeyraDestination.Search) }),
                         sidebarVisible = sidebarVisible,
                         onToggleSidebar = { sidebarVisible = !sidebarVisible },
                         onBack = if (canGoBack) ({ goBack() }) else null,
@@ -1281,9 +1301,10 @@ fun VeyraRoot(
                         onToggleMaximize = onToggleMaximizeWindow,
                         isMaximized = windowMaximized,
                     )
-                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Row(Modifier.fillMaxSize()) {
                     if (sidebarVisible) {
                     VeyraSidebar(
+                        modifier = Modifier.padding(top = VeyraHeaderState.Height),
                         destination = destination,
                         onSelect = { selected -> goTo(selected) },
                         privacyLocked = privacyLocked,
@@ -1298,7 +1319,14 @@ fun VeyraRoot(
                         },
                     )
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                    val pendingUpdate = updateController.state
+                    val bannerVisible = privacyGate.isLocked ||
+                        (pendingUpdate is UpdateUiState.Available && !pendingUpdate.skipped)
+                    SideEffect { header.bannerVisible = bannerVisible }
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .padding(top = if (header.pictureOnTop) 0.dp else VeyraHeaderState.Height),
+                    ) {
                         PrivacyBanner(
                             gate = privacyGate,
                             onUnlock = {
@@ -2182,6 +2210,7 @@ fun VeyraRoot(
                         }
                     }
                     }
+                }
                 }
             }
             if (musicVideoPlayer.state.open) {

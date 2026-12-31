@@ -46,7 +46,6 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.PosterCard
 import com.veyra.windows.ui.RemoteImage
-import com.veyra.windows.ui.VeyraBackButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraSectionTitle
 import com.veyra.windows.ui.WatchedState
@@ -262,10 +261,7 @@ fun PersonDetailScreen(
                 }
             }
         }
-        VeyraBackButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 24.dp),
-        )
+        // De terugknop staat in de kop van het venster (Apple: `veyraMacFloatingBack`).
     }
 }
 

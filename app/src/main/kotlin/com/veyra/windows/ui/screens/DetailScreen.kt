@@ -131,7 +131,7 @@ import com.veyra.windows.ui.WatchedState
 import com.veyra.windows.ui.watchedState
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.veyraHeroBackdropBlend
-import com.veyra.windows.ui.VeyraBackButton
+import com.veyra.windows.ui.PictureUnderHeader
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraSectionTitle
 import kotlinx.coroutines.launch
@@ -489,6 +489,8 @@ fun DetailScreen(
         return
     }
 
+    // Het beeld loopt door onder de kop; daar staat ook de terugknop (Apple: `veyraMacFloatingBack`).
+    PictureUnderHeader()
     Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -723,13 +725,6 @@ fun DetailScreen(
         Spacer(Modifier.height(40.dp))
         }
     }
-        // De ronde terugknop zweeft linksboven over de pagina (Apple: `.overlay` + `ignoresSafeArea`).
-        VeyraBackButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 16.dp, top = 50.dp),
-        )
     }
 }
 
@@ -1014,6 +1009,7 @@ private fun SeriesDetailPage(
             }
         }
     }
+    PictureUnderHeader()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (wide) {
@@ -1165,13 +1161,6 @@ private fun SeriesDetailPage(
                 }
             }
         }
-        // De ronde terugknop zweeft linksboven over de pagina (Apple: `.overlay` + `ignoresSafeArea`).
-        VeyraBackButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 16.dp, top = 50.dp),
-        )
     }
     if (showSimilar) {
         SimilarTitlesDialog(
