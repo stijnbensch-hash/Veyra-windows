@@ -1960,6 +1960,7 @@ fun VeyraRoot(
                                         },
                                         onOpenSettings = openSettings,
                                         privacy = privacyGate,
+                                        client = client,
                                     )
                                 }
                                 VeyraDestination.Podcasts -> PodcastsScreen(

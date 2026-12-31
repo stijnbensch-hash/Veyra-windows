@@ -1,5 +1,8 @@
 package com.veyra.windows.ui.screens
 
+import com.veyra.windows.data.TmdbClient
+import com.veyra.windows.data.artwork.ArtworkOverrides
+import com.veyra.windows.data.artwork.ProgrammeArt
 import com.veyra.windows.data.diagnostics.LiveMeasurementCenter
 import com.veyra.windows.data.iptv.LiveChannelOrder
 import com.veyra.windows.data.iptv.liveChannelRequest
@@ -8,6 +11,7 @@ import com.veyra.windows.data.iptv.IptvChannelOverrides
 import com.veyra.windows.data.iptv.IptvPlayback
 import com.veyra.windows.data.settings.VeyraClock
 import androidx.compose.foundation.ContextMenuArea
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ContextMenuItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +98,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.RemoteImage
+import com.veyra.windows.ui.rememberRemoteBitmap
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraEmptyState
@@ -144,6 +151,7 @@ fun LiveTvScreen(
     onOpenMultiview: (all: List<IptvChannel>, selected: List<IptvChannel>) -> Unit,
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
+    client: TmdbClient? = null,
 ) {
     val persisted = store.state
     val privacyLocked = privacy?.isLocked
@@ -625,6 +633,7 @@ fun LiveTvScreen(
                     now = now,
                     store = store,
                     watched = guide[selection.channel.id].orEmpty(),
+                    client = client,
                     onClose = { selected = null },
                     onPlayLive = {
                         selected = null
@@ -1142,6 +1151,7 @@ private fun ProgrammePanel(
     now: Long,
     store: IptvStore,
     watched: List<IptvProgramme>,
+    client: TmdbClient?,
     onClose: () -> Unit,
     onPlayLive: () -> Unit,
     onPlayCatchUp: (IptvCatchUpSource) -> Unit,
@@ -1172,7 +1182,7 @@ private fun ProgrammePanel(
             VeyraButton("Sluiten", onClose)
         }
         Spacer(Modifier.height(8.dp))
-        Text(programme.title, style = MaterialTheme.typography.h4, color = Color.White)
+        ProgrammeTitle(programme.title, client)
         if (programme.subtitle.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(programme.subtitle, color = VeyraColors.secondary, fontSize = 13.sp)
@@ -1237,6 +1247,35 @@ private fun ProgrammePanel(
                 }
             }
         }
+    }
+}
+
+/**
+ * De titel van het gekozen programma: een clearlogo als TMDB er een heeft voor precies deze titel
+ * (of de gebruiker er een koos), anders de gewone titeltekst. "Altijd tekst" en "Clearlogo
+ * verbergen" houden de titel als tekst (Apple: `VeyraGuideProgrammeTitle`).
+ */
+@Composable
+private fun ProgrammeTitle(title: String, client: TmdbClient?) {
+    val showLogo = ArtworkOverrides.showsClearLogo
+    var logoUrl by remember(title) { mutableStateOf<String?>(null) }
+    LaunchedEffect(title, client, showLogo) {
+        logoUrl = if (showLogo && client != null) ProgrammeArt.logoUrl(title, client) else null
+    }
+    val bitmap = rememberRemoteBitmap(logoUrl)
+    if (showLogo && bitmap != null) {
+        val titleSize = MaterialTheme.typography.h4.fontSize.value
+        Image(
+            bitmap = bitmap,
+            contentDescription = title,
+            modifier = Modifier
+                .widthIn(max = (titleSize * 14f).dp)
+                .heightIn(max = (titleSize * 1.35f).dp),
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+        )
+    } else {
+        Text(title, style = MaterialTheme.typography.h4, color = Color.White)
     }
 }
 
