@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -481,11 +482,14 @@ private fun VideoCard(
                 .veyraCard(radius = 14.dp)
                 .clickable(onClick = onClick),
         ) {
+            // De hoes is vierkant; 16:9 toont hem in zijn geheel, gecentreerd op de donkere kaart
+            // (Apple: `VeyraMusicVideoTile`, W1589).
             RemoteImage(
                 url = video.artworkUrl,
                 contentDescription = video.title,
                 headers = video.artworkHeaders,
                 modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
             )
             Box(
                 modifier = Modifier
@@ -1247,6 +1251,7 @@ fun MusicVideoHomeShelf(
                         contentDescription = video.title,
                         headers = video.artworkHeaders,
                         modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
                     )
                     Box(
                         modifier = Modifier
