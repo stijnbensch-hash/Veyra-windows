@@ -912,6 +912,10 @@ private fun SeriesDetailPage(
         }
     }
     PictureUnderHeader()
+    val age = if (item.id > 0) PosterEnrichmentStore.certification(item.kind, item.id) else null
+    LaunchedEffect(item.kind, item.id) {
+        if (item.id > 0) PosterEnrichmentStore.loadCertification(item)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val pageHeight = maxHeight
         Column(
