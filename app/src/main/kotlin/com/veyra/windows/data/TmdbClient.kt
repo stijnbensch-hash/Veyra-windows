@@ -284,7 +284,21 @@ private data class TmdbItemDto(
     val known_for_department: String? = null,
     val adult: Boolean? = null,
     val known_for: List<TmdbKnownForDto> = emptyList(),
+    val status: String? = null,
+    val budget: Long? = null,
+    val revenue: Long? = null,
+    val production_companies: List<TmdbCompanyDto> = emptyList(),
+    val production_countries: List<TmdbCountryEntryDto> = emptyList(),
+    val networks: List<TmdbCompanyDto> = emptyList(),
 )
+
+/** Een maatschappij of zender uit TMDB's detailvraag (voor "Over deze titel"). */
+@Serializable
+private data class TmdbCompanyDto(val name: String? = null)
+
+/** Een productieland uit TMDB's detailvraag (voor "Over deze titel"). */
+@Serializable
+private data class TmdbCountryEntryDto(val iso_3166_1: String? = null, val name: String? = null)
 
 @Serializable
 private data class TmdbKnownForDto(
@@ -482,6 +496,16 @@ private fun TmdbItemDto.toItem(kindHint: MediaKind? = null): CatalogItem? {
             ?.trim()?.takeIf { it.isNotEmpty() },
         popularity = popularity,
         voteCount = vote_count,
+        status = status?.trim()?.takeIf { it.isNotEmpty() },
+        budgetUsd = budget?.takeIf { it > 0 },
+        revenueUsd = revenue?.takeIf { it > 0 },
+        productionCountries = production_countries.mapNotNull { country ->
+            val code = country.iso_3166_1?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            val name = country.name?.trim()?.takeIf { it.isNotEmpty() }
+            if (code == null && name == null) null else TmdbCountry(code = code, name = name)
+        }.distinct(),
+        productionCompanies = production_companies.mapNotNull { it.name?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct(),
+        networks = networks.mapNotNull { it.name?.trim()?.takeIf { n -> n.isNotEmpty() } }.distinct(),
     )
 }
 

@@ -2,6 +2,8 @@ package com.veyra.windows.ui.screens
 
 import com.veyra.windows.data.TmdbImages
 import com.veyra.windows.data.TitleArtworkOptions
+import com.veyra.windows.data.TitleFacts
+import com.veyra.windows.data.poster.PosterEnrichmentStore
 import com.veyra.windows.data.artwork.ArtworkOverrideStore
 import com.veyra.windows.data.artwork.ArtworkType
 import com.veyra.windows.data.ask.SurpriseTasteStore
@@ -491,246 +493,141 @@ fun DetailScreen(
 
     // Het beeld loopt door onder de kop; daar staat ook de terugknop (Apple: `veyraMacFloatingBack`).
     PictureUnderHeader()
-    Box(modifier = Modifier.fillMaxSize()) {
+    val age = if (item.id > 0) PosterEnrichmentStore.certification(item.kind, item.id) else null
+    LaunchedEffect(item.kind, item.id) {
+        if (item.id > 0) PosterEnrichmentStore.loadCertification(item)
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val pageHeight = maxHeight
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Apple's titelpagina: het achtergrondbeeld staat bovenaan en loopt 120 punten door onder
-        // zijn vak, waar het in de pagina vervaagt (Apple: `backdrop` + `veyraHeroBackdropBlend`).
-        // Titel, cijfers en tekst staan in een eigen kolom dááronder, op die uitvloeiende staart.
-        // De filmhero is wat ruimer dan de 380 dp van Apple en de clearlogo staat in het beeld
-        // zelf (onderaan links), zodat het artwork het eerste is wat je ziet en de tekst eronder
-        // meteen met de cijfers begint.
-        val heroHeight = 480.dp
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(heroHeight),
-        ) {
-            RemoteImage(
-                url = rememberBackdropUrl(item),
-                contentDescription = item.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .requiredHeight(heroHeight + 120.dp)
-                    .align(Alignment.TopCenter)
-                    .veyraHeroBackdropBlend(),
-                contentScale = ContentScale.Crop,
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val logo = if (ArtworkOverrides.showsClearLogo) overrideLogo ?: logoUrl else null
-                if (logo != null) {
-                    RemoteImage(
-                        url = logo,
-                        contentDescription = item.title,
-                        modifier = Modifier
-                            .width(if (item.kind == MediaKind.Movie) 360.dp else 400.dp)
-                            .height(96.dp),
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.BottomStart,
-                    )
-                    if (ArtworkOverrides.showsTextUnderLogo) {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+        // Apple's titelpagina (31 december 2026, `e92d3e65`): het beeld over de volle breedte
+        // achter de hele kop, met logo, feiten, cijfers, omschrijving en knoppen in het midden
+        // (`VeyraDetailHero`).
+        val runtimeMinutes = movieDetails?.runtimeMinutes ?: item.runtimeMinutes
+        val genreIds = item.genreIds.ifEmpty { movieDetails?.genreIds.orEmpty() }
+        val genreLine = HomeLogic.genreNames(item.kind, genreIds).take(3).joinToString(", ")
+        val overview = DescriptionLanguage.choose(item.overview, movieDetails?.overview)
+        // "Hervatten" zodra er een hervatpunt is (Apple: `VeyraWatchStatus.progress(for:) != nil`),
+        // anders "Play"; zonder mediaserver "Mediaservers beheren".
+        val resumable = remember(item.key, personalVersion, progressStore) {
+            TitleKey.contentId(TitleKey.of(item))
+                ?.let { progressStore?.entry(it) }
+                ?.let { ResumeRule.startPosition(it) > 0.0 } == true
         }
+        DetailHero(
+            item = item,
+            logoUrl = if (ArtworkOverrides.showsClearLogo) overrideLogo ?: logoUrl else null,
+            mdbScores = mdbScores,
+            factParts = listOf(item.year, runtimeMinutes?.let { durationText(it) }, genreLine.takeIf { it.isNotBlank() }),
+            age = age,
+            watchedBadge = if (watched) "Bekeken" else null,
+            overview = overview,
+            isLoading = !movieDetailsChecked,
+            backdropUrl = rememberBackdropUrl(item),
+            playLabel = if (enabled.isEmpty()) "Mediaservers beheren" else if (resumable) "Hervatten" else "Play",
+            onPlay = { if (enabled.isEmpty()) onOpenSettings() else onSelectSources(item) },
+            pageHeight = pageHeight,
+            actions = {
+                DetailActionRow(
+                    item = item,
+                    favorites = favorites,
+                    watchlist = watchlist,
+                    ratings = ratings,
+                    collections = collections,
+                    history = history,
+                    personalVersion = personalVersion,
+                    onPersonalChange = onPersonalChange,
+                    progressStore = progressStore,
+                    trakt = trakt,
+                    kronix = kronix,
+                    journal = journal,
+                    queue = queue,
+                    taste = taste,
+                    onTasteJudgement = onTasteJudgement,
+                    hiddenTitles = hiddenTitles,
+                    watchMemory = watchMemory,
+                    onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
+                    onOpenOfficialCollection = filmCollection
+                        ?.takeIf { it.items.size > 1 }
+                        ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
+                    onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
+                        { showArtwork = true }
+                    } else {
+                        null
+                    },
+                    privacy = privacy,
+                    modifier = Modifier,
+                )
+            },
+            banner = { TraktErrorBanner(trakt = trakt, history = history) },
+        )
+        // Alles onder de kop staat in het midden van de paginabreedte (Apple: hooguit 1280 op iPad en Mac).
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .widthIn(max = 1280.dp)
+                .padding(horizontal = 24.dp)
+                .padding(top = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            // Cijfers van IMDb, TMDB, Tomatometer, Metacritic, Trakt, Popcornmeter, Letterboxd en
-            // MAL als icoon+cijfer-rij (Apple: `MetadataRatingsView`), direct onder de clearlogo.
-            MetadataRatingsRow(scores = mdbScores, fallbackTmdbRating = item.rating)
-
-            // Het jaar in cyaan, de bekeken-badge en de speelduur (Apple: `veyraYearStyle` +
-            // `VeyraWatchedBadge` + `VeyraPulseBadge` met de duur).
-            val runtimeMinutes = movieDetails?.runtimeMinutes ?: item.runtimeMinutes
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item.year?.let { year ->
-                    Text(
-                        text = year,
-                        color = VeyraColors.cyan.copy(alpha = 0.85f),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
+            // Apple's volgorde onder de kop: cast, filmreeks, "Over deze titel", recensies,
+            // vergelijkbaar, dan de Trakt-lijsten.
+            CastRowSection(cast = cast, onOpenPerson = onOpenPerson)
+            // Apple's `VeyraFranchiseRow`: de andere delen van de reeks (deze film zelf hoort er niet
+            // bij), alleen als er meer dan één deel is en er na het weglaten nog iets overblijft.
+            filmCollection?.let { collection ->
+                val others = if (item.id > 0) collection.items.filter { it.id != item.id } else collection.items
+                if (collection.items.size > 1 && others.isNotEmpty()) {
+                    FranchiseRow(
+                        collection = collection.copy(items = others),
+                        onOpenItem = onOpenItem,
+                        onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
+                        privacy = privacy,
+                        watchedKeys = watchedKeys,
                     )
                 }
-                if (watched) {
-                    WatchedBadge()
-                }
-                if (runtimeMinutes != null) {
-                    RuntimePulseBadge(minutes = runtimeMinutes)
-                }
             }
-
-            // De genres in cyaan, zoals Apple's `VeyraGenreLine`: hooguit drie, gescheiden door " · ".
-            // De lijstvraag van TMDB geeft alleen genre-nummers bij catalogustitels; de detailvraag vult
-            // ze aan voor titels uit een mediaserver of eigen lijst.
-            val genreIds = item.genreIds.ifEmpty { movieDetails?.genreIds.orEmpty() }
-            val genreLine = HomeLogic.genreNames(item.kind, genreIds).take(3).joinToString(" · ")
-            if (genreLine.isNotBlank()) {
-                Text(
-                    text = genreLine,
-                    color = VeyraColors.cyan,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // De Nederlandse omschrijving gaat voor de Engelse die een mediaserver of Trakt meebracht;
-            // zolang de detailvraag nog loopt toont Apple een voortgangsindicator zonder beschrijving.
-            val overview = DescriptionLanguage.choose(item.overview, movieDetails?.overview)
-            if (overview != null) {
-                Text(
-                    text = overview,
-                    style = MaterialTheme.typography.body1,
-                    color = VeyraColors.secondary,
-                )
-            } else if (!movieDetailsChecked) {
-                CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Text(
-                    text = "Geen Nederlandse beschrijving beschikbaar.",
-                    style = MaterialTheme.typography.body1,
-                    color = VeyraColors.secondary,
-                )
-            }
-
-            // De brede afspeelknop met daaronder de ronde actieknoppen (Apple's titelpagina):
-            // "Hervatten" zodra er een hervatpunt is (Apple: `VeyraWatchStatus.progress(for:) != nil`),
-            // anders "Play"; zonder mediaserver "Mediaservers beheren".
-            val resumable = remember(item.key, personalVersion, progressStore) {
-                TitleKey.contentId(TitleKey.of(item))
-                    ?.let { progressStore?.entry(it) }
-                    ?.let { ResumeRule.startPosition(it) > 0.0 } == true
-            }
-            VeyraButton(
-                text = if (enabled.isEmpty()) "Mediaservers beheren" else if (resumable) "Hervatten" else "Play",
-                onClick = { if (enabled.isEmpty()) onOpenSettings() else onSelectSources(item) },
-                modifier = Modifier.fillMaxWidth(),
-                icon = if (enabled.isEmpty()) null else Icons.Filled.PlayArrow,
+            TitleFactsSection(facts = TitleFacts.movieRows(movieDetails))
+            ReviewsSection(reviews = reviews)
+            SimilarTitlesRow(
+                titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
+                onOpenItem = onOpenItem,
+                topSpacing = 0.dp,
+                watchedKeys = watchedKeys,
             )
-            DetailActionRow(
-                item = item,
-                favorites = favorites,
-                watchlist = watchlist,
-                ratings = ratings,
-                collections = collections,
-                history = history,
-                personalVersion = personalVersion,
-                onPersonalChange = onPersonalChange,
-                progressStore = progressStore,
-                trakt = trakt,
-                kronix = kronix,
-                journal = journal,
-                queue = queue,
-                taste = taste,
-                onTasteJudgement = onTasteJudgement,
-                hiddenTitles = hiddenTitles,
-                watchMemory = watchMemory,
-                onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
-                onOpenOfficialCollection = filmCollection
-                    ?.takeIf { it.items.size > 1 }
-                    ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
-                onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
-                    { showArtwork = true }
-                } else {
-                    null
-                },
-                privacy = privacy,
-            )
-            if (showSimilar) {
-                SimilarTitlesDialog(
-                    item = item,
-                    similarTitles = similarTitles,
-                    watchedKeys = watchedKeys,
-                    onDismiss = { showSimilar = false },
-                    onOpenItem = onOpenItem,
-                )
-            }
-            if (showArtwork) {
-                ArtworkPickerDialog(
-                    item = item,
-                    options = artworkOptions,
-                    artwork = artwork,
-                    onPersonalChange = onPersonalChange,
-                    onDismiss = { showArtwork = false },
-                )
-            }
-            TraktErrorBanner(trakt = trakt, history = history)
-        Spacer(Modifier.height(22.dp))
-        // Apple's `VeyraFranchiseRow`: de andere delen van de reeks (deze film zelf hoort er niet
-        // bij), alleen als er meer dan één deel is en er na het weglaten nog iets overblijft.
-        filmCollection?.let { collection ->
-            val others = if (item.id > 0) collection.items.filter { it.id != item.id } else collection.items
-            if (collection.items.size > 1 && others.isNotEmpty()) {
-                FranchiseRow(
-                    collection = collection.copy(items = others),
-                    onOpenItem = onOpenItem,
-                    onOpenAll = { onOpenOfficialCollection(collection.id, collection.name) },
-                    privacy = privacy,
-                    watchedKeys = watchedKeys,
-                )
-                Spacer(Modifier.height(22.dp))
-            }
+            TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
+            Spacer(Modifier.height(26.dp))
         }
-        CastRowSection(cast = cast, onOpenPerson = onOpenPerson)
-        if (cast.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
-        }
-        ReviewsSection(reviews = reviews)
-        if (reviews.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
-        }
-        // Apple's volgorde onderaan: Vergelijkbaar, dan de Trakt-lijsten.
-        SimilarTitlesRow(
-            titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
-            onOpenItem = onOpenItem,
-            topSpacing = 28.dp,
+    }
+    if (showSimilar) {
+        SimilarTitlesDialog(
+            item = item,
+            similarTitles = similarTitles,
             watchedKeys = watchedKeys,
+            onDismiss = { showSimilar = false },
+            onOpenItem = onOpenItem,
         )
-        TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
-        Spacer(Modifier.height(40.dp))
-        }
+    }
+    if (showArtwork) {
+        ArtworkPickerDialog(
+            item = item,
+            options = artworkOptions,
+            artwork = artwork,
+            onPersonalChange = onPersonalChange,
+            onDismiss = { showArtwork = false },
+        )
     }
     }
 }
 
 /** De "Bekeken"- of "N te gaan"-badge naast het jaar (Apple: `VeyraWatchedBadge` in cyaan met een vinkje). */
 @Composable
-private fun WatchedBadge(text: String = "Bekeken") {
+internal fun WatchedBadge(text: String = "Bekeken") {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
@@ -988,16 +885,21 @@ private fun SeriesDetailPage(
 ) {
     val fallbackWatchedKeys = remember(personalVersion, history) { history.watchedKeys() }
     val watchedKeys = watchedStatusKeys ?: fallbackWatchedKeys
-    // Een serie uit Trakt of een mediaserver brengt vaak Engelse tekst mee; de Nederlandse
-    // omschrijving van TMDB gaat dan voor (Apple: `VeyraDescriptionFallback.choose`, W1479).
+    // De volledige TMDB-gegevens van de serie (Apple: `TMDBSeriesDetails`): de omschrijving en de
+    // feiten voor de kop en "Over deze titel" (status, eerste uitzending, zender, land, productie).
+    var seriesDetails by remember(item.key) { mutableStateOf<CatalogItem?>(null) }
     var seriesOverview by remember(item.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(item.key, client) {
         if (item.id <= 0 || !client.hasToken) return@LaunchedEffect
-        if (item.overview.isNotBlank() && DescriptionLanguage.isNative(item.overview)) return@LaunchedEffect
         val loaded = runCatching {
             withContext(Dispatchers.IO) { client.details(MediaKind.Series, item.id) }
         }.getOrNull()
-        seriesOverview = DescriptionLanguage.cleaned(loaded?.overview) ?: seriesOverview
+        if (loaded != null) {
+            seriesDetails = loaded
+            if (!(item.overview.isNotBlank() && DescriptionLanguage.isNative(item.overview))) {
+                seriesOverview = DescriptionLanguage.cleaned(loaded.overview) ?: seriesOverview
+            }
+        }
     }
     var showSimilar by remember(item.key) { mutableStateOf(false) }
     var showArtwork by remember(item.key) { mutableStateOf(false) }
@@ -1011,130 +913,135 @@ private fun SeriesDetailPage(
     }
     PictureUnderHeader()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 900.dp
-        if (wide) {
-            SeriesWideBackdrop(url = rememberBackdropUrl(item), width = maxWidth * 0.68f)
-        }
+        val pageHeight = maxHeight
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (wide) {
-                Spacer(Modifier.height(90.dp))
-            } else {
-                SeriesTopBackdrop(item)
+            val seasonCount = seasons.orEmpty().count { it.number > 0 }
+            val seasonLabel = when {
+                seasonCount <= 0 -> null
+                seasonCount == 1 -> "1 seizoen"
+                else -> "$seasonCount seizoenen"
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
+            val genreIds = seriesDetails?.genreIds?.takeIf { it.isNotEmpty() } ?: item.genreIds
+            val genreLine = HomeLogic.genreNames(item.kind, genreIds).take(3).joinToString(", ")
+            val overview = DescriptionLanguage.choose(item.overview, seriesOverview)
+            val statusLabel = remember(item.key, watchedStatusKeys) {
+                watchedStatusKeys?.let { keys ->
+                    when (val status = item.watchedState(keys)) {
+                        WatchedState.Watched -> "Bekeken"
+                        is WatchedState.Partial -> status.remaining?.let { left ->
+                            if (left == 1) "1 te gaan" else "$left te gaan"
+                        } ?: "Gestart"
+                        WatchedState.None -> null
+                    }
+                }
+            }
+            val badge = statusLabel ?: remember(item.key, seasons, personalVersion, progressStore) {
+                seriesWatchedBadgeText(item.id, seasons.orEmpty(), progressStore)
+            }
+            // Apple's seriepagina (31 december 2026, `e92d3e65`): dezelfde `DetailHero` als een
+            // film; de tabbladen staan eronder en de hele pagina scrolt als één geheel.
+            DetailHero(
+                item = item,
+                logoUrl = if (ArtworkOverrides.showsClearLogo) logoUrl else null,
+                mdbScores = mdbScores,
+                factParts = listOf(item.year, seasonLabel, genreLine.takeIf { it.isNotBlank() }),
+                age = age,
+                watchedBadge = badge,
+                overview = overview,
+                isLoading = seasons == null && seasonsError == null,
+                reportsMissingOverview = seasonsError == null,
+                backdropUrl = rememberBackdropUrl(item),
+                playLabel = continueTarget?.let { if (it.isResuming) "Verder kijken" else "Play" } ?: "Play",
+                playEnabled = continueTarget != null,
+                onPlay = { continueTarget?.let(onOpenContinue) },
+                pageHeight = pageHeight,
+                actions = {
+                    DetailActionRow(
+                        item = item,
+                        favorites = favorites,
+                        watchlist = watchlist,
+                        ratings = ratings,
+                        collections = collections,
+                        history = history,
+                        personalVersion = personalVersion,
+                        onPersonalChange = onPersonalChange,
+                        progressStore = progressStore,
+                        trakt = trakt,
+                        kronix = kronix,
+                        journal = journal,
+                        queue = queue,
+                        taste = taste,
+                        onTasteJudgement = onTasteJudgement,
+                        hiddenTitles = hiddenTitles,
+                        watchMemory = watchMemory,
+                        onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
+                        onOpenOfficialCollection = franchise
+                            ?.takeIf { it.items.size > 1 }
+                            ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
+                        onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
+                            { showArtwork = true }
+                        } else {
+                            null
+                        },
+                        privacy = privacy,
+                        seasons = seasons.orEmpty(),
+                        randomEpisode = randomEpisode,
+                        onOpenEpisode = onOpenEpisode,
+                    )
+                },
+                // Apple: de foutbalk staat direct onder de knoppenrij, boven de afleveringen.
+                banner = { TraktErrorBanner(trakt = trakt, history = history) },
+            )
+            Box(Modifier.padding(top = 18.dp), contentAlignment = Alignment.Center) {
+                SeriesTabBar(tab = tab, onSelect = onTabChange)
+            }
+            if (tab == SeriesTab.Episodes) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 960.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .widthIn(max = 1280.dp)
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 18.dp),
                 ) {
-                    SeriesTabBar(tab = tab, onSelect = onTabChange)
-                    if (tab == SeriesTab.Episodes) {
-                        SeriesHeader(
-                            item = item,
-                            logoUrl = logoUrl,
-                            mdbScores = mdbScores,
-                            seasons = seasons.orEmpty(),
-                            progressStore = progressStore,
-                            personalVersion = personalVersion,
-                            watchedStatusKeys = watchedStatusKeys,
-                        )
-                        continueTarget?.let { target ->
-                            VeyraButton(
-                                text = if (target.isResuming) "Verder kijken" else "Play",
-                                onClick = { onOpenContinue(target) },
-                                modifier = Modifier.width(360.dp),
-                                icon = Icons.Filled.PlayArrow,
-                            )
-                        }
-                        DetailActionRow(
-                            item = item,
-                            favorites = favorites,
-                            watchlist = watchlist,
-                            ratings = ratings,
-                            collections = collections,
-                            history = history,
-                            personalVersion = personalVersion,
-                            onPersonalChange = onPersonalChange,
-                            progressStore = progressStore,
-                            trakt = trakt,
-                            kronix = kronix,
-                            journal = journal,
-                            queue = queue,
-                            taste = taste,
-                            onTasteJudgement = onTasteJudgement,
-                            hiddenTitles = hiddenTitles,
-                            watchMemory = watchMemory,
-                            onOpenSimilar = if (similarTitles.isNotEmpty()) ({ showSimilar = true }) else null,
-                            onOpenOfficialCollection = franchise
-                                ?.takeIf { it.items.size > 1 }
-                                ?.let { collection -> { onOpenOfficialCollection(collection.id, collection.name) } },
-                            onOpenArtwork = if (artwork != null && item.id > 0 && (item.kind == MediaKind.Movie || item.kind == MediaKind.Series)) {
-                                { showArtwork = true }
-                            } else {
-                                null
-                            },
-                            privacy = privacy,
-                            seasons = seasons.orEmpty(),
-                            randomEpisode = randomEpisode,
-                            onOpenEpisode = onOpenEpisode,
-                        )
-                        // Apple: de foutbalk staat direct onder de knoppenrij, boven de afleveringen.
-                        TraktErrorBanner(trakt = trakt, history = history)
-                        SeriesEpisodesSection(
-                            item = item,
-                            seasons = seasons,
-                            seasonsError = seasonsError,
-                            seasonEpisodes = seasonEpisodes,
-                            seasonError = seasonError,
-                            selectedSeason = selectedSeason,
-                            continueTarget = continueTarget,
-                            progressStore = progressStore,
-                            personalVersion = personalVersion,
-                            history = history,
-                            trakt = trakt,
-                            kronix = kronix,
-                            onPersonalChange = onPersonalChange,
-                            onSelectSeason = onSelectSeason,
-                            onRetrySeasons = onRetrySeasons,
-                            onRetryEpisodes = onRetryEpisodes,
-                            onOpenEpisode = onOpenEpisode,
-                            orderingGroups = orderingGroups,
-                            selectedOrderingId = selectedOrderingId,
-                            orderingLayout = orderingLayout,
-                            onSelectOrdering = onSelectOrdering,
-                        )
-                    } else {
-                        val genreLine = HomeLogic.genreNames(item.kind, item.genreIds).take(3).joinToString(" · ")
-                        if (genreLine.isNotBlank()) {
-                            Text(
-                                text = genreLine,
-                                color = VeyraColors.cyan,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = DescriptionLanguage.choose(item.overview, seriesOverview)
-                                ?: "Geen Nederlandse beschrijving beschikbaar.",
-                            style = MaterialTheme.typography.body1,
-                            color = VeyraColors.secondary,
-                        )
-                    }
+                    SeriesEpisodesSection(
+                        item = item,
+                        seasons = seasons,
+                        seasonsError = seasonsError,
+                        seasonEpisodes = seasonEpisodes,
+                        seasonError = seasonError,
+                        selectedSeason = selectedSeason,
+                        continueTarget = continueTarget,
+                        progressStore = progressStore,
+                        personalVersion = personalVersion,
+                        history = history,
+                        trakt = trakt,
+                        kronix = kronix,
+                        onPersonalChange = onPersonalChange,
+                        onSelectSeason = onSelectSeason,
+                        onRetrySeasons = onRetrySeasons,
+                        onRetryEpisodes = onRetryEpisodes,
+                        onOpenEpisode = onOpenEpisode,
+                        orderingGroups = orderingGroups,
+                        selectedOrderingId = selectedOrderingId,
+                        orderingLayout = orderingLayout,
+                        onSelectOrdering = onSelectOrdering,
+                    )
                 }
-                if (tab == SeriesTab.Details) {
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 1280.dp)
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                ) {
                     // Apple: op de detailpagina van een serie staat de filmreeks (als de titel
                     // er een heeft) bovenaan, vóór de cast.
                     franchise?.let { collection ->
@@ -1147,14 +1054,13 @@ private fun SeriesDetailPage(
                         )
                     }
                     CastRowSection(cast = cast, onOpenPerson = onOpenPerson)
-                    if (cast.isNotEmpty()) Spacer(Modifier.height(4.dp))
+                    TitleFactsSection(facts = TitleFacts.seriesRows(seriesDetails))
                     ReviewsSection(reviews = reviews)
-                    if (reviews.isNotEmpty()) Spacer(Modifier.height(4.dp))
                     // Apple's volgorde: Vergelijkbaar vóór de Trakt-lijsten.
                     SimilarTitlesRow(
                         titles = PrivacyFilter.visibleCatalog(similarTitles, privacy).filter { it.key != item.key },
                         onOpenItem = onOpenItem,
-                        topSpacing = 4.dp,
+                        topSpacing = 0.dp,
                         watchedKeys = watchedKeys,
                     )
                     TraktListsSection(item = item, trakt = trakt, onOpenItem = onOpenItem)
@@ -1182,75 +1088,6 @@ private fun SeriesDetailPage(
     }
 }
 
-/** Het brede beeld van de serie als kolom tegen de rechterrand (Apple: `wideBackdrop`). */
-@Composable
-private fun SeriesWideBackdrop(url: String?, width: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.fillMaxSize()) {
-        if (!url.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(width)
-                    .align(Alignment.CenterEnd)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                0.20f to Color.Black.copy(alpha = 0.18f),
-                                0.40f to Color.Black.copy(alpha = 0.62f),
-                                0.60f to Color.Black,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-            ) {
-                RemoteImage(
-                    url = url,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
-        // Donker onder de tekstkolom, zodat de titel en de afleveringen leesbaar blijven (Apple's overlay).
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.72f),
-                        0.32f to Color.Black.copy(alpha = 0.48f),
-                        0.55f to Color.Black.copy(alpha = 0.16f),
-                        0.74f to Color.Transparent,
-                    ),
-                ),
-        )
-    }
-}
-
-/** Het achtergrondbeeld boven de seriepagina op smalle vensters (Apple: `backdrop`). */
-@Composable
-private fun SeriesTopBackdrop(item: CatalogItem) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(420.dp),
-    ) {
-        RemoteImage(
-            url = rememberBackdropUrl(item),
-            contentDescription = item.title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .requiredHeight(540.dp)
-                .align(Alignment.TopCenter)
-                .veyraHeroBackdropBlend(),
-            contentScale = ContentScale.Crop,
-        )
-    }
-}
-
 /** De tabbladen "Afleveringen"/"Details" (Apple: `VeyraSeriesTabBar`, niet-tvOS-maten). */
 @Composable
 private fun SeriesTabBar(tab: SeriesTab, onSelect: (SeriesTab) -> Unit) {
@@ -1269,122 +1106,6 @@ private fun SeriesTabBar(tab: SeriesTab, onSelect: (SeriesTab) -> Unit) {
                     color = if (selected) Color.Black else Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-/** De kop van de seriepagina: poster 130×195 naast clearlogo, cijfers, feiten en omschrijving. */
-@Composable
-private fun SeriesHeader(
-    item: CatalogItem,
-    logoUrl: String?,
-    mdbScores: MdbScores?,
-    seasons: List<SeriesSeason>,
-    progressStore: WatchProgressStore?,
-    personalVersion: Int,
-    watchedStatusKeys: Set<String>? = null,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        val posterShape = RoundedCornerShape(12.dp)
-        Box(
-            modifier = Modifier
-                .size(width = 130.dp, height = 195.dp)
-                .clip(posterShape)
-                .background(Color.White.copy(alpha = 0.08f)),
-        ) {
-            RemoteImage(
-                url = rememberPosterUrl(item),
-                contentDescription = item.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val logo = if (ArtworkOverrides.showsClearLogo) logoUrl else null
-            if (logo != null) {
-                RemoteImage(
-                    url = logo,
-                    contentDescription = item.title,
-                    modifier = Modifier.width(360.dp).height(80.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.BottomStart,
-                )
-                if (ArtworkOverrides.showsTextUnderLogo) {
-                    Text(
-                        text = item.title,
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                Text(
-                    text = item.title,
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            MetadataRatingsRow(scores = mdbScores, fallbackTmdbRating = item.rating)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item.year?.let { year ->
-                    Text(
-                        text = year,
-                        color = VeyraColors.cyan.copy(alpha = 0.85f),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                val seasonCount = seasons.count { it.number > 0 }
-                if (seasonCount > 0) {
-                    Text(
-                        text = if (seasonCount == 1) "1 seizoen" else "$seasonCount seizoenen",
-                        color = VeyraColors.secondary,
-                        fontSize = 15.sp,
-                    )
-                }
-                val statusLabel = remember(item.key, watchedStatusKeys) {
-                    watchedStatusKeys?.let { keys ->
-                        when (val status = item.watchedState(keys)) {
-                            WatchedState.Watched -> "Bekeken"
-                            is WatchedState.Partial -> status.remaining?.let { left ->
-                                if (left == 1) "1 te gaan" else "$left te gaan"
-                            } ?: "Gestart"
-                            WatchedState.None -> null
-                        }
-                    }
-                }
-                val badge = statusLabel ?: remember(item.key, seasons, personalVersion, progressStore) {
-                    seriesWatchedBadgeText(item.id, seasons, progressStore)
-                }
-                if (badge != null) {
-                    WatchedBadge(text = badge)
-                }
-            }
-            if (item.overview.isNotBlank()) {
-                Text(
-                    text = item.overview,
-                    color = VeyraColors.secondary,
-                    fontSize = 15.sp,
-                    lineHeight = 21.sp,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

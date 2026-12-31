@@ -159,6 +159,8 @@ internal fun DetailActionRow(
     seasons: List<SeriesSeason> = emptyList(),
     randomEpisode: (suspend (List<SeriesSeason>) -> SeriesEpisode?)? = null,
     onOpenEpisode: ((SeriesEpisode) -> Unit)? = null,
+    /** De rij in de titelkop staat naast de afspeelknop, zonder de volle breedte te vullen. */
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     val scope = rememberCoroutineScope()
     val isMovie = item.kind == MediaKind.Movie
@@ -407,7 +409,7 @@ internal fun DetailActionRow(
     }
 
     Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        modifier = modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

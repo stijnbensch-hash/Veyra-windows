@@ -49,6 +49,8 @@ fun MetadataRatingsRow(
     scores: MdbScores?,
     fallbackTmdbRating: Double?,
     maxItems: Int? = null,
+    /** In het midden van de pagina onder het logo (Apple: `alignment: .center` in `VeyraDetailHero`). */
+    center: Boolean = false,
 ) {
     data class Entry(val source: RatingSource, val value: String)
     val all = buildList {
@@ -79,24 +81,29 @@ fun MetadataRatingsRow(
     }
     val entries = if (maxItems != null) all.take(maxItems) else all
     if (entries.isEmpty()) return
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = if (center) Alignment.Center else Alignment.CenterStart,
     ) {
-        entries.forEach { entry ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RatingSymbol(source = entry.source, side = 32)
-                Text(
-                    text = entry.value,
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
+        Row(
+            modifier = if (center) Modifier else Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            entries.forEach { entry ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RatingSymbol(source = entry.source, side = 32)
+                    Text(
+                        text = entry.value,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

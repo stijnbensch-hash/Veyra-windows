@@ -40,6 +40,18 @@ data class CatalogItem(
     val popularity: Double? = null,
     /** Aantal stemmen van TMDB, voor de gewogen kwaliteitsscore in de zoekrangorde. */
     val voteCount: Int? = null,
+    /** TMDB-status ("Released", "Returning Series", …), voor "Over deze titel". */
+    val status: String? = null,
+    /** Budget in dollars (alleen films), voor "Over deze titel". */
+    val budgetUsd: Long? = null,
+    /** Opbrengst in dollars (alleen films), voor "Over deze titel". */
+    val revenueUsd: Long? = null,
+    /** Productielanden uit TMDB (ISO-code en naam), voor "Over deze titel". */
+    val productionCountries: List<TmdbCountry> = emptyList(),
+    /** Productiemaatschappijen uit TMDB, voor "Over deze titel". */
+    val productionCompanies: List<String> = emptyList(),
+    /** Zenders (networks) van een serie uit TMDB, voor "Over deze titel". */
+    val networks: List<String> = emptyList(),
 ) {
     val key: String get() = "${kind.name}-$id"
 
@@ -71,6 +83,9 @@ data class CatalogItem(
         return backdropUrl(width)
     }
 }
+
+/** Een productieland uit TMDB, zoals "Over deze titel" het noemt (Apple: `TMDBCountryEntry`). */
+data class TmdbCountry(val code: String? = null, val name: String? = null)
 
 object TmdbImages {
     fun url(path: String?, width: Int): String? {
