@@ -40,16 +40,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -61,14 +61,17 @@ import androidx.compose.ui.unit.sp
 import java.awt.MouseInfo
 import java.awt.Point
 
-/** De maten van de kop: die van Apple's `MacChromeMetrics`. */
+/**
+ * De maten van de kop. De glazen knoppen zijn die van Apple's `MacChromeMetrics`; de vensterknoppen zijn de
+ * rechthoekige knoppen van Windows 11 (46 × 32, geen tussenruimte, tegen de rechterrand).
+ */
 private object VeyraChromeMetrics {
     val buttonSize = 36.dp
     val gap = 12.dp
-    val dotsLeading = 19.dp
-    val dot = 14.dp
-    val dotGap = 9.dp
     val searchWidth = 260.dp
+    val captionWidth = 46.dp
+    val captionHeight = 32.dp
+    val captionGlyph = 10.dp
 }
 
 /**
@@ -108,11 +111,9 @@ fun PictureUnderHeader(active: Boolean = true) {
 }
 
 /**
- * De kop van het venster, zonder balk of lijn: het beeld van de pagina loopt eronder door. Links de drie bolletjes, dan één
- * glazen knop met terug en menu, de naam van de pagina, het sleepvlak van het venster (dubbelklik: vergroten of herstellen)
- * en rechts het glazen zoekveld (Apple: `MacChromeBar`).
- *
- * De bolletjes staan links in plaats van de knoppen van Windows 11 rechts; dat heeft de gebruiker zo gevraagd (31 december 2026).
+ * De kop van het venster, zonder balk of lijn: het beeld van de pagina loopt eronder door. Links één glazen knop met terug
+ * en menu, de naam van de pagina, het sleepvlak van het venster (dubbelklik: vergroten of herstellen), rechts het glazen
+ * zoekveld (Apple: `MacChromeBar`) en helemaal rechts de vensterknoppen zoals Windows ze tekent.
  *
  * Het venster heeft geen systeemwerkbalk (`undecorated = true` in `Main.kt`), zodat deze rij de
  * bovenrand van het venster is. Compose 1.12 geeft zo'n venster zelf de randgrepen om het vanaf de
@@ -140,16 +141,10 @@ fun VeyraChromeBar(
         modifier = modifier
             .fillMaxWidth()
             .height(VeyraHeaderState.Height)
-            .padding(start = VeyraChromeMetrics.dotsLeading, end = 8.dp),
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VeyraChromeMetrics.gap),
     ) {
-        WindowDots(
-            isMaximized = isMaximized,
-            onClose = onClose,
-            onMinimize = onMinimize,
-            onToggleMaximize = onToggleMaximize,
-        )
         Row(Modifier.headerGlass(CircleShape)) {
             if (onBack != null) {
                 GlassSegment(Icons.Filled.ChevronLeft, "Terug", onBack)
@@ -184,6 +179,12 @@ fun VeyraChromeBar(
             }
         }
         if (onSearch != null) HeaderSearchField(onSearch)
+        WindowsCaptionButtons(
+            isMaximized = isMaximized,
+            onMinimize = onMinimize,
+            onToggleMaximize = onToggleMaximize,
+            onClose = onClose,
+        )
     }
 }
 
@@ -261,85 +262,110 @@ internal fun Modifier.movesWindow(onMoveWindow: (Float, Float) -> Unit): Modifie
     }
 }
 
-private enum class DotGlyph { Close, Minimize, Maximize, Restore }
+private enum class CaptionGlyph { Minimize, Maximize, Restore, Close }
 
 /**
- * De drie bolletjes linksboven: sluiten, minimaliseren, vergroten of herstellen. Gekleurd in het voorste venster, grijs
- * erachter, en met hun teken zodra de muis boven een van de drie komt (Apple: `MacWindowButtons`).
+ * De vensterknoppen rechtsboven, zoals Windows 11 ze tekent: minimaliseren, maximaliseren of herstellen, en sluiten als
+ * laatste tegen de rand. De sluitknop kleurt rood (#C42B1C) bij hover; de andere twee krijgen een lichte witte waas.
+ * De symbolen zijn getekend (streep, vierkant, kruis), zodat ze er op elke DPI hetzelfde uitzien als de systeemknoppen.
  */
 @Composable
-private fun WindowDots(
+private fun WindowsCaptionButtons(
     isMaximized: Boolean,
-    onClose: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val coloured = hovered || LocalWindowInfo.current.isWindowFocused
-    Row(
-        modifier = Modifier.fillMaxHeight().hoverable(interaction),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VeyraChromeMetrics.dotGap),
-    ) {
-        WindowDot(DotGlyph.Close, "Sluiten", Color(0xFFFF5F57), coloured, hovered, onClose)
-        WindowDot(DotGlyph.Minimize, "Minimaliseren", Color(0xFFFEBC2E), coloured, hovered, onMinimize)
-        WindowDot(
-            glyph = if (isMaximized) DotGlyph.Restore else DotGlyph.Maximize,
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CaptionButton(CaptionGlyph.Minimize, "Minimaliseren", onClick = onMinimize)
+        CaptionButton(
+            glyph = if (isMaximized) CaptionGlyph.Restore else CaptionGlyph.Maximize,
             label = if (isMaximized) "Herstellen" else "Maximaliseren",
-            color = Color(0xFF28C840),
-            coloured = coloured,
-            showGlyph = hovered,
             onClick = onToggleMaximize,
         )
+        CaptionButton(CaptionGlyph.Close, "Sluiten", isClose = true, onClick = onClose)
     }
 }
 
 @Composable
-private fun WindowDot(
-    glyph: DotGlyph,
+private fun CaptionButton(
+    glyph: CaptionGlyph,
     label: String,
-    color: Color,
-    coloured: Boolean,
-    showGlyph: Boolean,
+    isClose: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
     val pressed by interaction.collectIsPressedAsState()
-    val fill = when {
-        !coloured -> Color.White.copy(alpha = 0.24f)
-        pressed -> lerp(color, Color.Black, 0.22f)
-        else -> color
+    val background = when {
+        isClose && pressed -> Color(0xFF9E2216)
+        isClose && hovered -> Color(0xFFC42B1C)
+        pressed -> Color.White.copy(alpha = 0.08f)
+        hovered -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Transparent
     }
+    val tint = if (isClose && (hovered || pressed)) Color.White else Color.White.copy(alpha = 0.90f)
     Box(
         modifier = Modifier
-            .size(VeyraChromeMetrics.dot)
-            .clip(CircleShape)
-            .background(fill)
+            .size(VeyraChromeMetrics.captionWidth, VeyraChromeMetrics.captionHeight)
+            .hoverable(interaction)
+            .background(background)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .semantics { contentDescription = label }
-            .drawBehind { if (showGlyph) drawDotGlyph(glyph) },
+            .drawBehind { drawCaptionGlyph(glyph, tint) },
     )
 }
 
-private fun DrawScope.drawDotGlyph(glyph: DotGlyph) {
-    val color = Color.Black.copy(alpha = 0.55f)
-    val stroke = 1.5.dp.toPx()
-    val low = size.width * 0.30f
-    val high = size.width * 0.70f
-    val middle = size.width / 2f
-    fun line(fromX: Float, fromY: Float, toX: Float, toY: Float) = drawLine(
-        color = color, start = Offset(fromX, fromY), end = Offset(toX, toY), strokeWidth = stroke, cap = StrokeCap.Round,
-    )
+private fun DrawScope.drawCaptionGlyph(glyph: CaptionGlyph, color: Color) {
+    val g = VeyraChromeMetrics.captionGlyph.toPx()
+    val left = (size.width - g) / 2f
+    val top = (size.height - g) / 2f
+    val stroke = 1.dp.toPx()
     when (glyph) {
-        DotGlyph.Close -> {
-            line(low, low, high, high)
-            line(high, low, low, high)
+        CaptionGlyph.Minimize -> drawLine(
+            color = color,
+            start = Offset(left, top + g / 2f),
+            end = Offset(left + g, top + g / 2f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt,
+        )
+        CaptionGlyph.Maximize -> drawRect(
+            color = color,
+            topLeft = Offset(left + stroke / 2f, top + stroke / 2f),
+            size = Size(g - stroke, g - stroke),
+            style = Stroke(width = stroke),
+        )
+        CaptionGlyph.Restore -> {
+            // Twee overlappende vierkantjes, zoals het herstel-icoon van Windows.
+            val small = g * 0.72f
+            drawRect(
+                color = color,
+                topLeft = Offset(left + g - small + stroke / 2f, top + stroke / 2f),
+                size = Size(small - stroke, small - stroke),
+                style = Stroke(width = stroke),
+            )
+            drawRect(
+                color = color,
+                topLeft = Offset(left + stroke / 2f, top + g - small + stroke / 2f),
+                size = Size(small - stroke, small - stroke),
+                style = Stroke(width = stroke),
+            )
         }
-        DotGlyph.Minimize, DotGlyph.Restore -> line(low, middle, high, middle)
-        DotGlyph.Maximize -> {
-            line(low, middle, high, middle)
-            line(middle, low, middle, high)
+        CaptionGlyph.Close -> {
+            drawLine(
+                color = color,
+                start = Offset(left, top),
+                end = Offset(left + g, top + g),
+                strokeWidth = stroke,
+                cap = StrokeCap.Butt,
+            )
+            drawLine(
+                color = color,
+                start = Offset(left + g, top),
+                end = Offset(left, top + g),
+                strokeWidth = stroke,
+                cap = StrokeCap.Butt,
+            )
         }
     }
 }
