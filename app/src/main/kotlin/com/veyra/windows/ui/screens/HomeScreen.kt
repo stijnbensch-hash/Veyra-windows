@@ -3712,9 +3712,11 @@ private fun HeroSlide(
                 tween(600),
                 label = "hero-logo",
             )
+            // Het logo staat iets rechts van de tekst en de rijtitels (Apple: `logoInset`,
+            // 31 december 2026, `8b4fcbc8`: 18 op Mac/iPad, 32 op Apple TV).
             Box(
                 contentAlignment = Alignment.BottomStart,
-                modifier = Modifier.graphicsLayer { alpha = logoAlpha },
+                modifier = Modifier.padding(start = 18.dp).graphicsLayer { alpha = logoAlpha },
             ) {
                 if (logoBitmap != null) {
                     Image(
