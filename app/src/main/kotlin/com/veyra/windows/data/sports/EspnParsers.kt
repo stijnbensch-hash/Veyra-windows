@@ -83,9 +83,46 @@ object EspnParsers {
                 cards = if (phase == SportsMatch.Phase.Live) cardEvents(competition.optJSONArray("details")) else emptyList(),
                 homeRank = home.rank,
                 awayRank = away.rank,
+                bowlName = if (league.path == "football/college-football" && seasonType == 3) {
+                    parseBowlName(competition)
+                } else {
+                    null
+                },
             )
         }
         return out
+    }
+
+    /**
+     * De naam van de bowl of play-offronde uit `competitions[0].notes`: ESPN zet daar in het
+     * na-seizoen bijvoorbeeld "College Football Playoff Quarterfinal at the Goodyear Cotton Bowl
+     * Classic". Het voorvoegsel vóór " at the " en "Presented by ..." vallen weg.
+     */
+    private fun parseBowlName(competition: JSONObject): String? {
+        val notes = competition.optJSONArray("notes") ?: return null
+        var headline: String? = null
+        for (i in 0 until notes.length()) {
+            val note = notes.optJSONObject(i) ?: continue
+            val type = note.str("type")
+            if (type != null && !type.equals("event", ignoreCase = true)) continue
+            val text = note.str("headline")?.trim().orEmpty()
+            if (text.isNotEmpty()) {
+                headline = text
+                break
+            }
+        }
+        var name = headline ?: return null
+        val atIndex = name.indexOf(" at the ", ignoreCase = true)
+        if (atIndex >= 0) {
+            val tail = name.substring(atIndex + " at the ".length).trim()
+            if (tail.isNotEmpty()) name = tail
+        }
+        val presentedIndex = name.indexOf(" presented by ", ignoreCase = true)
+        if (presentedIndex >= 0) {
+            val head = name.substring(0, presentedIndex).trim()
+            if (head.isNotEmpty()) name = head
+        }
+        return name
     }
 
     private class Competitor(

@@ -147,10 +147,15 @@ data class SportsMatch(
     /** Positie op de ranglijst van thuis/uit (alleen college-sporten), bv. 4 voor "#4". */
     val homeRank: Int? = null,
     val awayRank: Int? = null,
+    /** Naam van de bowl of play-offronde zoals ESPN die noemt ("Rose Bowl"), als de wedstrijd er een heeft. */
+    val bowlName: String? = null,
 ) {
     enum class Phase { Scheduled, Live, Finished, Postponed }
 
     val showsScore: Boolean get() = phase == Phase.Live || phase == Phase.Finished
+
+    /** De naam onder de wedstrijd op een kaart: de bowlnaam als ESPN die kent, anders de competitie. */
+    val cardCompetition: String get() = bowlName?.takeIf { it.isNotBlank() } ?: league.name
 
     /**
      * De duur van een wedstrijd per sport (Apple: `SportEvent.init(match:)` in

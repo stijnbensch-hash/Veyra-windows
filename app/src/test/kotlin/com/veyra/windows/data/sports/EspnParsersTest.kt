@@ -562,6 +562,55 @@ class EspnParsersTest {
     }
 
     @Test
+    fun postseasonGamesCarryTheBowlName() {
+        val postseason = SportsLeague.byId("college-football-postseason")!!
+        val json = """
+            {
+              "events": [
+                {
+                  "id": "410",
+                  "date": "2027-01-01T18:00:00Z",
+                  "season": { "type": 3 },
+                  "competitions": [
+                    {
+                      "notes": [
+                        { "type": "event", "headline": "College Football Playoff Quarterfinal at the Goodyear Cotton Bowl Classic" }
+                      ],
+                      "competitors": [
+                        { "homeAway": "home", "team": { "id": "52", "displayName": "Ohio State Buckeyes" } },
+                        { "homeAway": "away", "team": { "id": "61", "displayName": "Georgia Bulldogs" } }
+                      ]
+                    }
+                  ],
+                  "status": { "type": { "name": "STATUS_SCHEDULED", "state": "pre", "completed": false } }
+                },
+                {
+                  "id": "411",
+                  "date": "2027-01-02T18:00:00Z",
+                  "season": { "type": 3 },
+                  "competitions": [
+                    {
+                      "notes": [
+                        { "type": "event", "headline": "College Football Playoff Quarterfinal at the Rose Bowl Presented by Prudential" }
+                      ],
+                      "competitors": [
+                        { "homeAway": "home", "team": { "id": "52", "displayName": "Ohio State Buckeyes" } },
+                        { "homeAway": "away", "team": { "id": "61", "displayName": "Georgia Bulldogs" } }
+                      ]
+                    }
+                  ],
+                  "status": { "type": { "name": "STATUS_SCHEDULED", "state": "pre", "completed": false } }
+                }
+              ]
+            }
+        """.trimIndent()
+        val matches = EspnParsers.parseScoreboard(json, postseason)
+        assertEquals("Goodyear Cotton Bowl Classic", matches.first { it.id.endsWith(":410") }.bowlName)
+        assertEquals("Rose Bowl", matches.first { it.id.endsWith(":411") }.bowlName)
+        assertEquals("Goodyear Cotton Bowl Classic", matches.first { it.id.endsWith(":410") }.cardCompetition)
+    }
+
+    @Test
     fun theSportsDbSearchParsesBadgeAndFiltersSport() {
         val json = """
             {

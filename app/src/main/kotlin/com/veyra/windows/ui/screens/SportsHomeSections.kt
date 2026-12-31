@@ -336,7 +336,7 @@ fun SportsMatchCard(
                 )
             }
             Text(
-                text = match.league.name.uppercase(),
+                text = match.cardCompetition.uppercase(),
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -345,6 +345,17 @@ fun SportsMatchCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            val venue = match.venue?.takeIf { it.isNotBlank() }
+            if (venue != null) {
+                Text(
+                    text = venue,
+                    color = Color.White.copy(alpha = 0.45f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -450,7 +461,7 @@ private fun SportsStageCard(match: SportsMatch, now: Long, store: SportsStore, o
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = match.league.name.uppercase(),
+            text = match.cardCompetition.uppercase(),
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
@@ -675,7 +686,7 @@ fun SportsTodayTimeline(
                             )
                         }
                         Text(
-                            text = event.league.name,
+                            text = event.cardCompetition,
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
