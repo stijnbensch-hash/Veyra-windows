@@ -163,7 +163,9 @@ fun PosterCard(
         var finished = false
         launch {
             val ok = TitledPosterStore.load(poster)
-            if (ok) titledReady = true else titledSkipped = true
+            // Kwam hij pas na de wachttijd, dan stond de gewone poster er al: die maakt nu plaats.
+            titledReady = ok
+            titledSkipped = !ok
             finished = true
         }
         delay(2500)

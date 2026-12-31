@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.veyra.windows.data.ImageStore
 import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.kronix.KronixConfiguration
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -115,7 +117,9 @@ object TitledPosterStore {
             noteLoaded(poster)
             return true
         }
-        noteFailed(poster)
+        // Een kaart die wegscrolt krijgt ook geen beeld terug; dat is geen afgekeurde poster.
+        currentCoroutineContext().ensureActive()
+        noteFailed(poster.name, unanswered = ImageStore.wasUnanswered(poster.url))
         return false
     }
 
@@ -127,11 +131,19 @@ object TitledPosterStore {
         known[poster.name] = true
     }
 
-    private fun noteFailed(poster: TitledPoster) {
+    /**
+     * Een antwoord zonder beeld zegt iets over deze titel; geen antwoord zegt iets over Kronix (Apple: `noteFailed`). Alleen
+     * het tweede telt mee voor de pauze, anders zetten drie titels die Kronix niet heeft alle posters met logo uit.
+     */
+    internal fun noteFailed(name: String, unanswered: Boolean) {
         val now = System.currentTimeMillis()
-        missing[poster.name] = now + MISSING_FOR_MS
-        known.remove(poster.name)
+        missing[name] = now + MISSING_FOR_MS
+        known.remove(name)
         synchronized(lock) {
+            if (!unanswered) {
+                failures = 0
+                return
+            }
             failures += 1
             if (failures >= FAILURE_LIMIT) {
                 failures = 0

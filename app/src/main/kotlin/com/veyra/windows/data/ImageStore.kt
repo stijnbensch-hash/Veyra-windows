@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -52,6 +54,24 @@ object ImageStore {
 
     fun peek(url: String, headers: Map<String, String> = emptyMap()): ImageBitmap? =
         synchronized(memory) { memory[key(url, headers)] }
+
+    /** Beelden waar bij de laatste poging geen antwoord op kwam: geen verbinding, of de server bleef om geduld vragen. */
+    private val unanswered = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Bleef het antwoord uit bij de laatste poging? Een antwoord zonder beeld (404) zegt iets over dit ene beeld; geen
+     * antwoord zegt iets over de server.
+     */
+    fun wasUnanswered(url: String, headers: Map<String, String> = emptyMap()): Boolean = key(url, headers) in unanswered
+
+    private fun noteAnswer(cacheKey: String, missing: Boolean) {
+        if (!missing) {
+            unanswered.remove(cacheKey)
+            return
+        }
+        if (unanswered.size > 500) unanswered.clear()
+        unanswered.add(cacheKey)
+    }
 
     /** Wist de bewaarde beelden in het geheugen (Instellingen > Data > Afbeeldingscache wissen). */
     fun clearMemory() {
@@ -109,11 +129,17 @@ object ImageStore {
                             }
                         }
                     }
-                }.getOrElse { Attempt.Done(null) }
+                }.getOrElse { error -> Attempt.Done(null, unanswered = error is IOException) }
                 when (outcome) {
-                    is Attempt.Done -> return@withContext outcome.bitmap
+                    is Attempt.Done -> {
+                        noteAnswer(key(url, headers), missing = outcome.unanswered)
+                        return@withContext outcome.bitmap
+                    }
                     is Attempt.Wait -> {
-                        if (attempt >= MAX_ATTEMPTS) return@withContext null
+                        if (attempt >= MAX_ATTEMPTS) {
+                            noteAnswer(key(url, headers), missing = true)
+                            return@withContext null
+                        }
                         delay(outcome.millis)
                     }
                 }
@@ -122,7 +148,7 @@ object ImageStore {
         }
 
     private sealed interface Attempt {
-        data class Done(val bitmap: ImageBitmap?) : Attempt
+        data class Done(val bitmap: ImageBitmap?, val unanswered: Boolean = false) : Attempt
         data class Wait(val millis: Long) : Attempt
     }
 }
