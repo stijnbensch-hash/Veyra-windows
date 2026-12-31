@@ -9,6 +9,25 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
+ * Mag een verse gids de bewaarde vervangen (Apple: `VeyraThinGuideRule`)?
+ *
+ * Een aanbieder stuurt soms een gids die wel klopt van vorm maar bijna leeg is, en die kwam dan over de goede heen, ook
+ * op schijf. Wat telt is voor hoeveel zenders er nog iets komt: een oude gids die op is, houdt niets tegen. Komt de
+ * kleine gids een tweede keer, dan geldt hij gewoon.
+ */
+object ThinGuideRule {
+    /** Bij een handvol zenders zegt de helft niets. */
+    const val SMALLEST = 20
+
+    fun keepsSaved(fresh: Int, saved: Int, refusedBefore: Boolean): Boolean =
+        !refusedBefore && saved >= SMALLEST && fresh * 2 < saved
+
+    /** Voor hoeveel zenders er nu of later nog een uitzending in deze gids staat. */
+    fun coverage(guide: Map<String, List<IptvProgramme>>, now: Long): Int =
+        guide.values.count { list -> list.lastOrNull { it.end > now } != null }
+}
+
+/**
  * Hoe lang de programmagids met rust blijft voordat de app hem vanzelf opnieuw vraagt
  * (Apple's `VeyraGuideDownloadPace`, 27 december 2026, `39fb6395`, uitgebreid in `5c6129c2`):
  * een aanbieder die de gids niet levert kreeg anders bij elke ronde dezelfde vraag en dat is voor

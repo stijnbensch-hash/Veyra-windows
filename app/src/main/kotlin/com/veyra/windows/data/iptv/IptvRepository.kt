@@ -70,6 +70,8 @@ class IptvRepository(
     private val guideDownloads = HashMap<String, Deferred<ProviderGuide>>()
     private val guidePriority = HashSet<String>()
     private val guideRestored = HashSet<String>()
+    /** Aanbieders waarvan de laatste verse gids bijna leeg was en daarom niet is overgenomen ([ThinGuideRule]). */
+    private val refusedThinGuides = HashSet<String>()
     /** Loopt per aanbieder op zodra hij wijzigt of verdwijnt, zodat een oude download niets meer bewaart. */
     private val guideGenerations = HashMap<String, Int>()
     private val guideLock = Any()
@@ -421,6 +423,17 @@ class IptvRepository(
                 pace.loaded(now)
                 guidePaceStore.save(provider.id, pace)
             }
+            val saved = guideCache[provider.id]?.second
+            if (saved != null && ThinGuideRule.keepsSaved(
+                    fresh = ThinGuideRule.coverage(result.byChannel, now),
+                    saved = ThinGuideRule.coverage(saved.byChannel, now),
+                    refusedBefore = provider.id in refusedThinGuides,
+                )
+            ) {
+                refusedThinGuides += provider.id
+                return saved
+            }
+            refusedThinGuides -= provider.id
             guideCache[provider.id] = now to result
         }
         IptvGuideCache.write(provider, result, now)

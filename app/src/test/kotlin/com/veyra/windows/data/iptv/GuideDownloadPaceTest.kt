@@ -111,4 +111,23 @@ class GuideDownloadPaceTest {
         store.forgetAll()
         assertEquals(GuideDownloadPace.Outcome.Open, store.stored("b").outcome)
     }
+
+    @Test
+    fun eenBijnaLegeGidsWordtEenKeerGeweigerd() {
+        assertTrue(ThinGuideRule.keepsSaved(fresh = 3, saved = 400, refusedBefore = false))
+        assertFalse(ThinGuideRule.keepsSaved(fresh = 3, saved = 400, refusedBefore = true))
+        assertFalse(ThinGuideRule.keepsSaved(fresh = 200, saved = 400, refusedBefore = false))
+        assertFalse(ThinGuideRule.keepsSaved(fresh = 0, saved = 10, refusedBefore = false))
+    }
+
+    @Test
+    fun alleenWatNogKomtTeltMee() {
+        fun programme(start: Long, end: Long) = IptvProgramme(channelId = "a", title = "Nieuws", start = start, end = end)
+        val guide = mapOf(
+            "op" to listOf(programme(0, 10)),
+            "bezig" to listOf(programme(0, 10), programme(10, 100)),
+            "leeg" to emptyList(),
+        )
+        assertEquals(1, ThinGuideRule.coverage(guide, now = 50L))
+    }
 }
