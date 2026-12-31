@@ -1,5 +1,6 @@
 package com.veyra.windows.ui
 
+import com.veyra.windows.data.iptv.IptvAccounts
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.iptv.IptvPlayback
 import androidx.compose.foundation.focusable
@@ -550,6 +551,7 @@ fun VeyraRoot(
     // Bronindex (Apple: `VeyraShelfSourceIndex`): welke titels op een gekoppelde mediaserver staan,
     // zodat posters en kaarten het streamsymbool tonen. Eén ronde per paar uur, op de achtergrond.
     LaunchedEffect(accounts) {
+        IptvAccounts.shared.linkServers(accounts.map { it.url })
         runCatching { ShelfSourceIndex.refresh(accounts) }
     }
     var formatFilters by remember { mutableStateOf(filterStore.load()) }

@@ -40,6 +40,9 @@ class IptvAccounts(
         const val SKEW_THRESHOLD_MS = 30_000L
         private const val TIMEOUT_MS = 8_000L
 
+        /** Een eigen mediaserver stuurt alleen door; daar vult Multiview gewoon zijn vakken (Apple: 4). */
+        private const val OWN_SERVER_MAXIMUM = 4
+
         val shared: IptvAccounts by lazy { IptvAccounts() }
     }
 
@@ -55,6 +58,10 @@ class IptvAccounts(
     private val lock = Any()
     private val entries = HashMap<String, Entry>()
     private val asking = HashSet<String>()
+
+    /** De adressen van de gekoppelde mediaservers, als `host:poort`. */
+    @Volatile
+    private var ownServers: Set<String> = emptySet()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
@@ -127,12 +134,32 @@ class IptvAccounts(
         return entry.skewMs to (zone(entry.timeZoneId) ?: ZoneId.systemDefault())
     }
 
-    /** Het maximum als deze stroom er niet meer bij past naast [others]; `null` als hij mag (of het maximum onbekend is). */
-    fun exceeded(streamUrl: String, others: List<String>): Int? {
-        val wanted = streamKey(streamUrl) ?: return null
-        val maximum = synchronized(lock) { entries[wanted]?.maxConnections }?.takeIf { it > 0 } ?: return null
-        return if (others.count { streamKey(it) == wanted } < maximum) null else maximum
+    /** Welke adressen van een eigen mediaserver zijn en dus geen abonnement van een aanbieder. */
+    fun linkServers(urls: List<String>) {
+        ownServers = urls.mapNotNull(::place).toSet()
     }
+
+    /**
+     * Het maximum als deze stroom er niet meer bij past naast [others]; `null` als hij mag. Zolang de aanbieder
+     * zijn maximum niet noemde telt het als één: te veel openen kost een blokkade, een vak te weinig alleen een vak.
+     */
+    fun exceeded(streamUrl: String, others: List<String>): Int? {
+        val wanted = account(streamUrl)
+        val known = if (wanted in ownServers) OWN_SERVER_MAXIMUM else synchronized(lock) { entries[wanted]?.maxConnections }
+        val maximum = known?.takeIf { it > 0 } ?: 1
+        return if (others.count { account(it) == wanted } < maximum) null else maximum
+    }
+
+    /** Het abonnement achter een adres; zonder gebruiker in het adres (een gewone afspeellijst) telt de server. */
+    private fun account(url: String): String = streamKey(url) ?: place(url) ?: url
+
+    private fun place(url: String): String? {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        return "$host:${port(uri)}"
+    }
+
+    private fun port(uri: URI): Int = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
 
     /** `/live/gebruiker/wachtwoord/1.ts`, `/gebruiker/wachtwoord/1` of `?username=`. */
     private fun streamKey(url: String): String? {
@@ -150,9 +177,8 @@ class IptvAccounts(
         val uri = runCatching { URI(server.trim()) }.getOrNull() ?: return null
         val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
         if (user.isBlank()) return null
-        val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
         return MessageDigest.getInstance("SHA-256")
-            .digest("$host:$port|$user".toByteArray(Charsets.UTF_8))
+            .digest("$host:${port(uri)}|$user".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
 

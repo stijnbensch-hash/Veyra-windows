@@ -83,7 +83,7 @@ fun MultiviewScreen(
     var state by remember {
         mutableStateOf(
             Multiview.start(count, initial, emptyList()) { channel, picked ->
-                IptvAccounts.shared.exceeded(channel.streamUrl, picked.map { it.streamUrl }) == null
+                IptvAccounts.shared.exceeded(channel.streamUrl, picked.map { it.streamUrl })
             },
         )
     }
@@ -166,6 +166,7 @@ fun MultiviewScreen(
                             if (index < tileCount) {
                                 MultiviewTile(
                                     channel = current.channels.getOrNull(index),
+                                    refused = current.refused[index],
                                     active = current.active == index,
                                     volume = volume,
                                     onActivate = {
@@ -296,6 +297,7 @@ fun MultiviewScreen(
 @Composable
 private fun MultiviewTile(
     channel: IptvChannel?,
+    refused: Int?,
     active: Boolean,
     volume: Int,
     onActivate: () -> Unit,
@@ -364,7 +366,11 @@ private fun MultiviewTile(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Leeg vak", color = VeyraColors.faint, fontSize = 14.sp)
+                Text(
+                    text = refused?.let { "Deze provider laat er $it tegelijk toe." } ?: "Leeg vak",
+                    color = VeyraColors.faint,
+                    fontSize = 14.sp,
+                )
                 Spacer(Modifier.height(8.dp))
                 VeyraButton("Kies zender", onClick = onPick)
             }

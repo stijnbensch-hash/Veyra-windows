@@ -383,8 +383,10 @@ class IptvLogicTest {
         assertEquals(listOf("A", "B", "C"), started.channels.map { it?.name })
         assertEquals(0, started.active)
         // Wat de aanbieder niet meer toelaat blijft weg; het vak blijft leeg.
-        val limited = Multiview.start(3, listOf(a, b, c), emptyList()) { _, picked -> picked.size < 2 }
+        val limited = Multiview.start(3, listOf(a, b, c), emptyList()) { _, picked -> if (picked.size < 2) null else 2 }
         assertEquals(listOf("A", "B", null), limited.channels.map { it?.name })
+        assertEquals(mapOf(2 to 2), limited.refused)
+        assertEquals(emptyMap<Int, Int>(), Multiview.set(limited, 2, c).refused)
         val four = Multiview.State(listOf(a, b, c, null), active = 0)
         assertEquals(1, Multiview.move(four, 1, 0))
         assertEquals(1, Multiview.move(Multiview.State(four.channels, active = 1), 1, 0))

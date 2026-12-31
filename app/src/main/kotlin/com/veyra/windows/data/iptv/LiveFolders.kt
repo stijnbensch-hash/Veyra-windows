@@ -45,30 +45,34 @@ object Multiview {
     const val MIN = 2
     const val MAX = 4
 
-    data class State(val channels: List<IptvChannel?>, val active: Int = 0)
+    /** [refused]: per leeg vak het maximum van de aanbieder waardoor zijn zender er niet meer bij kon. */
+    data class State(val channels: List<IptvChannel?>, val active: Int = 0, val refused: Map<Int, Int> = emptyMap())
 
     fun columns(count: Int): Int = if (count <= 2) count.coerceAtLeast(1) else 2
     fun rows(count: Int): Int = if (count <= 2) 1 else (count + 1) / 2
 
     /**
      * Vult de vakken met favorieten in volgorde, dan met andere zenders; minder zenders dan vakken laat
-     * vakken leeg. [fits] zegt of een zender nog past naast de zenders die al gekozen zijn: wat de
-     * aanbieder niet meer toelaat blijft weg, anders breekt hij een vak af dat al speelt.
+     * vakken leeg. [limit] geeft het maximum als een zender niet meer past naast de zenders die al gekozen
+     * zijn: wat de aanbieder niet toelaat blijft weg, anders breekt hij een vak af of blokkeert hij het account.
      */
     fun start(
         count: Int,
         favorites: List<IptvChannel>,
         others: List<IptvChannel>,
-        fits: (IptvChannel, List<IptvChannel>) -> Boolean = { _, _ -> true },
+        limit: (IptvChannel, List<IptvChannel>) -> Int? = { _, _ -> null },
     ): State {
         val n = count.coerceIn(MIN, MAX)
         val picked = ArrayList<IptvChannel>(n)
+        val refused = ArrayList<Int>()
         for (channel in favorites + others) {
             if (picked.size == n) break
-            if (picked.any { it.id == channel.id } || !fits(channel, picked)) continue
-            picked += channel
+            if (picked.any { it.id == channel.id }) continue
+            val maximum = limit(channel, picked)
+            if (maximum == null) picked += channel else refused += maximum
         }
-        return State(List(n) { picked.getOrNull(it) }, 0)
+        val empty = picked.size until n
+        return State(List(n) { picked.getOrNull(it) }, 0, empty.zip(refused).toMap())
     }
 
     /** Verplaatst het actieve vak in het raster; blijft staan als die richting geen vak heeft. */
@@ -83,7 +87,10 @@ object Multiview {
 
     fun set(state: State, index: Int, channel: IptvChannel?): State {
         if (index !in state.channels.indices) return state
-        return state.copy(channels = state.channels.mapIndexed { i, current -> if (i == index) channel else current })
+        return state.copy(
+            channels = state.channels.mapIndexed { i, current -> if (i == index) channel else current },
+            refused = state.refused - index,
+        )
     }
 
     fun activate(state: State, index: Int): State =

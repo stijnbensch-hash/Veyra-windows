@@ -48,6 +48,23 @@ class IptvAccountsTest {
     }
 
     @Test
+    fun eenOnbekendMaximumTeltAlsEen() {
+        val accounts = IptvAccounts(path = null)
+        val playing = "http://iptv.example.com:8080/live/gebruiker/wachtwoord/1.ts"
+        val second = "http://iptv.example.com:8080/live/gebruiker/wachtwoord/2.ts"
+        assertNull(accounts.exceeded(playing, emptyList()))
+        assertEquals(1, accounts.exceeded(second, listOf(playing)))
+        assertNull(accounts.exceeded(second, listOf("http://elders.example.com/live/gebruiker/wachtwoord/1.ts")))
+
+        // Een afspeellijst zonder account: de server telt.
+        val list = "https://lijst.example.com/een.m3u8"
+        assertEquals(1, accounts.exceeded("https://lijst.example.com:443/twee.m3u8", listOf(list)))
+        // De eigen mediaserver stuurt alleen door.
+        accounts.linkServers(listOf("https://lijst.example.com/"))
+        assertNull(accounts.exceeded("https://lijst.example.com/twee.m3u8", listOf(list)))
+    }
+
+    @Test
     fun deKlokSchuiftHetTerugkijkadresPasBovenEenHalveMinuut() {
         val live = "http://iptv.example.com:8080/live/gebruiker/wachtwoord/1.ts"
         val info = assertNotNull(XtreamClient.parseAccount(answer))
