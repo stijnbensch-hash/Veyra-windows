@@ -1,7 +1,6 @@
 package com.veyra.windows.data.sports
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.diagnostics.SportMeasurementCenter
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.headerGlass
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
@@ -248,9 +248,10 @@ fun GoalAlertOverlay(center: GoalAlertCenter) {
         val shape = RoundedCornerShape(16.dp)
         Column(
             modifier = Modifier
+                // Hetzelfde glas als de kop, met een donkere laag eronder: de balk ligt vaak over een licht beeld.
                 .clip(shape)
-                .background(Color(0xE6161820), shape)
-                .border(1.5.dp, VeyraColors.cyan, shape)
+                .background(Color.Black.copy(alpha = 0.40f), shape)
+                .headerGlass(shape)
                 .padding(horizontal = 22.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
