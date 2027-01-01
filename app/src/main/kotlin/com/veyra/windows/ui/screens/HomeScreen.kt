@@ -2272,9 +2272,9 @@ private fun HomeContent(
             val visible = PrivacyFilter.visibleCatalog(shelf.items, privacy)
             if (visible.isNotEmpty()) {
                 block("mdb:${shelf.id}") {
-                    // Apple's `VeyraBentoShelf`: een geplankt kader met de gekleurde titellijn, de bron
-                    // rechts ("MDBList") en de titels als posters in een rij (Apple's standaarduiterlijk
-                    // van een plank is `posters`, niet `wide`).
+                    // Apple's `VeyraBentoShelf`: direct op de achtergrond (W1615), met de gekleurde
+                    // titellijn, de bron rechts ("MDBList") en de titels als posters in een rij
+                    // (Apple's standaarduiterlijk van een plank is `posters`, niet `wide`).
                     BentoShelfPanel(title = shelf.name, subtitle = shelf.sourceLabel) {
                         itemsIndexed(items = visible, key = { index, item -> "mdb:${shelf.id}:${item.key}:$index" }) { _, item ->
                             val (dismiss, snooze) = dismissMenu(item)
@@ -3770,10 +3770,11 @@ private fun HeroSlide(
  * klein onder, zoals bij "Gedeeld met jou".
  */
 /**
- * Een eigen plank op Home zoals Apple's `VeyraBentoShelf`: een kader in de postervorm met de
- * rustende vulling en rand, de titel in cyaan met een gekleurde lijn ernaast, de bronnaam
- * rechts in cyaan, en daaronder de posters in een rij. De maten zijn Apple's compacte plank
- * (de Mac gebruikt `compact: true`: 14 punten binnenmarge, 14 tussen de kaarten, bron 10 punten).
+ * Een eigen plank op Home zoals Apple's `VeyraBentoShelf` (sinds W1615): kop en kaarten staan
+ * direct op de achtergrond, met dezelfde horizontale marge als de rijen eronder -- geen groot
+ * kader met rand eromheen. De titel in cyaan met een gekleurde lijn ernaast, de bronnaam rechts
+ * in cyaan, en daaronder de posters in een rij. De maten zijn Apple's compacte plank (de Mac
+ * gebruikt `compact: true`: 14 punten marge, 14 tussen de kaarten, bron 10 punten).
  */
 @Composable
 private fun BentoShelfPanel(
@@ -3784,14 +3785,10 @@ private fun BentoShelfPanel(
     Column(
         modifier = Modifier
             .padding(horizontal = HomePagePadding)
-            .fillMaxWidth()
-            .clip(VeyraPosterShape)
-            .background(VeyraFrame.panelFill)
-            .border(1.5.dp, VeyraFrame.quiet, VeyraPosterShape)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
