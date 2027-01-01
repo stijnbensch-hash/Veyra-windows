@@ -1,5 +1,6 @@
 package com.veyra.windows.data.servers
 
+import com.veyra.windows.data.iptv.ProviderQuestions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
@@ -23,6 +24,8 @@ object ServerHttp {
             .callTimeout(45, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
+            // Een vraag aan een IPTV-aanbieder gaat nooit naast een stroom open; andere adressen merken hier niets van.
+            .addInterceptor(ProviderQuestions())
             .build()
     }
 

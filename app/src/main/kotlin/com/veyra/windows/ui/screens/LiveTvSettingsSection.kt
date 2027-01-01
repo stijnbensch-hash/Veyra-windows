@@ -109,6 +109,18 @@ fun LiveTvSettingsSection(
             color = VeyraColors.secondary,
         )
         Spacer(Modifier.height(6.dp))
+        VeyraChip(
+            text = "Eén kijker per abonnement",
+            selected = iptvSettings.oneViewer,
+            onClick = { update(iptvSettings.copy(oneViewer = !iptvSettings.oneViewer)) },
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Eerst vragen of er al een ander toestel met je abonnement kijkt. Zo ja, dan start Veyra niet: veel aanbieders laten er maar één tegelijk toe en blokkeren je anders. Op dit toestel opent Veyra er nooit twee.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+        Spacer(Modifier.height(6.dp))
         Text("Teletekstpagina", color = VeyraColors.faint, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             IptvTeletextPage.choices.forEach { page ->

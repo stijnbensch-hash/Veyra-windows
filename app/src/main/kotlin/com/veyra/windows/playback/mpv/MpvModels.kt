@@ -110,6 +110,14 @@ data class MpvError(
     val raw: String?,
 ) {
     val recoverable: Boolean get() = code != 0
+
+    /** Er liep al een verbinding met deze aanbieder; er is niets geopend (Apple: `ProviderLineBusy`). */
+    val isLineBusy: Boolean get() = code == LINE_BUSY
+
+    companion object {
+        /** Geen code van mpv: die zijn nooit lager dan -100. */
+        const val LINE_BUSY = -1_000
+    }
 }
 
 /** Welke foutcodes van mpv opnieuw proberen waard zijn en hoe ze in gewone taal klinken (Apple: `PlaybackRecovery`). */

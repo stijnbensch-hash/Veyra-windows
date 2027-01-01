@@ -54,7 +54,9 @@ class IptvAccountsTest {
         val second = "http://iptv.example.com:8080/live/gebruiker/wachtwoord/2.ts"
         assertNull(accounts.exceeded(playing, emptyList()))
         assertEquals(1, accounts.exceeded(second, listOf(playing)))
-        assertNull(accounts.exceeded(second, listOf("http://elders.example.com/live/gebruiker/wachtwoord/1.ts")))
+        // Dezelfde gegevens op een ander adres zijn voor de aanbieder één abonnement; andere gegevens niet.
+        assertEquals(1, accounts.exceeded(second, listOf("http://elders.example.com/live/gebruiker/wachtwoord/1.ts")))
+        assertNull(accounts.exceeded(second, listOf("http://elders.example.com/live/gebruiker/iets-anders/1.ts")))
 
         // Een afspeellijst zonder account: de server telt.
         val list = "https://lijst.example.com/een.m3u8"

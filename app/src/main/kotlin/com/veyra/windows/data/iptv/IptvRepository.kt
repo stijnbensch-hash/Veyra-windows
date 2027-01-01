@@ -130,7 +130,8 @@ class IptvRepository(
             if (failure is CancellationException) throw failure
             val fallback = saved?.channels ?: previous
             if (fallback != null) {
-                channelCache[provider.id] = CachedChannels(now, fallback)
+                // Speelt er iets van deze aanbieder, dan is er niets gevraagd: de lijst blijft even oud en komt daarna aan de beurt.
+                if (failure !is IptvLineBusy) channelCache[provider.id] = CachedChannels(now, fallback)
                 return fallback
             }
             throw failure
@@ -205,6 +206,8 @@ class IptvRepository(
         }
         return try {
             parse(primary)
+        } catch (busy: IptvLineBusy) {
+            throw busy
         } catch (failure: IptvFailure) {
             val backup = provider.backupPlaylistUrl
             if (backup.isNullOrBlank()) throw failure else parse(backup)
@@ -261,6 +264,8 @@ class IptvRepository(
         val primary = provider.portalUrl
         return try {
             withFallback({ attempt(primary) }, primary)
+        } catch (busy: IptvLineBusy) {
+            throw busy
         } catch (failure: IptvFailure) {
             val backup = provider.backupServerUrl?.trim()?.takeIf { it.isNotEmpty() } ?: throw failure
             if (failure.message?.contains("weiger") == true) throw failure
@@ -284,6 +289,7 @@ class IptvRepository(
         } catch (failure: IptvFailure) {
             throw failure
         } catch (failure: Exception) {
+            LineRefused.of(failure)?.let { throw IptvLineBusy(it.message ?: LineRefused.BUSY) }
             if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }
@@ -425,7 +431,7 @@ class IptvRepository(
             if (failure !is IptvHostResting) {
                 synchronized(guideLock) {
                     guidePace[provider.id]?.let { pace ->
-                        pace.failed(now)
+                        if (failure is IptvLineBusy) pace.withdrawn() else pace.failed(now)
                         guidePaceStore.save(provider.id, pace)
                     }
                 }
@@ -495,6 +501,8 @@ class IptvRepository(
                 download(primaryUrl)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (busy: IptvLineBusy) {
+                throw busy
             } catch (_: Exception) {
                 download(backupUrl)
             }
@@ -567,6 +575,8 @@ class IptvRepository(
                                 val read = try {
                                     input.read(buffer)
                                 } catch (failure: IOException) {
+                                    // Er ging iets spelen: de hele gids komt daarna, niet dit begin ervan.
+                                    if (LineRefused.of(failure) != null) throw failure
                                     // De verbinding viel weg terwijl het bestand binnenkwam: wat er is blijft, met de melding
                                     // dat het niet alles is. Een afgebroken thread is de kijker, niet de aanbieder.
                                     val stopped = failure is InterruptedIOException && failure !is SocketTimeoutException
@@ -585,6 +595,7 @@ class IptvRepository(
             } catch (failure: IptvFailure) {
                 throw failure
             } catch (failure: Exception) {
+                LineRefused.of(failure)?.let { throw IptvLineBusy(it.message ?: LineRefused.BUSY) }
                 if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
                 throw IptvFailure(GUIDE_UNREACHABLE)
             }

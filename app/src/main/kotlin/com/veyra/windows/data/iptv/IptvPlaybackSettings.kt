@@ -71,6 +71,8 @@ data class IptvPlaybackSettings(
      * automatisch, dus de pagina die de zender zelf noemt (W1478).
      */
     val teletextPage: Int = 0,
+    /** "Eén kijker per abonnement" (Apple: `IPTVLineWatch`, standaard aan): eerst vragen of er al een ander toestel kijkt. */
+    val oneViewer: Boolean = true,
 ) {
     val catchUpOffsetSeconds: Int
         get() = if (catchUpOffsetMode == IptvCatchUpOffsetMode.Manual) catchUpOffsetManualSeconds.coerceIn(-3_600, 3_600) else 0

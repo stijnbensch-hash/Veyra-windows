@@ -2,6 +2,8 @@ package com.veyra.windows.playback.mpv
 
 import kotlin.math.roundToInt
 
+import com.veyra.windows.data.iptv.LineRefused
+import com.veyra.windows.data.iptv.ProviderLine
 import com.veyra.windows.data.playback.SubtitleBackground
 import com.veyra.windows.data.playback.SubtitlePosition
 import com.veyra.windows.data.playback.SubtitleSize
@@ -22,6 +24,7 @@ import org.jetbrains.skia.ImageInfo
 import java.util.Locale
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * De speler op libmpv (Apple: `MPVPlayerView` + `PlaybackController`, Strand: `s.aCI`).
@@ -90,6 +93,20 @@ class MpvController private constructor(
     /** Het bestand dat via [MpvStreamBridge] speelt, en of deze libmpv dat kan. */
     private var film: MpvStreamBridge.Film? = null
     private val readsFilms = MpvStreamBridge.register(mpv, handle)
+
+    /** Onder welke kijkbeurt deze speler bij een aanbieder opent; de vakken van Multiview delen er één (Apple: `ProviderLine.Viewing`). */
+    @Volatile
+    var viewing = ProviderLine.Viewing()
+
+    /** Bewaakt wat er openstaat: openen gebeurt buiten de hoofdthread, stoppen kan van overal. */
+    private val doorLock = Any()
+
+    @Volatile
+    private var hold: ProviderLine.Hold? = null
+
+    /** Telt op bij elke andere keuze; wie nog op zijn beurt wacht merkt zo dat het niet meer hoeft. */
+    private val turn = AtomicInteger()
+    private val leave: () -> Unit = { stop() }
 
     /** Met `keep-open` meldt mpv het einde alleen via `eof-reached`; één keer per keer uitspelen doorgeven. */
     @Volatile
@@ -168,17 +185,77 @@ class MpvController private constructor(
         /** Een film van een aanbieder die maar één verbinding toelaat; zie [SingleConnectionReader]. */
         oneConnection: Boolean = false,
     ) {
+        val mine = turn.incrementAndGet()
         pendingStartSeconds = if (startSeconds.isFinite() && startSeconds > 0) startSeconds else 0.0
         lastErrorLog = null
         endReported = false
-        applyHeaders(headers)
         _state.update { it.copy(loaded = false, pictureShown = false, loadError = null, eofReached = false, positionSeconds = pendingStartSeconds, durationSeconds = 0.0) }
+        val door = ProviderLine.shared
+        if (!door.counts(url)) {
+            synchronized(doorLock) {
+                open(url, headers, oneConnection)
+                releaseHold()
+            }
+            return
+        }
+        // Een aanbieder laat vaak maar één verbinding toe: eerst dicht, dan pas de volgende open.
+        synchronized(doorLock) { closeStream() }
+        viewing.root.closers.addIfAbsent(leave)
+        door.begin(viewing)
+        Thread({ enter(url, headers, oneConnection, mine) }, "veyra-aanbieder").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Wacht op de plek bij de aanbieder en opent dan de stroom. */
+    private fun enter(url: String, headers: Map<String, String>, oneConnection: Boolean, mine: Int) {
+        val isGone = { turn.get() != mine || !running }
+        val taken = try {
+            ProviderLine.shared.take(url, viewing, isGone)
+        } catch (refused: LineRefused) {
+            if (isGone()) return
+            val error = MpvError(code = MpvError.LINE_BUSY, message = refused.message ?: LineRefused.STILL_OPEN, raw = null)
+            _state.update { it.copy(loadError = error.message) }
+            errorListener?.invoke(error)
+            return
+        } catch (_: java.io.IOException) {
+            return
+        }
+        synchronized(doorLock) {
+            if (isGone()) {
+                if (taken != null) ProviderLine.shared.give(taken)
+            } else {
+                hold = taken
+                open(url, headers, oneConnection)
+            }
+        }
+    }
+
+    /** Onder het slot. */
+    private fun open(url: String, headers: Map<String, String>, oneConnection: Boolean) {
+        applyHeaders(headers)
         val previous = film
         val next = if (oneConnection && readsFilms) MpvStreamBridge.film(url, headers) else null
         film = next
         command("loadfile", next?.address ?: url, "replace")
         // Pas na de opdracht: mpv weet dan dat het vorige bestand vervangen is en meldt geen laadfout.
         previous?.abandon()
+    }
+
+    /** Onder het slot. */
+    private fun closeStream() {
+        if (!running) return
+        command("stop")
+        film?.abandon()
+        film = null
+        releaseHold()
+    }
+
+    /** Onder het slot. */
+    private fun releaseHold() {
+        hold?.let { ProviderLine.shared.give(it) }
+        hold = null
     }
 
     private fun applyHeaders(headers: Map<String, String>) {
@@ -198,9 +275,8 @@ class MpvController private constructor(
     fun togglePause() = setFlag("pause", _state.value.paused.not())
 
     fun stop() {
-        command("stop")
-        film?.abandon()
-        film = null
+        turn.incrementAndGet()
+        synchronized(doorLock) { closeStream() }
     }
 
     fun seekAbsolute(seconds: Double) {
@@ -594,6 +670,7 @@ class MpvController private constructor(
                     val now = System.currentTimeMillis()
                     if (now - lastPositionEmit >= POSITION_EMIT_MS || duration != _state.value.durationSeconds) {
                         lastPositionEmit = now
+                        hold?.let { ProviderLine.shared.stillWatching(it) }
                         _state.update { it.copy(positionSeconds = position, durationSeconds = duration) }
                     }
                 }
@@ -754,10 +831,14 @@ class MpvController private constructor(
             runCatching { backend.close() }
             return
         }
-        running = false
-        runCatching { command("quit") }
-        film?.abandon()
-        film = null
+        turn.incrementAndGet()
+        viewing.root.closers.remove(leave)
+        synchronized(doorLock) {
+            running = false
+            runCatching { command("quit") }
+            film?.abandon()
+            film = null
+        }
         runCatching { mpv.mpv_wakeup(handle) }
         renderSignal.release()
         runCatching { eventThread.join(1500) }
@@ -770,6 +851,9 @@ class MpvController private constructor(
         freeRenderContext()
         runCatching { mpv.mpv_terminate_destroy(handle) }
         runCatching { backend.close() }
+        synchronized(doorLock) { releaseHold() }
+        // Een vak van Multiview laat de beurt aan de andere vakken; het scherm zelf geeft hem terug.
+        if (viewing.within == null) ProviderLine.shared.end(viewing)
     }
 
     companion object {

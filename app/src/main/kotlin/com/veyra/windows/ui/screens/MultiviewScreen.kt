@@ -51,12 +51,15 @@ import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.ChannelMatching
 import com.veyra.windows.data.iptv.IptvAccounts
 import com.veyra.windows.data.iptv.IptvChannel
+import com.veyra.windows.data.iptv.LineRefused
 import com.veyra.windows.data.iptv.Multiview
+import com.veyra.windows.data.iptv.ProviderLine
 import com.veyra.windows.playback.mpv.MpvController
 import com.veyra.windows.playback.mpv.VideoFrameSink
 import com.veyra.windows.ui.VideoFrameView
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.VeyraFrame
+import com.veyra.windows.ui.ProviderBusy
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraTextField
@@ -91,11 +94,16 @@ fun MultiviewScreen(
     var pickerQuery by remember { mutableStateOf("") }
     // Het maximum van de aanbieder waarop de laatste keuze strandde.
     var refusedLimit by remember { mutableStateOf<Int?>(null) }
+    // Alle vakken samen zijn één kijkbeurt bij de aanbieder.
+    val viewing = remember { ProviderLine.Viewing() }
 
     // Zolang er beeld loopt vraagt Veyra niets aan de aanbieders voor het bolletje in de gids.
     DisposableEffect(Unit) {
         ChannelHealthStore.shared.beginPlayback()
-        onDispose { ChannelHealthStore.shared.endPlayback() }
+        onDispose {
+            ChannelHealthStore.shared.endPlayback()
+            ProviderLine.shared.end(viewing)
+        }
     }
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
@@ -166,6 +174,7 @@ fun MultiviewScreen(
                             if (index < tileCount) {
                                 MultiviewTile(
                                     channel = current.channels.getOrNull(index),
+                                    viewing = viewing,
                                     refused = current.refused[index],
                                     active = current.active == index,
                                     volume = volume,
@@ -248,6 +257,7 @@ fun MultiviewScreen(
                                             .mapNotNull { it?.streamUrl }
                                         val limit = IptvAccounts.shared.exceeded(channel.streamUrl, besides)
                                         refusedLimit = limit
+                                        if (limit != null) ProviderBusy.showFull(limit)
                                         if (limit == null) {
                                             state = Multiview.set(state, index, channel)
                                             pickForTile = null
@@ -297,6 +307,7 @@ fun MultiviewScreen(
 @Composable
 private fun MultiviewTile(
     channel: IptvChannel?,
+    viewing: ProviderLine.Viewing,
     refused: Int?,
     active: Boolean,
     volume: Int,
@@ -314,10 +325,15 @@ private fun MultiviewTile(
         val created = MpvController.create { message ->
             scope.launch(Dispatchers.Main) { error = message }
         }
+        created?.viewing = ProviderLine.Viewing(within = viewing)
         controller = created
         created?.let { frames.attach(it) }
         created?.errorListener = { mpvError ->
-            scope.launch(Dispatchers.Main) { error = mpvError.message }
+            scope.launch(Dispatchers.Main) {
+                error = mpvError.message
+                loading = false
+                if (mpvError.isLineBusy && mpvError.message != LineRefused.OVERTAKEN) ProviderBusy.show(mpvError.message)
+            }
         }
         created?.endedListener = { _, _ ->
             scope.launch(Dispatchers.Main) { loading = false }

@@ -1,9 +1,11 @@
 package com.veyra.windows.data.playback
 
+import com.veyra.windows.data.iptv.ProviderLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -194,6 +196,8 @@ object LiveRefusalProbe {
         url: String,
         headers: Map<String, String> = emptyMap(),
         http: OkHttpClient = client,
+        /** De kijkbeurt van de speler die net losliet: ook deze korte aanvraag is voor een aanbieder een verbinding. */
+        viewing: ProviderLine.Viewing? = null,
     ): LiveRefusal? {
         val request = try {
             Request.Builder().url(url).get()
@@ -207,7 +211,19 @@ object LiveRefusalProbe {
         }
         val call = http.newCall(request.build())
         return coroutineScope {
-            val answer = async(Dispatchers.IO) { read(call) }
+            val answer = async(Dispatchers.IO) {
+                val line = ProviderLine.shared
+                val hold = try {
+                    if (viewing == null) null else line.take(url, viewing) { !isActive }
+                } catch (_: IOException) {
+                    return@async null
+                }
+                try {
+                    read(call)
+                } finally {
+                    hold?.let(line::give)
+                }
+            }
             try {
                 answer.await()
             } catch (cancelled: CancellationException) {

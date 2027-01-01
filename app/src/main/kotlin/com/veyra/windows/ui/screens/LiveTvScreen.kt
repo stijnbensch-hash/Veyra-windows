@@ -92,6 +92,7 @@ import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.iptv.LiveFolders
 import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.iptv.Multiview
+import com.veyra.windows.data.iptv.ProviderLine
 import com.veyra.windows.data.playback.PlaybackRequest
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.theme.VeyraColors
@@ -182,6 +183,14 @@ fun LiveTvScreen(
             delay(15_000)
             now = System.currentTimeMillis()
         }
+    }
+
+    // Een gids of lijst die moest wijken voor een stroom komt aan de beurt zodra er niets meer speelt.
+    val missed by ProviderLine.shared.missed.collectAsState()
+    LaunchedEffect(missed) {
+        if (missed == 0) return@LaunchedEffect
+        delay(5_000)
+        if (!ProviderLine.shared.isBusy) refreshTick += 1
     }
 
     LaunchedEffect(providersKey, refreshTick, privacyLocked, privacyState) {

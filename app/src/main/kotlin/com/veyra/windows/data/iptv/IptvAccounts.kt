@@ -10,6 +10,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.URI
+import java.net.URLDecoder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -29,7 +30,9 @@ import kotlin.math.abs
  *   verbinding geweigerd of een andere afgebroken worden.
  *
  * Het is één klein verzoek, hooguit eens per uur en alleen als Live tv opent; er gaat geen zender
- * voor open. Bewaard onder een afdruk van server en gebruiker, nooit onder het adres zelf.
+ * voor open. Bewaard onder een afdruk van gebruiker en wachtwoord, nooit het adres zelf. Het hoofdadres, het
+ * reserveadres en de server waar een aanbieder naar doorstuurt zijn voor hem hetzelfde abonnement; per adres
+ * geteld konden er twee stromen naast elkaar open.
  */
 class IptvAccounts(
     private val path: Path? = AppPaths.dataDir().resolve("iptv-accounts.json"),
@@ -42,6 +45,8 @@ class IptvAccounts(
 
         /** Een eigen mediaserver stuurt alleen door; daar vult Multiview gewoon zijn vakken (Apple: 4). */
         private const val OWN_SERVER_MAXIMUM = 4
+
+        private val KINDS = setOf("live", "timeshift", "movie", "series")
 
         val shared: IptvAccounts by lazy { IptvAccounts() }
     }
@@ -75,7 +80,7 @@ class IptvAccounts(
     fun refreshStale(providers: List<IptvProvider>) {
         for (provider in providers) {
             if (provider.kind != IptvSourceType.Xtream) continue
-            val key = key(provider.portalUrl, provider.username) ?: continue
+            val key = key(provider.portalUrl, provider.username, provider.password) ?: continue
             synchronized(lock) {
                 val known = entries[key]
                 if (key in asking || (known != null && clock() - known.savedAt <= VALID_MS)) return@synchronized
@@ -109,7 +114,7 @@ class IptvAccounts(
         val now = clock()
         synchronized(lock) {
             for (server in listOfNotNull(provider.portalUrl, provider.backupServerUrl)) {
-                val key = key(server, provider.username) ?: continue
+                val key = key(server, provider.username, provider.password) ?: continue
                 val previous = entries[key]
                 val skew = info.serverTimeMs?.let { it - now }?.let { if (abs(it) >= SKEW_THRESHOLD_MS) it else 0L }
                 entries[key] = Entry(
@@ -133,6 +138,15 @@ class IptvAccounts(
             ?: return 0L to ZoneId.systemDefault()
         return entry.skewMs to (zone(entry.timeZoneId) ?: ZoneId.systemDefault())
     }
+
+    /** Het abonnement achter een stroom of vraag als afdruk; `null` als het adres niet bij een aanbieder hoort. */
+    fun subscription(url: String): String? {
+        if (ownServers.isNotEmpty() && place(url) in ownServers) return null
+        return streamKey(url)
+    }
+
+    /** Hoeveel stromen de aanbieder toelaat, of `null` als hij dat niet zei. */
+    fun maximum(subscription: String): Int? = synchronized(lock) { entries[subscription]?.maxConnections }?.takeIf { it > 0 }
 
     /** Welke adressen van een eigen mediaserver zijn en dus geen abonnement van een aanbieder. */
     fun linkServers(urls: List<String>) {
@@ -161,26 +175,42 @@ class IptvAccounts(
 
     private fun port(uri: URI): Int = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
 
-    /** `/live/gebruiker/wachtwoord/1.ts`, `/gebruiker/wachtwoord/1` of `?username=`. */
+    /** `/live/gebruiker/wachtwoord/1.ts`, `/movie/gebruiker/wachtwoord/1.mkv`, `/gebruiker/wachtwoord/1` of `?username=`. */
     private fun streamKey(url: String): String? {
-        val uri = runCatching { URI(url) }.getOrNull() ?: return null
-        uri.query?.split('&')?.firstOrNull { it.startsWith("username=") }
-            ?.let { return key(url, it.removePrefix("username=")) }
-        val parts = uri.path.orEmpty().split('/').filter { it.isNotEmpty() }
-        val marker = parts.indexOfFirst { it.equals("live", ignoreCase = true) || it.equals("timeshift", ignoreCase = true) }
-        if (marker >= 0 && marker + 1 < parts.size) return key(url, parts[marker + 1])
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return null
+        val parts = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }
+        val query = uri.rawQuery?.split('&').orEmpty()
+        query.firstOrNull { it.startsWith("username=") }?.let { user ->
+            val password = query.firstOrNull { it.startsWith("password=") }?.removePrefix("password=").orEmpty()
+            val path = parts.dropLast(1).filter { it.lowercase() != "streaming" }
+            return key(uri, path, plain(user.removePrefix("username=")), plain(password))
+        }
+        val marker = parts.indexOfFirst { it.lowercase() in KINDS }
+        if (marker >= 0 && marker + 3 < parts.size) {
+            return key(uri, parts.take(marker), plain(parts[marker + 1]), plain(parts[marker + 2]))
+        }
         if (parts.size < 3 || !parts.last().substringBeforeLast('.').all(Char::isDigit)) return null
-        return key(url, parts[parts.size - 3])
+        return key(uri, parts.dropLast(3), plain(parts[parts.size - 3]), plain(parts[parts.size - 2]))
     }
 
-    private fun key(server: String, user: String): String? {
+    private fun key(server: String, user: String, password: String): String? {
         val uri = runCatching { URI(server.trim()) }.getOrNull() ?: return null
+        return key(uri, uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() && !it.endsWith(".php") }, user, password)
+    }
+
+    /** Op een eigen server zitten soms meerdere aanbieders achter hetzelfde account, elk onder een eigen pad; dan telt het adres mee. */
+    private fun key(uri: URI, path: List<String>, user: String, password: String): String? {
         val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
         if (user.isBlank()) return null
+        val place = if (path.isEmpty()) "" else "$host:${port(uri)}/${path.joinToString("/")}"
         return MessageDigest.getInstance("SHA-256")
-            .digest("$host:${port(uri)}|$user".toByteArray(Charsets.UTF_8))
+            .digest("$place\n$user\n$password".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
+
+    /** In een adres staat een teken soms versleuteld (`%40`), in de instellingen niet. */
+    private fun plain(text: String): String =
+        if ('%' in text) runCatching { URLDecoder.decode(text.replace("+", "%2B"), Charsets.UTF_8) }.getOrDefault(text) else text
 
     private fun zone(identifier: String?): ZoneId? {
         val trimmed = identifier?.trim().orEmpty()

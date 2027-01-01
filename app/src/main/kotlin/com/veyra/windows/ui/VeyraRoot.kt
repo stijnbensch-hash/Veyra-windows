@@ -2332,6 +2332,7 @@ fun VeyraRoot(
                     onOpenSettings = ::openPrivacySettings,
                 )
             }
+            ProviderBusyDialog()
             GoalAlertOverlay(center = goalAlertCenter)
             ProgrammeAlertOverlay(center = programmeAlertCenter) { start ->
                 val snapshot = programmeGuideSnapshot

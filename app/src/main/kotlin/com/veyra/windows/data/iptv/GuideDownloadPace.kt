@@ -47,6 +47,7 @@ class GuideDownloadPace {
         private set
 
     private var changedAt: Long? = null
+    private var before: Long? = null
 
     /** Mag er op [now] een download beginnen? [hasGuide] zegt of er al een gids te zien is. */
     fun mayStart(hasGuide: Boolean, now: Long): Boolean {
@@ -66,7 +67,13 @@ class GuideDownloadPace {
     val lastChangeMs: Long? get() = changedAt
 
     fun started(now: Long) {
+        before = changedAt
         changedAt = now
+    }
+
+    /** Er speelde iets van deze aanbieder, dus er is niets gevraagd: deze ronde telt niet (Apple: `withdrawn`). */
+    fun withdrawn() {
+        changedAt = before
     }
 
     fun loaded(now: Long) {

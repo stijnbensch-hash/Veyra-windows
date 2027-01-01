@@ -181,6 +181,7 @@ object XtreamApi {
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            LineRefused.of(failure)?.let { throw IptvLineBusy(it.message ?: LineRefused.BUSY) }
             if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = !isList)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }
@@ -204,6 +205,7 @@ object XtreamApi {
         } catch (cancelled: java.util.concurrent.CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            LineRefused.of(failure)?.let { throw IptvLineBusy(it.message ?: LineRefused.BUSY) }
             if (iptvConnectionFailure(failure)) IptvHostCircuit.shared.noteReset(url, timedOut = false)
             throw IptvFailure("De portal is niet bereikbaar. Controleer het adres en je verbinding.")
         }

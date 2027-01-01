@@ -4,6 +4,7 @@ import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.iptv.ChannelHealthStore
 import com.veyra.windows.data.iptv.IptvPlayback
+import com.veyra.windows.data.iptv.LineRefused
 import com.veyra.windows.data.iptv.LiveDropRecovery
 import com.veyra.windows.data.iptv.LiveLoopDetector
 import com.veyra.windows.data.iptv.LiveLoopRecovery
@@ -170,6 +171,7 @@ import com.veyra.windows.playback.mpv.PlaybackVolume
 import com.veyra.windows.playback.mpv.SingleConnectionReader
 import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
+import com.veyra.windows.ui.ProviderBusy
 import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.movesWindow
 import kotlinx.coroutines.Dispatchers
@@ -409,7 +411,7 @@ fun PlayerScreen(
                 // Een paneel dat nog geen plek vrij heeft, antwoordt soms met een foutstatus, een
                 // lege verbinding, een tekst of een kort filmpje. Eerst even opnieuw vragen voordat
                 // er naar een andere aanbieder wordt gesprongen (Apple: `HLSLiveSession.start`).
-                val refusal = LiveRefusalProbe.examine(request.source.url, request.source.headers)
+                val refusal = LiveRefusalProbe.examine(request.source.url, request.source.headers, viewing = controller?.viewing)
                 LiveMeasurementCenter.failed(refusal?.outcomeWord(isArchive) ?: "unknown")
                 val attempts = liveRetryAttempts[request.source.url] ?: 0
                 val pause = refusal?.pauseAfterAttempts(attempts)
@@ -1140,6 +1142,13 @@ fun PlayerScreen(
         }
         active.errorListener = { mpvError ->
             scope.launch(Dispatchers.Main) {
+                if (mpvError.isLineBusy) {
+                    // Er is niets geopend. Een andere bron of een nieuwe poging zou bij deze aanbieder weer een verbinding zijn.
+                    AppHealthLog.info("aanbieder: er loopt al een verbinding, niets geopend", "player")
+                    errorText = mpvError.message
+                    if (mpvError.message != LineRefused.OVERTAKEN) ProviderBusy.show(mpvError.message)
+                    return@launch
+                }
                 AppHealthLog.error("${if (request.isLive) "live" else "film of serie"}: speler meldt fout ${mpvError.code}", "player")
                 if (mpvError.code == com.veyra.windows.playback.mpv.LibMpv.ERROR_LOADING_FAILED) {
                     measurementRecorder?.noteEnd("error")

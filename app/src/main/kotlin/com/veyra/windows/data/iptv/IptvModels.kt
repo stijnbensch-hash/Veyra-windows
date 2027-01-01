@@ -132,6 +132,9 @@ data class LiveFolder(
 /** Een fout van een IPTV-provider of EPG-bron; de zin noemt nooit het adres of een wachtwoord. */
 open class IptvFailure(message: String, val status: Int? = null) : Exception(message)
 
+/** Er speelt iets van deze aanbieder: de gids en de lijsten wachten tot daarna (Apple: `ProviderLineBusy`). */
+class IptvLineBusy(message: String = LineRefused.BUSY) : IptvFailure(message)
+
 /** De host van de aanbieder rust na herhaalde time-outs; er is niets gevraagd (Apple: `IPTVHostCircuit`). */
 class IptvHostResting(message: String = IptvHostCircuit.RESTING_MESSAGE) : IptvFailure(message)
 
