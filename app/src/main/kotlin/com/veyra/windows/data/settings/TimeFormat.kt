@@ -68,4 +68,9 @@ object VeyraClock {
     /** Hetzelfde voor een epoch-tijdstip, omgerekend naar [zone]. */
     fun formatEpoch(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
         formatter(locale).format(java.time.Instant.ofEpochMilli(epochMillis).atZone(zone))
+
+    /** Korte datum met klok ("30 dec 18:30" of "30 dec 6:30 p.m."), voor tijdstempels naast een datum. */
+    fun stamp(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+        DateTimeFormatter.ofPattern("d MMM ${pattern(locale)}", locale)
+            .format(java.time.Instant.ofEpochMilli(epochMillis).atZone(zone))
 }

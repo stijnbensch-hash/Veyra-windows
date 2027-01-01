@@ -380,7 +380,7 @@ fun SimklSettingsSection(controller: SimklController) {
                 }
                 controller.lastSync?.let { at ->
                     Text(
-                        text = "Laatst bijgewerkt: ${java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.forLanguageTag("nl-NL")).format(java.util.Date(at))}",
+                        text = "Laatst bijgewerkt: ${com.veyra.windows.data.settings.VeyraClock.stamp(at, locale = java.util.Locale.forLanguageTag("nl-NL"))}",
                         color = VeyraColors.faint,
                         fontSize = 12.sp,
                     )

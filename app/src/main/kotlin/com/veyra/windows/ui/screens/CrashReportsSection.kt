@@ -35,9 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -108,8 +105,10 @@ fun CrashReportsContent(
         return
     }
     val latest = reports.first()
-    val time = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.forLanguageTag("nl-NL"))
-        .format(Instant.ofEpochMilli(latest.receivedAt).atZone(ZoneId.systemDefault()))
+    val time = com.veyra.windows.data.settings.VeyraClock.stamp(
+        latest.receivedAt,
+        locale = Locale.forLanguageTag("nl-NL"),
+    )
     Text(
         text = "${reports.size} bewaard · laatste $time · ${latest.exceptionType}",
         color = VeyraColors.faint,

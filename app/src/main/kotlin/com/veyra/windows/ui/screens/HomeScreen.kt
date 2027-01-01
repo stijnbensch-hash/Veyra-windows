@@ -1793,8 +1793,9 @@ private fun HomeContent(
     }
     val guideLocale = java.util.Locale.forLanguageTag("nl-NL")
     // De klok in de gids volgt de tijdnotatie-instelling (Apple: `VeyraTimeFormat`), net als Home en Live tv.
+    // Het klokpatroon volgt de apparaattaal bij "Automatisch"; de maandnamen blijven Nederlands.
     val guideTimeFormat = remember(VeyraClock.style) {
-        DateTimeFormatter.ofPattern("EEE d MMM · ${VeyraClock.pattern(guideLocale)}", guideLocale)
+        DateTimeFormatter.ofPattern("EEE d MMM · ${VeyraClock.pattern(java.util.Locale.getDefault())}", guideLocale)
     }
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }

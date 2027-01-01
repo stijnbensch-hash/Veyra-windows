@@ -2162,8 +2162,10 @@ fun SettingsScreen(
                                     )
                                 } else {
                                     measurements.sortedByDescending { it.startedAt }.forEach { entry ->
-                                        val time = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.forLanguageTag("nl-NL"))
-                                            .format(java.time.Instant.ofEpochMilli(entry.startedAt).atZone(java.time.ZoneId.systemDefault()))
+                                        val time = com.veyra.windows.data.settings.VeyraClock.stamp(
+                                            entry.startedAt,
+                                            locale = java.util.Locale.forLanguageTag("nl-NL"),
+                                        )
                                         val frame = entry.firstFrameMs?.let { String.format(java.util.Locale.forLanguageTag("nl-NL"), "%.1f s tot beeld", it / 1000.0) } ?: "geen beeld"
                                         val buffer = if (entry.rebufferCount > 0) " · ${entry.rebufferCount}x bufferen (${entry.rebufferMs / 1000.0} s)" else ""
                                         Text(
@@ -2968,7 +2970,6 @@ private fun settingsIcon(page: SettingsPage): ImageVector = when (page) {
 /** De datum na "Bijgewerkt" onder Backup, in de korte vorm van Apple (`datum .abbreviated, tijd .shortened`). */
 private fun formatBackupDate(path: Path): String {
     val millis = runCatching { java.nio.file.Files.getLastModifiedTime(path).toMillis() }.getOrDefault(0L)
-    val dateTime = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
     val nl = Locale.forLanguageTag("nl-NL")
-    return java.time.format.DateTimeFormatter.ofPattern("d MMM ${VeyraClock.pattern(nl)}", nl).format(dateTime)
+    return VeyraClock.stamp(millis, locale = nl)
 }
