@@ -1015,6 +1015,11 @@ fun VeyraRoot(
                     librarySeries = null
                 }
             }
+            // Een clip die op een privéverborgen titel of verborgen server draait stopt mee met vergrendelen.
+            musicVideoPlayer.state.current?.let { clip ->
+                val hiddenServer = clip.libraryAccountId?.let { privacyGate.isServerHidden(it) } == true
+                if (hiddenServer || privacyGate.isTitleHidden(clip.title)) musicVideoPlayer.close()
+            }
         }
     }
 
@@ -2125,7 +2130,8 @@ fun VeyraRoot(
                                         pendingSportChoose = false
                                     },
                                     searchChannels = { match ->
-                                        val providers = iptvStore.state.providers
+                                        val providers = PrivacyFilter.visibleProviders(iptvStore.state.providers, privacyGate)
+                                            .filter { it.enabled }
                                         val channels = iptvRepository.allChannels(providers).channels
                                         // Eerst de zenderserver van de aanbieder (`/sports/channels`): die kent
                                         // de volledige gids, meet de starttijd van elke stream en rangschikt op
@@ -2298,7 +2304,7 @@ fun VeyraRoot(
                                 VeyraDestination.Music -> MusicVideosScreen(
                                     store = musicVideoStore,
                                     player = musicVideoPlayer,
-                                    accounts = accounts,
+                                    accounts = PrivacyFilter.visibleAccounts(accounts, privacyGate),
                                     privacy = privacyGate,
                                 )
                                 else -> PlaceholderScreen(destination)

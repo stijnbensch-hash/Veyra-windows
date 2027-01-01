@@ -142,6 +142,7 @@ import com.veyra.windows.data.iptv.IptvSeries
 import com.veyra.windows.data.iptv.IptvSourceType
 import com.veyra.windows.data.iptv.IptvVodSourceProvider
 import com.veyra.windows.data.iptv.IptvProgramme
+import com.veyra.windows.data.iptv.IptvProvider
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.IptvStore
 import com.veyra.windows.data.iptv.LiveCatchUp
@@ -1415,7 +1416,7 @@ fun HomeScreen(
     val iptvProviders = iptvStateValue?.providers.orEmpty()
     val iptvHiddenFilms = iptvStateValue?.hiddenFilmCategories.orEmpty().toSet()
     val iptvHiddenSeries = iptvStateValue?.hiddenSeriesCategories.orEmpty().toSet()
-    val iptvKey = remember(iptvProviders, iptvHiddenFilms, iptvHiddenSeries) {
+    val iptvKey = remember(iptvProviders, iptvHiddenFilms, iptvHiddenSeries, privacyLocked, privacyState) {
         iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
             "#" + iptvHiddenFilms.sorted().joinToString(",") + "#" + iptvHiddenSeries.sorted().joinToString(",")
     }
@@ -1423,14 +1424,22 @@ fun HomeScreen(
     var iptvRecentSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
     // "Nieuw in je gekozen series" (Apple: `VeyraNewVODSeriesRow`): alleen de series uit de
     // seriecategorieën die je onder Home > Veyra Now koos, uit de afgelopen twee weken.
-    val iptvChosenKey = remember(iptvProviders, iptvHiddenSeries, chosenIptvSeriesCategories) {
+    val iptvChosenKey = remember(iptvProviders, iptvHiddenSeries, chosenIptvSeriesCategories, privacyLocked, privacyState) {
         iptvProviders.joinToString("|") { "${it.id}:${it.kind}:${it.enabled}:${it.serverUrl}:${it.username}:${it.playlistUrl}" } +
             "#" + iptvHiddenSeries.sorted().joinToString(",") +
             "#" + chosenIptvSeriesCategories.orEmpty().sorted().joinToString(",")
     }
     var iptvChosenSeries by remember { mutableStateOf<List<IptvSeries>>(emptyList()) }
+    // Een privacyverborgen provider levert geen rijen op Home: niet alleen de vraag ernaar blijft
+    // uit, ook wat er nog van de vorige stand staat verdwijnt meteen.
+    fun visibleXtreamProviders(): List<IptvProvider> =
+        PrivacyFilter.visibleProviders(iptvProviders, privacy)
+            .filter { it.enabled && it.kind == IptvSourceType.Xtream }
     LaunchedEffect(iptvKey) {
-        val xtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        val xtream = visibleXtreamProviders()
+        val allowed = xtream.mapTo(HashSet()) { it.id }
+        iptvRecentFilms = iptvRecentFilms.filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
+        iptvRecentSeries = iptvRecentSeries.filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
         if (xtream.isEmpty()) {
             iptvRecentFilms = emptyList()
             iptvRecentSeries = emptyList()
@@ -1438,11 +1447,13 @@ fun HomeScreen(
         }
         val films = runCatching { IptvVodSourceProvider.recentFilms(xtream, iptvHiddenFilms) }.getOrDefault(emptyList())
         val series = runCatching { IptvVodSourceProvider.recentSeries(xtream, iptvHiddenSeries) }.getOrDefault(emptyList())
-        iptvRecentFilms = films
-        iptvRecentSeries = series
+        iptvRecentFilms = films.filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
+        iptvRecentSeries = series.filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
     }
     LaunchedEffect(iptvChosenKey) {
-        val xtream = iptvProviders.filter { it.enabled && it.kind == IptvSourceType.Xtream }
+        val xtream = visibleXtreamProviders()
+        val allowed = xtream.mapTo(HashSet()) { it.id }
+        iptvChosenSeries = iptvChosenSeries.filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
         val chosen = chosenIptvSeriesCategories.orEmpty().toSet()
         iptvChosenSeries = if (xtream.isEmpty() || chosen.isEmpty()) {
             emptyList()
@@ -1450,6 +1461,7 @@ fun HomeScreen(
             runCatching {
                 IptvVodSourceProvider.newSeriesInChosenCategories(xtream, chosen, iptvHiddenSeries)
             }.getOrDefault(emptyList())
+                .filter { it.providerId in allowed && privacy?.isTitleHidden(it.title) != true }
         }
     }
 
@@ -3196,6 +3208,7 @@ private fun HomeContent(
                     store = musicVideos,
                     onOpen = onOpenMusic,
                     modifier = Modifier.padding(horizontal = HomePagePadding),
+                    privacy = privacy,
                 )
             }
         }

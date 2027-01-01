@@ -101,6 +101,17 @@ private fun MusicVideoList.isSystemList(): Boolean =
     id == MusicVideoListRule.LIBRARY_KEY || id == MusicVideoListRule.FAVORITES_KEY
 
 /**
+ * Een clip uit een privéverborgen mediaserver of met een privéverborgen titel hoort niet in beeld,
+ * ook niet als hij in een gedeelde Kronix-lijst of -wachtrij staat.
+ */
+private fun musicVideoVisible(video: MusicVideo, privacy: PrivacyGate?): Boolean {
+    if (privacy == null) return true
+    if (privacy.isTitleHidden(video.title)) return false
+    val server = video.libraryAccountId
+    return server.isNullOrEmpty() || !privacy.isServerHidden(server)
+}
+
+/**
  * Muziekvideo's (Reeks 13): de spiegel van Apple's `MusicVideoView` en Google TV's `MusicVideoScreens`.
  *
  * Drie gezichten: Ontdek (wat er nu populair is, eigen clips, artiesten, lijsten), Lijsten (een lijst met
@@ -126,7 +137,7 @@ fun MusicVideosScreen(
 
     LaunchedEffect(serverAccounts) { store.refresh(serverAccounts) }
 
-    fun visible(video: MusicVideo): Boolean = privacy?.let { !it.isTitleHidden(video.title) } ?: true
+    fun visible(video: MusicVideo): Boolean = musicVideoVisible(video, privacy)
 
     val popular = state.popular.filter(::visible)
     val own = state.own.filter(::visible)
@@ -145,7 +156,9 @@ fun MusicVideosScreen(
         }
     }
 
-    val artistChips: List<Pair<String, MusicVideo>> = remember(own, state.lists) {
+    val privacyLocked = privacy?.isLocked
+    val privacyState = privacy?.store?.state
+    val artistChips: List<Pair<String, MusicVideo>> = remember(own, state.lists, privacyLocked, privacyState) {
         val seen = LinkedHashMap<String, MusicVideo>()
         fun add(video: MusicVideo) {
             val key = MusicVideoSearchRule.normalize(video.artist)
@@ -154,7 +167,7 @@ fun MusicVideosScreen(
         }
         own.forEach(::add)
         state.lists.filterNot { it.isSystemList() }.forEach { list ->
-            list.videos().forEach(::add)
+            list.videos().filter(::visible).forEach(::add)
         }
         seen.entries.map { it.key to it.value }.sortedBy { it.first }
     }
@@ -718,7 +731,7 @@ private fun ListDetail(
     var letter by remember(list.id) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(list.id) { mutableStateOf(false) }
 
-    fun visible(video: MusicVideo): Boolean = privacy?.let { !it.isTitleHidden(video.title) } ?: true
+    fun visible(video: MusicVideo): Boolean = musicVideoVisible(video, privacy)
 
     val all = list.videos().filter(::visible)
     val filtered = MusicVideoFilterRule.filtered(all, decade, letter, field)
@@ -1047,7 +1060,7 @@ private fun ArtistDetail(
         loading = false
     }
 
-    fun visible(video: MusicVideo): Boolean = privacy?.let { !it.isTitleHidden(video.title) } ?: true
+    fun visible(video: MusicVideo): Boolean = musicVideoVisible(video, privacy)
 
     val localOwn = state.own.filter {
         MusicVideoSearchRule.normalize(it.artist) == MusicVideoSearchRule.normalize(route.name) && visible(it)
@@ -1218,11 +1231,16 @@ fun MusicVideoHomeShelf(
     store: MusicVideoStore,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    privacy: PrivacyGate? = null,
 ) {
     val state by store.state.collectAsState()
-    val clips = remember(state.popular, state.own) {
+    val privacyLocked = privacy?.isLocked
+    val privacyState = privacy?.store?.state
+    val clips = remember(state.popular, state.own, privacyLocked, privacyState) {
         val seen = HashSet<String>()
-        (state.popular + state.own).filter { seen.add(it.id) }.take(14)
+        (state.popular + state.own)
+            .filter { musicVideoVisible(it, privacy) && seen.add(it.id) }
+            .take(14)
     }
     if (clips.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
