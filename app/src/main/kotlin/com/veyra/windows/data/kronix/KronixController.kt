@@ -434,6 +434,11 @@ class KronixController(
         store.clearTokens()
         store.saveCursor(null)
         store.saveLastSync(0L)
+        // De wachtrij hoort bij het oude token: na een weigering is alles erin nog voor hetzelfde
+        // (verlopen) profiel bedoeld. Laten staan zou na het opnieuw koppelen oude wijzigingen
+        // wegsturen naar wie het account nu gebruikt.
+        outbox.clear()
+        pendingOutbox = 0
         lastPositionSent.clear()
         watchedKeys = KronixWatchedKeys()
         homeRails = KronixHomeRails()

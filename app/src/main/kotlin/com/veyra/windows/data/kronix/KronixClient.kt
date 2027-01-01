@@ -226,17 +226,24 @@ class KronixClient(
         val profile = profileIDOrThrow()
         val rows = ArrayList<KronixLibraryRow>()
         var after: String? = null
+        var pages = 0
         do {
             var path = "/v1/dev/profiles/$profile/library?kind=$kind&limit=500"
             if (includingDeleted) path += "&includeDeleted=true"
             after?.let { path += "&after=${kronixQueryValue(it)}" }
             val answer = JSONObject(getText(path))
             val items = answer.optJSONArray("items") ?: org.json.JSONArray()
+            // Een lege bladzijde betekent het einde; de server hoeft dan geen lege `next` meer te sturen.
+            if (items.length() == 0) break
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 KronixParsers.libraryRow(kind, item, clock(), includingDeleted)?.let { rows += it }
             }
-            after = answer.optString("next", "").ifEmpty { null }
+            val next = answer.optString("next", "").ifEmpty { null }
+            // Dezelfde cursor nog eens terug is geen voortgang maar een lus; liever stoppen dan eeuwig vragen.
+            if (next == after) break
+            after = next
+            if (++pages > MAX_PAGES) break
         } while (after != null && rows.size < 5_000)
         return rows
     }
@@ -356,16 +363,21 @@ class KronixClient(
         val profile = profileIDOrThrow()
         val rows = ArrayList<KronixProgressRow>()
         var after: String? = null
+        var pages = 0
         do {
             var path = "/v1/dev/profiles/$profile/library?kind=progress&limit=200"
             after?.let { path += "&after=${kronixQueryValue(it)}" }
             val answer = JSONObject(getText(path))
             val items = answer.optJSONArray("items") ?: org.json.JSONArray()
+            if (items.length() == 0) break
             for (i in 0 until items.length()) {
                 val item = items.optJSONObject(i) ?: continue
                 KronixParsers.progressRow(item)?.let { rows += it }
             }
-            after = answer.optString("next", "").ifEmpty { null }
+            val next = answer.optString("next", "").ifEmpty { null }
+            if (next == after) break
+            after = next
+            if (++pages > MAX_PAGES) break
         } while (after != null && rows.size < maxRows)
         return rows
     }
@@ -682,6 +694,9 @@ class KronixClient(
     }
 
     companion object {
+        /** Bovengrens op bladzijden per leesactie, tegen een server die zijn cursor blijft herhalen. */
+        private const val MAX_PAGES = 400
+
         fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .build()
