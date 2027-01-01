@@ -559,6 +559,18 @@ fun SettingsScreen(
                             }
                             Spacer(Modifier.height(10.dp))
                             Text(
+                                text = "Melden als een gevolgd programma begint toont de balk bovenin met de titel en het zenderlogo, hoe lang vooraf stel je hieronder in (Apple: Veyra Now → meldingen).",
+                                style = MaterialTheme.typography.body2,
+                                color = VeyraColors.secondary,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            VeyraChip(
+                                text = "Melden als een gevolgd programma begint",
+                                selected = settings.programmeAlerts,
+                                onClick = { onSave(settings.copy(programmeAlerts = !settings.programmeAlerts)) },
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
                                 text = "Melding vóór het begin: hoe lang vooraf Veyra een melding toont (Apple: Veyra Now → Melding vóór het begin).",
                                 style = MaterialTheme.typography.body2,
                                 color = VeyraColors.secondary,

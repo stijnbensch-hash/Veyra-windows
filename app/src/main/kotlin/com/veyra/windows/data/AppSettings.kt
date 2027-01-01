@@ -116,6 +116,8 @@ data class AppSettings(
     val textSize: AppTextSize = AppTextSize.Default,
     val notificationsEnabled: Boolean = true,
     val notifyReminders: Boolean = true,
+    /** "Melden als een gevolgd programma begint" (Apple: `programmeAlertsOn`, standaard aan): de balk in de app. */
+    val programmeAlerts: Boolean = true,
     /** De openingsanimatie bij een koude start (Apple: `general.startupAnimation`, standaard aan). */
     val startupAnimation: Boolean = true,
     /** "Verder kijken tonen" op Home (Apple: `showContinueWatchingKey`, standaard aan). */

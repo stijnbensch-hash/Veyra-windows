@@ -69,6 +69,10 @@ import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.home.StreamingStore
 import com.veyra.windows.data.home.HomeGuideRow
 import com.veyra.windows.data.home.HomeLayoutStore
+import com.veyra.windows.data.home.ProgrammeAlertCenter
+import com.veyra.windows.data.home.ProgrammeAlertOverlay
+import com.veyra.windows.data.home.ProgrammeGuideSnapshot
+import com.veyra.windows.data.home.loadProgrammeGuide
 import com.veyra.windows.data.iptv.IptvChannel
 import com.veyra.windows.data.iptv.IptvRepository
 import com.veyra.windows.data.iptv.GuideLogic
@@ -77,6 +81,7 @@ import com.veyra.windows.data.iptv.LiveEpisodeWatch
 import com.veyra.windows.data.iptv.LiveChannelFallback
 import com.veyra.windows.data.iptv.LiveZapList
 import com.veyra.windows.data.iptv.IptvStore
+import com.veyra.windows.data.iptv.SeenBroadcastRule
 import com.veyra.windows.data.iptv.favoriteGuideRows
 import com.veyra.windows.data.iptv.liveChannelRequest
 import com.veyra.windows.data.kronix.KronixController
@@ -207,6 +212,7 @@ import com.veyra.windows.ui.screens.TraktScreen
 import com.veyra.windows.ui.screens.VeyraNowScreen
 import com.veyra.windows.ui.screens.WatchlistScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -582,6 +588,55 @@ fun VeyraRoot(
             startAlerts = { settings.matchStartAlerts },
             endAlerts = { settings.matchEndAlerts },
             bannerAlerts = { settings.nowBannerAlerts },
+        )
+    }
+    // De melding "dit programma begint zo" (Apple: `VeyraProgrammeAlerts` + `VeyraNowAlertBar`):
+    // begintijden uit de volledige gids van wat je volgt (Home-gids en Live tv), met het zenderlogo
+    // en alleen de programmatitel in de tekst.
+    val programmeAlertCenter = remember { ProgrammeAlertCenter() }
+    var programmeGuideSnapshot by remember { mutableStateOf<ProgrammeGuideSnapshot?>(null) }
+    LaunchedEffect(
+        settings.programmeAlerts,
+        settings.useWatchMemory,
+        personalVersion,
+        iptvStore.state.providers.map { it.id to it.enabled },
+        iptvStore.state.followedTitles,
+        iptvStore.state.hiddenChannelIds,
+    ) {
+        while (true) {
+            if (settings.programmeAlerts) {
+                val memory = if (settings.useWatchMemory) watchMemoryStore else null
+                val snapshot = runCatching {
+                    loadProgrammeGuide(iptvStore, iptvRepository, memory, privacyGate)
+                }.getOrNull()
+                if (snapshot != null) {
+                    programmeGuideSnapshot = snapshot
+                    programmeAlertCenter.update(snapshot.starts)
+                }
+            } else {
+                programmeGuideSnapshot = null
+                programmeAlertCenter.update(emptyList())
+            }
+            // Zodra er een nieuwe gids binnenkomt opnieuw kijken; anders elke vijf minuten.
+            val seenGuide = iptvRepository.guideVersion.value
+            withTimeoutOrNull(5 * 60_000L) { iptvRepository.guideVersion.first { it != seenGuide } }
+        }
+    }
+    LaunchedEffect(programmeAlertCenter, settings.reminderLeadMinutes, settings.programmeAlerts) {
+        programmeAlertCenter.watch(
+            leadMinutes = { settings.reminderLeadMinutes },
+            enabled = { settings.programmeAlerts },
+            suppress = { start ->
+                privacyGate.isTitleMarked(start.title) ||
+                    SeenBroadcastRule.isSeen(
+                        entries = iptvStore.state.seenBroadcasts,
+                        title = start.title,
+                        start = start.start,
+                        season = start.season,
+                        episode = start.episode,
+                        subtitle = start.subtitle,
+                    )
+            },
         )
     }
     LaunchedEffect(playbackSettings.maxStreamingBitrate) {
@@ -2278,6 +2333,14 @@ fun VeyraRoot(
                 )
             }
             GoalAlertOverlay(center = goalAlertCenter)
+            ProgrammeAlertOverlay(center = programmeAlertCenter) { start ->
+                val snapshot = programmeGuideSnapshot
+                val channel = snapshot?.channels?.get(start.channelId)
+                if (snapshot != null && channel != null) {
+                    val row = HomeGuideRow(channel, snapshot.programmes[start.channelId].orEmpty())
+                    openFavorite(row, listOf(row))
+                }
+            }
         }
     }
 }

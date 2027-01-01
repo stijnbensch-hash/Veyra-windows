@@ -100,6 +100,7 @@ object SettingsSearch {
                 "Resterende afleveringen verbergen", "Tekstgrootte", "Menubalk automatisch verbergen",
                 "Klein", "Standaard", "Middel", "Groot", "Extra groot", "Eenvoudige weergave", "Eenvoudige weergave aanzetten", "Taal", "Regio",
                 "Meldingen", "Meldingen aan", "Herinneringen melden", "Melding vóór het begin", "5 minuten", "10 minuten", "15 minuten", "30 minuten",
+                "Melden als een gevolgd programma begint", "Volg dit programma", "Meldingsbalk",
                 "Testmelding", "Testmelding sturen",
                 "Sport", "Jouw teams", "Team zoeken", "Competities", "Weergave", "ESPN", "TheSportsDB",
             ),
