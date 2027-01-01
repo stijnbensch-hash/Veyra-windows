@@ -567,4 +567,24 @@ class IptvLogicTest {
         val m3u = IptvProvider.m3u("Lijst", "http://iptv.example.com/playlist.m3u")
         assertTrue(IptvVodSourceProvider.lookup(listOf(m3u), TitleQuery(title = "Dune", year = 2021)).isEmpty())
     }
+
+    @Test
+    fun iptvVodMatchtTitelOpWoordenZoalsApple() {
+        // Apple's IPTVVODSourceProvider.normalizedTitle: leestekens, jaartal en kwaliteitslabels vallen weg.
+        assertEquals("power book ii ghost", IptvVodSourceProvider.normalizedTitle("Power Book II: Ghost"))
+        assertEquals("power book ii ghost", IptvVodSourceProvider.normalizedTitle("Power Book II Ghost (2020) 1080p"))
+        assertEquals("amelie", IptvVodSourceProvider.normalizedTitle("Amélie"))
+        assertEquals("", IptvVodSourceProvider.normalizedTitle("dolby vision"))
+        assertEquals("", IptvVodSourceProvider.normalizedTitle("(2020)"))
+
+        val target = IptvVodSourceProvider.normalizedTitle("Power Book II: Ghost")
+        // Zonder dubbele punt is dezelfde titel: hoge score (zonder jaartalbonus 1000).
+        assertEquals(1000, IptvVodSourceProvider.matchScore(target, "power book ii ghost", null, null))
+        // Met extra label mag het nog (900); met een ander woord niet meer dan een zwakke gok.
+        assertEquals(900, IptvVodSourceProvider.matchScore(target, "power book ii ghost nl", null, null))
+        assertEquals(520, IptvVodSourceProvider.matchScore(target, "power book ii ghost nederlands", null, null))
+        // Een ander jaartal is een andere titel.
+        assertEquals(0, IptvVodSourceProvider.matchScore(target, "power book ii ghost", 2020, 2010))
+        assertEquals(1100, IptvVodSourceProvider.matchScore(target, "power book ii ghost", 2020, 2020))
+    }
 }

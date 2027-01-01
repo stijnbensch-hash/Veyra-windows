@@ -1,6 +1,5 @@
 package com.veyra.windows.data.iptv
 
-import com.veyra.windows.data.personal.TitleKey
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.TitleQuery
 import kotlinx.coroutines.CancellationException
@@ -8,7 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
+import java.text.Normalizer
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -41,7 +41,6 @@ object IptvVodSourceProvider {
      */
     internal const val MEMORY_LIFETIME_MS = 3 * 60_000L
     internal const val MAX_MEMORY_ENTRIES = 2
-    private const val MAX_MATCHES = 3
     private const val MAX_SERIES_EPISODES = 80
 
     private val filmCache = IptvVodMemoryCache<List<IptvFilm>>()
@@ -84,7 +83,7 @@ object IptvVodSourceProvider {
     ): List<PlayableSource> {
         val xtream = providers.filter { it.enabled && it.kind == IptvSourceType.Xtream }
         if (xtream.isEmpty()) return emptyList()
-        val key = TitleKey.normalized(query.title)
+        val key = normalizedTitle(query.title)
         if (key.isEmpty()) return emptyList()
         val lists = coroutineScope {
             xtream.map { provider ->
@@ -137,9 +136,6 @@ object IptvVodSourceProvider {
         }
     }
 
-    private fun titleMatches(title: String, year: Int?, titleKey: String, queryYear: Int?): Boolean =
-        TitleKey.normalized(title) == titleKey && yearMatches(year, queryYear)
-
     /**
      * Films voor een zoekvraag: een bewaarde lijst die nog geen zes uur oud is wordt gebruikt, en
      * alleen als de titel ontbreekt en de lijst twee uur of ouder is, wordt hij een keer vers
@@ -155,14 +151,12 @@ object IptvVodSourceProvider {
         if (!force) {
             val cached = filmCatalog(provider, now)
             if (IptvVodCatalogLookAgain.fromCache(cached.first, now)) {
-                val matches = cached.second.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+                val matches = matchFilms(cached.second, titleKey, query.year)
                 if (matches.isNotEmpty()) return matches
                 if (!IptvVodCatalogLookAgain.mayLookAgain(cached.first, now)) return emptyList()
             }
         }
-        return fetchFilms(provider, now)
-            .filter { titleMatches(it.title, it.year, titleKey, query.year) }
-            .take(MAX_MATCHES)
+        return matchFilms(fetchFilms(provider, now), titleKey, query.year)
     }
 
     /** Series voor een zoekvraag, met dezelfde kijk-terug-regel als [matchingFilms]. */
@@ -176,15 +170,160 @@ object IptvVodSourceProvider {
         if (!force) {
             val cached = seriesCatalog(provider, now)
             if (IptvVodCatalogLookAgain.fromCache(cached.first, now)) {
-                val matches = cached.second.filter { titleMatches(it.title, it.year, titleKey, query.year) }.take(MAX_MATCHES)
+                val matches = matchSeries(cached.second, titleKey)
                 if (matches.isNotEmpty()) return matches
                 if (!IptvVodCatalogLookAgain.mayLookAgain(cached.first, now)) return emptyList()
             }
         }
-        return fetchSeries(provider, now)
-            .filter { titleMatches(it.title, it.year, titleKey, query.year) }
-            .take(MAX_MATCHES)
+        return matchSeries(fetchSeries(provider, now), titleKey)
     }
+
+    /**
+     * Port van Apple's `IPTVVODSourceProvider.matchingMovies` (1 januari 2027): de catalogus bevat
+     * titels als "Power Book II Ghost" of "Power Book II: Ghost (2020)" naast de TMDB-titel
+     * "Power Book II: Ghost". Alleen letters en cijfers tellen, kwaliteits- en taallabels en losse
+     * jaartallen vallen weg, en daarna scoort een titel die de gezochte naam bevat (mits de extra
+     * woorden louter labels zijn) hoog. Tot 1 januari 2027 vergeleek Windows de titels letterlijk,
+     * waardoor zulke varianten geen bron gaven terwijl Apple ze wel vond.
+     */
+    internal fun matchFilms(catalog: List<IptvFilm>, target: String, targetYear: Int?): List<IptvFilm> {
+        if (target.isEmpty()) return emptyList()
+        val scored = catalog.mapNotNull { film ->
+            val candidate = normalizedTitle(film.title)
+            if (candidate.isEmpty()) return@mapNotNull null
+            val score = matchScore(
+                target = target,
+                candidate = candidate,
+                targetYear = targetYear,
+                candidateYear = firstYear(film.title) ?: film.year,
+            )
+            if (score > 0) film to score else null
+        }.sortedWith(compareByDescending<Pair<IptvFilm, Int>> { it.second }.thenBy { it.first.title.lowercase(Locale.ROOT) })
+        val strong = scored.filter { it.second >= 600 }
+        return (if (strong.isNotEmpty()) strong else scored.take(5)).map { it.first }
+    }
+
+    /** Port van Apple's `IPTVVODSourceProvider.matchingSeries`: het jaartal telt bij een serie niet mee. */
+    internal fun matchSeries(catalog: List<IptvSeries>, target: String): List<IptvSeries> {
+        if (target.isEmpty()) return emptyList()
+        val scored = catalog.mapNotNull { series ->
+            val candidate = normalizedTitle(series.title)
+            if (candidate.isEmpty()) return@mapNotNull null
+            val score = matchScore(
+                target = target,
+                candidate = candidate,
+                targetYear = null,
+                candidateYear = null,
+            )
+            if (score > 0) series to score else null
+        }.sortedWith(compareByDescending<Pair<IptvSeries, Int>> { it.second }.thenBy { it.first.title.lowercase(Locale.ROOT) })
+        val strong = scored.filter { it.second >= 600 }
+        return (if (strong.isNotEmpty()) strong else scored.take(3)).map { it.first }
+    }
+
+    /** Woorden die een IPTV-titel mag toevoegen zonder een andere titel te worden (Apple: `noiseWords`). */
+    private val noiseWords = setOf(
+        "film", "movie", "hd", "sd", "hq", "vf", "vostfr", "sub", "subs", "subbed", "nl", "be", "en", "fr", "de",
+        "uk", "us", "es", "it", "pt", "ar", "tr", "pl", "top", "vip", "multi", "dual", "dubbed", "ts", "cam",
+        "extended", "directors", "cut", "uncut", "remastered", "edition", "imax", "3d", "vod", "new", "the",
+    )
+
+    /** Kwaliteits- en taallabels die niets over de titel zeggen (Apple: `removableWords`). */
+    private val removableWords = setOf(
+        "4k", "uhd", "fhd", "2160p", "2160", "1080p", "1080", "720p", "720",
+        "hdr10", "hdr", "dolby", "atmos", "hevc", "x265", "x264", "h265", "h264",
+        "webdl", "bluray", "remux", "nl", "be", "en", "multi", "dual", "dubbed",
+    )
+
+    private val removablePhrases = setOf("dolby vision", "web dl", "blu ray")
+
+    /**
+     * Hoe goed past een IPTV-titel bij de gezochte titel (Apple: `matchScore`)? >= 600 telt als
+     * duidelijke match, daaronder is het een zwakke gok die alleen getoond wordt als er geen
+     * duidelijke match is.
+     */
+    internal fun matchScore(target: String, candidate: String, targetYear: Int?, candidateYear: Int?): Int {
+        if (target.isEmpty() || candidate.isEmpty()) return 0
+        var yearBonus = 0
+        if (targetYear != null && candidateYear != null) {
+            if (kotlin.math.abs(candidateYear - targetYear) > 1) return 0
+            yearBonus = 100
+        }
+        val targetWords = target.split(' ').filter { it.isNotEmpty() }
+        val candidateWords = candidate.split(' ').filter { it.isNotEmpty() }
+        if (targetWords.isEmpty() || candidateWords.isEmpty()) return 0
+        var score = when {
+            candidate == target -> 1000
+            candidate.startsWith("$target ") || candidate.endsWith(" $target") || candidate.contains(" $target ") -> {
+                val extras = candidateWords.filter { it !in targetWords }
+                when {
+                    extras.all { it in noiseWords } -> 900
+                    candidate.startsWith("$target ") -> 520
+                    else -> 480
+                }
+            }
+            target.startsWith("$candidate ") && (candidate.length >= 6 || candidateWords.size >= 2) -> 450
+            else -> {
+                if (targetWords.size < 3 || candidateWords.size < 3) return 0
+                val common = targetWords.toSet().intersect(candidateWords.toSet()).size
+                val required = maxOf(2, minOf(targetWords.size, candidateWords.size) - 1)
+                if (common < required) return 0
+                300 + common * 20
+            }
+        }
+        return score + yearBonus
+    }
+
+    /**
+     * Normaliseert een titel voor de vergelijking (Apple: `IPTVVODSourceProvider.normalizedTitle`):
+     * alleen woorden van letters en cijfers, kleine letters, zonder diakritische tekens, losse
+     * jaartallen en kwaliteitslabels.
+     */
+    internal fun normalizedTitle(value: String): String {
+        val folded = Normalizer.normalize(value, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .lowercase(Locale.ROOT)
+        val words = ArrayList<String>()
+        val current = StringBuilder()
+        for (char in folded) {
+            if (char in 'a'..'z' || char in '0'..'9') {
+                current.append(char)
+            } else if (current.isNotEmpty()) {
+                words += current.toString()
+                current.clear()
+            }
+        }
+        if (current.isNotEmpty()) words += current.toString()
+        if (words.isEmpty()) return ""
+        val kept = ArrayList<String>(words.size)
+        var position = 0
+        while (position < words.size) {
+            val word = words[position]
+            if (isYearToken(word)) {
+                position += 1
+                continue
+            }
+            if (position + 1 < words.size && "${word} ${words[position + 1]}" in removablePhrases) {
+                position += 2
+                continue
+            }
+            if (word in removableWords) {
+                position += 1
+                continue
+            }
+            kept += word
+            position += 1
+        }
+        return kept.joinToString(" ")
+    }
+
+    private fun isYearToken(word: String): Boolean =
+        word.length == 4 && word.all { it in '0'..'9' } && word.toInt() in 1900..2099
+
+    private val yearPattern = Regex("(?<![0-9])(?:19|20)\\d{2}(?![0-9])")
+
+    /** Het eerste losse jaartal in een titel ("Blade Runner 2049"), zoals Apple's `firstYear`. */
+    private fun firstYear(value: String): Int? = yearPattern.find(value)?.value?.toIntOrNull()
 
     /**
      * De nieuw toegevoegde films over de ingeschakelde Xtream-providers (Apple:
@@ -427,9 +566,4 @@ object IptvVodSourceProvider {
         group = "IPTV",
         filterGroup = null,
     )
-
-    private fun yearMatches(candidate: Int?, query: Int?): Boolean {
-        if (candidate == null || query == null) return true
-        return kotlin.math.abs(candidate - query) <= 1
-    }
 }
