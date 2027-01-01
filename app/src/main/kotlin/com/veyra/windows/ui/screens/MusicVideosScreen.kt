@@ -265,6 +265,7 @@ fun MusicVideosScreen(
                         store = store,
                         player = player,
                         scope = scope,
+                        serverAccounts = serverAccounts,
                         onOpenList = { openListId = it },
                         onOpenArtist = { video ->
                             MusicVideoSearchSectionRule.artistRoute(video)?.let { artistRoute = it }
@@ -319,6 +320,7 @@ private fun DiscoverTab(
     lists: List<MusicVideoList>,
     artistChips: List<Pair<String, MusicVideo>>,
     held: List<MusicVideoSearchSectionRule.Held>,
+    serverAccounts: List<MediaServerAccount>,
     store: MusicVideoStore,
     player: MusicVideoPlayer,
     scope: CoroutineScope,
@@ -344,7 +346,9 @@ private fun DiscoverTab(
                     message = state.error ?: "De catalogus is nu niet bereikbaar.",
                     action = {
                         VeyraButton("Opnieuw", onClick = {
-                            scope.launch { store.refresh(emptyList(), force = true) }
+                            // Opnieuw na een fout moet ook de eigen bibliotheek (Jellyfin/Emby/Trellis) meenemen,
+                            // anders bleef die leeg tot een herstart.
+                            scope.launch { store.refresh(serverAccounts, force = true) }
                         })
                     },
                 )
@@ -450,7 +454,7 @@ private fun actionsFor(
     store: MusicVideoStore,
     player: MusicVideoPlayer,
     onAddToList: (MusicVideo) -> Unit,
-    onOpenArtist: () -> Unit,
+    onOpenArtist: (() -> Unit)?,
     onRemove: (() -> Unit)?,
 ): List<Pair<String, () -> Unit>> = buildList {
     add("Speel nu" to { player.playOne(video) })
@@ -458,7 +462,7 @@ private fun actionsFor(
     if (video.isCatalog) {
         add("Toevoegen aan lijst…" to { onAddToList(video) })
     }
-    if (video.artist.isNotBlank()) add("Artiest openen" to onOpenArtist)
+    if (video.artist.isNotBlank() && onOpenArtist != null) add("Artiest openen" to onOpenArtist)
     if (onRemove != null) add("Uit deze lijst" to onRemove)
 }
 
@@ -1008,8 +1012,8 @@ private fun SearchTab(
                                         store = store,
                                         player = player,
                                         onAddToList = onAddToList,
-                                        onOpenArtist = {
-                                            MusicVideoSearchSectionRule.artistRoute(video)?.let(onOpenArtist)
+                                        onOpenArtist = MusicVideoSearchSectionRule.artistRoute(video)?.let { route ->
+                                            { onOpenArtist(route) }
                                         },
                                         onRemove = null,
                                     ),
@@ -1111,7 +1115,7 @@ private fun ArtistDetail(
                             store = store,
                             player = player,
                             onAddToList = onAddToList,
-                            onOpenArtist = {},
+                            onOpenArtist = null,
                             onRemove = null,
                         ),
                     )
