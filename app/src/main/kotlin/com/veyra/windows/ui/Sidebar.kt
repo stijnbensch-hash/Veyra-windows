@@ -16,8 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * Dezelfde indeling en volgorde als Apple's macOS-zijbalk (`MacContentView.sidebarSections`):
- * Home, Films, Series, Favorieten, Geschiedenis, Sport, Live TV, Zoeken en Instellingen, met
+ * Dezelfde indeling en volgorde als Apple's hoofdmenu (`VeyraMenuTabs.all`):
+ * Home, Films, Series, Live TV, Sport, Favorieten, Geschiedenis, Zoeken en Instellingen, met
  * onderaan de acties Muziek, Podcasts, Vraag Veyra en Verras me. De extra Windows-pagina's
  * (Veyra Now, Kijklijst, Bibliotheek, Collecties, Trakt, Simkl en Sociaal) staan niet hier;
  * die zijn bereikbaar via Instellingen → Meer.
@@ -26,10 +26,10 @@ private val AppleSidebarDestinations = listOf(
     VeyraDestination.Home,
     VeyraDestination.Movies,
     VeyraDestination.Series,
+    VeyraDestination.Live,
+    VeyraDestination.Sports,
     VeyraDestination.Favorites,
     VeyraDestination.History,
-    VeyraDestination.Sports,
-    VeyraDestination.Live,
     VeyraDestination.Search,
     VeyraDestination.Settings,
 )
