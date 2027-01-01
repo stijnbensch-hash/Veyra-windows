@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -61,6 +64,19 @@ class IptvRepository(
         val byKey: Map<String, List<IptvProgramme>>,
     )
 
+    /**
+     * Eén gids zoals hij binnenkwam. [listed]: hoeveel uitzendingen het bestand noemde, ook van zenders die wij niet hebben.
+     * [isPartial]: het bestand brak onderweg af. [askedSpan]: de aanbieder kreeg alleen de nodige dagen gevraagd.
+     */
+    private data class GuideRead(
+        val guide: ProviderGuide,
+        val listed: Int,
+        val isPartial: Boolean,
+        val askedSpan: Boolean = false,
+        val address: String = "",
+    )
+
+    private val guideSpan by lazy { GuideSpan() }
     private val channelCache = ConcurrentHashMap<String, CachedChannels>()
     private val playlistGuideUrl = ConcurrentHashMap<String, String>()
     private val guideCache = HashMap<String, Pair<Long, ProviderGuide>>()
@@ -398,7 +414,7 @@ class IptvRepository(
         priority: Set<String>,
         generation: Int,
     ): ProviderGuide {
-        val result = try {
+        val read = try {
             if (force) recheckProviderHosts(provider)
             buildProviderGuide(provider, channels, now, priority, ignoreRest = false)
         } catch (cancelled: CancellationException) {
@@ -416,6 +432,7 @@ class IptvRepository(
             }
             throw failure
         }
+        var result = read.guide
         synchronized(guideLock) {
             // Intussen gewijzigd of verwijderd: deze gids hoort bij de oude gegevens.
             if (!isCurrent(provider, generation)) return result
@@ -424,6 +441,14 @@ class IptvRepository(
                 guidePaceStore.save(provider.id, pace)
             }
             val saved = guideCache[provider.id]?.second
+            // Brak de download af, dan vult de bewaarde gids aan wat ontbreekt. Een volgende ronde haalt de rest.
+            if (saved != null && read.isPartial) {
+                val from = now - GUIDE_PAST_MS
+                result = ProviderGuide(
+                    byChannel = GuideSpan.joined(result.byChannel, saved.byChannel, from),
+                    byKey = GuideSpan.joined(result.byKey, saved.byKey, from),
+                )
+            }
             if (saved != null && ThinGuideRule.keepsSaved(
                     fresh = ThinGuideRule.coverage(result.byChannel, now),
                     saved = ThinGuideRule.coverage(saved.byChannel, now),
@@ -431,6 +456,8 @@ class IptvRepository(
                 )
             ) {
                 refusedThinGuides += provider.id
+                // Misschien begrijpt deze server de dagen in het adres anders: de volgende keer het hele bestand.
+                if (read.askedSpan) guideSpan.noteRefused(read.address)
                 return saved
             }
             refusedThinGuides -= provider.id
@@ -447,7 +474,7 @@ class IptvRepository(
         now: Long,
         priority: Set<String>,
         ignoreRest: Boolean,
-    ): ProviderGuide {
+    ): GuideRead {
         val own = provider.ownGuideUrl
         val providerUrl: String? = when (provider.kind) {
             IptvSourceType.Xtream -> XtreamApi.xmltvUrl(provider)
@@ -459,9 +486,9 @@ class IptvRepository(
             }
         } else null
 
-        fun download(url: String): ProviderGuide = downloadGuide(provider, channels, url, now, priority, ignoreRest)
+        fun download(url: String): GuideRead = downloadGuide(channels, url, now, priority, ignoreRest)
 
-        fun fromProvider(): ProviderGuide {
+        fun fromProvider(): GuideRead {
             val primaryUrl = providerUrl ?: throw IptvFailure("Deze playlist verwijst niet naar een programmagids.")
             if (backupUrl == null) return download(primaryUrl)
             return try {
@@ -482,17 +509,45 @@ class IptvRepository(
         }
     }
 
+    /**
+     * Alleen de nodige dagen; geeft de server daar geen gids op, dan één keer het hele bestand, en voortaan meteen
+     * (Apple: `VeyraEPGService.load`).
+     */
     private fun downloadGuide(
-        provider: IptvProvider,
         channels: List<IptvChannel>,
         url: String,
         now: Long,
         priority: Set<String>,
         ignoreRest: Boolean = false,
-    ): ProviderGuide {
+    ): GuideRead {
+        val short = guideSpan.address(url, now - GUIDE_PAST_MS, now + GUIDE_FUTURE_MS, now)
+            ?: return fetchGuide(channels, url, now, priority, ignoreRest)
+        try {
+            val read = fetchGuide(channels, short, now, priority, ignoreRest)
+            if (read.listed > 0) return read.copy(askedSpan = true, address = url)
+        } catch (failure: IptvFailure) {
+            if (!GuideSpan.mayBeRefusal(failure)) throw failure
+        }
+        return try {
+            fetchGuide(channels, url, now, priority, ignoreRest).also { guideSpan.noteRefused(url) }
+        } catch (failure: IptvFailure) {
+            // Ook zonder dagen geen gids: dan ligt het niet aan de dagen, maar twee keer vragen heeft ook geen zin.
+            if (GuideSpan.mayBeRefusal(failure)) guideSpan.noteRefused(url)
+            throw failure
+        }
+    }
+
+    private fun fetchGuide(
+        channels: List<IptvChannel>,
+        url: String,
+        now: Long,
+        priority: Set<String>,
+        ignoreRest: Boolean,
+    ): GuideRead {
         if (!M3uParser.isHttp(url)) throw IptvFailure("De EPG-bron bevat geen geldig HTTP(S)-adres.")
         if (!ignoreRest && !IptvHostCircuit.shared.canProbe(url)) throw IptvHostResting(GUIDE_UNREACHABLE)
         val temp = Files.createTempFile(AppPaths.cacheDir(), "guide", ".xml")
+        var isCut = false
         try {
             val request = Request.Builder()
                 .url(url)
@@ -509,7 +564,16 @@ class IptvRepository(
                         Files.newOutputStream(temp).use { output ->
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
-                                val read = input.read(buffer)
+                                val read = try {
+                                    input.read(buffer)
+                                } catch (failure: IOException) {
+                                    // De verbinding viel weg terwijl het bestand binnenkwam: wat er is blijft, met de melding
+                                    // dat het niet alles is. Een afgebroken thread is de kijker, niet de aanbieder.
+                                    val stopped = failure is InterruptedIOException && failure !is SocketTimeoutException
+                                    if (total < SMALLEST_CUT || stopped) throw failure
+                                    isCut = true
+                                    -1
+                                }
                                 if (read < 0) break
                                 total += read
                                 if (total > MAX_GUIDE_BYTES) throw IptvFailure("De programmagids overschrijdt de veiligheidslimiet. Gebruik een kleinere XMLTV-feed.")
@@ -525,13 +589,18 @@ class IptvRepository(
                 throw IptvFailure(GUIDE_UNREACHABLE)
             }
             IptvHostCircuit.shared.noteSuccess(url)
-            return parseGuideFile(temp, channels, now, priority)
+            val read = readGuideFile(temp, channels, now, priority)
+            return if (isCut) read.copy(isPartial = true) else read
         } finally {
             runCatching { Files.deleteIfExists(temp) }
         }
     }
 
-    internal fun parseGuideFile(path: Path, channels: List<IptvChannel>, now: Long, priority: Set<String>): ProviderGuide {
+    internal fun parseGuideFile(path: Path, channels: List<IptvChannel>, now: Long, priority: Set<String>): ProviderGuide =
+        readGuideFile(path, channels, now, priority).guide
+
+    private fun readGuideFile(path: Path, channels: List<IptvChannel>, now: Long, priority: Set<String>): GuideRead {
+        val notes = XmltvParser.Notes()
         // De zenders die de gids noemt in zijn eigen <channel>-blokken, ook als de playlist een andere schrijfwijze gebruikt.
         val nameKeysByChannel = HashMap<String, Set<String>>()
         val tvgByChannel = HashMap<String, String>()
@@ -562,10 +631,10 @@ class IptvRepository(
         val parsed: Map<String, List<IptvProgramme>> = try {
             Files.newInputStream(path).buffered().use { input ->
                 // Prioriteit voor de zenders die de kijker nu ziet, zodat een grote gids binnen het budget blijft.
-                XmltvParser.parse(input, wanted, now - GUIDE_PAST_MS, now + GUIDE_FUTURE_MS, priority)
+                XmltvParser.parse(input, wanted, now - GUIDE_PAST_MS, now + GUIDE_FUTURE_MS, priority, notes = notes)
             }
         } catch (_: Exception) {
-            throw IptvFailure("De EPG-bron is geen bruikbaar XMLTV-bestand.")
+            throw GuideUnreadable("De EPG-bron is geen bruikbaar XMLTV-bestand.")
         }
         val byKey = HashMap<String, List<IptvProgramme>>()
         parsed.forEach { (key, list) -> if (list.isNotEmpty()) byKey[key] = list }
@@ -592,7 +661,7 @@ class IptvRepository(
                 .let(XmltvParser::finish)
             if (merged.isNotEmpty()) byChannel[channel.id] = merged
         }
-        return ProviderGuide(byChannel, byKey)
+        return GuideRead(ProviderGuide(byChannel, byKey), notes.listed, notes.isPartial)
     }
 
     fun invalidate(providerId: String) {
@@ -624,7 +693,12 @@ class IptvRepository(
         const val GUIDE_TTL_MS = 60 * 60_000L
         const val GUIDE_PAST_MS = 3 * 3_600_000L
         const val GUIDE_FUTURE_MS = 36 * 3_600_000L
-        const val MAX_GUIDE_BYTES = 96L * 1024 * 1024
+
+        /** Uitgepakt gemeten, gelijk aan Apple: met 96 MB viel een gids die met andere gidsen was aangevuld helemaal weg. */
+        const val MAX_GUIDE_BYTES = 192L * 1024 * 1024
+
+        /** Minder dan dit van een afgebroken gids is niet de moeite waard. */
+        const val SMALLEST_CUT = 64 * 1024L
         const val GUIDE_UNREACHABLE = "De programmagids kon niet worden opgehaald. Controleer je provider en probeer Vernieuwen. Kijk live blijft beschikbaar."
 
         fun companionClient(): OkHttpClient = ServerHttp.client.newBuilder()

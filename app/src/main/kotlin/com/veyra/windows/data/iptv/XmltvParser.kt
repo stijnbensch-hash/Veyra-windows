@@ -27,6 +27,12 @@ object XmltvParser {
     }
 
     /** Pakt een gzip-gecomprimeerde gids uit als de eerste twee bytes dat zeggen. */
+    /** Wat [parse] onderweg zag: hoeveel uitzendingen het bestand noemt, en of het onderweg afbrak. */
+    class Notes {
+        var listed = 0
+        var isPartial = false
+    }
+
     fun open(stream: InputStream): InputStream {
         val pushback = PushbackInputStream(stream, 2)
         val head = ByteArray(2)
@@ -42,6 +48,7 @@ object XmltvParser {
         to: Long,
         priority: Set<String> = emptySet(),
         maxTotal: Int = MAX_TOTAL_PROGRAMMES,
+        notes: Notes? = null,
     ): Map<String, List<IptvProgramme>> {
         val wanted = channelIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val priorityKeys = priority.map { it.trim().lowercase() }.toSet()
@@ -53,6 +60,7 @@ object XmltvParser {
                 while (reader.hasNext()) {
                     val event = reader.next()
                     if (event != XMLStreamConstants.START_ELEMENT || reader.localName() != "programme") continue
+                    notes?.let { it.listed += 1 }
                     val programme = readProgramme(reader, wanted, from, to) ?: continue
                     val key = programme.channelId.lowercase()
                     val list = found.getOrPut(key) { ArrayList() }
@@ -61,6 +69,11 @@ object XmltvParser {
                         total++
                     }
                 }
+            } catch (error: Exception) {
+                // Het bestand houdt halverwege op of heeft ergens een fout. Alles wat ervoor stond is gewoon goed
+                // (Apple: `VeyraXMLTVReader.read`).
+                if (notes == null || total == 0) throw error
+                notes.isPartial = true
             } finally {
                 runCatching { reader.close() }
             }
