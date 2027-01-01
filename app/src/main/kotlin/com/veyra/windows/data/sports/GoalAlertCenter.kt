@@ -1,6 +1,7 @@
 package com.veyra.windows.data.sports
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 
 /** Eén melding bovenin beeld bij een wedstrijd van een favoriet team (Apple: `VeyraGoalAlertCenter.Toast`). */
-data class GoalAlert(val id: Long, val title: String, val subtitle: String, val matchId: String = "", val goal: Boolean = false)
+data class GoalAlert(
+    val id: Long,
+    val title: String,
+    val subtitle: String,
+    val matchId: String = "",
+    val goal: Boolean = false,
+    /** Loopt de wedstrijd op het moment van melden? Dan krijgt de balk op het glas de rode rand (W1618). */
+    val live: Boolean = false,
+)
 
 /** De zuivere regel die uit twee opeenvolgende scorestanden een melding maakt. */
 object GoalAlertDetector {
@@ -139,7 +148,11 @@ class GoalAlertCenter(private val client: EspnSportsClient) {
     }
 
     private fun show(match: SportsMatch, draft: GoalAlertDetector.Draft) {
-        val next = GoalAlert(nextId++, draft.title, draft.subtitle, match.id, goal = draft.scored > 0)
+        val next = GoalAlert(
+            nextId++, draft.title, draft.subtitle, match.id,
+            goal = draft.scored > 0,
+            live = match.phase == SportsMatch.Phase.Live,
+        )
         if (alert == null) {
             alert = next
         } else {
@@ -252,6 +265,13 @@ fun GoalAlertOverlay(center: GoalAlertCenter) {
                 .clip(shape)
                 .background(Color.Black.copy(alpha = 0.40f), shape)
                 .headerGlass(shape)
+                .then(
+                    if (current.live) {
+                        Modifier.border(1.5.dp, VeyraColors.red.copy(alpha = 0.85f), shape)
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 22.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
