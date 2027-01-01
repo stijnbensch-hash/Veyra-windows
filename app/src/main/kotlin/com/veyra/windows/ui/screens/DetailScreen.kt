@@ -997,6 +997,9 @@ private fun SeriesDetailPage(
                         seasons = seasons.orEmpty(),
                         randomEpisode = randomEpisode,
                         onOpenEpisode = onOpenEpisode,
+                        // Net als de filmpagina: de rij knoppen staat naast "Verder kijken" in het midden,
+                        // niet over de volle breedte tegen de linkerrand.
+                        modifier = Modifier,
                     )
                 },
                 // Apple: de foutbalk staat direct onder de knoppenrij, boven de afleveringen.
