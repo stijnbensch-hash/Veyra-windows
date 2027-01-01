@@ -76,6 +76,8 @@ class MpvController private constructor(
 
     @Volatile
     private var running = true
+    /** Of [close] de mpv-middelen al heeft vrijgegeven. */
+    private var closed = false
 
     /** Bewaakt het vrijgeven van de rendercontext tegen een late `report_swap` vanuit de UI. */
     private val lifecycleLock = Any()
@@ -825,6 +827,10 @@ class MpvController private constructor(
     /** Stopt de speler en geeft alle mpv-middelen vrij. Veilig om meer dan één keer aan te roepen. */
     @Synchronized
     fun close() {
+        // Alleen de eerste aanroep geeft de middelen vrij; een tweede aanroep mag de al vernietigde
+        // mpv-handle en rendercontext niet nog eens aanraken.
+        if (closed) return
+        closed = true
         if (!running && !eventThread.isAlive && !renderThread.isAlive) {
             freeRenderContext()
             runCatching { mpv.mpv_terminate_destroy(handle) }
