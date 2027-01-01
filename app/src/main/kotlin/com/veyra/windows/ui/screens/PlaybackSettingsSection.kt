@@ -85,6 +85,24 @@ fun PlaybackSettingsSection(
             }
         }
 
+        GroupLabel("Afspeelsnelheid")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            PlaybackSettings.DEFAULT_RATES.forEach { rate ->
+                val label = if (rate == 1f) "Normaal" else "${rate.toString().replace('.', ',')}×"
+                VeyraChip(
+                    text = label,
+                    selected = settings.effectiveDefaultRate == rate,
+                    onClick = { onSettingsChange(settings.copy(defaultRate = rate)) },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Elke film en aflevering begint op deze snelheid, ook na een wissel van bron of volgende aflevering. Onderweg kiezen in de speler geldt alleen voor die keer; een zender houdt zijn eigen tempo.",
+            style = MaterialTheme.typography.body2,
+            color = VeyraColors.secondary,
+        )
+
         GroupLabel("Bronkeuze")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             VeyraChip(

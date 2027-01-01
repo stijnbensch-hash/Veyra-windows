@@ -1013,8 +1013,11 @@ fun PlayerScreen(
         ended = false
         countdown = null
         errorText = null
-        playbackRate = 1f
-        active.setProperty("speed", "1.0")
+        // Vaste afspeelsnelheid (Apple: `VeyraPlaybackRateKeeper`): een film of aflevering begint hierop,
+        // een zender houdt altijd zijn eigen tempo.
+        val startRate = if (request.isLive) 1f else settings.effectiveDefaultRate
+        playbackRate = startRate
+        active.setProperty("speed", startRate.toString())
         // Buffering voor live tv (Apple: `IPTVBufferDurationOption`): een hogere stand houdt
         // meer live beeld klaar in mpv en start trager. Alleen voor live bronnen.
         if (request.isLive) {
@@ -1634,6 +1637,18 @@ fun PlayerScreen(
                             color = Color.White,
                             style = playerClockStyle,
                         )
+                        // Eindtijd die met de snelheid meerekent (Apple: `VeyraFinishClock`): een uur op
+                        // 1,5× is klaar over veertig minuten.
+                        if (!request.isLive && state.durationSeconds.isFinite() && state.durationSeconds > 0) {
+                            val remaining = (state.durationSeconds - displayPosition).coerceAtLeast(0.0)
+                            val watchSeconds = if (playbackRate > 0f) remaining / playbackRate else remaining
+                            val finishAt = System.currentTimeMillis() + (watchSeconds * 1000.0).toLong()
+                            Text(
+                                text = "klaar om ${VeyraClock.formatEpoch(finishAt)}",
+                                color = Color.White.copy(alpha = 0.6f),
+                                style = playerClockStyle,
+                            )
+                        }
                     }
                 }
                 // Hoever de kijker achterloopt bij een zender met een tijdsvenster (Apple: `model.behindLive`).

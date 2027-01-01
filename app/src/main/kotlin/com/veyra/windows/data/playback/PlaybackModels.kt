@@ -151,6 +151,11 @@ data class PlaybackSettings(
     val subSourceKey: String = "",
     val introDbApiKey: String = "",
     val volume: Int = 100,
+    /**
+     * Vaste afspeelsnelheid (Apple: `VeyraPlaybackRateOption`, `playback.defaultRate`): elke film en
+     * aflevering begint op deze snelheid; een zender houdt altijd zijn eigen tempo.
+     */
+    val defaultRate: Float = 1.0f,
     /** Audiovertraging in milliseconden; positief = het geluid komt later (Apple: `VeyraAudioDelay`). */
     val audioDelayMs: Int = 0,
     /** Geluidsvorming in het Audiomenu (Apple: `VeyraSoundShapingSettings`). */
@@ -190,8 +195,13 @@ data class PlaybackSettings(
     val hasSubtitleSource: Boolean
         get() = openSubtitlesApiKey.isNotBlank() || subDLKey.isNotBlank() || subSourceKey.isNotBlank()
 
+    /** De gekozen vaste snelheid, of 1× als er iets ongeldigs in het bestand staat. */
+    val effectiveDefaultRate: Float get() = defaultRate.takeIf { it in DEFAULT_RATES } ?: 1f
+
     companion object {
         val COUNTDOWNS = listOf(5, 10, 15, 20)
+        /** De keuzes voor de vaste afspeelsnelheid, zoals Apple's `VeyraPlaybackRateOption`. */
+        val DEFAULT_RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
     }
 }
 
