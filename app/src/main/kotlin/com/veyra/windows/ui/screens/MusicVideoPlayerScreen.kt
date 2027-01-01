@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,6 +57,8 @@ import com.veyra.windows.ui.VeyraPill
 fun MusicVideoPlayerOverlay(
     player: MusicVideoPlayer,
     modifier: Modifier = Modifier,
+    /** In een gewoon venster liggen de vensterknoppen en de sleepstrook boven dit scherm. */
+    windowedChrome: Boolean = false,
 ) {
     val state = player.state
     if (!state.open) return
@@ -76,7 +79,20 @@ fun MusicVideoPlayerOverlay(
         preview = state.preview,
     )
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            // De speler ligt over de gewone pagina heen; een klik op het beeld zelf mag de
+            // knoppen en kaarten daaronder niet bedienen.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent().changes.forEach { change -> change.consume() }
+                    }
+                }
+            },
+    ) {
         // Het filmbeeld (of, zolang mpv nog geen frame geeft, de hoes van de clip).
         val frame = player.frame
         if (frame != null) {
@@ -103,7 +119,12 @@ fun MusicVideoPlayerOverlay(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = if (windowedChrome) 48.dp else 18.dp,
+                    bottom = 18.dp,
+                )
                 .align(Alignment.TopStart),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -116,7 +137,14 @@ fun MusicVideoPlayerOverlay(
                 VeyraPill(text = "Fragment van 30 sec", color = VeyraColors.cyan)
             }
         }
-        Box(modifier = Modifier.align(Alignment.TopEnd).padding(24.dp, 18.dp)) {
+        Box(
+            modifier = Modifier.align(Alignment.TopEnd).padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = if (windowedChrome) 48.dp else 18.dp,
+                bottom = 18.dp,
+            ),
+        ) {
             VeyraButton(
                 text = if (queueOpen) "Verberg wachtrij" else "Wachtrij (${state.videos.size})",
                 onClick = { queueOpen = !queueOpen },
@@ -163,7 +191,12 @@ fun MusicVideoPlayerOverlay(
                     .width(360.dp)
                     .background(Color(0xF00A1018))
                     .border(1.dp, Color.White.copy(alpha = 0.08f))
-                    .padding(16.dp),
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (windowedChrome) 48.dp else 16.dp,
+                        bottom = 16.dp,
+                    ),
             ) {
                 Text("Wachtrij", style = MaterialTheme.typography.h4, color = Color.White)
                 Spacer(Modifier.height(10.dp))

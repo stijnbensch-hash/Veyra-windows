@@ -102,7 +102,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.playback.SourceReturn
@@ -174,7 +173,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ProviderBusy
 import com.veyra.windows.ui.VeyraButton
-import com.veyra.windows.ui.WindowsCaptionButtons
+import com.veyra.windows.ui.WindowedCaptionOverlay
 import com.veyra.windows.ui.movesWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1503,39 +1502,17 @@ fun PlayerScreen(
         // verkeerslichten in een niet-volledig-scherm venster; in volledig scherm en in "Beeld in
         // beeld" horen ze er niet. Slepen aan de bovenrand verplaatst het venster en dubbelklikken
         // vergroot of herstelt het, net als de sleepstrook van de kop.
-        if (!isFullscreen && !isFloating) {
-            // Een dunne donkere waas boven het beeld: de vensterknoppen zijn witte symbolen op een
-            // doorzichtige achtergrond en zouden op een fel beeld anders wegvallen.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent))),
+        val minimize = onMinimizeWindow
+        val toggleMaximize = onToggleMaximizeWindow
+        val quit = onQuitApplication
+        if (!isFullscreen && !isFloating && minimize != null && toggleMaximize != null && quit != null) {
+            WindowedCaptionOverlay(
+                isMaximized = windowMaximized,
+                onMinimize = minimize,
+                onToggleMaximize = toggleMaximize,
+                onClose = quit,
+                onMoveWindow = onMoveWindow,
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .movesWindow(onMoveWindow)
-                    .pointerInput(onToggleMaximizeWindow) {
-                        detectTapGestures(onDoubleTap = { onToggleMaximizeWindow?.invoke() })
-                    },
-            )
-            val minimize = onMinimizeWindow
-            val toggleMaximize = onToggleMaximizeWindow
-            val quit = onQuitApplication
-            if (minimize != null && toggleMaximize != null && quit != null) {
-                Box(modifier = Modifier.align(Alignment.TopEnd).zIndex(1f)) {
-                    WindowsCaptionButtons(
-                        isMaximized = windowMaximized,
-                        onMinimize = minimize,
-                        onToggleMaximize = toggleMaximize,
-                        onClose = quit,
-                    )
-                }
-            }
         }
 
         // Melding na een automatische bronwissel wegens haperen (Apple: "Haperde: verder met …").

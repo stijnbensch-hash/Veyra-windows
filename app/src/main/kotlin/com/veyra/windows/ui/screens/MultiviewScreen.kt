@@ -78,6 +78,8 @@ fun MultiviewScreen(
     initial: List<IptvChannel>,
     volume: Int,
     onClose: () -> Unit,
+    /** In een gewoon venster liggen de vensterknoppen en de sleepstrook boven de kop van dit scherm. */
+    windowedChrome: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val count = initial.size.coerceIn(Multiview.MIN, Multiview.MAX)
@@ -141,7 +143,16 @@ fun MultiviewScreen(
                 }
             },
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (windowedChrome) 48.dp else 12.dp,
+                    bottom = 12.dp,
+                ),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

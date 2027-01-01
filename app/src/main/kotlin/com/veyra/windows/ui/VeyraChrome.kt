@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import java.awt.MouseInfo
 import java.awt.Point
 
@@ -284,6 +286,49 @@ internal fun WindowsCaptionButtons(
             onClick = onToggleMaximize,
         )
         CaptionButton(CaptionGlyph.Close, "Sluiten", isClose = true, onClick = onClose)
+    }
+}
+
+/**
+ * De vensterknoppen, de donkere waas eronder en de sleepstrook over een scherm dat het hele venster vult
+ * (de speler, Multiview, de muziekvideospeler en de melding van een kinderprofiel). Een gewone pagina draagt ze
+ * in [VeyraChromeBar]; deze schermen tekenen geen kop, dus leggen ze dezelfde strook boven hun eigen beeld.
+ * Alleen in een gewoon venster: in volledig scherm en in "Beeld in beeld" horen ze er niet.
+ */
+@Composable
+internal fun BoxScope.WindowedCaptionOverlay(
+    isMaximized: Boolean,
+    onMinimize: () -> Unit,
+    onToggleMaximize: () -> Unit,
+    onClose: () -> Unit,
+    onMoveWindow: (Float, Float) -> Unit,
+) {
+    // Een dunne donkere waas boven het beeld: de vensterknoppen zijn witte symbolen op een
+    // doorzichtige achtergrond en zouden op een fel beeld anders wegvallen.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent))),
+    )
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(36.dp)
+            .movesWindow(onMoveWindow)
+            .pointerInput(onToggleMaximize) {
+                detectTapGestures(onDoubleTap = { onToggleMaximize() })
+            },
+    )
+    Box(modifier = Modifier.align(Alignment.TopEnd).zIndex(1f)) {
+        WindowsCaptionButtons(
+            isMaximized = isMaximized,
+            onMinimize = onMinimize,
+            onToggleMaximize = onToggleMaximize,
+            onClose = onClose,
+        )
     }
 }
 

@@ -1142,18 +1142,33 @@ fun VeyraRoot(
                 }
             }
             if (activeRequest != null && kidsBlocked != null) {
-                KidsProfileBlocked(
-                    title = "Niet beschikbaar",
-                    detail = kidsBlocked,
-                    onClose = {
-                        liveOnFinished = null
-                        liveStartedAt = null
-                        liveZap = null
-                        playing = null
-                        if (selection != null) selection = null
-                        personalChanged()
-                    },
-                )
+                Box(Modifier.fillMaxSize()) {
+                    VeyraBackground(
+                        backgroundGlow = settings.backgroundGlow,
+                        eveningLight = settings.eveningLight,
+                    )
+                    KidsProfileBlocked(
+                        title = "Niet beschikbaar",
+                        detail = kidsBlocked,
+                        onClose = {
+                            liveOnFinished = null
+                            liveStartedAt = null
+                            liveZap = null
+                            playing = null
+                            if (selection != null) selection = null
+                            personalChanged()
+                        },
+                    )
+                    if (!isFullscreen && !isFloating) {
+                        WindowedCaptionOverlay(
+                            isMaximized = windowMaximized,
+                            onMinimize = onMinimizeWindow,
+                            onToggleMaximize = onToggleMaximizeWindow,
+                            onClose = onQuitApplication,
+                            onMoveWindow = onMoveWindow,
+                        )
+                    }
+                }
             } else if (activeRequest != null) {
                 var nextEpisode by remember(activeRequest.contentId) { mutableStateOf<PlaybackTarget?>(null) }
                 LaunchedEffect(activeRequest.contentId, client) {
@@ -1339,12 +1354,23 @@ fun VeyraRoot(
                             backgroundGlow = settings.backgroundGlow,
                             eveningLight = settings.eveningLight,
                         )
+                        val windowedChrome = !isFullscreen && !isFloating
                         MultiviewScreen(
                             allChannels = launch.all,
                             initial = launch.initial,
                             volume = playbackSettings.volume,
                             onClose = { multiview = null },
+                            windowedChrome = windowedChrome,
                         )
+                        if (windowedChrome) {
+                            WindowedCaptionOverlay(
+                                isMaximized = windowMaximized,
+                                onMinimize = onMinimizeWindow,
+                                onToggleMaximize = onToggleMaximizeWindow,
+                                onClose = onQuitApplication,
+                                onMoveWindow = onMoveWindow,
+                            )
+                        }
                     }
                 }
             } else {
@@ -2294,7 +2320,17 @@ fun VeyraRoot(
                 }
             }
             if (musicVideoPlayer.state.open) {
-                MusicVideoPlayerOverlay(player = musicVideoPlayer)
+                val windowedChrome = !isFullscreen && !isFloating
+                MusicVideoPlayerOverlay(player = musicVideoPlayer, windowedChrome = windowedChrome)
+                if (windowedChrome) {
+                    WindowedCaptionOverlay(
+                        isMaximized = windowMaximized,
+                        onMinimize = onMinimizeWindow,
+                        onToggleMaximize = onToggleMaximizeWindow,
+                        onClose = onQuitApplication,
+                        onMoveWindow = onMoveWindow,
+                    )
+                }
             }
             afterWatch?.let { suggestion ->
                 if (playing == null) {
@@ -2306,6 +2342,15 @@ fun VeyraRoot(
                         },
                         onClose = { afterWatch = null },
                     )
+                    if (!isFullscreen && !isFloating) {
+                        WindowedCaptionOverlay(
+                            isMaximized = windowMaximized,
+                            onMinimize = onMinimizeWindow,
+                            onToggleMaximize = onToggleMaximizeWindow,
+                            onClose = onQuitApplication,
+                            onMoveWindow = onMoveWindow,
+                        )
+                    }
                 }
             }
             cardSimilar?.let { (item, list) ->
