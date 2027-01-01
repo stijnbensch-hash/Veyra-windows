@@ -102,6 +102,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceReliability
 import com.veyra.windows.data.playback.SourceReturn
@@ -1503,6 +1504,15 @@ fun PlayerScreen(
         // beeld" horen ze er niet. Slepen aan de bovenrand verplaatst het venster en dubbelklikken
         // vergroot of herstelt het, net als de sleepstrook van de kop.
         if (!isFullscreen && !isFloating) {
+            // Een dunne donkere waas boven het beeld: de vensterknoppen zijn witte symbolen op een
+            // doorzichtige achtergrond en zouden op een fel beeld anders wegvallen.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Transparent))),
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1517,7 +1527,7 @@ fun PlayerScreen(
             val toggleMaximize = onToggleMaximizeWindow
             val quit = onQuitApplication
             if (minimize != null && toggleMaximize != null && quit != null) {
-                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                Box(modifier = Modifier.align(Alignment.TopEnd).zIndex(1f)) {
                     WindowsCaptionButtons(
                         isMaximized = windowMaximized,
                         onMinimize = minimize,
