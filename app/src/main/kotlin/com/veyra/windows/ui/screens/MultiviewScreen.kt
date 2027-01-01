@@ -118,6 +118,15 @@ fun MultiviewScreen(
             .focusable()
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // Met de kiezer open sluit Escape alleen de kiezer; pijltjes horen bij het zoekveld, niet bij de vakken.
+                if (pickForTile != null) {
+                    if (event.key == Key.Escape) {
+                        pickForTile = null
+                        runCatching { focusRequester.requestFocus() }
+                        return@onKeyEvent true
+                    }
+                    return@onKeyEvent false
+                }
                 when (event.key) {
                     Key.DirectionLeft -> {
                         state = state.copy(active = Multiview.move(state, -1, 0))

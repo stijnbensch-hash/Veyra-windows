@@ -160,8 +160,11 @@ fun LiveTvScreen(
     val privacyLocked = privacy?.isLocked
     val privacyState = privacy?.store?.state
     val providers = PrivacyFilter.visibleProviders(persisted.providers.filter { it.enabled }, privacy)
+    // Alle velden die de lijst of de inloggegevens van een aanbieder bepalen: anders bleef een gewijzigde
+    // reserve-playlist, gids-URL of wachtwoord op hetzelfde id staan en herlaadde Live tv de oude zenders.
     val providersKey = providers.joinToString("|") {
-        "${it.id}:${it.kind}:${it.enabled}:${it.name}:${it.playlistUrl}:${it.serverUrl}:${it.backupServerUrl}"
+        "${it.id}:${it.kind}:${it.enabled}:${it.name}:${it.playlistUrl}:${it.backupPlaylistUrl}:" +
+            "${it.serverUrl}:${it.backupServerUrl}:${it.guideUrl}:${it.username}:${it.password}"
     }
 
     var rawChannels by remember { mutableStateOf<List<IptvChannel>>(emptyList()) }
@@ -406,7 +409,12 @@ fun LiveTvScreen(
     fun startMultiview() {
         val chosen = persisted.multiviewChannelIds.mapNotNull { id -> channelIndex.channel(id) }
             .ifEmpty { channels.filter { it.id in favoriteSet } }
-        onOpenMultiview(channels, chosen.take(Multiview.MAX))
+        // Verborgen zenders en categorieën horen ook niet in de Multiview-kiezer; de gekozen vakken
+        // volgen dezelfde verborgen regels als de lijst.
+        onOpenMultiview(
+            channels.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet },
+            chosen.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet }.take(Multiview.MAX),
+        )
     }
 
     val categoryTitle = when {
