@@ -183,6 +183,8 @@ fun CatalogScreen(
     var heroPool by remember(kind, client) { mutableStateOf<List<CatalogItem>>(emptyList()) }
 
     LaunchedEffect(kind, client, filter, attempt) {
+        // Een andere sortering of een nieuwe poging hoort geen hero van de vorige lijst te tonen.
+        heroPool = emptyList()
         state = CatalogLoad.Loading
         state = try {
             val query = CatalogFeed.query(kind, filter, client.region)
@@ -199,7 +201,7 @@ fun CatalogScreen(
         val current = state as? CatalogLoad.Ready ?: return@LaunchedEffect
         val visible = PrivacyFilter.visibleCatalog(current.items, privacy)
         val pool = HomeLogic.spotlight(visible, limit = 10)
-        if (pool.isNotEmpty()) heroPool = pool
+        heroPool = pool
     }
 
     val loadMore: () -> Unit = {
