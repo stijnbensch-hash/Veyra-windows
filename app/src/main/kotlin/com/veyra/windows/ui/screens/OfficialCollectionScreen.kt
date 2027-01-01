@@ -71,6 +71,7 @@ import com.veyra.windows.ui.VeyraButton
 import com.veyra.windows.ui.VeyraEmptyState
 import com.veyra.windows.ui.rememberBackdropUrl
 import com.veyra.windows.ui.rememberPosterUrl
+import com.veyra.windows.ui.rememberTitledPosterDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -399,6 +400,10 @@ internal fun JourneyCard(
         val hue = film.title.fold(7) { acc, c -> (acc * 31 + c.code) % 360 } / 360f
         Color(java.awt.Color.HSBtoRGB(hue, 0.30f, 0.24f))
     }
+    // De poster met het titellogo erop, net als op de andere posterkaarten; met de gewone poster
+    // blijft de titel als tekst eronder staan.
+    rememberPosterUrl(film)
+    val poster = rememberTitledPosterDisplay(film)
     Column(
         modifier = Modifier
             .width(100.dp)
@@ -440,7 +445,7 @@ internal fun JourneyCard(
                 .background(placeholder),
         ) {
             RemoteImage(
-                url = rememberPosterUrl(film),
+                url = poster.url,
                 contentDescription = film.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -480,16 +485,21 @@ internal fun JourneyCard(
                     ),
             )
         }
-        Text(
-            text = film.title,
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = 18.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (poster.plain) {
+            Text(
+                text = film.title,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            // De titel staat al op de poster; even hoog houden zodat de kaarten op één lijn blijven.
+            Spacer(Modifier.height(36.dp))
+        }
         Text(
             text = when {
                 watched -> "BEKEKEN"

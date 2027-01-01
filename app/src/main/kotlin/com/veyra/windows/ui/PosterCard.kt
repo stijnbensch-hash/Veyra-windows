@@ -1,13 +1,11 @@
 package com.veyra.windows.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +47,6 @@ import com.veyra.windows.data.MediaKind
 import com.veyra.windows.data.PosterRatingSource
 import com.veyra.windows.data.artwork.ArtworkOverrides
 import com.veyra.windows.data.artwork.ArtworkType
-import com.veyra.windows.data.artwork.ClearLogoStore
 import com.veyra.windows.data.artwork.TitledPoster
 import com.veyra.windows.data.artwork.TitledPosterStore
 import com.veyra.windows.data.poster.PosterEnrichmentRules
@@ -125,64 +121,16 @@ fun PosterCard(
     }
     // Poster-DNA (Apple: `.veyraPosterTint(for:)`): de hoofdkleur van de poster zelf.
     val tint = rememberPosterTint(item.posterUrl())
-    // Het clearlogo onder de poster (Apple: `VeyraPosterTitleLogo`): één opzoeking per titel,
-    // uit de sessiecache van `ClearLogoStore`; zonder logo blijft de titeltekst staan.
-    val showsLogo = ArtworkOverrides.showsClearLogo
-    val logoUrl = if (!showsLogo || item.id <= 0) null else ClearLogoStore.cached(item.kind, item.id)
-    LaunchedEffect(item.kind, item.id, showsLogo, ArtworkOverrides.logoLanguage, ArtworkOverrides.logoFallbackLanguage) {
-        if (showsLogo && item.id > 0) ClearLogoStore.load(item.kind, item.id, item.title)
-    }
     // De poster met het titellogo erop (Apple: `VeyraTitledPoster`): een zelf gekozen poster gaat
-    // voor, en zonder Kronix-koppeling of bekende titel blijft de gewone poster staan.
+    // voor, en zonder Kronix-koppeling of bekende titel blijft de gewone poster staan. Een
+    // IPTV-titel met bronnaam doet net zo goed mee zodra hij een TMDB-nummer heeft.
     val isMovie = item.kind == MediaKind.Movie
-    val chosenPoster = if (item.id > 0) ArtworkOverrides.url(item.kind, item.id, ArtworkType.Poster, 500) else null
-    val shouldRequestTitled = chosenPoster == null && sourceLabel.isNullOrBlank() && item.id > 0
-    val showGenre = PosterEnrichmentStore.showGenre
-    val showAgeRatingForPoster = PosterEnrichmentStore.showAgeRating
-    val titledPoster = remember(
-        shouldRequestTitled, item.id, isMovie, enrichmentOn, showGenre, showRating, showAgeRatingForPoster,
-        ratingSource, TitledPosterStore.active,
-    ) {
-        if (!shouldRequestTitled) null else TitledPoster.request(
-            tmdbId = item.id, isMovie = isMovie,
-            genre = enrichmentOn && showGenre,
-            rating = enrichmentOn && showRating,
-            age = enrichmentOn && showAgeRatingForPoster,
-            source = ratingSource,
-        )
-    }
-    var titledReady by remember(titledPoster) {
-        mutableStateOf(titledPoster != null && TitledPosterStore.isKnown(titledPoster.name))
-    }
-    var titledSkipped by remember(titledPoster) { mutableStateOf(false) }
-    LaunchedEffect(titledPoster) {
-        val poster = titledPoster ?: return@LaunchedEffect
-        if (titledReady || titledSkipped) return@LaunchedEffect
-        // Zo lang als Apple wacht de kaart op Kronix; daarna de gewone poster, en wisselt alsnog
-        // in één keer zodra de poster met logo binnen is.
-        var finished = false
-        launch {
-            val ok = TitledPosterStore.load(poster)
-            // Kwam hij pas na de wachttijd, dan stond de gewone poster er al: die maakt nu plaats.
-            titledReady = ok
-            titledSkipped = !ok
-            finished = true
-        }
-        delay(2500)
-        if (!finished && !titledReady) titledSkipped = true
-    }
-    val showsTitled = titledPoster != null && titledReady && !titledSkipped
-    val waitingForTitled = titledPoster != null && !titledReady && !titledSkipped
-    val plainPoster = !showsTitled && !waitingForTitled
-    val displayPosterUrl = when {
-        showsTitled -> titledPoster?.url
-        waitingForTitled -> null
-        else -> item.posterUrl()
-    }
-    val logoBitmap = rememberRemoteBitmap(if (plainPoster) logoUrl else null)
+    val titledDisplay = rememberTitledPosterDisplay(item)
+    val plainPoster = titledDisplay.plain
+    val displayPosterUrl = titledDisplay.url
     // Posterverrijking (Apple: `VeyraPosterRibbon` + `VeyraDigitalReleaseMark`): haal de trending-,
     // bioscoop-, "keert terug"- en digitale-releasedata op; de snapshot-state tekent de kaart bij.
-    val showAgeRating = showAgeRatingForPoster
+    val showAgeRating = PosterEnrichmentStore.showAgeRating
     LaunchedEffect(item.id, item.kind, item.releaseDate, enrichmentOn, showAgeRating, showRating, ratingSource) {
         if (enrichmentOn) PosterEnrichmentStore.loadIfNeeded(item)
     }
@@ -362,57 +310,23 @@ fun PosterCard(
                 verticalAlignment = androidx.compose.ui.Alignment.Top,
             ) {
                 // Met een poster met logo staat de titel al in het beeld; dan blijft alleen het jaar.
+                // Zonder poster met logo staat de titel als tekst onder de kaart (Apple: `VeyraPosterCaption`);
+                // er komt geen clearlogo meer onder een poster.
                 if (!hideTitle && plainPoster) {
-                    if (logoBitmap != null) {
-                        // Met clearlogo: het logo gecentreerd op de posterbreedte, het jaar eronder
-                        // (Apple: `VeyraPosterTitleRow`).
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Image(
-                                bitmap = logoBitmap,
-                                contentDescription = item.title,
-                                modifier = Modifier.height(40.dp).widthIn(max = 150.dp),
-                                contentScale = ContentScale.Fit,
-                            )
-                            if (ArtworkOverrides.showsTextUnderLogo) {
-                                Text(
-                                    text = item.title,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (showYear) {
-                                Text(
-                                    text = item.year.orEmpty(),
-                                    color = VeyraColors.cyan,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = item.title,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            lineHeight = 17.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Text(
+                        text = item.title,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.weight(1f),
+                    )
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                if (showYear && !(!hideTitle && logoBitmap != null)) {
+                if (showYear) {
                     if (!hideTitle) Spacer(Modifier.width(6.dp))
                     Text(
                         text = item.year.orEmpty(),
@@ -425,6 +339,74 @@ fun PosterCard(
             }
         }
     }
+}
+
+/**
+ * Wat een posterkaart nu toont. Alle posterkaarten (Home, IPTV-rijen, zoeken, planken,
+ * collecties, vrienden) gebruiken dezezelfde regel (Apple: `VeyraTitledPosterState`).
+ */
+internal data class TitledPosterDisplay(
+    /** Het beeld dat getoond wordt; `null` zolang de poster met logo nog onderweg is. */
+    val url: String?,
+    /** De gewone poster staat er (met badge en titel eronder); `false` bij de poster met logo. */
+    val plain: Boolean,
+)
+
+/**
+ * Bepaalt welke poster een kaart toont en haalt de poster met titellogo, genre en cijfer bij
+ * Kronix op (Apple: `VeyraTitledPosterTask`). Een zelf gekozen poster gaat altijd voor.
+ */
+@Composable
+internal fun rememberTitledPosterDisplay(item: CatalogItem): TitledPosterDisplay {
+    val enrichmentOn = PosterEnrichmentStore.mode == com.veyra.windows.data.PosterEnrichmentMode.BetterPosters
+    val showRating = PosterEnrichmentStore.showRating
+    val showGenre = PosterEnrichmentStore.showGenre
+    val showAgeRating = PosterEnrichmentStore.showAgeRating
+    val ratingSource = PosterEnrichmentStore.ratingSource
+    val isMovie = item.kind == MediaKind.Movie
+    val chosenPoster = if (item.id > 0) ArtworkOverrides.url(item.kind, item.id, ArtworkType.Poster, 500) else null
+    val shouldRequestTitled = chosenPoster == null && item.id > 0
+    val titledPoster = remember(
+        shouldRequestTitled, item.id, isMovie, enrichmentOn, showGenre, showRating, showAgeRating,
+        ratingSource, TitledPosterStore.active,
+    ) {
+        if (!shouldRequestTitled) null else TitledPoster.request(
+            tmdbId = item.id, isMovie = isMovie,
+            genre = enrichmentOn && showGenre,
+            rating = enrichmentOn && showRating,
+            age = enrichmentOn && showAgeRating,
+            source = ratingSource,
+        )
+    }
+    var titledReady by remember(titledPoster) {
+        mutableStateOf(titledPoster != null && TitledPosterStore.isKnown(titledPoster.name))
+    }
+    var titledSkipped by remember(titledPoster) { mutableStateOf(false) }
+    LaunchedEffect(titledPoster) {
+        val poster = titledPoster ?: return@LaunchedEffect
+        if (titledReady || titledSkipped) return@LaunchedEffect
+        // Zo lang als Apple wacht de kaart op Kronix; daarna de gewone poster, en wisselt alsnog
+        // in één keer zodra de poster met logo binnen is.
+        var finished = false
+        launch {
+            val ok = TitledPosterStore.load(poster)
+            // Kwam hij pas na de wachttijd, dan stond de gewone poster er al: die maakt nu plaats.
+            titledReady = ok
+            titledSkipped = !ok
+            finished = true
+        }
+        delay(2500)
+        if (!finished && !titledReady) titledSkipped = true
+    }
+    val showsTitled = titledPoster != null && titledReady && !titledSkipped
+    val waitingForTitled = titledPoster != null && !titledReady && !titledSkipped
+    val plain = !showsTitled && !waitingForTitled
+    val url = when {
+        showsTitled -> titledPoster?.url
+        waitingForTitled -> null
+        else -> item.posterUrl()
+    }
+    return TitledPosterDisplay(url = url, plain = plain)
 }
 
 private val posterRibbonPurple = Color(red = 0.69f, green = 0.32f, blue = 0.87f)

@@ -208,6 +208,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.theme.VeyraPosterShape
 import com.veyra.windows.theme.veyraGlass
 import com.veyra.windows.ui.PosterCard
+import com.veyra.windows.ui.rememberTitledPosterDisplay
 import com.veyra.windows.ui.PosterWatchedMark
 import com.veyra.windows.ui.StartedMark
 import com.veyra.windows.ui.WatchedState
@@ -4385,10 +4386,12 @@ private fun SocialPosterCard(
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val shape = VeyraPosterShape
-    // Tekstloze poster als TMDB die heeft (Apple: `VeyraTextlessPoster`).
+    // Tekstloze poster als TMDB die heeft (Apple: `VeyraTextlessPoster`), en de poster met
+    // titellogo erop zodra Kronix die heeft.
     LaunchedEffect(item.kind, item.id) {
         if (item.id > 0) TextlessArtworkStore.loadPoster(item.kind, item.id)
     }
+    val poster = rememberTitledPosterDisplay(item)
     Column(
         modifier = modifier
             .hoverable(interaction)
@@ -4414,7 +4417,7 @@ private fun SocialPosterCard(
                 ),
         ) {
             RemoteImage(
-                url = item.posterUrl(),
+                url = poster.url,
                 contentDescription = item.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
@@ -4452,15 +4455,19 @@ private fun SocialPosterCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 17.sp,
-        )
+        // Op de poster met titellogo staat de titel al in het beeld; dan blijft alleen de naam
+        // van de vriend eronder staan.
+        if (poster.plain) {
+            Text(
+                text = item.title,
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 17.sp,
+            )
+        }
         if (label.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
             Text(
