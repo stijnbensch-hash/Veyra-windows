@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.veyra.windows.data.servers.PlayableSource
 import com.veyra.windows.data.servers.SourceReliability
+import com.veyra.windows.data.playback.SourceReturn
 import com.veyra.windows.data.playback.StallSwitchPolicy
 import com.veyra.windows.data.playback.StallTracker
 import com.veyra.windows.playback.mpv.VideoFrameSink
@@ -237,6 +238,8 @@ fun PlayerScreen(
      * wissel is aangenomen (één keer per titel per app-sessie); `null` als er geen bronkeuze is.
      */
     onSwitchSource: ((PlayableSource, Double) -> Boolean)? = null,
+    /** Zet de vorige bron terug op deze plek, omdat de andere niet speelt. */
+    onReturnToSource: ((PlayableSource, Double) -> Unit)? = null,
     /** Meldt of de kijkbeurt uitgekeken is (>= 90% of het einde van het bestand), vóór `onClose`. */
     onFinishedWatching: (completed: Boolean) -> Unit = {},
     /** Eén technische afspeelmeting bij het sluiten van deze kijkbeurt (Apple: `VeyraTechnicalEvents`). */
@@ -253,6 +256,10 @@ fun PlayerScreen(
     // Bronbetrouwbaarheid (Apple: `SourceReliabilityStore`): één uitkomst per afspeelpoging.
     var loadStartedAt by remember { mutableStateOf(0L) }
     var outcomeRecorded by remember { mutableStateOf(false) }
+    // De melding dat de speler zelf van bron wisselde, en de bron waar hij vandaan kwam (zie `SourceReturn`).
+    var switchedNotice by remember { mutableStateOf<String?>(null) }
+    var cameFrom by remember { mutableStateOf<SourceReturn?>(null) }
+    var returnedFrom by remember { mutableStateOf<String?>(null) }
     val focusRequester = remember { FocusRequester() }
 
     var controller by remember { mutableStateOf<MpvController?>(null) }
@@ -370,12 +377,28 @@ fun PlayerScreen(
     LaunchedEffect(request.contentId) {
         if (request.isLive) LiveMeasurementCenter.begin(request.contentId, isArchive) else LiveMeasurementCenter.finish()
     }
+    // Speelt de bron waar de speler zelf naar wisselde niet, dan verder met de vorige. `true` als dat kon.
+    val returnToPrevious: () -> Boolean = {
+        val from = cameFrom
+        val back = onReturnToSource
+        if (from == null || back == null || from.targetId != request.source.id) {
+            // Een tweede melding over de bron die al vervangen is, hoeft niets te doen.
+            returnedFrom == request.source.id
+        } else {
+            cameFrom = null
+            returnedFrom = request.source.id
+            AppHealthLog.info("film of serie: de andere bron speelt niet, terug naar de vorige", "player")
+            back(from.previous, from.positionSeconds)
+            switchedNotice = SourceReturn.NOTICE
+            true
+        }
+    }
     val attemptLiveFallback: (String) -> Unit = { message ->
         val resolver = findLiveFallback
         if (fallbackInProgress) {
             // Al bezig; een tweede foutmelding voor dezelfde stroom hoeft niets te doen.
         } else if (!request.isLive) {
-            errorText = message
+            if (!returnToPrevious()) errorText = message
         } else {
             fallbackInProgress = true
             val failedUrl = request.source.url
@@ -456,9 +479,8 @@ fun PlayerScreen(
     var undoSeekPosition by remember { mutableStateOf<Double?>(null) }
     var undoSeekAt by remember { mutableStateOf(0L) }
     var seekRunOrigin by remember { mutableStateOf<Pair<Double, Long>?>(null) }
-    // Haperen: de laatste sprong (tijdstip) en de melding dat de speler zelf naar een lichtere bron wisselde.
+    // Haperen: de laatste sprong (tijdstip).
     var lastSeekAt by remember { mutableStateOf(0L) }
-    var switchedNotice by remember { mutableStateOf<String?>(null) }
 
     // Philips Hue-verlichting: de speler geeft elk ruw beeld door aan de beeldbron; de lichtsessie leest daar
     // hooguit 48×27 punten uit (zie Instellingen > Verlichting). Zonder koppeling of met de functie uit gebeurt er niets.
@@ -838,11 +860,45 @@ fun PlayerScreen(
                     currentSizeBytes = request.source.sizeBytes,
                 )
                 if (alternative != null && onSwitchSource?.invoke(alternative, snapshot.positionSeconds) == true) {
+                    cameFrom = SourceReturn(request.source, snapshot.positionSeconds, alternative.id)
                     playbackEvents?.failed("timeout")
                     switchedNotice = "Haperde: verder met ${StallSwitchPolicy.label(alternative)}"
                 }
             }
             wasPlaying = playing
+        }
+    }
+
+    // Na een wissel: pas als de andere bron een paar tellen echt speelt is de vorige niet meer nodig. Komt er geen beeld, dan
+    // gaat de speler terug; een fout loopt via `attemptLiveFallback`.
+    LaunchedEffect(controller, cameFrom, request.source.id) {
+        val active = controller ?: return@LaunchedEffect
+        if (cameFrom?.targetId != request.source.id) return@LaunchedEffect
+        var waited = 0L
+        var playing = 0L
+        while (true) {
+            delay(250)
+            val now = active.state.value
+            when {
+                now.loaded && now.paused -> continue
+                now.loaded && !now.buffering -> playing += 250
+                else -> {
+                    playing = 0
+                    waited += 250
+                }
+            }
+            when (SourceReturn.step(waited, playing)) {
+                SourceReturn.Step.Wait -> continue
+                SourceReturn.Step.Settled -> cameFrom = null
+                SourceReturn.Step.Back -> {
+                    if (!outcomeRecorded) {
+                        outcomeRecorded = true
+                        SourceReliability.record(request.source.originLabel, ok = false)
+                    }
+                    returnToPrevious()
+                }
+            }
+            return@LaunchedEffect
         }
     }
 
@@ -922,7 +978,6 @@ fun PlayerScreen(
             ),
         )
         lastSeekAt = 0L
-        switchedNotice = null
         measurementRecorder = com.veyra.windows.data.diagnostics.PlaybackMeasurementRecorder(
             kind = when {
                 request.isLive -> "live"
@@ -1044,6 +1099,7 @@ fun PlayerScreen(
                                 )
                                 playbackEvents?.failed("network")
                                 if (other != null && onSwitchSource?.invoke(other, last.positionSeconds) == true) {
+                                    cameFrom = SourceReturn(request.source, last.positionSeconds, other.id)
                                     switchedNotice = "Viel weg: verder met ${StallSwitchPolicy.label(other)}"
                                 } else {
                                     measurementRecorder?.noteEnd("error")

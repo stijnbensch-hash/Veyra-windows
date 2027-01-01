@@ -1173,6 +1173,9 @@ fun VeyraRoot(
                             true
                         }
                     },
+                    onReturnToSource = { previous, position ->
+                        playing?.let { playing = it.copy(source = previous, startAt = position) }
+                    },
                     findLiveFallback = { failed, tried ->
                         val next = if (failed.source.id.startsWith("live-catchup-")) {
                             LiveArchiveFallback.resolve(failed, tried)

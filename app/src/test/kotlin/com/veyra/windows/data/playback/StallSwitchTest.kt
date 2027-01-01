@@ -105,4 +105,16 @@ class StallSwitchTest {
         val label = StallSwitchPolicy.label(source("a", name = "S01E02 1080p", server = "Usenet"))
         assertEquals("Usenet · S01E02 1080p", label)
     }
+
+    @Test
+    fun eenBronDieNietSpeeltGaatNaDertigTellenTerug() {
+        assertEquals(SourceReturn.Step.Wait, SourceReturn.step(waitedMs = 29_750, playingMs = 0))
+        assertEquals(SourceReturn.Step.Back, SourceReturn.step(waitedMs = 30_000, playingMs = 0))
+    }
+
+    @Test
+    fun deWisselIsPasGeslaagdAlsDeBronBlijftSpelen() {
+        assertEquals(SourceReturn.Step.Wait, SourceReturn.step(waitedMs = 2_000, playingMs = 4_750))
+        assertEquals(SourceReturn.Step.Settled, SourceReturn.step(waitedMs = 2_000, playingMs = 5_000))
+    }
 }

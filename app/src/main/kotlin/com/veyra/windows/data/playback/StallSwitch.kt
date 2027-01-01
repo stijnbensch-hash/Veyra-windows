@@ -55,6 +55,29 @@ class StallTracker(
     }
 }
 
+/**
+ * Terug naar de vorige bron als de andere niet speelt (Apple: `VeyraSourceReturn`). De vorige haperde misschien, maar hij
+ * speelde wel: dat is beter dan een foutmelding midden in een film.
+ */
+data class SourceReturn(val previous: PlayableSource, val positionSeconds: Double, val targetId: String) {
+    enum class Step { Wait, Settled, Back }
+
+    companion object {
+        /** Zolang moet er beeld zijn voordat de wissel geslaagd heet: een bron die opent en meteen wegvalt telt niet. */
+        const val STEADY_MS = 5_000L
+
+        /** Zolang mag de andere bron zonder beeld blijven. */
+        const val PATIENCE_MS = 30_000L
+        const val NOTICE = "Speelt niet: terug naar de vorige bron"
+
+        fun step(waitedMs: Long, playingMs: Long): Step = when {
+            playingMs >= STEADY_MS -> Step.Settled
+            waitedMs >= PATIENCE_MS -> Step.Back
+            else -> Step.Wait
+        }
+    }
+}
+
 /** Kiest een alternatieve bron uit de bronlijst en maakt het label voor de melding. */
 object StallSwitchPolicy {
     /**
