@@ -286,8 +286,8 @@ fun SportsScreen(
                 }
                 .sortedByDescending { it.date }
                 .take(8)
-            val personalIds = remember(liveForYou, todayEvents, upcomingEvents) {
-                (liveForYou + todayEvents + upcomingEvents).mapTo(HashSet()) { it.id }
+            val personalIds = remember(liveForYou, todayEvents, upcomingEvents, results) {
+                (liveForYou + todayEvents + upcomingEvents + results).mapTo(HashSet()) { it.id }
             }
             val discover = fixtures(shownMatches, now, todayStart, 16).filter { it.id !in personalIds }
 

@@ -234,10 +234,13 @@ private fun SportsLeagueSchedule(
     val today = SportsFormat.startOfDay(now, zone)
     val endToday = SportsFormat.shiftDay(now, 1, zone)
     val todayMatches = matches.filter {
-        it.phase != SportsMatch.Phase.Live && it.date >= today && it.date < endToday
+        it.phase != SportsMatch.Phase.Live &&
+            it.phase != SportsMatch.Phase.Postponed &&
+            it.date >= today && it.date < endToday
     }
     val upcoming = matches.filter { it.phase == SportsMatch.Phase.Scheduled && it.date >= endToday }.take(12)
     val latest = matches.filter { it.phase == SportsMatch.Phase.Finished }.sortedByDescending { it.date }.take(8)
+    val postponed = matches.filter { it.phase == SportsMatch.Phase.Postponed }
 
     @Composable
     fun Section(title: String, rows: List<SportsMatch>) {
@@ -262,6 +265,7 @@ private fun SportsLeagueSchedule(
     Section("Vandaag", todayMatches)
     Section("Binnenkort", upcoming)
     Section("Laatste uitslagen", latest)
+    Section("Uitgesteld", postponed)
 }
 
 // MARK: - Stand
