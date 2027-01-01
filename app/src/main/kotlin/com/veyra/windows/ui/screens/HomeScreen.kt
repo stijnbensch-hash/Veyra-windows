@@ -95,6 +95,7 @@ import com.veyra.windows.data.HeroSourceDefaults
 import com.veyra.windows.data.HeroSourceMix
 import com.veyra.windows.data.HomeCardSize
 import com.veyra.windows.data.MediaKind
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.StreamingProvider
 import com.veyra.windows.data.TmdbClient
 import com.veyra.windows.data.TmdbImages
@@ -1790,7 +1791,11 @@ private fun HomeContent(
             FollowedCard(entry, best?.first, best?.second)
         }.sortedWith(compareBy<FollowedCard> { it.programme?.start ?: Long.MAX_VALUE }.thenBy { it.entry.title })
     }
-    val guideTimeFormat = remember { DateTimeFormatter.ofPattern("EEE d MMM · HH:mm", java.util.Locale.forLanguageTag("nl-NL")) }
+    val guideLocale = java.util.Locale.forLanguageTag("nl-NL")
+    // De klok in de gids volgt de tijdnotatie-instelling (Apple: `VeyraTimeFormat`), net als Home en Live tv.
+    val guideTimeFormat = remember(VeyraClock.style) {
+        DateTimeFormatter.ofPattern("EEE d MMM · ${VeyraClock.pattern(guideLocale)}", guideLocale)
+    }
     val newOnChannelsUpcoming = newOnChannels.filter { it.programme.end > nowMillis }
     val newOnChannelsPast = newOnChannels.filter { it.programme.end <= nowMillis }.sortedByDescending { it.programme.start }
 
@@ -1972,7 +1977,7 @@ private fun HomeContent(
             }
         }
     }
-    val timedSport = remember(sportEvents, favoriteSportIds, sportNow, nowDismissedIds, nowSnoozedUntil, dismissNow, showNowSport, sportsStore) {
+    val timedSport = remember(sportEvents, favoriteSportIds, sportNow, nowDismissedIds, nowSnoozedUntil, dismissNow, showNowSport, sportsStore, VeyraClock.style) {
         if (!showNowSport || sportsStore == null) {
             emptyList()
         } else {
@@ -2003,6 +2008,7 @@ private fun HomeContent(
         seenBroadcastEntries,
         watchedEpisodes,
         followedTmdbIds,
+        VeyraClock.style,
     ) {
         NowTimedLogic.programmeItems(
             guideRows,
@@ -3227,10 +3233,6 @@ internal fun HomeRail(content: androidx.compose.foundation.lazy.LazyListScope.()
         content = content,
     )
 }
-
-/** "HH:mm" voor het tijdslot van een live-uitzending. */
-private fun clockOf(ms: Long): String =
-    DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
 @Composable
 internal fun rememberCurrentTime(): LocalDateTime {

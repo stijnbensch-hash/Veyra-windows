@@ -182,11 +182,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import androidx.compose.ui.window.Dialog
+import com.veyra.windows.data.settings.VeyraClock
 
 /**
  * De videospeler (Apple: `VeyraPlayerScreen`/`VeyraPlayerChrome` op de Mac, `PlayerSubtitleControls`
@@ -2374,9 +2371,6 @@ private fun FloatingPlayerBar(
 /** De klok in de balk: Apple's `.font(.system(size: 14, weight: .medium).monospacedDigit())` (tabellarische cijfers). */
 private val playerClockStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
 
-/** De kleine klok in de programmatijdbalk (Apple: `VeyraHomeFormat.locale`, uur en minuut). */
-private val epgClockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-
 /**
  * Programmatijdbalk van een livezender (Apple: `LivePlayerEPGTimeline`). Bewust niet bedienbaar: een
  * gidsprogramma zegt niets over de zoekmogelijkheden van de stream. De balk leest alleen de gids die
@@ -2394,7 +2388,8 @@ internal fun LiveEpgTimeline(programmes: List<IptvProgramme>) {
     }
     val current = programmes.firstOrNull { it.isOnAir(nowMs) }
     val next = programmes.filter { it.start >= (current?.end ?: nowMs) }.minByOrNull { it.start }
-    fun clock(ms: Long): String = epgClockFormatter.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+    // De klok in de programmatijdbalk volgt de tijdnotatie-instelling (Apple: `VeyraTimeFormat`).
+    fun clock(ms: Long): String = VeyraClock.formatEpoch(ms)
     val epgTextStyle = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     val epgClockStyle = epgTextStyle.copy(fontFeatureSettings = "tnum")
     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {

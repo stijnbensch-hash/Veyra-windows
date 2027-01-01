@@ -6,6 +6,7 @@ import com.veyra.windows.data.iptv.IptvProgramme
 import com.veyra.windows.data.iptv.LiveCatchUp
 import com.veyra.windows.data.iptv.SeenBroadcast
 import com.veyra.windows.data.iptv.SeenBroadcastRule
+import com.veyra.windows.data.settings.VeyraClock
 import com.veyra.windows.data.sports.SportsMatch
 import java.time.Instant
 import java.time.ZoneId
@@ -103,7 +104,6 @@ object NowTimedLogic {
     const val TONIGHT_LIMIT = 2
 
     private val locale = Locale.forLanguageTag("nl-NL")
-    private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", locale)
     private val dayFormat = DateTimeFormatter.ofPattern("EEE d MMM", locale)
 
     /**
@@ -214,10 +214,10 @@ object NowTimedLogic {
             ).joinToString(" · ")
             else -> {
                 val startText = if (startsSoon) {
-                    "Start ${clockFormat.format(Instant.ofEpochMilli(match.date).atZone(zone))}"
+                    "Start ${VeyraClock.formatter(locale).format(Instant.ofEpochMilli(match.date).atZone(zone))}"
                 } else {
                     "${dayFormat.format(Instant.ofEpochMilli(match.date).atZone(zone))} · " +
-                        clockFormat.format(Instant.ofEpochMilli(match.date).atZone(zone))
+                        VeyraClock.formatter(locale).format(Instant.ofEpochMilli(match.date).atZone(zone))
                 }
                 listOfNotNull(startText, match.tvBroadcast?.takeIf { it.isNotBlank() }).joinToString(" · ")
             }
@@ -317,7 +317,7 @@ object NowTimedLogic {
                 else -> "LIVE OP TV"
             }
             val detail = listOfNotNull(
-                if (live) "Nu" else clockFormat.format(start),
+                if (live) "Nu" else VeyraClock.formatter(locale).format(start),
                 channelName,
                 programme.subtitle.takeIf { it.isNotBlank() },
             ).joinToString(" · ")
@@ -376,7 +376,7 @@ object NowTimedLogic {
             val start = Instant.ofEpochMilli(programme.start).atZone(zone)
             val dayText = if (start.toLocalDate() == todayNotice) "Vandaag" else "Gisteren"
             val detail = listOfNotNull(
-                "$dayText ${clockFormat.format(start)}",
+                "$dayText ${VeyraClock.formatter(locale).format(start)}",
                 channelName,
                 programme.subtitle.takeIf { it.isNotBlank() },
             ).joinToString(" · ")
@@ -410,8 +410,8 @@ object NowTimedLogic {
         val date = at.toLocalDate()
         val dateOnly = at.hour == 0 && at.minute == 0 && at.second == 0
         return when {
-            date == today -> if (dateOnly) "Vandaag" else clockFormat.format(at)
-            date == today.plusDays(1) -> if (dateOnly) "Morgen" else "Morgen ${clockFormat.format(at)}"
+            date == today -> if (dateOnly) "Vandaag" else VeyraClock.formatter(locale).format(at)
+            date == today.plusDays(1) -> if (dateOnly) "Morgen" else "Morgen ${VeyraClock.formatter(locale).format(at)}"
             else -> dayFormat.format(at)
         }
     }
