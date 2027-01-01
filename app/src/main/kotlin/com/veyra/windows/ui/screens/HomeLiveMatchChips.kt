@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
@@ -34,6 +32,7 @@ import com.veyra.windows.data.sports.SportsFormat
 import com.veyra.windows.data.sports.SportsMatch
 import com.veyra.windows.data.sports.SportsTeam
 import com.veyra.windows.theme.VeyraColors
+import com.veyra.windows.ui.headerGlass
 import com.veyra.windows.ui.rememberRemoteBitmap
 
 /**
@@ -83,7 +82,7 @@ internal object HomeLiveMatches {
 internal fun liveMatchChipKey(match: SportsMatch): String = "ribbon-sport-${match.id}"
 
 /** Hoogstens zoveel balkjes onder elkaar (Apple: `VeyraHomeLiveMatchCard.shown`). */
-private const val LIVE_MATCH_SHOWN = 3
+private const val LIVE_MATCH_SHOWN = 4
 
 @Composable
 internal fun HomeLiveMatchChips(
@@ -104,10 +103,12 @@ internal fun HomeLiveMatchChips(
             .filterNot { NowDismissals.isHidden(dismissedIds, snoozedUntil, liveMatchChipKey(it), now) }
     }
     if (shown.isEmpty()) return
-    Column(
+    // Naast elkaar op één rij (Apple: `VeyraHomeLiveMatchCard`, 31 december 2026; eerder onder
+    // elkaar rechts). Wat niet in de breedte past telt het laatste balkje als "+n".
+    Row(
         modifier = modifier,
-        horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         shown.take(LIVE_MATCH_SHOWN).forEachIndexed { index, match ->
             val more = if (index == LIVE_MATCH_SHOWN - 1) shown.size - LIVE_MATCH_SHOWN else 0
@@ -143,7 +144,8 @@ internal fun HomeLiveMatchChips(
 /**
  * Eén balkje (Apple's `label(_:more:)`): het rode bolletje met de minuut of "LIVE" (of de aftrap
  * in cyaan), de clublogo's of korte namen, de stand ertussen en "+n" als er meer wedstrijden zijn.
- * Donkere capsule met een rode rand als hij loopt en een witte rand anders.
+ * Hetzelfde glas als de meldingsbalken (Apple: `veyraNoticeGlass`); live houdt daarbovenop de
+ * rode rand (W1617/W1618).
  */
 @Composable
 private fun LiveMatchChip(
@@ -157,19 +159,16 @@ private fun LiveMatchChip(
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
-            .shadow(
-                elevation = 8.dp,
-                shape = capsule,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color.Black.copy(alpha = 0.45f),
-            )
+            // Hetzelfde glas als de meldingsbalken, in de vorm van het balkje; live houdt de rode rand.
             .clip(capsule)
-            .background(Color.Black.copy(alpha = 0.72f), capsule)
-            .border(
-                width = 1.5.dp,
-                color = if (live) VeyraColors.red.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.30f),
-                shape = capsule,
+            .background(Color.Black.copy(alpha = 0.40f), capsule)
+            .headerGlass(capsule)
+            .then(
+                if (live) {
+                    Modifier.border(1.5.dp, VeyraColors.red.copy(alpha = 0.85f), capsule)
+                } else {
+                    Modifier
+                },
             )
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),

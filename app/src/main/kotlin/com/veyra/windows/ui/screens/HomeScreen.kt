@@ -3450,13 +3450,15 @@ private fun HomeHero(
             ) {
                 ClockPill(now = now)
             }
-            // De livebalkjes rechts onder de klok, weg van de titel en de knoppen van de hero
-            // (Apple: `.padding(.top, 90 * scale + heroTopClearance)`).
+            // De livebalkjes links onder de kop, op één rij naast elkaar en weg van de titel en de
+            // knoppen van de hero (Apple: `.padding(.top, 90 * scale + heroTopClearance)` en
+            // `.padding(.horizontal, horizontalPadding)`).
             if (liveMatchChips != null) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 90.dp + headerInset, end = HomePagePadding + 56.dp),
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth()
+                        .padding(top = 90.dp + headerInset, start = HomePagePadding, end = HomePagePadding + 56.dp),
                 ) {
                     liveMatchChips()
                 }
