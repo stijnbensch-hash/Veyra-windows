@@ -270,7 +270,7 @@ private enum class CaptionGlyph { Minimize, Maximize, Restore, Close }
  * De symbolen zijn getekend (streep, vierkant, kruis), zodat ze er op elke DPI hetzelfde uitzien als de systeemknoppen.
  */
 @Composable
-private fun WindowsCaptionButtons(
+internal fun WindowsCaptionButtons(
     isMaximized: Boolean,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,

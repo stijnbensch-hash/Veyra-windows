@@ -173,6 +173,7 @@ import com.veyra.windows.theme.VeyraColors
 import com.veyra.windows.theme.veyraCard
 import com.veyra.windows.ui.ProviderBusy
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.WindowsCaptionButtons
 import com.veyra.windows.ui.movesWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -226,6 +227,11 @@ fun PlayerScreen(
     isFloating: Boolean = false,
     onFloatingChange: (Boolean) -> Unit = {},
     onMoveWindow: (Float, Float) -> Unit = { _, _ -> },
+    /** De vensterknoppen van de app (minimaliseren, maximaliseren/herstellen, sluiten) in een gewoon venster. */
+    windowMaximized: Boolean = false,
+    onMinimizeWindow: (() -> Unit)? = null,
+    onToggleMaximizeWindow: (() -> Unit)? = null,
+    onQuitApplication: (() -> Unit)? = null,
     trakt: TraktController? = null,
     simkl: SimklController? = null,
     kronix: KronixController? = null,
@@ -1488,6 +1494,36 @@ fun PlayerScreen(
                     CircularProgressIndicator(color = VeyraColors.cyan, modifier = Modifier.size(46.dp))
                     Spacer(Modifier.height(14.dp))
                     Text("Volgende aflevering zoeken…", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        // In een gewoon venster blijven de vensterknoppen zichtbaar over de speler, zoals Apple's
+        // verkeerslichten in een niet-volledig-scherm venster; in volledig scherm en in "Beeld in
+        // beeld" horen ze er niet. Slepen aan de bovenrand verplaatst het venster en dubbelklikken
+        // vergroot of herstelt het, net als de sleepstrook van de kop.
+        if (!isFullscreen && !isFloating) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .movesWindow(onMoveWindow)
+                    .pointerInput(onToggleMaximizeWindow) {
+                        detectTapGestures(onDoubleTap = { onToggleMaximizeWindow?.invoke() })
+                    },
+            )
+            val minimize = onMinimizeWindow
+            val toggleMaximize = onToggleMaximizeWindow
+            val quit = onQuitApplication
+            if (minimize != null && toggleMaximize != null && quit != null) {
+                Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                    WindowsCaptionButtons(
+                        isMaximized = windowMaximized,
+                        onMinimize = minimize,
+                        onToggleMaximize = toggleMaximize,
+                        onClose = quit,
+                    )
                 }
             }
         }
