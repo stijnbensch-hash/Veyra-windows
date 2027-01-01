@@ -233,8 +233,12 @@ private fun logPlayback(measurement: com.veyra.windows.data.diagnostics.Playback
     }
 }
 
-/** Wat Multiview opent: de hele zenderlijst om in te wisselen en de vakken die al gevuld zijn. */
-private data class MultiviewLaunch(val all: List<IptvChannel>, val initial: List<IptvChannel>)
+/** Wat Multiview opent: de hele zenderlijst om in te wisselen, de vakken die al gevuld zijn en je favorieten. */
+private data class MultiviewLaunch(
+    val all: List<IptvChannel>,
+    val initial: List<IptvChannel>,
+    val favorites: List<IptvChannel> = emptyList(),
+)
 
 private fun buildPlaybackRequest(target: PlaybackTarget, source: PlayableSource): PlaybackRequest {
     val query = target.query
@@ -1358,6 +1362,7 @@ fun VeyraRoot(
                         MultiviewScreen(
                             allChannels = launch.all,
                             initial = launch.initial,
+                            favorites = launch.favorites,
                             volume = playbackSettings.volume,
                             onClose = { multiview = null },
                             windowedChrome = windowedChrome,
@@ -2088,8 +2093,8 @@ fun VeyraRoot(
                                             liveZap = zap
                                             playing = request
                                         },
-                                        onOpenMultiview = { all, chosen ->
-                                            multiview = MultiviewLaunch(all, chosen)
+                                        onOpenMultiview = { all, chosen, favorites ->
+                                            multiview = MultiviewLaunch(all, chosen, favorites)
                                         },
                                         onOpenSettings = openSettings,
                                         privacy = privacyGate,

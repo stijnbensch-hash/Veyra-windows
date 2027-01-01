@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,6 +64,7 @@ import com.veyra.windows.theme.VeyraFrame
 import com.veyra.windows.ui.ProviderBusy
 import com.veyra.windows.ui.RemoteImage
 import com.veyra.windows.ui.VeyraButton
+import com.veyra.windows.ui.VeyraChip
 import com.veyra.windows.ui.VeyraTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,6 +81,8 @@ fun MultiviewScreen(
     initial: List<IptvChannel>,
     volume: Int,
     onClose: () -> Unit,
+    /** Je favoriete zenders, in de volgorde van de kijker; de kiezer groepeert ze per aanbieder (Apple `f79e8b65`). */
+    favorites: List<IptvChannel> = emptyList(),
     /** In een gewoon venster liggen de vensterknoppen en de sleepstrook boven de kop van dit scherm. */
     windowedChrome: Boolean = false,
 ) {
@@ -94,6 +99,13 @@ fun MultiviewScreen(
     }
     var pickForTile by remember { mutableStateOf<Int?>(null) }
     var pickerQuery by remember { mutableStateOf("") }
+    // Leeg = alle zenders; anders de providerId waarvan de favorieten worden getoond.
+    var pickerScope by remember { mutableStateOf<String?>(null) }
+    val favoriteGroups = remember(favorites) {
+        favorites.groupBy { it.providerId }.map { (id, rows) ->
+            Triple(id, rows.first().providerName.ifBlank { "Aanbieder" }, rows)
+        }
+    }
     // Het maximum van de aanbieder waarop de laatste keuze strandde.
     var refusedLimit by remember { mutableStateOf<Int?>(null) }
     // Alle vakken samen zijn één kijkbeurt bij de aanbieder.
@@ -205,6 +217,14 @@ fun MultiviewScreen(
                                     onPick = {
                                         pickerQuery = ""
                                         refusedLimit = null
+                                        // Open op de favorieten van een aanbieder die nog vrij is, zoals Apple.
+                                        val besides = current.channels
+                                            .filterIndexed { tile, _ -> tile != index }
+                                            .mapNotNull { it?.streamUrl }
+                                        val free = favoriteGroups.firstOrNull { (_, _, rows) ->
+                                            rows.firstOrNull()?.let { IptvAccounts.shared.exceeded(it.streamUrl, besides) } == null
+                                        }
+                                        pickerScope = free?.first
                                         pickForTile = index
                                     },
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -225,8 +245,20 @@ fun MultiviewScreen(
         }
 
         pickForTile?.let { index ->
+            fun providerBusy(channel: IptvChannel): Boolean {
+                val besides = state.channels
+                    .filterIndexed { tile, _ -> tile != index }
+                    .mapNotNull { it?.streamUrl }
+                return IptvAccounts.shared.exceeded(channel.streamUrl, besides) != null
+            }
             val query = pickerQuery.trim().lowercase(Locale.ROOT)
-            val matches = allChannels.filter { channel ->
+            val scoped = if (query.isEmpty()) {
+                pickerScope?.let { scope -> favoriteGroups.firstOrNull { it.first == scope }?.third } ?: allChannels
+            } else {
+                // Zoeken kijkt altijd over alle zenders, ook als er een aanbiederfavorietenlijst open staat.
+                allChannels
+            }
+            val matches = scoped.filter { channel ->
                 query.isEmpty() ||
                     channel.name.lowercase(Locale.ROOT).contains(query) ||
                     (channel.group?.lowercase(Locale.ROOT)?.contains(query) == true)
@@ -256,6 +288,29 @@ fun MultiviewScreen(
                         placeholder = "Zoek een zender",
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (favoriteGroups.isNotEmpty() && query.isEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            VeyraChip(
+                                text = "Alle zenders",
+                                selected = pickerScope == null,
+                                onClick = { pickerScope = null },
+                            )
+                            favoriteGroups.forEach { (providerId, providerName, rows) ->
+                                val busy = rows.firstOrNull()?.let(::providerBusy) == true
+                                val base = if (favoriteGroups.size > 1) "Favorieten van $providerName" else "Favorieten"
+                                VeyraChip(
+                                    text = if (busy) "$base · In gebruik" else base,
+                                    selected = pickerScope == providerId,
+                                    onClick = { pickerScope = providerId },
+                                )
+                            }
+                        }
+                    }
                     refusedLimit?.let { limit ->
                         Spacer(Modifier.height(8.dp))
                         Text("Deze provider laat er $limit tegelijk toe.", color = VeyraColors.red, fontSize = 13.sp)
@@ -266,11 +321,12 @@ fun MultiviewScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         matches.take(120).forEach { channel ->
+                            val busy = providerBusy(channel)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.04f))
+                                    .background(Color.White.copy(alpha = if (busy) 0.02f else 0.04f))
                                     .clickable {
                                         val besides = state.channels
                                             .filterIndexed { tile, _ -> tile != index }
@@ -310,6 +366,9 @@ fun MultiviewScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                if (busy) {
+                                    Text("In gebruik", color = VeyraColors.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                         if (matches.isEmpty()) {
@@ -340,6 +399,7 @@ private fun MultiviewTile(
     val frames = remember { VideoFrameSink(scope) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var reloadTick by remember { mutableIntStateOf(0) }
 
     DisposableEffect(Unit) {
         val created = MpvController.create { message ->
@@ -368,7 +428,7 @@ private fun MultiviewTile(
         }
     }
 
-    LaunchedEffect(channel?.streamUrl) {
+    LaunchedEffect(channel?.streamUrl, reloadTick) {
         val activeController = controller ?: return@LaunchedEffect
         error = null
         frames.clear()
@@ -446,6 +506,20 @@ private fun MultiviewTile(
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                // Een haperend vak opnieuw laden zonder eerst een andere zender te kiezen (Apple `73ad13db`).
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF04080D).copy(alpha = 0.72f))
+                        .clickable {
+                            error = null
+                            loading = true
+                            reloadTick += 1
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text("Opnieuw", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))

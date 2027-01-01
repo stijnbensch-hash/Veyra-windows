@@ -149,7 +149,7 @@ fun LiveTvScreen(
     store: IptvStore,
     repository: IptvRepository,
     onPlayLive: (PlaybackRequest, zap: LiveZapList?, onFinished: (Long) -> Unit) -> Unit,
-    onOpenMultiview: (all: List<IptvChannel>, selected: List<IptvChannel>) -> Unit,
+    onOpenMultiview: (all: List<IptvChannel>, selected: List<IptvChannel>, favorites: List<IptvChannel>) -> Unit,
     onOpenSettings: () -> Unit,
     privacy: PrivacyGate? = null,
     client: TmdbClient? = null,
@@ -411,9 +411,13 @@ fun LiveTvScreen(
             .ifEmpty { channels.filter { it.id in favoriteSet } }
         // Verborgen zenders en categorieën horen ook niet in de Multiview-kiezer; de gekozen vakken
         // volgen dezelfde verborgen regels als de lijst.
+        val visible = channels.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet }
+        val favoriteChannels = LiveChannelOrder.arranged(visible, persisted.favoriteChannelIds)
+            .filter { it.id in favoriteSet }
         onOpenMultiview(
-            channels.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet },
+            visible,
             chosen.filter { it.id !in hiddenChannelSet && categoryKey(it) !in hiddenSet }.take(Multiview.MAX),
+            favoriteChannels,
         )
     }
 
